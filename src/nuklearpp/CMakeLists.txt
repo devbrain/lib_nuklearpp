@@ -27,9 +27,19 @@ add_library(nuklearpp ${_lib_type})
 add_library(neutrino::nuklearpp ALIAS nuklearpp)
 add_library(nuklearpp::nuklearpp ALIAS nuklearpp)
 
-target_sources(nuklearpp PRIVATE
-    nuklearpp.cc
-    nuklear_impl.c
+target_sources(nuklearpp
+    PUBLIC
+        ${PROJECT_ROOT}/include/nuklearpp/nuklearpp.hh
+        ${PROJECT_ROOT}/include/nuklearpp/nuklear.hh
+        ${PROJECT_ROOT}/include/nuklearpp/allocator/pmr_allocator.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/compiler.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/expected.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/export.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/pointer.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/type_utils.hh
+    PRIVATE
+        nuklearpp.cc
+        nuklear_impl.c
 )
 
 # Suppress warnings on third-party Nuklear C implementation
@@ -114,8 +124,12 @@ if (NUKLEARPP_BUILD_SDL3_BACKEND)
     add_library(neutrino::nuklearpp_sdl3 ALIAS nuklearpp_sdl3)
     add_library(nuklearpp::sdl3 ALIAS nuklearpp_sdl3)
 
-    target_sources(nuklearpp_sdl3 PRIVATE
-        backend/nuklear_sdl3_backend.c
+    target_sources(nuklearpp_sdl3
+        PUBLIC
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3_main.hh
+        PRIVATE
+            backend/nuklear_sdl3_backend.c
     )
 
     if (MSVC)

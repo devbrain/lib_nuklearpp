@@ -85,8 +85,8 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
         nk_layout_row_dynamic(app->ctx, 24, 1);
         nk_labelf(app->ctx, NK_TEXT_LEFT, "Library Version: %.*s",
-                  static_cast<int>(nuklearpp::version().size()),
-                  nuklearpp::version().data());
+                  static_cast<int>(nk::version().size()),
+                  nk::version().data());
 
         nk_layout_row_dynamic(app->ctx, 30, 2);
         if (nk_button_label(app->ctx, "Increment")) {

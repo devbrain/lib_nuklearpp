@@ -22,3 +22,5 @@ namespace nuklearpp {
     [[nodiscard]] NUKLEARPP_EXPORT std::string_view version() noexcept;
 
 } // namespace nuklearpp
+
+namespace nk = nuklearpp;
