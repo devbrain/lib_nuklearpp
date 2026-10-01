@@ -1,86 +1,145 @@
 /**
  * @file main.cc
- * @brief Basic SDL3 example using Nuklear scaffolding
+ * @brief Modern SDL3 example with App callbacks using Nuklear
  */
+
+#define SDL_MAIN_USE_CALLBACKS 1
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/backend/sdl3.hh>
-#include <iostream>
 
-int main(int argc, char* argv[]) {
+#include <memory>
+
+struct AppState {
+    SDL_Window* window{nullptr};
+    SDL_Renderer* renderer{nullptr};
+    struct nk_context* ctx{nullptr};
+    struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
+    int counter{0};
+    float slider_value{50.0f};
+};
+
+SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argc;
     (void)argv;
 
-    std::cout << "Starting Nuklear + SDL3 example (nuklearpp "
-              << nuklearpp::version() << ")...\n";
+    SDL_SetAppMetadata("Nuklear SDL3 App", "1.0", "org.neutrino.nuklearpp.example");
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
-        std::cerr << "Failed to init SDL: " << SDL_GetError() << "\n";
-        return 1;
+        SDL_Log("Failed to initialize SDL: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
     }
 
-    SDL_Window* window = SDL_CreateWindow("Nuklear SDL3 Scaffolding Demo", 800, 600, SDL_WINDOW_RESIZABLE);
-    if (!window) {
-        std::cerr << "Failed to create window: " << SDL_GetError() << "\n";
-        SDL_Quit();
-        return 1;
+    auto app = std::make_unique<AppState>();
+
+    if (!SDL_CreateWindowAndRenderer("Nuklear++ SDL3 App Callbacks Demo", 800, 600,
+                                     SDL_WINDOW_RESIZABLE, &app->window, &app->renderer)) {
+        SDL_Log("Failed to create window and renderer: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
     }
 
-    SDL_Renderer* renderer = SDL_CreateRenderer(window, nullptr);
-    if (!renderer) {
-        std::cerr << "Failed to create renderer: " << SDL_GetError() << "\n";
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 1;
+    app->ctx = nk_sdl_init(app->window, app->renderer, nk_sdl_allocator());
+    if (!app->ctx) {
+        SDL_Log("Failed to initialize Nuklear SDL3 backend");
+        return SDL_APP_FAILURE;
     }
 
-    struct nk_context* ctx = nk_sdl_init(window, renderer, nk_sdl_allocator());
-    if (!ctx) {
-        std::cerr << "Failed to init Nuklear SDL3 backend\n";
-        SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 1;
+    nk_sdl_style_set_debug_font(app->ctx);
+    nk_input_begin(app->ctx);
+
+    *appstate = app.release();
+    return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
+    auto* app = static_cast<AppState*>(appstate);
+    if (!app) return SDL_APP_FAILURE;
+
+    if (event->type == SDL_EVENT_QUIT) {
+        return SDL_APP_SUCCESS;
     }
 
-    nk_sdl_style_set_debug_font(ctx);
+    if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
+        return SDL_APP_SUCCESS;
+    }
 
-    bool running = true;
-    while (running) {
-        SDL_Event evt;
-        nk_input_begin(ctx);
-        while (SDL_PollEvent(&evt)) {
-            if (evt.type == SDL_EVENT_QUIT) {
-                running = false;
-            }
-            nk_sdl_handle_event(ctx, &evt);
+    SDL_ConvertEventToRenderCoordinates(app->renderer, event);
+    nk_sdl_handle_event(app->ctx, event);
+
+    return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppIterate(void* appstate) {
+    auto* app = static_cast<AppState*>(appstate);
+    if (!app) return SDL_APP_FAILURE;
+
+    nk_input_end(app->ctx);
+
+    // Build Nuklear GUI
+    if (nk_begin(app->ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300),
+                 NK_WINDOW_BORDER | NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE |
+                 NK_WINDOW_MINIMIZABLE | NK_WINDOW_TITLE)) {
+        nk_layout_row_dynamic(app->ctx, 28, 1);
+        nk_label(app->ctx, "Nuklear with SDL3 App Callbacks", NK_TEXT_CENTERED);
+
+        nk_layout_row_dynamic(app->ctx, 24, 1);
+        nk_labelf(app->ctx, NK_TEXT_LEFT, "Library Version: %.*s",
+                  static_cast<int>(nuklearpp::version().size()),
+                  nuklearpp::version().data());
+
+        nk_layout_row_dynamic(app->ctx, 30, 2);
+        if (nk_button_label(app->ctx, "Increment")) {
+            app->counter++;
         }
-        nk_input_end(ctx);
-
-        // Simple GUI window
-        if (nk_begin(ctx, "Demo", nk_rect(50, 50, 300, 200),
-                     NK_WINDOW_BORDER | NK_WINDOW_MOVABLE | NK_WINDOW_TITLE)) {
-            nk_layout_row_dynamic(ctx, 30, 1);
-            nk_label(ctx, "Nuklear C++20 Scaffolding", NK_TEXT_CENTERED);
-
-            if (nk_button_label(ctx, "Quit")) {
-                running = false;
-            }
+        if (nk_button_label(app->ctx, "Reset")) {
+            app->counter = 0;
         }
-        nk_end(ctx);
 
-        SDL_SetRenderDrawColor(renderer, 30, 30, 30, 255);
-        SDL_RenderClear(renderer);
+        nk_layout_row_dynamic(app->ctx, 24, 1);
+        nk_labelf(app->ctx, NK_TEXT_LEFT, "Counter value: %d", app->counter);
 
-        nk_sdl_render(ctx, NK_ANTI_ALIASING_ON);
+        nk_layout_row_dynamic(app->ctx, 25, 1);
+        nk_slider_float(app->ctx, 0.0f, &app->slider_value, 100.0f, 1.0f);
+        nk_labelf(app->ctx, NK_TEXT_LEFT, "Slider: %.1f", app->slider_value);
 
-        SDL_RenderPresent(renderer);
+        nk_layout_row_dynamic(app->ctx, 32, 1);
+        if (nk_button_label(app->ctx, "Exit Application")) {
+            nk_end(app->ctx);
+            return SDL_APP_SUCCESS;
+        }
     }
+    nk_end(app->ctx);
 
-    nk_sdl_shutdown(ctx);
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
+    // Render frame
+    SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g,
+                                app->background.b, app->background.a);
+    SDL_RenderClear(app->renderer);
 
-    return 0;
+    nk_sdl_render(app->ctx, NK_ANTI_ALIASING_ON);
+    nk_sdl_update_TextInput(app->ctx);
+
+    SDL_RenderPresent(app->renderer);
+
+    nk_input_begin(app->ctx);
+    return SDL_APP_CONTINUE;
+}
+
+void SDL_AppQuit(void* appstate, SDL_AppResult result) {
+    (void)result;
+    if (appstate) {
+        auto* app = static_cast<AppState*>(appstate);
+        if (app->ctx) {
+            nk_input_end(app->ctx);
+            nk_sdl_shutdown(app->ctx);
+        }
+        if (app->renderer) {
+            SDL_DestroyRenderer(app->renderer);
+        }
+        if (app->window) {
+            SDL_DestroyWindow(app->window);
+        }
+        delete app;
+    }
 }
