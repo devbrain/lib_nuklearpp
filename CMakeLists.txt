@@ -89,7 +89,7 @@ FetchContent_MakeAvailable(nuklear)
 
 if (NOT TARGET nuklear)
     add_library(nuklear INTERFACE)
-    target_include_directories(nuklear INTERFACE
+    target_include_directories(nuklear SYSTEM INTERFACE
         $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}>
         $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}/demo>
         $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}/demo/sdl3_renderer>

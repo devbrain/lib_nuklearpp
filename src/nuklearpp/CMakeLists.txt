@@ -141,6 +141,10 @@ if (NUKLEARPP_BUILD_SDL3_BACKEND)
             SDL3::SDL3
     )
 
+    target_include_directories(nuklearpp_sdl3 SYSTEM PUBLIC
+        $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>
+    )
+
     neutrino_target_warnings(nuklearpp_sdl3)
 
     if (NEUTRINO_NUKLEARPP_BUILD_SHARED)

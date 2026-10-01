@@ -4,8 +4,7 @@
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
+#include <nuklearpp/backend/sdl3_main.hh>
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/backend/sdl3.hh>
@@ -102,7 +101,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
         nk_layout_row_dynamic(app->ctx, 25, 1);
         nk_slider_float(app->ctx, 0.0f, &app->slider_value, 100.0f, 1.0f);
-        nk_labelf(app->ctx, NK_TEXT_LEFT, "Slider: %.1f", app->slider_value);
+        nk_labelf(app->ctx, NK_TEXT_LEFT, "Slider: %.1f", static_cast<double>(app->slider_value));
 
         nk_layout_row_dynamic(app->ctx, 32, 1);
         if (nk_button_label(app->ctx, "Exit Application")) {
