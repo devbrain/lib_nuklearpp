@@ -4,6 +4,7 @@
  */
 
 #include <nuklearpp/nuklearpp.hh>
+#include <nuklearpp/backend/sdl3.hh>
 #include <iostream>
 
 int main(int argc, char* argv[]) {

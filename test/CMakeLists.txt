@@ -2,13 +2,13 @@
 # nuklearpp Tests
 # =============================================================================
 
-# Fetch doctest via neutrino-cmake
+# Fetch doctest via neutrino-cmake (FetchContent only)
 include(${NEUTRINO_CMAKE_DIR}/deps/doctest.cmake)
 neutrino_fetch_doctest()
 
 add_executable(nuklearpp_unittest
     main.cc
-    test_scaffolding.cc
+    test_core.cc
 )
 
 target_link_libraries(nuklearpp_unittest
@@ -16,6 +16,11 @@ target_link_libraries(nuklearpp_unittest
         nuklearpp
         doctest::doctest
 )
+
+if (NUKLEARPP_BUILD_SDL3_BACKEND)
+    target_sources(nuklearpp_unittest PRIVATE test_sdl3_backend.cc)
+    target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_sdl3)
+endif ()
 
 neutrino_target_warnings(nuklearpp_unittest)
 

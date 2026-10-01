@@ -1,21 +1,21 @@
 /**
  * @file nuklear_sdl3_backend.c
- * @brief Translation unit compiling Nuklear implementation and SDL3 renderer backend
+ * @brief Translation unit compiling Nuklear SDL3 renderer backend
  */
 
 #include <SDL3/SDL.h>
 
-#define NK_INCLUDE_FIXED_TYPES
-#define NK_INCLUDE_STANDARD_IO
-#define NK_INCLUDE_STANDARD_VARARGS
-#define NK_INCLUDE_DEFAULT_ALLOCATOR
-#define NK_INCLUDE_FONT_BAKING
-#define NK_INCLUDE_DEFAULT_FONT
-#define NK_INCLUDE_COMMAND_USERDATA
-#define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
+#ifndef NK_ASSERT
+#define NK_ASSERT(condition) SDL_assert(condition)
+#endif
+#ifndef NK_MEMSET
+#define NK_MEMSET(dst, c, len) SDL_memset(dst, c, len)
+#endif
+#ifndef NK_MEMCPY
+#define NK_MEMCPY(dst, src, len) SDL_memcpy(dst, src, len)
+#endif
 
-#define NK_IMPLEMENTATION
-#include "nuklear.h"
+#include <nuklearpp/nuklear.hh>
 
 #define NK_SDL3_RENDERER_IMPLEMENTATION
-#include "nuklear_sdl3_renderer.h"
+#include <nuklear_sdl3_renderer.h>

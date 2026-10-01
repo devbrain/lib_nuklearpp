@@ -1,24 +1,23 @@
 # =============================================================================
-# nuklearpp - Modern C++20 wrapper for Nuklear with SDL3 backend
+# nuklearpp - Modern C++20 wrapper for Nuklear
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.20)
 
 project(nuklearpp
         VERSION 0.1.0
-        DESCRIPTION "Modern C++20 wrapper for Nuklear GUI library with SDL3 backend"
+        DESCRIPTION "Modern C++20 wrapper for Nuklear GUI library"
         LANGUAGES C CXX
 )
 
 # =============================================================================
-# Neutrino CMake Integration
+# Neutrino CMake Integration (FetchContent only)
 # =============================================================================
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Skip FetchContent update checks")
 endif ()
 
 include(FetchContent)
-
 
 if (NOT DEFINED NEUTRINO_CMAKE_DIR)
     FetchContent_Declare(
@@ -30,7 +29,6 @@ if (NOT DEFINED NEUTRINO_CMAKE_DIR)
     FetchContent_MakeAvailable(neutrino_cmake)
     set(NEUTRINO_CMAKE_DIR "${neutrino_cmake_SOURCE_DIR}/cmake")
 endif ()
-
 
 list(APPEND CMAKE_MODULE_PATH "${NEUTRINO_CMAKE_DIR}")
 include(NeutrinoInit)
@@ -48,8 +46,8 @@ else ()
     option(NEUTRINO_NUKLEARPP_BUILD_EXAMPLES "Build example applications" OFF)
 endif ()
 
-# Optional sdlpp integration
-option(NUKLEARPP_WITH_SDLPP "Enable lib_sdlpp integration if available" ON)
+# Backend options - nuklearpp is independent of SDL3, SDL3 backend is optional
+option(NUKLEARPP_BUILD_SDL3_BACKEND "Build Nuklear SDL3 backend" ON)
 
 # =============================================================================
 # C++ Standard
@@ -63,7 +61,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# Symbol visibility (hide all by default)
+# Symbol visibility
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN YES)
@@ -75,6 +73,29 @@ if (_nuklearpp_is_top_level)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
     set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
     set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+endif ()
+
+# =============================================================================
+# Fetch Nuklear (FetchContent only - no local prefetched/installed libs)
+# =============================================================================
+
+FetchContent_Declare(
+    nuklear
+    GIT_REPOSITORY https://github.com/Immediate-Mode-UI/Nuklear.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(nuklear)
+
+if (NOT TARGET nuklear)
+    add_library(nuklear INTERFACE)
+    target_include_directories(nuklear INTERFACE
+        $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}>
+        $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}/demo>
+        $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}/demo/sdl3_renderer>
+        $<INSTALL_INTERFACE:include>
+    )
+    add_library(nuklear::nuklear ALIAS nuklear)
 endif ()
 
 # =============================================================================
@@ -119,6 +140,6 @@ if (_nuklearpp_is_top_level)
     message(STATUS "  Build tests:     ${NEUTRINO_NUKLEARPP_BUILD_TESTS}")
     message(STATUS "  Build examples:  ${NEUTRINO_NUKLEARPP_BUILD_EXAMPLES}")
     message(STATUS "  Build docs:      ${NEUTRINO_NUKLEARPP_BUILD_DOCS}")
-    message(STATUS "  sdlpp support:   ${NUKLEARPP_WITH_SDLPP}")
+    message(STATUS "  SDL3 backend:    ${NUKLEARPP_BUILD_SDL3_BACKEND}")
     message(STATUS "")
 endif ()

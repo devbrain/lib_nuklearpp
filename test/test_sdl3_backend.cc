@@ -1,28 +1,18 @@
+/**
+ * @file test_sdl3_backend.cc
+ * @brief Unit tests for nuklearpp SDL3 backend (nuklearpp_sdl3)
+ */
+
 #include <doctest/doctest.h>
-#include <nuklearpp/nuklearpp.hh>
+#include <nuklearpp/backend/sdl3.hh>
 
-TEST_SUITE("scaffolding") {
-    TEST_CASE("version check") {
-        CHECK(!nuklearpp::version().empty());
-        CHECK(nuklearpp::version() == "0.1.0");
-    }
-
-    TEST_CASE("expected error type check") {
-        nuklearpp::expected<int, nuklearpp::error_type> exp = 42;
-        CHECK(exp.has_value());
-        CHECK(*exp == 42);
-
-        nuklearpp::result res = {};
-        CHECK(res.has_value());
-    }
-
-    TEST_CASE("nuklear and sdl3 backend integration") {
-        // Initialize SDL with dummy driver
+TEST_SUITE("nuklearpp_sdl3_backend") {
+    TEST_CASE("sdl3 backend lifecycle") {
         bool sdl_init_ok = SDL_Init(SDL_INIT_VIDEO);
         CHECK(sdl_init_ok);
 
         if (sdl_init_ok) {
-            SDL_Window* win = SDL_CreateWindow("Test Window", 800, 600, 0);
+            SDL_Window* win = SDL_CreateWindow("Backend Test Window", 800, 600, 0);
             CHECK(win != nullptr);
 
             if (win) {
@@ -37,14 +27,12 @@ TEST_SUITE("scaffolding") {
                     if (ctx) {
                         nk_sdl_style_set_debug_font(ctx);
 
-                        // Test basic Nuklear window layout
-                        if (nk_begin(ctx, "Test", nk_rect(50, 50, 200, 200), NK_WINDOW_BORDER)) {
+                        if (nk_begin(ctx, "SDL3 Test", nk_rect(50, 50, 200, 200), NK_WINDOW_BORDER)) {
                             nk_layout_row_dynamic(ctx, 30, 1);
-                            nk_label(ctx, "Hello from Nuklear Scaffolding", NK_TEXT_LEFT);
+                            nk_label(ctx, "SDL3 Backend Works", NK_TEXT_LEFT);
                         }
                         nk_end(ctx);
 
-                        // Test backend render
                         nk_sdl_render(ctx, NK_ANTI_ALIASING_ON);
 
                         nk_sdl_shutdown(ctx);
