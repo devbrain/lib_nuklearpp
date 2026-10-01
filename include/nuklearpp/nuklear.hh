@@ -31,27 +31,95 @@
 # pragma clang diagnostic ignored "-Wshadow"
 #endif
 
+// =============================================================================
+// Nuklear Configuration Defines
+// Note: In Nuklear, configuration defines must match between the header and the
+// implementation compilation unit (backend/nuklear_sdl3_backend.c).
+// =============================================================================
+
+/**
+ * @def NK_INCLUDE_FIXED_TYPES
+ * @brief Includes `<stdint.h>` for fixed-size integer types (int8_t, uint32_t, etc.).
+ *
+ * Avoids compiler-dependent integer sizing and ensures portable, well-defined
+ * bit-width types across all supported platforms.
+ */
 #ifndef NK_INCLUDE_FIXED_TYPES
 #define NK_INCLUDE_FIXED_TYPES
 #endif
+
+/**
+ * @def NK_INCLUDE_STANDARD_IO
+ * @brief Includes `<stdio.h>` to provide file-loading and formatted I/O functions.
+ *
+ * Enables font file loading and string formatting helper utilities.
+ */
 #ifndef NK_INCLUDE_STANDARD_IO
 #define NK_INCLUDE_STANDARD_IO
 #endif
+
+/**
+ * @def NK_INCLUDE_STANDARD_VARARGS
+ * @brief Includes `<stdarg.h>` to provide variadic argument text formatting functions.
+ *
+ * Enables printf-style formatting widgets such as `nk_labelf` and `nk_valuef`.
+ */
 #ifndef NK_INCLUDE_STANDARD_VARARGS
 #define NK_INCLUDE_STANDARD_VARARGS
 #endif
+
+/**
+ * @def NK_INCLUDE_DEFAULT_ALLOCATOR
+ * @brief Includes `<stdlib.h>` and provides default memory allocator implementations.
+ *
+ * Uses `malloc` and `free` by default so Nuklear can manage memory pools without
+ * requiring the application to explicitly supply custom allocator callbacks.
+ */
 #ifndef NK_INCLUDE_DEFAULT_ALLOCATOR
 #define NK_INCLUDE_DEFAULT_ALLOCATOR
 #endif
+
+/**
+ * @def NK_INCLUDE_FONT_BAKING
+ * @brief Includes `stb_truetype` and `stb_rect_pack` for font baking and atlas generation.
+ *
+ * Allows loading and rasterizing TrueType (.ttf) fonts directly into a texture atlas
+ * for rendering text with hardware backends.
+ */
 #ifndef NK_INCLUDE_FONT_BAKING
 #define NK_INCLUDE_FONT_BAKING
 #endif
+
+/**
+ * @def NK_INCLUDE_DEFAULT_FONT
+ * @brief Embeds the ProggyClean bitmap font as a fallback font.
+ *
+ * Allows Nuklear to render readable text out of the box without requiring external
+ * TTF font files to be loaded or bundled with the application.
+ */
 #ifndef NK_INCLUDE_DEFAULT_FONT
 #define NK_INCLUDE_DEFAULT_FONT
 #endif
+
+/**
+ * @def NK_INCLUDE_COMMAND_USERDATA
+ * @brief Adds a user-data handle/pointer to each draw command.
+ *
+ * Mandatory requirement for the SDL3 renderer backend (`nuklear_sdl3_renderer.h`),
+ * allowing custom texture handles and user data to accompany drawing commands.
+ */
 #ifndef NK_INCLUDE_COMMAND_USERDATA
 #define NK_INCLUDE_COMMAND_USERDATA
 #endif
+
+/**
+ * @def NK_INCLUDE_VERTEX_BUFFER_OUTPUT
+ * @brief Enables vertex/index buffer output conversion via `nk_convert`.
+ *
+ * Mandatory requirement for hardware-accelerated backends (such as SDL3 SDL_Renderer,
+ * OpenGL, Vulkan, and DirectX), converting 2D drawing queues into indexed vertex arrays
+ * suitable for `SDL_RenderGeometryRaw`.
+ */
 #ifndef NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #endif
