@@ -2,7 +2,7 @@
 
 /**
  * @file nuklear.hh
- * @brief Clean C++ wrapper inclusion for Nuklear C header and SDL3 renderer backend
+ * @brief Clean C++ wrapper inclusion for Nuklear C header (backend-agnostic)
  */
 
 #include <nuklearpp/detail/compiler.hh>
@@ -31,8 +31,6 @@
 # pragma clang diagnostic ignored "-Wshadow"
 #endif
 
-#include <SDL3/SDL.h>
-
 #ifndef NK_INCLUDE_FIXED_TYPES
 #define NK_INCLUDE_FIXED_TYPES
 #endif
@@ -59,7 +57,6 @@
 #endif
 
 #include <nuklear.h>
-#include <nuklear_sdl3_renderer.h>
 
 #if defined(NUKLEARPP_COMPILER_MSVC)
 #pragma warning( pop )

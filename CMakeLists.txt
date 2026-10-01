@@ -19,20 +19,18 @@ endif ()
 
 include(FetchContent)
 
+
 if (NOT DEFINED NEUTRINO_CMAKE_DIR)
-    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../neutrino-cmake/cmake/NeutrinoInit.cmake")
-        set(NEUTRINO_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../neutrino-cmake/cmake")
-    else ()
-        FetchContent_Declare(
-                neutrino_cmake
-                GIT_REPOSITORY https://github.com/devbrain/neutrino-cmake.git
-                GIT_TAG master
-                GIT_SHALLOW TRUE
-        )
-        FetchContent_MakeAvailable(neutrino_cmake)
-        set(NEUTRINO_CMAKE_DIR "${neutrino_cmake_SOURCE_DIR}/cmake")
-    endif ()
+    FetchContent_Declare(
+            neutrino_cmake
+            GIT_REPOSITORY https://github.com/devbrain/neutrino-cmake.git
+            GIT_TAG master
+            GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(neutrino_cmake)
+    set(NEUTRINO_CMAKE_DIR "${neutrino_cmake_SOURCE_DIR}/cmake")
 endif ()
+
 
 list(APPEND CMAKE_MODULE_PATH "${NEUTRINO_CMAKE_DIR}")
 include(NeutrinoInit)

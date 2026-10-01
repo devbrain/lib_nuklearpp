@@ -11,6 +11,7 @@
 #include <nuklearpp/detail/pointer.hh>
 #include <nuklearpp/detail/type_utils.hh>
 #include <nuklearpp/nuklear.hh>
+#include <nuklearpp/backend/sdl3.hh>
 
 #include <string_view>
 
