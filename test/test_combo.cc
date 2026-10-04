@@ -62,11 +62,12 @@ TEST_SUITE("nuklearpp_combo") {
         frames f;
         int selected = 1;
         struct nk_rect header{};
-        nk::widget_result result;
+        bool changed = false; // on whichever frame of a click the item fires (press or release, per the build)
         auto body = [&](nk::context_ref ctx) {
             nk_row(ctx, 25, 1, 200.0f) {
-                result = nk::combo(ctx, selected, weapons);
+                const auto result = nk::combo(ctx, selected, weapons);
                 header = result.bounds;
+                changed = changed || result.changed;
             }
         };
         f.run(no_input, body);
@@ -77,8 +78,9 @@ TEST_SUITE("nuklearpp_combo") {
         f.run(no_input, body);
         CHECK(f.drew("Shotgun"));        // open: the items
 
+        changed = false;
         click(f, item_bounds(f.ctx, header, 3), body);
-        CHECK(result.changed);
+        CHECK(changed);
         CHECK(selected == 3);
         f.run(no_input, body);
         CHECK(f.drew("Plasma"));
@@ -99,26 +101,29 @@ TEST_SUITE("nuklearpp_combo") {
         frames f;
         mode m = mode::safe;
         struct nk_rect header{};
-        nk::widget_result result;
+        bool changed = false;
         auto body = [&](nk::context_ref ctx) {
             nk_row(ctx, 25, 1, 200.0f) {
-                result = nk::combo(ctx, m, {{mode::fast, "Fast"}, {mode::safe, "Safe"}, {mode::slow, "Slow"}});
+                const auto result = nk::combo(ctx, m, {{mode::fast, "Fast"}, {mode::safe, "Safe"}, {mode::slow, "Slow"}});
                 header = result.bounds;
+                changed = changed || result.changed;
             }
         };
         f.run(no_input, body);
         CHECK(f.drew("Safe"));
         click(f, header, body);
         f.run(no_input, body);
+        changed = false;
         click(f, item_bounds(f.ctx, header, 0), body);
-        CHECK(result.changed);
+        CHECK(changed);
         CHECK(m == mode::fast);
 
         // clicking the selected value again is not a change
         click(f, header, body);
         f.run(no_input, body);
+        changed = false;
         click(f, item_bounds(f.ctx, header, 0), body);
-        CHECK_FALSE(result.changed);
+        CHECK_FALSE(changed);
     }
 
     TEST_CASE("dropdown headers: joined text, a color, a symbol") {

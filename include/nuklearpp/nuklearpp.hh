@@ -24,6 +24,7 @@
 #include <nuklearpp/chart.hh>
 #include <nuklearpp/color_picker.hh>
 #include <nuklearpp/rule.hh>
+#include <nuklearpp/edit.hh>
 
 
 

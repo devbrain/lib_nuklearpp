@@ -1,0 +1,293 @@
+/**
+ * @file test_edit.cc
+ * @brief Unit tests for nk::edit (std::string and nk::text_editor), password fields and the unmasking logic
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/edit.hh>
+
+#include "widget_frames.hh"
+
+#include <array>
+#include <cstring>
+#include <span>
+#include <string>
+
+using test_support::frames;
+using test_support::no_input;
+
+namespace {
+    /// Runs `field(ctx)` (returning edit_result) in a 30 px row each frame, and drives it like a user
+    template<typename Field>
+    struct typing {
+        frames f;
+        Field field;
+        struct nk_rect bounds{};
+        nk::edit_result last;
+
+        explicit typing(Field fn) : field(std::move(fn)) { frame(no_input); }
+
+        template<typename Input>
+        nk::edit_result frame(Input&& input) {
+            f.run(std::forward<Input>(input), [&](nk::context_ref ctx) {
+                nk_row(ctx, 30, 1) { last = field(ctx); bounds = last.bounds; }
+            });
+            return last;
+        }
+
+        nk::edit_result click() {
+            const int x = static_cast<int>(bounds.x + bounds.w / 2);
+            const int y = static_cast<int>(bounds.y + bounds.h / 2);
+            const auto pressed = frame([=](nk_context* c) {
+                nk_input_motion(c, x, y);
+                nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true);
+            });
+            frame([=](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false); });
+            return pressed;
+        }
+
+        nk::edit_result type(const char* text) {
+            return frame([text](nk_context* c) {
+                for (const char* p = text; *p != '\0'; ++p) {
+                    nk_input_char(c, *p);
+                }
+            });
+        }
+
+        nk::edit_result key(nk_keys k) {
+            const auto down = frame([k](nk_context* c) { nk_input_key(c, k, nk_true); });
+            frame([k](nk_context* c) { nk_input_key(c, k, nk_false); });
+            return down;
+        }
+    };
+
+    template<typename Field>
+    typing<Field> make_typing(Field fn) { return typing<Field>(std::move(fn)); }
+}
+
+TEST_SUITE("nuklearpp_edit") {
+
+    TEST_CASE("typing into a std::string field") {
+        std::string text = "ab";
+        auto t = make_typing([&text](nk::context_ref ctx) { return nk::edit(ctx, text); });
+        CHECK_FALSE(t.last.focused);
+
+        const auto clicked = t.click();
+        CHECK(clicked.focus_gained);
+        CHECK(clicked.focused);
+
+        const auto typed = t.type("cd");
+        CHECK(typed.changed);
+        CHECK(static_cast<bool>(typed));
+        CHECK(text == "abcd");
+
+        CHECK_FALSE(t.frame(no_input).changed);
+
+        CHECK(t.key(NK_KEY_BACKSPACE).changed);
+        CHECK(text == "abc");
+        CHECK(t.f.drew("abc"));
+    }
+
+    TEST_CASE("the string keeps its storage while typing") {
+        std::string text;
+        auto t = make_typing([&text](nk::context_ref ctx) { return nk::edit(ctx, text); });
+        t.click();
+        t.type("x");
+        const char* storage = text.data();
+        t.type("yz");
+        t.type("w");
+        CHECK(text == "xyzw");
+        CHECK(text.data() == storage);
+    }
+
+    TEST_CASE("a field without the keyboard doesn't change") {
+        std::string first = "1";
+        std::string second = "2";
+        frames f;
+        nk::edit_result r1;
+        nk::edit_result r2;
+        struct nk_rect b1{};
+        auto body = [&](nk::context_ref ctx) {
+            nk_grid(ctx, 30, 1) {
+                r1 = nk::edit(ctx, first);
+                b1 = r1.bounds;
+                r2 = nk::edit(ctx, second);
+            }
+        };
+        f.run(no_input, body);
+        const int x = static_cast<int>(b1.x + 5);
+        const int y = static_cast<int>(b1.y + b1.h / 2);
+        f.run([=](nk_context* c) { nk_input_motion(c, x, y); nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true); }, body);
+        f.run([=](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false); }, body);
+        f.run([](nk_context* c) { nk_input_char(c, 'x'); }, body);
+        CHECK(r1.changed);
+        CHECK_FALSE(r2.changed);
+        CHECK(second == "2");
+    }
+
+    TEST_CASE("filters and max_length") {
+        std::string digits;
+        auto t = make_typing([&digits](nk::context_ref ctx) {
+            return nk::edit(ctx, {.filter = nk::filter::decimal, .max_length = 4}, digits);
+        });
+        t.click();
+        t.type("1a2b");
+        CHECK(digits == "12");
+        t.type("3456");
+        CHECK(digits == "1234");
+    }
+
+    TEST_CASE("a custom filter: a lambda without captures") {
+        std::string text;
+        auto t = make_typing([&text](nk::context_ref ctx) {
+            return nk::edit(ctx, {.filter = [](const nk_text_edit*, nk_rune c) -> nk_bool { return c != ' '; }}, text);
+        });
+        t.click();
+        t.type("a b c");
+        CHECK(text == "abc");
+    }
+
+    TEST_CASE("commit_on_enter reports Enter instead of inserting a newline") {
+        std::string command;
+        auto t = make_typing([&command](nk::context_ref ctx) {
+            return nk::edit(ctx, {.flags = nk::edit_field | nk::edit_flags::commit_on_enter}, command);
+        });
+        t.click();
+        t.type("run");
+        const auto entered = t.key(NK_KEY_ENTER);
+        CHECK(entered.committed);
+        CHECK(command == "run");
+        CHECK(t.frame(no_input).focused); // Nuklear keeps the keyboard on the field
+        t.f.run(no_input, [](nk::context_ref ctx) { nk::edit_unfocus(ctx); });
+        CHECK_FALSE(t.frame(no_input).focused);
+    }
+
+    TEST_CASE("focus = true gives a field the keyboard without a click") {
+        std::string text;
+        bool focus = true;
+        auto t = make_typing([&](nk::context_ref ctx) { return nk::edit(ctx, {.focus = focus}, text); });
+        focus = false;
+        t.type("hi");
+        CHECK(text == "hi");
+    }
+
+    // =========================================================================
+    // Password fields
+    // =========================================================================
+
+    TEST_CASE("unmask: one deleted range and/or one inserted run") {
+        using nk::detail::unmask;
+        using state = nk::detail::edit_focus_state;
+        // append at the end: cursor at 2 before
+        CHECK(unmask("ab", "**c", state{true, 2, 2, 2}, state{true, 3, 3, 3}) == "abc");
+        // insert in the middle, and a typed '*' is kept
+        CHECK(unmask("ab", "*x**", state{true, 1, 1, 1}, state{true, 3, 3, 3}) == "ax*b");
+        // backspace in the middle: cursor 2 -> 1
+        CHECK(unmask("abc", "**", state{true, 2, 2, 2}, state{true, 1, 1, 1}) == "ac");
+        // delete key: cursor stays at 0
+        CHECK(unmask("abc", "**", state{true, 0, 0, 0}, state{true, 0, 0, 0}) == "bc");
+        // replace a selection [1, 3) with "z"
+        CHECK(unmask("abcd", "*z*", state{true, 3, 1, 3}, state{true, 2, 2, 2}) == "azd");
+        // multi-byte characters
+        CHECK(unmask("\xC3\xA9t\xC3\xA9", "**\xE2\x82\xAC*", state{true, 2, 2, 2}, state{true, 3, 3, 3}) ==
+              "\xC3\xA9t\xE2\x82\xAC\xC3\xA9");
+        // an insertion away from the cursor can't be explained: dropped
+        CHECK_FALSE(unmask("ab", "x**", state{true, 2, 2, 2}, state{true, 1, 1, 1}).has_value());
+    }
+
+    TEST_CASE("a password field shows stars and keeps the real text") {
+        std::string secret;
+        auto t = make_typing([&secret](nk::context_ref ctx) { return nk::edit(ctx, {.password = true}, secret); });
+        t.click();
+        t.type("pa*");
+        CHECK(secret == "pa*");
+        t.frame(no_input);
+        CHECK(t.f.drew("***"));
+        CHECK_FALSE(t.f.drew("pa*"));
+
+        CHECK(t.key(NK_KEY_BACKSPACE).changed);
+        CHECK(secret == "pa");
+
+        t.key(NK_KEY_TEXT_SELECT_ALL);
+        t.type("new");
+        CHECK(secret == "new");
+    }
+
+    // =========================================================================
+    // Fixed buffers
+    // =========================================================================
+
+    TEST_CASE("a char array: typing stays null-terminated and stops at N - 1 bytes") {
+        char name[6] = "ab";
+        auto t = make_typing([&name](nk::context_ref ctx) { return nk::edit(ctx, name); });
+        t.click();
+        CHECK(t.type("cd").changed);
+        CHECK(std::strcmp(name, "abcd") == 0);
+        t.type("efgh");
+        CHECK(std::strcmp(name, "abcde") == 0); // 5 bytes + the terminator
+        t.key(NK_KEY_BACKSPACE);
+        CHECK(std::strcmp(name, "abcd") == 0);
+    }
+
+    TEST_CASE("a std::array, with max_length below its size") {
+        std::array<char, 16> code{};
+        auto t = make_typing([&code](nk::context_ref ctx) {
+            return nk::edit(ctx, {.filter = nk::filter::hex, .max_length = 4}, code);
+        });
+        t.click();
+        t.type("12zz3456");
+        CHECK(std::strcmp(code.data(), "1234") == 0);
+    }
+
+    TEST_CASE("a span with a separate length: nothing is written past the text, no terminator") {
+        std::array<char, 8> storage{};
+        storage.fill('#');
+        std::size_t length = 0;
+        auto t = make_typing([&](nk::context_ref ctx) { return nk::edit(ctx, std::span<char>(storage), length); });
+        t.click();
+        t.type("abcdefghij");
+        CHECK(length == 7); // size - 1: Nuklear keeps one byte spare
+        CHECK(std::string_view(storage.data(), length) == "abcdefg");
+    }
+
+    TEST_CASE("a password field over a char array") {
+        char secret[16] = "";
+        auto t = make_typing([&secret](nk::context_ref ctx) { return nk::edit(ctx, {.password = true}, secret); });
+        t.click();
+        t.type("hunter2");
+        CHECK(std::strcmp(secret, "hunter2") == 0);
+        t.frame(no_input);
+        CHECK(t.f.drew("*******"));
+        t.key(NK_KEY_BACKSPACE);
+        CHECK(std::strcmp(secret, "hunter") == 0);
+    }
+
+    // =========================================================================
+    // nk::text_editor
+    // =========================================================================
+
+    TEST_CASE("text_editor: text from code and from typing, and undo") {
+        nk::text_editor editor{"hello"};
+        CHECK(editor.text() == "hello");
+        editor.set_text("start");
+        CHECK(editor.text() == "start");
+
+        auto t = make_typing([&editor](nk::context_ref ctx) { return nk::edit(ctx, editor); });
+        t.click();
+        t.key(NK_KEY_TEXT_END);
+        const auto typed = t.type("!");
+        CHECK(typed.changed);
+        CHECK(editor.text() == "start!");
+
+        editor.undo();
+        CHECK(editor.text() == "start");
+        editor.redo();
+        CHECK(editor.text() == "start!");
+
+        editor.select_all();
+        CHECK(editor.cut());
+        CHECK(editor.text().empty());
+        CHECK(editor.paste("again"));
+        CHECK(editor.text() == "again");
+    }
+}

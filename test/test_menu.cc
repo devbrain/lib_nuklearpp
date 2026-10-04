@@ -66,10 +66,9 @@ TEST_SUITE("nuklearpp_menu") {
         struct nk_rect header{};
         struct nk_rect item{};
         bool open = false;
-        nk::button_result result;
+        bool fired = false; // on whichever frame of a click the item fires (press or release, per the build)
         auto body = [&](nk::context_ref ctx) {
             open = false;
-            result = {};
             nk_menubar(ctx) {
                 nk_row(ctx, 25, 1) {
                     header = nk::next_widget_bounds(ctx);
@@ -77,7 +76,7 @@ TEST_SUITE("nuklearpp_menu") {
                         open = true;
                         nk_row(ctx, 25, 1) {
                             item = nk::next_widget_bounds(ctx);
-                            result = nk::menu_item(ctx, "Open ", 1);
+                            fired = fired || nk::menu_item(ctx, "Open ", 1).clicked;
                         }
                     }
                 }
@@ -89,8 +88,9 @@ TEST_SUITE("nuklearpp_menu") {
         CHECK(open);
         CHECK(f.drew("Open 1"));
 
+        fired = false;
         click(f, item, body);
-        CHECK(result.clicked); // on the release frame
+        CHECK(fired);
         f.run(no_input, body);
         CHECK_FALSE(open);
     }

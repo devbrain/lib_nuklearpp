@@ -2,9 +2,8 @@
  * @file main.cc
  * @brief Widget gallery: Nuklear's official overview demo (demo/common/overview.c, v4.13.3) ported to nuklearpp
  *
- * The sections follow overview.c. Not ported yet, because text editing isn't wrapped yet: Widgets / Input.
- * Stand-ins: Layout / Tree uses plain selectables (no symbol selectables yet); the custom tooltip's text is fixed
- * (no text editing yet).
+ * The sections follow overview.c, all of them ported. One stand-in: Layout / Tree uses plain selectables (no
+ * symbol selectables yet).
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -117,6 +116,14 @@ namespace {
         bool show_markers{true};
         std::optional<std::size_t> line_index{};
         std::optional<std::size_t> column_index{};
+
+        // Widgets / Input
+        std::array<std::string, 6> input_texts{};
+        std::string password;
+        std::string field;
+        std::string field2;
+        std::string box;
+        std::string submit;
 
         // Widgets / Inactive
         bool inactive{true};
@@ -588,6 +595,49 @@ namespace {
         }
     }
 
+    void input_section_widgets(nk::context_ref ctx, AppState& app) {
+        nk_tree(ctx, nk::tree_kind::node, "Input") {
+            constexpr std::size_t field_length = 63;
+            nk_grid(ctx, 25, nk::px(120), nk::px(150)) {
+                const std::array<std::pair<const char*, nk_plugin_filter>, 6> fields{{
+                    {"Default:", nk::filter::any}, {"Int:", nk::filter::decimal}, {"Float:", nk::filter::floating},
+                    {"Hex:", nk::filter::hex}, {"Octal:", nk::filter::oct}, {"Binary:", nk::filter::binary},
+                }};
+                for (std::size_t i = 0; i < fields.size(); ++i) {
+                    nk::label(ctx, fields[i].first);
+                    nk::edit(ctx, {.flags = nk::edit_simple, .filter = fields[i].second, .max_length = field_length},
+                             app.input_texts[i]);
+                }
+
+                nk::label(ctx, "Password:");
+                nk::edit(ctx, {.max_length = field_length, .password = true}, app.password);
+
+                nk::label(ctx, "Field:");
+                nk::edit(ctx, {.max_length = field_length}, app.field);
+
+                nk::label(ctx, "Field 2:");
+                nk::edit(ctx, {.flags = nk::edit_flags::selectable | nk::edit_flags::clipboard,
+                               .max_length = field_length}, app.field2);
+
+                nk::label(ctx, "Box:");
+            }
+            nk_row(ctx, 180, 1, 278.0f) {
+                nk::edit(ctx, {.flags = nk::edit_box, .max_length = 511}, app.box);
+            }
+
+            nk_row(ctx, 25, nk::px(120), nk::px(150)) {
+                const auto submit = nk::edit(ctx, {.flags = nk::edit_field | nk::edit_flags::commit_on_enter,
+                                                   .filter = nk::filter::ascii, .max_length = field_length},
+                                             app.submit);
+                if (nk::button(ctx, "Submit") || submit.committed) {
+                    app.box += app.submit;
+                    app.box += '\n';
+                    app.submit.clear();
+                }
+            }
+        }
+    }
+
     void rule_section(nk::context_ref ctx) {
         nk_tree(ctx, nk::tree_kind::node, "Horizontal Rule") {
             nk_row(ctx, 12, 1) {
@@ -655,6 +705,7 @@ namespace {
             inactive_section(ctx, app);
             selectable_section(ctx, app);
             combo_section(ctx, app);
+            input_section_widgets(ctx, app);
             rule_section(ctx);
         }
     }
@@ -820,6 +871,10 @@ namespace {
             // Custom tooltip editor
             nk_row(ctx, 1, 1) {
                 nk::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
+            }
+            nk_row(ctx, 30, 2) {
+                nk::label(ctx, "custom tooltip text:");
+                nk::edit(ctx, {.max_length = 63}, app.custom_text);
             }
             nk_row(ctx, 30, 1) {
                 using nk::tooltip_anchor;

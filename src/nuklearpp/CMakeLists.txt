@@ -65,6 +65,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/chart.hh
         ${PROJECT_ROOT}/include/nuklearpp/color_picker.hh
         ${PROJECT_ROOT}/include/nuklearpp/rule.hh
+        ${PROJECT_ROOT}/include/nuklearpp/edit.hh
     PRIVATE
         nuklearpp.cc
         nuklear_impl.c
