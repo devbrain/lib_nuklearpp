@@ -1,0 +1,196 @@
+/**
+ * @file test_chart.cc
+ * @brief Unit tests for nk::chart, nk::lines and nk::columns
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/chart.hh>
+
+#include "widget_frames.hh"
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+using test_support::frames;
+using test_support::no_input;
+
+namespace {
+    /// The drawing area of a chart in `bounds` (the cell minus the chart padding)
+    struct nk_rect chart_area(const nk_context& ctx, struct nk_rect bounds) {
+        const struct nk_vec2 p = ctx.style.chart.padding;
+        return nk_rect(bounds.x + p.x, bounds.y + p.y, bounds.w - 2 * p.x, bounds.h - 2 * p.y);
+    }
+
+    /// The center of column `i` of `count` full-height columns
+    struct nk_vec2 column_center(const nk_context& ctx, struct nk_rect bounds, int i, int count) {
+        const struct nk_rect a = chart_area(ctx, bounds);
+        const float w = (a.w - static_cast<float>(count - 1)) / static_cast<float>(count);
+        return nk_vec2(a.x + static_cast<float>(i) * (w + 1) + w / 2, a.y + a.h / 2);
+    }
+
+    auto mouse_at(struct nk_vec2 p) {
+        return [p](nk_context* c) { nk_input_motion(c, static_cast<int>(p.x), static_cast<int>(p.y)); };
+    }
+
+    std::vector<struct nk_rect> fills_of(nk_context& ctx, struct nk_color color) {
+        std::vector<struct nk_rect> rects;
+        const struct nk_command* cmd = nullptr;
+        nk_foreach(cmd, &ctx) {
+            if (cmd->type == NK_COMMAND_RECT_FILLED) {
+                const auto* r = reinterpret_cast<const struct nk_command_rect_filled*>(cmd);
+                if (r->color.r == color.r && r->color.g == color.g && r->color.b == color.b) {
+                    rects.push_back(nk_rect(r->x, r->y, r->w, r->h));
+                }
+            }
+        }
+        return rects;
+    }
+
+    // Runs one frame and returns the column fills of `color` before the frame is cleared
+    template<typename Body>
+    std::vector<struct nk_rect> draw_fills(frames& f, struct nk_color color, Body&& body) {
+        nk_input_begin(&f.ctx);
+        nk_input_end(&f.ctx);
+        if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
+            body(nk::context_ref(&f.ctx));
+        }
+        nk_end(&f.ctx);
+        auto rects = fills_of(f.ctx, color);
+        nk_clear(&f.ctx);
+        return rects;
+    }
+
+    constexpr std::array<float, 4> full{1.0f, 1.0f, 1.0f, 1.0f};
+}
+
+TEST_SUITE("nuklearpp_chart") {
+
+    TEST_CASE("columns draw one bar per value in the series color, clamped to the cell") {
+        frames f;
+        const struct nk_color red = nk_rgb(200, 10, 10);
+        nk::chart_result r;
+        const std::array<float, 4> values{0.5f, 1.0f, 3.0f, -2.0f}; // 3 and -2 are outside 0..1
+        const auto bars = draw_fills(f, red, [&](nk::context_ref ctx) {
+            nk_row(ctx, 100, 1) {
+                r = nk::chart(ctx, nk::columns(values, {.min = 0, .max = 1, .color = red, .highlight = red}));
+            }
+        });
+        REQUIRE(bars.size() == 3); // -2 is clamped to 0: an empty bar, which Nuklear doesn't draw
+        for (const auto& bar : bars) {
+            CHECK(bar.y >= r.bounds.y);
+            CHECK(bar.y + bar.h <= r.bounds.y + r.bounds.h + 0.5f);
+        }
+        CHECK(bars[1].h > bars[0].h);                         // 1.0 is taller than 0.5
+        CHECK(bars[2].h == doctest::Approx(bars[1].h));       // 3 is clamped to the max, 1
+    }
+
+    TEST_CASE("the hovered column, and a click on it") {
+        frames f;
+        nk::chart_result r;
+        auto body = [&](nk::context_ref ctx) {
+            nk_row(ctx, 100, 1) { r = nk::chart(ctx, nk::columns(full, {.min = 0, .max = 1})); }
+        };
+        f.run(no_input, body);
+        const struct nk_vec2 c2 = column_center(f.ctx, r.bounds, 2, 4);
+
+        f.run(mouse_at(c2), body);
+        REQUIRE(r.hovered);
+        CHECK(r.hovered->series == 0);
+        CHECK(r.hovered->index == 2);
+        CHECK(r.hovered->value == doctest::Approx(1.0f));
+        CHECK_FALSE(r.clicked);
+
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(c2.x), static_cast<int>(c2.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(c2.x), static_cast<int>(c2.y), nk_true);
+        }, body);
+        const auto pressed = r;
+        f.run([&](nk_context* c) {
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(c2.x), static_cast<int>(c2.y), nk_false);
+        }, body);
+        const auto released = r;
+#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
+        CHECK_FALSE(pressed.clicked);
+        REQUIRE(released.clicked);
+        CHECK(released.clicked->index == 2);
+        CHECK(static_cast<bool>(released));
+#else
+        REQUIRE(pressed.clicked);
+        CHECK(pressed.clicked->index == 2);
+        CHECK_FALSE(released.clicked);
+#endif
+    }
+
+    TEST_CASE("a line point is hovered near it; a function series equals a range series") {
+        frames f;
+        nk::chart_result from_range;
+        nk::chart_result from_function;
+        const std::array<float, 4> values{0.0f, 0.5f, 1.0f, 0.25f};
+        auto body = [&](nk::context_ref ctx) {
+            nk_row(ctx, 100, 1) { from_range = nk::chart(ctx, nk::lines(values, {.min = 0, .max = 1})); }
+            nk_row(ctx, 100, 1) {
+                from_function = nk::chart(ctx, nk::lines(4, [&values](std::size_t i) { return values[i]; },
+                                                         {.min = 0, .max = 1}));
+            }
+        };
+        f.run(no_input, body);
+        // point 1: x at one step, y at half height
+        const struct nk_rect a = chart_area(f.ctx, from_range.bounds);
+        f.run(mouse_at(nk_vec2(a.x + a.w / 4, a.y + a.h / 2)), body);
+        REQUIRE(from_range.hovered);
+        CHECK(from_range.hovered->index == 1);
+        CHECK(from_range.hovered->value == doctest::Approx(0.5f));
+        CHECK_FALSE(from_function.hovered);
+
+        const struct nk_rect b = chart_area(f.ctx, from_function.bounds);
+        f.run(mouse_at(nk_vec2(b.x + b.w / 4, b.y + b.h / 2)), body);
+        REQUIRE(from_function.hovered);
+        CHECK(from_function.hovered->index == 1);
+    }
+
+    TEST_CASE("several series: the hover names its series") {
+        frames f;
+        nk::chart_result r;
+        auto body = [&](nk::context_ref ctx) {
+            nk_row(ctx, 100, 1) {
+                r = nk::chart(ctx, nk::lines(std::array{0.0f, 0.0f}, {.min = 0, .max = 1}),
+                              nk::columns(full, {.min = 0, .max = 1}));
+            }
+        };
+        f.run(no_input, body);
+        f.run(mouse_at(column_center(f.ctx, r.bounds, 3, 4)), body);
+        REQUIRE(r.hovered);
+        CHECK(r.hovered->series == 1);
+        CHECK(r.hovered->index == 3);
+    }
+
+    TEST_CASE("the scale comes from the data; columns grow from 0, and a flat series still draws") {
+        frames f;
+        const struct nk_color green = nk_rgb(10, 200, 10);
+        const std::vector<int> flat{2, 2, 2};
+        const auto bars = draw_fills(f, green, [&](nk::context_ref ctx) {
+            nk_row(ctx, 100, 1) { nk::chart(ctx, nk::columns(flat, {.color = green, .highlight = green})); }
+        });
+        REQUIRE(bars.size() == 3);
+        for (const auto& bar : bars) {
+            CHECK(std::isfinite(bar.h));
+            CHECK(bar.h == doctest::Approx(bars[0].h)); // all full height: the scale is 0..2
+        }
+    }
+
+    TEST_CASE("markers is set for the chart only") {
+        frames f;
+        const nk_bool before = f.ctx.style.chart.show_markers;
+        nk_bool during = before;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_row(ctx, 100, 1) {
+                nk::chart(ctx, {.markers = !before}, nk::lines(full));
+                during = !before; // the override is restored by the time the call returns
+            }
+        });
+        CHECK(f.ctx.style.chart.show_markers == before);
+        CHECK(during != before);
+    }
+}

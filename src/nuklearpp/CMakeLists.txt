@@ -62,6 +62,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/menu.hh
         ${PROJECT_ROOT}/include/nuklearpp/popup.hh
         ${PROJECT_ROOT}/include/nuklearpp/combo.hh
+        ${PROJECT_ROOT}/include/nuklearpp/chart.hh
     PRIVATE
         nuklearpp.cc
         nuklear_impl.c

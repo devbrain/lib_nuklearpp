@@ -72,6 +72,10 @@ namespace nk {
 
                 [[nodiscard]] constexpr bool is_set() const noexcept { return m_set; }
 
+                [[nodiscard]] constexpr struct nk_color value_or(struct nk_color fallback) const noexcept {
+                    return m_set ? m_color : fallback;
+                }
+
                 [[nodiscard]] struct nk_color resolve(const nk_context* ctx) const noexcept {
                     return m_set ? m_color : ctx->style.text.color;
                 }

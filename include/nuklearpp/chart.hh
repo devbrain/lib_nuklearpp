@@ -1,0 +1,271 @@
+//
+// Created by igor on 04/10/2026.
+//
+
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <concepts>
+#include <cstddef>
+#include <iterator>
+#include <limits>
+#include <optional>
+#include <ranges>
+#include <type_traits>
+#include <utility>
+
+#include <failsafe/enforce.hh>
+#include <nuklearpp/context.hh>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/style.hh>
+
+namespace nk {
+    /// How a series is drawn
+    enum class chart_kind {
+        lines   = NK_CHART_LINES,
+        columns = NK_CHART_COLUMN
+    };
+
+    /// Options of one series: `nk::lines(values, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255)})`
+    struct series_options {
+        std::optional <float> min{};     ///< bottom of the scale; default: the smallest value (0 or less for columns)
+        std::optional <float> max{};     ///< top of the scale; default: the largest value (0 or more for columns)
+        detail::text_color color{};      ///< default: the style's chart color
+        detail::text_color highlight{};  ///< the hovered point; default: the style's selected color
+    };
+
+    namespace detail {
+        /// Values of a series from a random-access range of numbers
+        template<typename Range>
+        struct range_values {
+            const Range* range;
+
+            [[nodiscard]] std::size_t size() const {
+                return static_cast <std::size_t>(std::ranges::size(*range));
+            }
+
+            [[nodiscard]] float at(std::size_t i) const {
+                const auto first = std::ranges::begin(*range);
+                return static_cast <float>(first[static_cast <std::ranges::range_difference_t <const Range>>(i)]);
+            }
+        };
+
+        /// Values of a series from a function of the index
+        template<typename Function>
+        struct function_values {
+            std::size_t count;
+            Function function;
+
+            [[nodiscard]] std::size_t size() const { return count; }
+
+            [[nodiscard]] float at(std::size_t i) const { return static_cast <float>(function(i)); }
+        };
+
+        template<typename Range>
+        concept number_range = std::ranges::random_access_range <const Range> &&
+                               std::ranges::sized_range <const Range> &&
+                               std::is_arithmetic_v <std::ranges::range_value_t <const Range>>;
+
+        template<typename Function>
+        concept value_function = std::invocable <const Function&, std::size_t> &&
+                                 std::is_arithmetic_v <std::invoke_result_t <const Function&, std::size_t>>;
+    }
+
+    /// One series of a chart; made by nk::lines and nk::columns
+    template<typename Values>
+    struct chart_series {
+        chart_kind kind;
+        Values values;
+        series_options options;
+    };
+
+    /// A line series from any random-access range of numbers
+    template<detail::number_range Range>
+    [[nodiscard]] chart_series <detail::range_values <Range>> lines(const Range& values, series_options options = {}) {
+        return {chart_kind::lines, {&values}, options};
+    }
+
+    /// A line series of `count` points from `value(i)`
+    template<detail::value_function Function>
+    [[nodiscard]] chart_series <detail::function_values <Function>> lines(std::size_t count, Function value,
+                                                                         series_options options = {}) {
+        return {chart_kind::lines, {count, std::move(value)}, options};
+    }
+
+    /// A column series from any random-access range of numbers
+    template<detail::number_range Range>
+    [[nodiscard]] chart_series <detail::range_values <Range>> columns(const Range& values, series_options options = {}) {
+        return {chart_kind::columns, {&values}, options};
+    }
+
+    /// A column series of `count` points from `value(i)`
+    template<detail::value_function Function>
+    [[nodiscard]] chart_series <detail::function_values <Function>> columns(std::size_t count, Function value,
+                                                                           series_options options = {}) {
+        return {chart_kind::columns, {count, std::move(value)}, options};
+    }
+
+    /// A point of a chart: which series, which index, and its value
+    struct chart_point {
+        std::size_t series;
+        std::size_t index;
+        float value;
+    };
+
+    /// What happened to a chart this frame. Tests as "a point was clicked".
+    struct chart_result {
+        std::optional <chart_point> hovered{}; ///< the point under the mouse
+        std::optional <chart_point> clicked{}; ///< the point clicked this frame (following the button trigger)
+        struct nk_rect bounds{};               ///< the chart's cell
+
+        [[nodiscard]] constexpr explicit operator bool() const noexcept {
+            return clicked.has_value();
+        }
+    };
+
+    /// Options of nk::chart
+    struct chart_options {
+        std::optional <bool> markers{}; ///< draw markers on line points; default: the style's (style.chart.show_markers)
+    };
+
+    namespace detail {
+        template<typename T>
+        inline constexpr bool is_chart_series_v = false;
+
+        template<typename Values>
+        inline constexpr bool is_chart_series_v <chart_series <Values>> = true;
+
+        /// The scale of a series: the given min/max, or the data's; a flat range is widened to avoid dividing by 0.
+        /// Nuklear draws columns from a zero baseline (their height is value / range), so a column scale includes 0.
+        template<typename Values>
+        [[nodiscard]] std::pair <float, float> series_range(const chart_series <Values>& s) {
+            const bool columns = s.kind == chart_kind::columns;
+            float low = columns ? 0.0f : std::numeric_limits <float>::max();
+            float high = columns ? 0.0f : std::numeric_limits <float>::lowest();
+            if (!s.options.min || !s.options.max) {
+                for (std::size_t i = 0; i < s.values.size(); ++i) {
+                    const float v = s.values.at(i);
+                    low = std::min(low, v);
+                    high = std::max(high, v);
+                }
+            }
+            const float min = s.options.min.value_or(low);
+            float max = s.options.max.value_or(high);
+            DEBUG_ENFORCE(min <= max && "nk::chart: a series' min must not exceed its max");
+            DEBUG_ENFORCE((!columns || min <= 0.0f) &&
+                          "nk::chart: columns grow from 0, so their min must be 0 or less (Nuklear draws them wrong otherwise)");
+            if (!(max - min > 0.0f)) {
+                max = min + 1.0f;
+            }
+            return {min, max};
+        }
+
+        /// True if a click on a point happened this frame, following the build's button trigger
+        [[nodiscard]] inline bool chart_click(const nk_context* ctx, struct nk_rect bounds) {
+            const struct nk_input* in = &ctx->input;
+#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
+            return nk_input_is_mouse_released(in, NK_BUTTON_LEFT) &&
+                   nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, bounds);
+#else
+            (void)bounds;
+            return nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT);
+#endif
+        }
+
+        template<typename Values>
+        void push_series(nk_context* native, const chart_series <Values>& s, int slot, float min, float max,
+                         chart_result& out, struct nk_rect bounds) {
+            for (std::size_t i = 0; i < s.values.size(); ++i) {
+                const float value = s.values.at(i);
+                const nk_flags flags = nk_chart_push_slot(native, std::clamp(value, min, max), slot);
+                if ((flags & NK_CHART_HOVERING) != 0) {
+                    const chart_point point{static_cast <std::size_t>(slot), i, value};
+                    if (!out.hovered) {
+                        out.hovered = point;
+                    }
+                    if (!out.clicked && chart_click(native, bounds)) {
+                        out.clicked = point;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @brief A chart of 1 to 4 series in the next cell; reports the point under the mouse and the point clicked.
+     *
+     * @code
+     * const auto r = nk::chart(ctx, nk::columns(values),
+     *                               nk::lines(32, [](std::size_t i) { return std::cos(0.2 * i); }, {.min = -1, .max = 1}));
+     * if (r.hovered) nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered->value, 2));
+     * if (r) app.selected = r.clicked->index;
+     * @endcode
+     *
+     * - Each series has its own number of points (the x step) and scale (min/max, from the data unless given).
+     *   Values outside the scale are clamped, so nothing is drawn outside the cell. Columns grow from 0: their
+     *   scale always includes it.
+     * - A line point is hovered within a few pixels of it, a column over its whole bar. Clicks follow the button
+     *   trigger (release by default) for both.
+     */
+    template<typename... Series>
+        requires (sizeof...(Series) > 0) && (detail::is_chart_series_v <Series> && ...)
+    chart_result chart(context_ref ctx, const chart_options& options, const Series&... series) {
+        static_assert(sizeof...(Series) <= NK_CHART_MAX_SLOT, "nk::chart: at most NK_CHART_MAX_SLOT (4) series");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::chart must be used inside a window or group");
+        DEBUG_ENFORCE(((series.values.size() > 0 &&
+                        series.values.size() <= static_cast <std::size_t>(std::numeric_limits <int>::max())) && ...) &&
+                      "nk::chart: every series needs at least one point");
+
+        nk_context* native = ctx.native();
+        chart_result outcome;
+        outcome.bounds = next_widget_bounds(ctx);
+
+        style_scope markers;
+        if (options.markers) {
+            markers.set(native->style.chart.show_markers, *options.markers);
+        }
+
+        const std::array ranges{detail::series_range(series)...};
+        const struct nk_color default_color = native->style.chart.color;
+        const struct nk_color default_highlight = native->style.chart.selected_color;
+
+        int slot = 0;
+        bool begun = false;
+        const auto add = [&](const auto& s) {
+            const auto [min, max] = ranges[static_cast <std::size_t>(slot)];
+            const auto kind = static_cast <nk_chart_type>(s.kind);
+            const auto count = static_cast <int>(s.values.size());
+            const struct nk_color color = s.options.color.value_or(default_color);
+            const struct nk_color highlight = s.options.highlight.value_or(default_highlight);
+            if (slot == 0) {
+                begun = nk_chart_begin_colored(native, kind, color, highlight, count, min, max) != 0;
+            } else if (begun) {
+                nk_chart_add_slot_colored(native, kind, color, highlight, count, min, max);
+            }
+            ++slot;
+        };
+        (add(series), ...);
+        if (!begun) {
+            return outcome; // clipped out of view
+        }
+
+        slot = 0;
+        const auto push = [&](const auto& s) {
+            const auto [min, max] = ranges[static_cast <std::size_t>(slot)];
+            detail::push_series(native, s, slot, min, max, outcome, outcome.bounds);
+            ++slot;
+        };
+        (push(series), ...);
+        nk_chart_end(native);
+        return outcome;
+    }
+
+    /// nk::chart with the default options
+    template<typename... Series>
+        requires (sizeof...(Series) > 0) && (detail::is_chart_series_v <Series> && ...)
+    chart_result chart(context_ref ctx, const Series&... series) {
+        return chart(ctx, chart_options{}, series...);
+    }
+}

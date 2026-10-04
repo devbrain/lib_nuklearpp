@@ -3,10 +3,9 @@
  * @brief Widget gallery: Nuklear's official overview demo (demo/common/overview.c, v4.13.3) ported to nuklearpp
  *
  * The sections follow overview.c. Not ported yet, because their widgets aren't wrapped yet: Widgets / Input
- * (text editing), Widgets / Horizontal Rule, Chart. Stand-ins: Layout / Tree uses plain selectables (no symbol
- * selectables yet); the menubar's CHART section, the chart combo and Layout / Notebook show placeholders instead
- * of charts; the complex color combo has no color picker yet; the custom tooltip's text is fixed (no text editing
- * yet).
+ * (text editing), Widgets / Horizontal Rule. Stand-ins: Layout / Tree uses plain selectables (no symbol
+ * selectables yet); the complex color combo has no color picker yet; the custom tooltip's text is fixed (no text
+ * editing yet).
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -24,6 +23,7 @@
 #include <ctime>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -33,6 +33,14 @@ namespace {
     enum class color_mode { rgb, hsv };
 
     constexpr std::array<const char*, 5> weapons{"Fist", "Pistol", "Shotgun", "Plasma", "BFG"};
+
+    /// The angle step of overview.c's sine and cosine charts: 32 points over a full turn
+    constexpr float chart_step = 2.0f * 3.141592654f / 32.0f;
+
+    [[nodiscard]] float sine_at(std::size_t i) { return std::sin(static_cast<float>(i) * chart_step); }
+    [[nodiscard]] float cosine_at(std::size_t i) { return std::cos(static_cast<float>(i) * chart_step); }
+    [[nodiscard]] float abs_sine_at(std::size_t i) { return std::abs(sine_at(i)); }
+    [[nodiscard]] float abs_cosine_at(std::size_t i) { return std::abs(cosine_at(i)); }
 
     struct AppState {
         SDL_Window* window{nullptr};
@@ -105,6 +113,11 @@ namespace {
         bool date_selected{false};
         std::tm sel_time{};
         std::tm sel_date{};
+
+        // Chart
+        bool show_markers{true};
+        std::optional<std::size_t> line_index{};
+        std::optional<std::size_t> column_index{};
 
         // Widgets / Inactive
         bool inactive{true};
@@ -211,8 +224,10 @@ namespace {
                         items({"About", "Options", "Customize"});
                     });
                     accordion_section(ctx, app.advanced, menu_section::chart, "CHART", [&] {
+                        static constexpr std::array values{26.0f, 13.0f, 30.0f, 15.0f, 25.0f, 10.0f,
+                                                           20.0f, 40.0f, 12.0f, 8.0f, 22.0f, 28.0f};
                         nk_row(ctx, 150, 1) {
-                            nk::label_wrap(ctx, "A column chart: shown here once charts are wrapped");
+                            nk::chart(ctx, nk::columns(values, {.min = 0, .max = 50}));
                         }
                     });
                 }
@@ -542,8 +557,13 @@ namespace {
 
                 // a value picked from a chart
                 nk_dropdown(ctx, {200, 250}, nk::fixed(app.chart_selection, 1)) {
+                    static constexpr std::array values{26.0f, 13.0f, 30.0f, 15.0f, 25.0f, 10.0f, 20.0f,
+                                                       40.0f, 12.0f, 8.0f, 22.0f, 28.0f, 5.0f};
                     nk_row(ctx, 150, 1) {
-                        nk::label_wrap(ctx, "A column chart to click a value from: shown here once charts are wrapped");
+                        if (const auto r = nk::chart(ctx, nk::columns(values, {.min = 0, .max = 50}))) {
+                            app.chart_selection = r.clicked->value;
+                            nk::menu_close(ctx);
+                        }
                     }
                 }
 
@@ -618,6 +638,70 @@ namespace {
             inactive_section(ctx, app);
             selectable_section(ctx, app);
             combo_section(ctx, app);
+        }
+    }
+
+    // =========================================================================
+    // Chart
+    // =========================================================================
+
+    void chart_section(nk::context_ref ctx, AppState& app) {
+        nk_tree(ctx, nk::tree_kind::tab, "Chart") {
+            // Two simple charts, lines and columns; a value under the mouse shows in a tooltip, a click selects it
+            nk_row(ctx, 15, 1) {
+                nk::checkbox(ctx, app.show_markers, "Show markers");
+            }
+            const nk::chart_options options{.markers = app.show_markers};
+            const nk::series_options unit{.min = -1, .max = 1};
+
+            // line chart
+            nk_row(ctx, 100, 1) {
+                const auto r = nk::chart(ctx, options, nk::lines(32, cosine_at, unit));
+                if (r.hovered) {
+                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered->value, 2));
+                }
+                if (r) {
+                    app.line_index = r.clicked->index;
+                }
+            }
+            if (app.line_index) {
+                nk_row(ctx, 20, 1) {
+                    nk::label(ctx, "Selected value: ", nk::fixed(cosine_at(*app.line_index), 2));
+                }
+            }
+
+            // column chart
+            nk_row(ctx, 100, 1) {
+                const auto r = nk::chart(ctx, options, nk::columns(32, abs_sine_at, {.min = 0, .max = 1}));
+                if (r.hovered) {
+                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered->value, 2));
+                }
+                if (r) {
+                    app.column_index = r.clicked->index;
+                }
+            }
+            if (app.column_index) {
+                nk_row(ctx, 20, 1) {
+                    nk::label(ctx, "Selected value: ", nk::fixed(abs_sine_at(*app.column_index), 2));
+                }
+            }
+
+            // mixed chart
+            nk_row(ctx, 100, 1) {
+                nk::chart(ctx, options, nk::columns(32, abs_sine_at, {.min = 0, .max = 1}),
+                          nk::lines(32, cosine_at, unit), nk::lines(32, sine_at, unit));
+            }
+
+            // mixed colored chart
+            nk_row(ctx, 100, 1) {
+                nk::chart(ctx, options,
+                          nk::lines(32, abs_sine_at, {.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
+                                                      .highlight = nk_rgb(150, 0, 0)}),
+                          nk::lines(32, cosine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
+                                                    .highlight = nk_rgb(0, 0, 150)}),
+                          nk::lines(32, sine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 255, 0),
+                                                  .highlight = nk_rgb(0, 150, 0)}));
+            }
         }
     }
 
@@ -887,8 +971,25 @@ namespace {
             nk_row(ctx, 140, 1) {
                 nk_group(ctx, "Notebook", nk::group_flags::border) {
                     nk::style_override normal_spacing(style.window.spacing, spacing);
+                    const nk::series_options red{.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
+                                                 .highlight = nk_rgb(150, 0, 0)};
+                    const nk::series_options blue{.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
+                                                  .highlight = nk_rgb(0, 0, 150)};
+                    const nk::series_options green{.min = 0, .max = 1, .color = nk_rgb(0, 255, 0),
+                                                   .highlight = nk_rgb(0, 150, 0)};
                     nk_row(ctx, 100, 1) {
-                        nk::label_wrap(ctx, names[app.current_tab], " chart: shown here once charts are wrapped");
+                        switch (app.current_tab) {
+                            case 0:
+                                nk::chart(ctx, nk::lines(32, abs_sine_at, red), nk::lines(32, cosine_at, blue));
+                                break;
+                            case 1:
+                                nk::chart(ctx, nk::columns(32, abs_sine_at, red));
+                                break;
+                            default:
+                                nk::chart(ctx, nk::lines(32, abs_sine_at, red), nk::lines(32, abs_cosine_at, blue),
+                                          nk::columns(32, abs_sine_at, green));
+                                break;
+                        }
                     }
                 }
             }
@@ -1109,6 +1210,7 @@ namespace {
 
             nk::disabled disable_all(ctx, app.disable_widgets);
             widgets_section(ctx, app);
+            chart_section(ctx, app);
             popup_section(ctx, app);
             layout_section(ctx, app);
             input_section(ctx);
