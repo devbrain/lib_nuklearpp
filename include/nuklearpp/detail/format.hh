@@ -16,15 +16,15 @@
 #include <failsafe/detail/string_utils.hh>
 #include <nuklearpp/detail/string.hh>
 
-namespace nk {
-    /// A number printed with a fixed number of digits after the point; made by nk::fixed
+namespace nkx {
+    /// A number printed with a fixed number of digits after the point; made by nkx::fixed
     struct fixed_value {
         double value;
         int digits;
     };
 
     /**
-     * @brief Prints `value` with `digits` digits after the point: `nk::fixed(40.0f, 1)` is "40.0".
+     * @brief Prints `value` with `digits` digits after the point: `nkx::fixed(40.0f, 1)` is "40.0".
      *
      * Without it, floats use the stream default: 6 significant digits, switching to scientific notation
      * for large values ("1.23457e+06").
@@ -49,7 +49,7 @@ namespace nk {
     }
 }
 
-namespace nk::detail {
+namespace nkx::detail {
     /// The stream behind format_text: one per thread, reused so formatting doesn't allocate once it has grown
     [[nodiscard]] inline std::ostringstream& text_stream() {
         thread_local std::ostringstream stream;

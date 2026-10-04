@@ -5,7 +5,7 @@
 #include <nuklearpp/allocator/simple_allocator.hh>
 #include <new>
 
-namespace nk {
+namespace nkx {
 
     void* simple_allocator::allocate(std::size_t bytes, std::size_t alignment) {
         return ::operator new(bytes, std::align_val_t{alignment}, std::nothrow);
@@ -15,4 +15,4 @@ namespace nk {
         ::operator delete(ptr, bytes, std::align_val_t{alignment});
     }
 
-} // namespace nk
+} // namespace nkx

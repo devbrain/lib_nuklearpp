@@ -9,8 +9,8 @@
 
 #include <nuklearpp/context.hh>
 
-namespace nk {
-    /// Nuklear's style colors (nk_style_colors): the entries of an nk::color_table
+namespace nkx {
+    /// Nuklear's style colors (nk_style_colors): the entries of an nkx::color_table
     enum class style_color : std::size_t {
         text                         = NK_COLOR_TEXT,
         window                       = NK_COLOR_WINDOW,
@@ -47,8 +47,8 @@ namespace nk {
     };
 
     /**
-     * @brief The 32 colors a whole style is built from, indexed by nk::style_color:
-     * `colors[nk::style_color::button] = nk_rgb(60, 60, 90);`
+     * @brief The 32 colors a whole style is built from, indexed by nkx::style_color:
+     * `colors[nkx::style_color::button] = nk_rgb(60, 60, 90);`
      */
     struct color_table {
         std::array <struct nk_color, NK_COLOR_COUNT> colors{};
@@ -77,7 +77,7 @@ namespace nk {
     };
 
     namespace detail {
-        /// The tables of demo/common/style.c (v4.13.3), in nk::theme order; one line per nk::style_color
+        /// The tables of demo/common/style.c (v4.13.3), in nkx::theme order; one line per nkx::style_color
         inline constexpr std::array <color_table, 10> theme_tables{{
             // standard
             {{{
@@ -432,7 +432,7 @@ namespace nk {
         }};
     }
 
-    /// The color table of a theme, to apply as it is (nk::set_theme) or to change first (nk::set_style_colors)
+    /// The color table of a theme, to apply as it is (nkx::set_theme) or to change first (nkx::set_style_colors)
     [[nodiscard]] constexpr color_table theme_colors(theme t) noexcept {
         return detail::theme_tables[static_cast <std::size_t>(t)];
     }
@@ -442,13 +442,13 @@ namespace nk {
      *
      * Everything is reset, not only colors: rounding, padding, borders and style images return to Nuklear's
      * defaults; only the font is kept. So apply a theme first and your own style changes after it, and not while
-     * an nk::style_scope or nk_style_override is active (it would restore its saved values over the new style).
+     * an nkx::style_scope or nkx_style_override is active (it would restore its saved values over the new style).
      */
     inline void set_style_colors(context_ref ctx, const color_table& colors) {
         nk_style_from_table(ctx.native(), colors.colors.data());
     }
 
-    /// Applies a theme: nk::set_style_colors with its table (theme::standard is nk_style_default)
+    /// Applies a theme: nkx::set_style_colors with its table (theme::standard is nk_style_default)
     inline void set_theme(context_ref ctx, theme t) {
         set_style_colors(ctx, theme_colors(t));
     }

@@ -72,15 +72,15 @@ namespace {
     };
 
     /// Section heading: one line in the accent color
-    void heading(nk::context_ref ctx, const AppState& app, const char* text) {
-        nk_row(ctx, 22, 1) {
-            nk::label(ctx, {.color = app.accent}, text);
+    void heading(nkx::context_ref ctx, const AppState& app, const char* text) {
+        nkx_row(ctx, 22, 1) {
+            nkx::label(ctx, {.color = app.accent}, text);
         }
     }
 
-    constexpr auto window_style = nk::window_flags::border | nk::window_flags::movable |
-                                  nk::window_flags::scalable | nk::window_flags::minimizable |
-                                  nk::window_flags::title;
+    constexpr auto window_style = nkx::window_flags::border | nkx::window_flags::movable |
+                                  nkx::window_flags::scalable | nkx::window_flags::minimizable |
+                                  nkx::window_flags::title;
 
     constexpr std::array<const char*, 4> sections{"General", "Display", "Audio", "Network"};
     constexpr std::array<const char*, 4> section_texts{
@@ -94,87 +94,87 @@ namespace {
     // Rows & widths
     // =========================================================================
 
-    void rows_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Rows & widths", nk_rect(10, 10, 430, 780), window_style); win) {
-            heading(ctx, app, "nk_row(ctx, 25, 3): equal columns");
-            nk_row(ctx, 25, 3) {
-                (void)nk::button(ctx, "One");
-                (void)nk::button(ctx, "Two");
-                (void)nk::button(ctx, "Three");
+    void rows_window(nkx::context_ref ctx, AppState& app) {
+        nkx_window(ctx, "Rows & widths", nk_rect(10, 10, 430, 780), window_style) {
+            heading(ctx, app, "nkx_row(ctx, 25, 3): equal columns");
+            nkx_row(ctx, 25, 3) {
+                (void)nkx::button(ctx, "One");
+                (void)nkx::button(ctx, "Two");
+                (void)nkx::button(ctx, "Three");
             }
 
-            heading(ctx, app, "nk_row(ctx, 2): automatic height");
-            nk_row(ctx, 2) {
-                nk::label(ctx, "left");
-                nk::label(ctx, {.align = nk::align::right}, "right");
+            heading(ctx, app, "nkx_row(ctx, 2): automatic height");
+            nkx_row(ctx, 2) {
+                nkx::label(ctx, "left");
+                nkx::label(ctx, {.align = nkx::align::right}, "right");
             }
 
-            heading(ctx, app, "nk_row(ctx, 25, 3, 80.0f): 80 px columns");
-            nk_row(ctx, 25, 3, 80.0f) {
-                (void)nk::button(ctx, "A");
-                (void)nk::button(ctx, "B");
-                (void)nk::button(ctx, "C");
+            heading(ctx, app, "nkx_row(ctx, 25, 3, 80.0f): 80 px columns");
+            nkx_row(ctx, 25, 3, 80.0f) {
+                (void)nkx::button(ctx, "A");
+                (void)nkx::button(ctx, "B");
+                (void)nkx::button(ctx, "C");
             }
 
-            heading(ctx, app, "nk_width: px, ratio, fill");
-            nk_row(ctx, 25, 3) {
-                nk_width(ctx, nk::px(80)) (void)nk::button(ctx, "px(80)");
-                nk_width(ctx, nk::ratio(0.25f)) (void)nk::button(ctx, "ratio(.25)");
-                nk_width(ctx, nk::fill) (void)nk::button(ctx, "fill");
+            heading(ctx, app, "nkx_width: px, ratio, fill");
+            nkx_row(ctx, 25, 3) {
+                nkx_width(ctx, nkx::px(80)) (void)nkx::button(ctx, "px(80)");
+                nkx_width(ctx, nkx::ratio(0.25f)) (void)nkx::button(ctx, "ratio(.25)");
+                nkx_width(ctx, nkx::fill) (void)nkx::button(ctx, "fill");
             }
 
             heading(ctx, app, "Column list: px(70) | fill | px(50)");
-            nk_row(ctx, 25, nk::px(70), nk::fill, nk::px(50)) {
-                nk::label(ctx, "Volume");
-                nk::slider(ctx, app.volume, 0, 100, 1);
-                nk::label(ctx, {.align = nk::align::right}, nk::fixed(app.volume, 0));
+            nkx_row(ctx, 25, nkx::px(70), nkx::fill, nkx::px(50)) {
+                nkx::label(ctx, "Volume");
+                nkx::slider(ctx, app.volume, 0, 100, 1);
+                nkx::label(ctx, {.align = nkx::align::right}, nkx::fixed(app.volume, 0));
             }
 
             heading(ctx, app, "ratio(.3) | ratio(.2) | fill");
-            nk_row(ctx, 25, nk::ratio(0.3f), nk::ratio(0.2f), nk::fill) {
-                (void)nk::button(ctx, "30%");
-                (void)nk::button(ctx, "20%");
-                (void)nk::button(ctx, "rest");
+            nkx_row(ctx, 25, nkx::ratio(0.3f), nkx::ratio(0.2f), nkx::fill) {
+                (void)nkx::button(ctx, "30%");
+                (void)nkx::button(ctx, "20%");
+                (void)nkx::button(ctx, "rest");
             }
 
             heading(ctx, app, "px(60) | fill | fill(150): resize the window");
-            nk_row(ctx, 25, nk::px(60), nk::fill, nk::fill(150)) {
-                (void)nk::button(ctx, "60 px");
-                (void)nk::button(ctx, "fill");
-                (void)nk::button(ctx, "fill(150)");
+            nkx_row(ctx, 25, nkx::px(60), nkx::fill, nkx::fill(150)) {
+                (void)nkx::button(ctx, "60 px");
+                (void)nkx::button(ctx, "fill");
+                (void)nkx::button(ctx, "fill(150)");
             }
-            nk_row(ctx, 48, 1) {
-                nk::label_wrap(ctx, "Fill columns share the rest equally; when the share drops below 150, "
+            nkx_row(ctx, 48, 1) {
+                nkx::label_wrap(ctx, "Fill columns share the rest equally; when the share drops below 150, "
                                     "fill(150) keeps 150 and plain fill gets what is left.");
             }
 
-            heading(ctx, app, "nk::spacing: right-aligned button, a 20 px gap");
-            nk_row(ctx, 25, nk::fill, nk::px(90)) {
-                nk::spacing(ctx);
-                (void)nk::button(ctx, "OK");
+            heading(ctx, app, "nkx::spacing: right-aligned button, a 20 px gap");
+            nkx_row(ctx, 25, nkx::fill, nkx::px(90)) {
+                nkx::spacing(ctx);
+                (void)nkx::button(ctx, "OK");
             }
-            nk_row(ctx, 25, 3) {
-                (void)nk::button(ctx, "Before");
-                nk_width(ctx, nk::px(20)) nk::spacing(ctx);
-                nk_width(ctx, nk::fill) (void)nk::button(ctx, "After the gap");
-            }
-
-            heading(ctx, app, "nk_min_row_height(ctx, 40): taller automatic rows");
-            nk_min_row_height(ctx, 40) {
-                nk_row(ctx, 2) {
-                    (void)nk::button(ctx, "40 px");
-                    (void)nk::button(ctx, "tall");
-                }
-                nk_row(ctx, 25, 1) {
-                    (void)nk::button(ctx, "An explicit height ignores the minimum");
-                }
+            nkx_row(ctx, 25, 3) {
+                (void)nkx::button(ctx, "Before");
+                nkx_width(ctx, nkx::px(20)) nkx::spacing(ctx);
+                nkx_width(ctx, nkx::fill) (void)nkx::button(ctx, "After the gap");
             }
 
-            heading(ctx, app, "nk::next_widget_bounds: outlined before drawing");
-            nk_row(ctx, 30, 1) {
-                const struct nk_rect next = nk::next_widget_bounds(ctx);
-                nk::canvas(ctx).stroke_rect(next, nk_rgb(255, 200, 90), {.thickness = 1.5f, .rounding = 3.0f});
-                nk::label(ctx, {.align = nk::align::center},
+            heading(ctx, app, "nkx_min_row_height(ctx, 40): taller automatic rows");
+            nkx_min_row_height(ctx, 40) {
+                nkx_row(ctx, 2) {
+                    (void)nkx::button(ctx, "40 px");
+                    (void)nkx::button(ctx, "tall");
+                }
+                nkx_row(ctx, 25, 1) {
+                    (void)nkx::button(ctx, "An explicit height ignores the minimum");
+                }
+            }
+
+            heading(ctx, app, "nkx::next_widget_bounds: outlined before drawing");
+            nkx_row(ctx, 30, 1) {
+                const struct nk_rect next = nkx::next_widget_bounds(ctx);
+                nkx::canvas(ctx).stroke_rect(next, nk_rgb(255, 200, 90), {.thickness = 1.5f, .rounding = 3.0f});
+                nkx::label(ctx, {.align = nkx::align::center},
                           "x=", next.x, " y=", next.y, " w=", next.w, " h=", next.h);
             }
         }
@@ -184,50 +184,50 @@ namespace {
     // Groups
     // =========================================================================
 
-    void groups_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Groups", nk_rect(450, 10, 400, 450), window_style); win) {
+    void groups_window(nkx::context_ref ctx, AppState& app) {
+        nkx_window(ctx, "Groups", nk_rect(450, 10, 400, 450), window_style) {
             heading(ctx, app, "Sidebar and content: two groups in one row");
-            nk_row(ctx, 150, nk::px(110), nk::fill) {
-                nk_group(ctx, "sidebar", nk::group_flags::border) {
+            nkx_row(ctx, 150, nkx::px(110), nkx::fill) {
+                nkx_group(ctx, "sidebar", nkx::group_flags::border) {
                     for (std::size_t i = 0; i < sections.size(); ++i) {
-                        nk_row(ctx, 22, 1) {
-                            nk::selectable(ctx, app.selected, i, sections[i]);
+                        nkx_row(ctx, 22, 1) {
+                            nkx::selectable(ctx, app.selected, i, sections[i]);
                         }
                     }
                 }
                 // Titled group: "content" keeps the scroll state, the title follows the selection
-                nk_group(ctx, "content", sections[app.selected], nk::group_flags::border | nk::group_flags::title) {
-                    nk_row(ctx, 60, 1) {
-                        nk::label_wrap(ctx, section_texts[app.selected]);
+                nkx_group(ctx, "content", sections[app.selected], nkx::group_flags::border | nkx::group_flags::title) {
+                    nkx_row(ctx, 60, 1) {
+                        nkx::label_wrap(ctx, section_texts[app.selected]);
                     }
                 }
             }
 
             heading(ctx, app, "Scrolled group: you own the nk_scroll");
-            nk_row(ctx, 25, 3) {
-                if (nk::button(ctx, "Add line")) {
+            nkx_row(ctx, 25, 3) {
+                if (nkx::button(ctx, "Add line")) {
                     app.log_lines.push_back("Event " + std::to_string(app.log_lines.size() + 1));
                 }
-                if (nk::button(ctx, nk::symbol::triangle_up, "Top")) {
+                if (nkx::button(ctx, nkx::symbol::triangle_up, "Top")) {
                     app.log_scroll.y = 0;
                 }
-                if (nk::button(ctx, nk::symbol::triangle_down, "Bottom")) {
+                if (nkx::button(ctx, nkx::symbol::triangle_down, "Bottom")) {
                     // Nuklear clamps the offset when the group ends, so "far enough" is enough
                     // (this frame draws past the end; the next ones are clamped)
                     app.log_scroll.y = 1'000'000;
                 }
             }
-            nk_row(ctx, 120, 1) {
-                nk_group(ctx, app.log_scroll, "Log", nk::group_flags::border | nk::group_flags::title) {
+            nkx_row(ctx, 120, 1) {
+                nkx_group(ctx, app.log_scroll, "Log", nkx::group_flags::border | nkx::group_flags::title) {
                     for (const std::string& line : app.log_lines) {
-                        nk_row(ctx, 18, 1) {
-                            nk::label(ctx, line);
+                        nkx_row(ctx, 18, 1) {
+                            nkx::label(ctx, line);
                         }
                     }
                 }
             }
-            nk_row(ctx, 1) {
-                nk::label(ctx, "log_scroll.y = ", app.log_scroll.y);
+            nkx_row(ctx, 1) {
+                nkx::label(ctx, "log_scroll.y = ", app.log_scroll.y);
             }
         }
     }
@@ -236,21 +236,21 @@ namespace {
     // Cards: groups in a loop
     // =========================================================================
 
-    void cards_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Cards", nk_rect(450, 470, 400, 320), window_style); win) {
+    void cards_window(nkx::context_ref ctx, AppState& app) {
+        nkx_window(ctx, "Cards", nk_rect(450, 470, 400, 320), window_style) {
             heading(ctx, app, "A grid of groups: 2 rows of 3 cells");
             for (std::size_t r = 0; r < 2; ++r) {
-                nk_row(ctx, 120, 3) {
+                nkx_row(ctx, 120, 3) {
                     for (std::size_t c = 0; c < 3; ++c) {
                         const std::size_t i = r * 3 + c;
                         // names must be unique within the window: they key each group's scroll state
                         const std::string name = "card " + std::to_string(i + 1);
-                        nk_group(ctx, name, nk::group_flags::border | nk::group_flags::title) {
-                            nk_row(ctx, 1) {
-                                nk::label(ctx, app.progress[i], "%");
+                        nkx_group(ctx, name, nkx::group_flags::border | nkx::group_flags::title) {
+                            nkx_row(ctx, 1) {
+                                nkx::label(ctx, app.progress[i], "%");
                             }
-                            nk_row(ctx, 18, 1) {
-                                nk::progress(ctx, {.editable = true}, app.progress[i], 100);
+                            nkx_row(ctx, 18, 1) {
+                                nkx::progress(ctx, {.editable = true}, app.progress[i], 100);
                             }
                         }
                     }
@@ -263,17 +263,17 @@ namespace {
     // Layout space: a tiny node editor
     // =========================================================================
 
-    void space_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Layout space", nk_rect(860, 10, 410, 470), window_style); win) {
+    void space_window(nkx::context_ref ctx, AppState& app) {
+        nkx_window(ctx, "Layout space", nk_rect(860, 10, 410, 470), window_style) {
             heading(ctx, app, "Drag the nodes by their title bar");
             {
-                nk::space space(ctx, 340);
+                nkx::space space(ctx, 340);
                 const struct nk_rect area = space.bounds();
-                const nk::canvas canvas(ctx, area); // space coordinates, as the node bounds
-                const struct nk_style& style = nk::style(ctx);
+                const nkx::canvas canvas(ctx, area); // space coordinates, as the node bounds
+                const struct nk_style& style = nkx::style(ctx);
                 const float header = style.font->height + 2 * style.window.header.padding.y +
                                      2 * style.window.header.label_padding.y; // a group's title bar
-                app.mouse_in_space = space.to_local(nk::input(ctx).mouse_position());
+                app.mouse_in_space = space.to_local(nkx::input(ctx).mouse_position());
 
                 // Background grid and links, drawn before the nodes so the nodes cover them
                 canvas.fill_rect(nk_rect(0, 0, area.w, area.h), nk_rgb(30, 34, 40));
@@ -292,22 +292,22 @@ namespace {
                                  nk_rgb(110, 170, 255), 2.0f);
                 }
 
-                // Nodes: one group per nk_at, and a drag handle over its title bar
+                // Nodes: one group per nkx_at, and a drag handle over its title bar
                 for (node& n : app.nodes) {
-                    nk_at(ctx, n.bounds) {
-                        nk_group(ctx, n.name, nk::group_flags::border | nk::group_flags::title |
-                                              nk::group_flags::no_scrollbar) {
-                            nk_row(ctx, 1) {
-                                nk::label(ctx, "at ", nk::fixed(n.bounds.x, 0), ", ", nk::fixed(n.bounds.y, 0));
+                    nkx_at(ctx, n.bounds) {
+                        nkx_group(ctx, n.name, nkx::group_flags::border | nkx::group_flags::title |
+                                              nkx::group_flags::no_scrollbar) {
+                            nkx_row(ctx, 1) {
+                                nkx::label(ctx, "at ", nkx::fixed(n.bounds.x, 0), ", ", nkx::fixed(n.bounds.y, 0));
                             }
-                            nk_row(ctx, 20, 2) {
-                                (void)nk::button(ctx, "in");
-                                (void)nk::button(ctx, "out");
+                            nkx_row(ctx, 20, 2) {
+                                (void)nkx::button(ctx, "in");
+                                (void)nkx::button(ctx, "out");
                             }
                         }
                     }
-                    nk_at(ctx, nk_rect(n.bounds.x, n.bounds.y, n.bounds.w, header)) {
-                        const auto handle = nk::custom_widget(ctx);
+                    nkx_at(ctx, nk_rect(n.bounds.x, n.bounds.y, n.bounds.w, header)) {
+                        const auto handle = nkx::custom_widget(ctx);
                         if (handle.active) {
                             // Kept inside the space: report the clamped move, so the handle keeps hold at the edges
                             struct nk_rect& b = n.bounds;
@@ -319,9 +319,9 @@ namespace {
                     }
                 }
             }
-            nk_row(ctx, 1) {
-                nk::label(ctx, "Mouse in space coordinates: ",
-                          nk::fixed(app.mouse_in_space.x, 0), ", ", nk::fixed(app.mouse_in_space.y, 0));
+            nkx_row(ctx, 1) {
+                nkx::label(ctx, "Mouse in space coordinates: ",
+                          nkx::fixed(app.mouse_in_space.x, 0), ", ", nkx::fixed(app.mouse_in_space.y, 0));
             }
         }
     }
@@ -331,49 +331,49 @@ namespace {
     // =========================================================================
 
     /// A Windows 3.1 look: written once into the context's style, it lasts until something else is written
-    void apply_retro_skin(nk::context_ref ctx) {
+    void apply_retro_skin(nkx::context_ref ctx) {
         constexpr nk_color face{0xC0, 0xC0, 0xC0, 0xFF};
         constexpr nk_color face_lo{0x80, 0x80, 0x80, 0xFF};
         constexpr nk_color black{0x00, 0x00, 0x00, 0xFF};
         constexpr nk_color white{0xFF, 0xFF, 0xFF, 0xFF};
         constexpr nk_color navy{0x00, 0x00, 0x80, 0xFF};
 
-        auto& s = nk::style(ctx);
+        auto& s = nkx::style(ctx);
         s.text.color = black;
 
-        s.window.fixed_background = nk::item(face);
+        s.window.fixed_background = nkx::item(face);
         s.window.border_color = black;
         s.window.rounding = 0.0f;
-        s.window.header.normal = nk::item(face_lo);
-        s.window.header.hover = nk::item(face_lo);
-        s.window.header.active = nk::item(navy);
+        s.window.header.normal = nkx::item(face_lo);
+        s.window.header.hover = nkx::item(face_lo);
+        s.window.header.active = nkx::item(navy);
         s.window.header.label_normal = white;
         s.window.header.label_hover = white;
         s.window.header.label_active = white;
 
-        s.button.normal = nk::item(face);
-        s.button.hover = nk::item(face);
-        s.button.active = nk::item(face_lo);
+        s.button.normal = nkx::item(face);
+        s.button.hover = nkx::item(face);
+        s.button.active = nkx::item(face_lo);
         s.button.border_color = black;
         s.button.text_normal = black;
         s.button.text_hover = black;
         s.button.text_active = black;
         s.button.rounding = 0.0f;
 
-        s.checkbox.normal = nk::item(white);
-        s.checkbox.hover = nk::item(white);
-        s.checkbox.active = nk::item(white);
-        s.checkbox.cursor_normal = nk::item(black);
-        s.checkbox.cursor_hover = nk::item(black);
+        s.checkbox.normal = nkx::item(white);
+        s.checkbox.hover = nkx::item(white);
+        s.checkbox.active = nkx::item(white);
+        s.checkbox.cursor_normal = nkx::item(black);
+        s.checkbox.cursor_hover = nkx::item(black);
         s.checkbox.text_normal = black;
         s.checkbox.text_hover = black;
         s.checkbox.text_active = black;
 
-        s.selectable.normal = nk::item(face);
-        s.selectable.hover = nk::item(face);
-        s.selectable.normal_active = nk::item(navy);
-        s.selectable.hover_active = nk::item(navy);
-        s.selectable.pressed_active = nk::item(navy);
+        s.selectable.normal = nkx::item(face);
+        s.selectable.hover = nkx::item(face);
+        s.selectable.normal_active = nkx::item(navy);
+        s.selectable.hover_active = nkx::item(navy);
+        s.selectable.pressed_active = nkx::item(navy);
         s.selectable.text_normal = black;
         s.selectable.text_hover = black;
         s.selectable.text_normal_active = white;
@@ -383,27 +383,27 @@ namespace {
         s.slider.bar_hover = face_lo;
         s.slider.bar_active = face_lo;
         s.slider.bar_filled = navy;
-        s.slider.cursor_normal = nk::item(face);
-        s.slider.cursor_hover = nk::item(face);
-        s.slider.cursor_active = nk::item(face);
+        s.slider.cursor_normal = nkx::item(face);
+        s.slider.cursor_hover = nkx::item(face);
+        s.slider.cursor_active = nkx::item(face);
 
-        s.progress.normal = nk::item(white);
-        s.progress.hover = nk::item(white);
-        s.progress.active = nk::item(white);
-        s.progress.cursor_normal = nk::item(navy);
-        s.progress.cursor_hover = nk::item(navy);
-        s.progress.cursor_active = nk::item(navy);
+        s.progress.normal = nkx::item(white);
+        s.progress.hover = nkx::item(white);
+        s.progress.active = nkx::item(white);
+        s.progress.cursor_normal = nkx::item(navy);
+        s.progress.cursor_hover = nkx::item(navy);
+        s.progress.cursor_active = nkx::item(navy);
 
-        s.scrollv.normal = nk::item(face_lo);
-        s.scrollv.hover = nk::item(face_lo);
-        s.scrollv.active = nk::item(face_lo);
-        s.scrollv.cursor_normal = nk::item(white);
-        s.scrollv.cursor_hover = nk::item(white);
-        s.scrollv.cursor_active = nk::item(face);
+        s.scrollv.normal = nkx::item(face_lo);
+        s.scrollv.hover = nkx::item(face_lo);
+        s.scrollv.active = nkx::item(face_lo);
+        s.scrollv.cursor_normal = nkx::item(white);
+        s.scrollv.cursor_hover = nkx::item(white);
+        s.scrollv.cursor_active = nkx::item(face);
         s.scrollh = s.scrollv;
     }
 
-    void style_window(nk::context_ref ctx, AppState& app) {
+    void style_window(nkx::context_ref ctx, AppState& app) {
         // A skin rewrites the style, so it is applied here, before any temporary change: a style_scope active
         // while the skin changes would restore its saved (old skin) values over the new one
         switch (std::exchange(app.skin_request, skin::none)) {
@@ -412,7 +412,7 @@ namespace {
                 app.accent = nk_rgb(0x00, 0x00, 0x80);
                 break;
             case skin::standard:
-                nk::set_theme(ctx, nk::theme::standard);
+                nkx::set_theme(ctx, nkx::theme::standard);
                 app.accent = nk_rgb(255, 200, 90);
                 break;
             case skin::none:
@@ -421,51 +421,51 @@ namespace {
 
         // The border is drawn when the window ends, so this override must outlive the window scope:
         // declared first, it is destroyed (restored) last
-        nk::style_scope frame;
-        frame.set(nk::style(ctx).window.border_color, nk_rgb(255, 200, 90))
-             .set(nk::style(ctx).window.border, 2.0f);
+        nkx::style_scope frame;
+        frame.set(nkx::style(ctx).window.border_color, nk_rgb(255, 200, 90))
+             .set(nkx::style(ctx).window.border, 2.0f);
 
-        if (auto win = nk::window(ctx, "Style", nk_rect(860, 490, 410, 300), window_style); win) {
+        nkx_window(ctx, "Style", nk_rect(860, 490, 410, 300), window_style) {
             heading(ctx, app, "Skin: written once, lasts until changed");
-            nk_row(ctx, 25, 2) {
-                if (nk::button(ctx, "Retro skin")) {
+            nkx_row(ctx, 25, 2) {
+                if (nkx::button(ctx, "Retro skin")) {
                     app.skin_request = skin::retro; // applied next frame, outside the style_scope above
                 }
-                if (nk::button(ctx, "Default skin")) {
+                if (nkx::button(ctx, "Default skin")) {
                     app.skin_request = skin::standard;
                 }
             }
 
-            heading(ctx, app, "nk::style_scope: a danger button");
-            nk_row(ctx, 25, 2) {
+            heading(ctx, app, "nkx::style_scope: a danger button");
+            nkx_row(ctx, 25, 2) {
                 {
-                    nk::style_scope danger;   // colors become backgrounds: no nk::item needed
-                    danger.set(nk::style(ctx).button.normal, nk_rgb(170, 40, 40))
-                          .set(nk::style(ctx).button.hover, nk_rgb(200, 50, 50))
-                          .set(nk::style(ctx).button.active, nk_rgb(130, 30, 30))
-                          .set(nk::style(ctx).button.text_normal, nk_rgb(255, 255, 255))
-                          .set(nk::style(ctx).button.text_hover, nk_rgb(255, 255, 255));
-                    (void)nk::button(ctx, "Delete");
+                    nkx::style_scope danger;   // colors become backgrounds: no nkx::item needed
+                    danger.set(nkx::style(ctx).button.normal, nk_rgb(170, 40, 40))
+                          .set(nkx::style(ctx).button.hover, nk_rgb(200, 50, 50))
+                          .set(nkx::style(ctx).button.active, nk_rgb(130, 30, 30))
+                          .set(nkx::style(ctx).button.text_normal, nk_rgb(255, 255, 255))
+                          .set(nkx::style(ctx).button.text_hover, nk_rgb(255, 255, 255));
+                    (void)nkx::button(ctx, "Delete");
                 }
-                (void)nk::button(ctx, "Cancel");
+                (void)nkx::button(ctx, "Cancel");
             }
 
-            heading(ctx, app, "nk_style_override: rounded and flat buttons");
-            nk_row(ctx, 25, 3) {
-                nk_style_override(nk::style(ctx).button.rounding, 10.0f) {
-                    (void)nk::button(ctx, "Rounded");
+            heading(ctx, app, "nkx_style_override: rounded and flat buttons");
+            nkx_row(ctx, 25, 3) {
+                nkx_style_override(nkx::style(ctx).button.rounding, 10.0f) {
+                    (void)nkx::button(ctx, "Rounded");
                 }
-                nk_style_override(nk::style(ctx).button.normal, nk::item_hide) {
-                    (void)nk::button(ctx, "Flat");
+                nkx_style_override(nkx::style(ctx).button.normal, nkx::item_hide) {
+                    (void)nkx::button(ctx, "Flat");
                 }
-                (void)nk::button(ctx, "Normal");
+                (void)nkx::button(ctx, "Normal");
             }
 
-            heading(ctx, app, "nk_disabled(ctx, !can_save)");
-            nk_row(ctx, 25, nk::fill, nk::px(90)) {
-                nk::checkbox(ctx, app.can_save, "Allow saving");
-                nk_disabled(ctx, !app.can_save) {
-                    (void)nk::button(ctx, "Save");
+            heading(ctx, app, "nkx_disabled(ctx, !can_save)");
+            nkx_row(ctx, 25, nkx::fill, nkx::px(90)) {
+                nkx::checkbox(ctx, app.can_save, "Allow saving");
+                nkx_disabled(ctx, !app.can_save) {
+                    (void)nkx::button(ctx, "Save");
                 }
             }
         }
@@ -528,7 +528,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
     nk_input_end(app->ctx);
 
-    const nk::context_ref ctx(app->ctx);
+    const nkx::context_ref ctx(app->ctx);
     rows_window(ctx, *app);
     groups_window(ctx, *app);
     cards_window(ctx, *app);

@@ -1,6 +1,6 @@
 /**
  * @file test_color_picker.cc
- * @brief Unit tests for nk::color_picker, color write-back and nk::rule
+ * @brief Unit tests for nkx::color_picker, color write-back and nkx::rule
  */
 
 #include <doctest/doctest.h>
@@ -26,13 +26,13 @@ namespace {
 
     /// Presses at (x, y) inside the picker's cell; returns the result of the press frame
     template<typename Color>
-    nk::widget_result press_picker(Color& color, const nk::color_picker_options& options, float fx, float fy,
+    nkx::widget_result press_picker(Color& color, const nkx::color_picker_options& options, float fx, float fy,
                                    bool from_right = false) {
         frames f;
         struct nk_rect cell{};
-        nk::widget_result result;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 120, 1, 200.0f) { result = nk::color_picker(ctx, options, color); cell = result.bounds; }
+        nkx::widget_result result;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 120, 1, 200.0f) { result = nkx::color_picker(ctx, options, color); cell = result.bounds; }
         };
         f.run(no_input, body);
         const int x = static_cast<int>(from_right ? cell.x + cell.w - fx : cell.x + fx);
@@ -48,31 +48,31 @@ namespace {
 TEST_SUITE("nuklearpp_color_picker") {
 
     TEST_CASE("which color types can be written back") {
-        static_assert(nk::detail::writable_color<struct nk_color>);
-        static_assert(nk::detail::writable_color<struct nk_colorf>);
-        static_assert(nk::detail::writable_color<rgba_u8>);
-        static_assert(nk::detail::writable_color<rgb_float>);
-        static_assert(nk::detail::writable_color<full_rgba_int>);
-        static_assert(!nk::detail::writable_color<getters_only>);
-        static_assert(!nk::detail::writable_color<const struct nk_color>);
+        static_assert(nkx::detail::writable_color<struct nk_color>);
+        static_assert(nkx::detail::writable_color<struct nk_colorf>);
+        static_assert(nkx::detail::writable_color<rgba_u8>);
+        static_assert(nkx::detail::writable_color<rgb_float>);
+        static_assert(nkx::detail::writable_color<full_rgba_int>);
+        static_assert(!nkx::detail::writable_color<getters_only>);
+        static_assert(!nkx::detail::writable_color<const struct nk_color>);
         CHECK(true);
     }
 
     TEST_CASE("write-back keeps byte colors exact and fills each channel type") {
         struct nk_color c{12, 200, 255, 7};
-        nk::detail::assign_color(c, nk::detail::to_nk_colorf(c));
+        nkx::detail::assign_color(c, nkx::detail::to_nk_colorf(c));
         CHECK(c.r == 12);
         CHECK(c.g == 200);
         CHECK(c.b == 255);
         CHECK(c.a == 7);
 
         rgb_float f{};
-        nk::detail::assign_color(f, nk_colorf{0.25f, 0.5f, 1.0f, 0.0f});
+        nkx::detail::assign_color(f, nk_colorf{0.25f, 0.5f, 1.0f, 0.0f});
         CHECK(f.r == doctest::Approx(0.25f));
         CHECK(f.b == doctest::Approx(1.0f));
 
         full_rgba_int i{};
-        nk::detail::assign_color(i, nk_colorf{1.0f, 0.0f, 0.5f, 1.0f});
+        nkx::detail::assign_color(i, nk_colorf{1.0f, 0.0f, 0.5f, 1.0f});
         CHECK(i.red == 255);
         CHECK(i.blue == 128);
         CHECK(i.alpha == 255);
@@ -113,9 +113,9 @@ TEST_SUITE("nuklearpp_color_picker") {
         nk_input_begin(&f.ctx);
         nk_input_end(&f.ctx);
         if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
-            const nk::context_ref ctx(&f.ctx);
-            nk_row(ctx, 4, 1) { cell = nk::next_widget_bounds(ctx); nk::rule(ctx); }
-            nk_row(ctx, 4, 1) { nk::rule(ctx, {.color = nk_rgb(1, 2, 3), .rounded = true}); }
+            const nkx::context_ref ctx(&f.ctx);
+            nkx_row(ctx, 4, 1) { cell = nkx::next_widget_bounds(ctx); nkx::rule(ctx); }
+            nkx_row(ctx, 4, 1) { nkx::rule(ctx, {.color = nk_rgb(1, 2, 3), .rounded = true}); }
         }
         nk_end(&f.ctx);
         const struct nk_color border = f.ctx.style.window.border_color;

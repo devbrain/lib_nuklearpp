@@ -14,7 +14,7 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
+namespace nkx {
     /// The mouse buttons Nuklear tracks; double_click is a second click of the left button
     enum class mouse_button {
         left = NK_BUTTON_LEFT,
@@ -61,7 +61,7 @@ namespace nk {
     };
 
     /**
-     * @brief This frame's input as Nuklear received it from the backend: `const auto in = nk::input(ctx);`
+     * @brief This frame's input as Nuklear received it from the backend: `const auto in = nkx::input(ctx);`
      *
      * A cheap view of the context's input, valid between nk_input_end and the next nk_input_begin (while the UI is
      * built). "pressed" and "released" mean the button or key changed this frame.
@@ -124,7 +124,7 @@ namespace nk {
             const struct nk_input* m_in;
     };
 
-    /// This frame's input (see nk::input_view)
+    /// This frame's input (see nkx::input_view)
     [[nodiscard]] inline input_view input(context_ref ctx) noexcept {
         return input_view(ctx);
     }
@@ -139,7 +139,7 @@ namespace nk {
 
     /**
      * @brief The UI uses the keyboard: a text field, or a property being typed into, has it (in the focused window
-     * or its popup). Keep keys from your scene while it is true; see also nk::wants_mouse.
+     * or its popup). Keep keys from your scene while it is true; see also nkx::wants_mouse.
      */
     [[nodiscard]] inline bool wants_keyboard(context_ref ctx) noexcept {
         constexpr int property_typing = 1; // NK_PROPERTY_EDIT, private to Nuklear's implementation
@@ -182,9 +182,9 @@ namespace nk {
      * button, the middle button or a double click on a widget, whose result gives its bounds.
      *
      * @code
-     * const auto row = nk::selectable(ctx, selected, name);
-     * if (nk::clicked(ctx, row, nk::mouse_button::right)) show_menu_for(name);
-     * if (nk::clicked(ctx, row, nk::mouse_button::double_click)) open(name);
+     * const auto row = nkx::selectable(ctx, selected, name);
+     * if (nkx::clicked(ctx, row, nkx::mouse_button::right)) show_menu_for(name);
+     * if (nkx::clicked(ctx, row, nkx::mouse_button::double_click)) open(name);
      * @endcode
      *
      * Clicks follow the button trigger, as buttons do (on release, or on press, per the build). A left click needs
@@ -194,7 +194,7 @@ namespace nk {
      */
     template<detail::rect_like Rect>
     [[nodiscard]] bool clicked(context_ref ctx, const Rect& bounds, mouse_button button = mouse_button::left) {
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::clicked must be used inside a window or group");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::clicked must be used inside a window or group");
         const nk_context* native = ctx.native();
         if (native->current->widgets_disabled || (native->current->layout->flags & NK_WINDOW_ROM) != 0) {
             return false;
@@ -207,7 +207,7 @@ namespace nk {
                detail::button_fired(native, cell, static_cast <nk_buttons>(button));
     }
 
-    /// nk::clicked on a widget's result (its `bounds`)
+    /// nkx::clicked on a widget's result (its `bounds`)
     template<detail::has_bounds Result>
         requires (!detail::rect_like <Result>)
     [[nodiscard]] bool clicked(context_ref ctx, const Result& widget, mouse_button button = mouse_button::left) {

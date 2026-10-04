@@ -24,10 +24,10 @@ namespace {
         return -1;
     }
 
-    void rows(nk::context_ref ctx) {
-        nk_grid(ctx, 20, 1) {
+    void rows(nkx::context_ref ctx) {
+        nkx_grid(ctx, 20, 1) {
             for (int i = 0; i < 40; ++i) {
-                nk::label(ctx, "row ", i);
+                nkx::label(ctx, "row ", i);
             }
         }
     }
@@ -39,15 +39,15 @@ TEST_SUITE("nuklearpp_scroll") {
         frames f;
         nk_scroll seen{};
         bool request = false;
-        const auto body = [&](nk::context_ref ctx) {
+        const auto body = [&](nkx::context_ref ctx) {
             if (request) {
-                nk::set_group_scroll(ctx, "log", nk_scroll{0, 15}); // before the group: used when it is drawn
+                nkx::set_group_scroll(ctx, "log", nk_scroll{0, 15}); // before the group: used when it is drawn
                 request = false;
             }
-            nk_row(ctx, 200, 1) {
-                nk_group(ctx, "log") { rows(ctx); }
+            nkx_row(ctx, 200, 1) {
+                nkx_group(ctx, "log") { rows(ctx); }
             }
-            seen = nk::group_scroll(ctx, "log"); // after the group
+            seen = nkx::group_scroll(ctx, "log"); // after the group
         };
         f.run(no_input, body);
         CHECK(seen.y == 0);
@@ -68,8 +68,8 @@ TEST_SUITE("nuklearpp_scroll") {
         bool open = true;
         nk_scroll seen{};
         int frame = 0;
-        const auto body = [&](nk::context_ref ctx) {
-            if (auto p = nk::popup(ctx, open, "list", {10, 10, 200, 150})) {
+        const auto body = [&](nkx::context_ref ctx) {
+            if (auto p = nkx::popup(ctx, open, "list", {10, 10, 200, 150})) {
                 rows(ctx);
                 if (frame == 1) {
                     p.set_scroll(nk_scroll{0, 60});
@@ -85,18 +85,18 @@ TEST_SUITE("nuklearpp_scroll") {
         CHECK(seen.y == 60);
     }
 
-    TEST_CASE("a popup scrolls from inside an nk_popup block") {
+    TEST_CASE("a popup scrolls from inside an nkx_popup block") {
         frames f;
         bool open = true;
         nk_scroll seen{};
         int frame = 0;
-        const auto body = [&](nk::context_ref ctx) {
-            nk_popup(ctx, open, "list", {10, 10, 200, 150}) {
+        const auto body = [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, open, "list", {10, 10, 200, 150}) {
                 rows(ctx);
                 if (frame == 1) {
-                    nk::set_popup_scroll(ctx, nk_scroll{0, 80});
+                    nkx::set_popup_scroll(ctx, nk_scroll{0, 80});
                 }
-                seen = nk::popup_scroll(ctx);
+                seen = nkx::popup_scroll(ctx);
             }
             ++frame;
         };
@@ -110,14 +110,14 @@ TEST_SUITE("nuklearpp_scroll") {
         frames f;
         std::size_t built = 0;
         std::size_t first = 99;
-        const auto body = [&](nk::context_ref ctx) {
+        const auto body = [&](nkx::context_ref ctx) {
             built = 0;
-            nk_row(ctx, 200, 1) {
-                for (std::size_t i : nk::list_view(ctx, "big", 100000, {.row_height = 20})) {
+            nkx_row(ctx, 200, 1) {
+                for (std::size_t i : nkx::list_view(ctx, "big", 100000, {.row_height = 20})) {
                     if (built == 0) {
                         first = i;
                     }
-                    nk::label(ctx, "row ", i);
+                    nkx::label(ctx, "row ", i);
                     ++built;
                 }
             }
@@ -132,18 +132,18 @@ TEST_SUITE("nuklearpp_scroll") {
 
     TEST_CASE("scroll_list_view_to shows a row first; a declared view reports its range") {
         frames f;
-        const nk::list_view_options options{.row_height = 20};
+        const nkx::list_view_options options{.row_height = 20};
         bool jump = false;
         std::size_t first = 0, count = 0, total = 0;
-        const auto body = [&](nk::context_ref ctx) {
+        const auto body = [&](nkx::context_ref ctx) {
             if (jump) {
-                nk::scroll_list_view_to(ctx, "big", 5000, options);
+                nkx::scroll_list_view_to(ctx, "big", 5000, options);
                 jump = false;
             }
-            nk_row(ctx, 200, 1) {
-                nk::list_view view(ctx, "big", 100000, options);
+            nkx_row(ctx, 200, 1) {
+                nkx::list_view view(ctx, "big", 100000, options);
                 for (std::size_t i : view) {
-                    nk::label(ctx, "row ", i);
+                    nkx::label(ctx, "row ", i);
                 }
                 first = view.first();
                 count = view.count();
@@ -161,23 +161,23 @@ TEST_SUITE("nuklearpp_scroll") {
 
     TEST_CASE("a list that shrinks while scrolled past its end yields nothing, and recovers") {
         frames f;
-        const nk::list_view_options options{.row_height = 20};
+        const nkx::list_view_options options{.row_height = 20};
         std::size_t rows = 1000;
         std::size_t built = 0;
         bool to_top = false;
-        const auto body = [&](nk::context_ref ctx) {
+        const auto body = [&](nkx::context_ref ctx) {
             if (to_top) {
-                nk::scroll_list_view_to(ctx, "list", 0, options);
+                nkx::scroll_list_view_to(ctx, "list", 0, options);
             }
-            nk_row(ctx, 200, 1) {
+            nkx_row(ctx, 200, 1) {
                 built = 0;
-                for (std::size_t i : nk::list_view(ctx, "list", rows, options)) {
-                    nk::label(ctx, "row ", i);
+                for (std::size_t i : nkx::list_view(ctx, "list", rows, options)) {
+                    nkx::label(ctx, "row ", i);
                     ++built;
                 }
             }
         };
-        f.run(no_input, [&](nk::context_ref ctx) { nk::scroll_list_view_to(ctx, "list", 900, options); body(ctx); });
+        f.run(no_input, [&](nkx::context_ref ctx) { nkx::scroll_list_view_to(ctx, "list", 900, options); body(ctx); });
         f.run(no_input, body);
         CHECK(built > 0);
         rows = 5;
@@ -193,15 +193,15 @@ TEST_SUITE("nuklearpp_scroll") {
         frames f;
         std::size_t built = 0;
         bool after = false;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 2000, 1) { nk::label(ctx, "tall"); } // pushes the list below the 600 px window
-            nk_row(ctx, 200, 1) {
-                for (std::size_t i : nk::list_view(ctx, "hidden", 50, {.row_height = 20})) {
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 2000, 1) { nkx::label(ctx, "tall"); } // pushes the list below the 600 px window
+            nkx_row(ctx, 200, 1) {
+                for (std::size_t i : nkx::list_view(ctx, "hidden", 50, {.row_height = 20})) {
                     (void)i;
                     ++built;
                 }
             }
-            nk_row(ctx, 20, 1) { nk::label(ctx, "after"); }
+            nkx_row(ctx, 20, 1) { nkx::label(ctx, "after"); }
             after = true;
         });
         CHECK(built == 0);
@@ -210,12 +210,12 @@ TEST_SUITE("nuklearpp_scroll") {
 
     TEST_CASE("list view rows can hold several columns") {
         frames f;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 200, 1) {
-                for (std::size_t i : nk::list_view(ctx, "table", 100, {.row_height = 20, .columns = 3})) {
-                    nk::label(ctx, "a", i);
-                    nk::label(ctx, "b", i);
-                    nk::label(ctx, "c", i);
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 200, 1) {
+                for (std::size_t i : nkx::list_view(ctx, "table", 100, {.row_height = 20, .columns = 3})) {
+                    nkx::label(ctx, "a", i);
+                    nkx::label(ctx, "b", i);
+                    nkx::label(ctx, "c", i);
                 }
             }
         });

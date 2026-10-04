@@ -9,7 +9,7 @@
 #include <failsafe/enforce.hh>
 #include <nuklearpp/nuklear.hh>
 
-namespace nk {
+namespace nkx {
     /**
      * @brief Non-owning handle to an initialized nk_context.
      *
@@ -25,7 +25,7 @@ namespace nk {
             constexpr explicit context_ref(nk_context* ctx) noexcept
                 : m_ctx(ctx) {
                 if (!std::is_constant_evaluated()) { // DEBUG_ENFORCE isn't usable in constant expressions
-                    DEBUG_ENFORCE(ctx != nullptr && "nk::context_ref: null context");
+                    DEBUG_ENFORCE(ctx != nullptr && "nkx::context_ref: null context");
                 }
             }
 

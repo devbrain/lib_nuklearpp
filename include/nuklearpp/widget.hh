@@ -9,10 +9,10 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/layout.hh>
 
-namespace nk {
+namespace nkx {
     /**
      * @brief What happened to a value widget this frame. Tests as `changed`:
-     * `if (nk::slider(ctx, volume, 0.0f, 100.0f, 1.0f)) save_settings();`
+     * `if (nkx::slider(ctx, volume, 0.0f, 100.0f, 1.0f)) save_settings();`
      *
      * The value itself is updated through the reference the widget was given, so ignoring the result is fine.
      * A widget scrolled out of view reports nothing (all false); a disabled or read-only one never changes and

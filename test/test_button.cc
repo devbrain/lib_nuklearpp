@@ -1,6 +1,6 @@
 /**
  * @file test_button.cc
- * @brief Unit tests for nk::button and nk::color_button
+ * @brief Unit tests for nkx::button and nkx::color_button
  */
 
 #include <doctest/doctest.h>
@@ -45,7 +45,7 @@ namespace {
             input(&ctx);
             nk_input_end(&ctx);
             if (nk_begin(&ctx, "Buttons", nk_rect(0, 0, 408, 600), 0)) {
-                body(nk::context_ref(&ctx));
+                body(nkx::context_ref(&ctx));
             }
             nk_end(&ctx);
 
@@ -77,9 +77,9 @@ namespace {
 
         explicit one_button(Button b) : button(std::move(b)) {
             struct nk_rect bounds{};
-            f.run(no_input, [&](nk::context_ref ctx) {
-                nk_row(ctx, 30, 1) {
-                    bounds = nk::next_widget_bounds(ctx);
+            f.run(no_input, [&](nkx::context_ref ctx) {
+                nkx_row(ctx, 30, 1) {
+                    bounds = nkx::next_widget_bounds(ctx);
                     (void)button(ctx);
                 }
             });
@@ -88,26 +88,26 @@ namespace {
         }
 
         template<typename Input>
-        nk::button_result frame(Input&& input) {
-            nk::button_result result;
-            f.run(std::forward<Input>(input), [&](nk::context_ref ctx) {
-                nk_row(ctx, 30, 1) { result = button(ctx); }
+        nkx::button_result frame(Input&& input) {
+            nkx::button_result result;
+            f.run(std::forward<Input>(input), [&](nkx::context_ref ctx) {
+                nkx_row(ctx, 30, 1) { result = button(ctx); }
             });
             return result;
         }
 
-        nk::button_result hover() { return frame([this](nk_context* c) { nk_input_motion(c, x, y); }); }
-        nk::button_result press() {
+        nkx::button_result hover() { return frame([this](nk_context* c) { nk_input_motion(c, x, y); }); }
+        nkx::button_result press() {
             return frame([this](nk_context* c) {
                 nk_input_motion(c, x, y);
                 nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true);
             });
         }
-        nk::button_result hold() { return frame(no_input); }
-        nk::button_result release() {
+        nkx::button_result hold() { return frame(no_input); }
+        nkx::button_result release() {
             return frame([this](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false); });
         }
-        nk::button_result move_away() { return frame([](nk_context* c) { nk_input_motion(c, 5, 590); }); }
+        nkx::button_result move_away() { return frame([](nk_context* c) { nk_input_motion(c, 5, 590); }); }
     };
 
     template<typename Button>
@@ -141,22 +141,22 @@ TEST_SUITE("nuklearpp_button") {
     // =========================================================================
 
     TEST_CASE("button_result tests as clicked, but doesn't convert to bool or int implicitly") {
-        static_assert(std::is_constructible_v<bool, nk::button_result>);
-        static_assert(!std::is_convertible_v<nk::button_result, bool>);
-        static_assert(!std::is_convertible_v<nk::button_result, int>);
-        constexpr nk::button_result clicked{.clicked = true};
+        static_assert(std::is_constructible_v<bool, nkx::button_result>);
+        static_assert(!std::is_convertible_v<nkx::button_result, bool>);
+        static_assert(!std::is_convertible_v<nkx::button_result, int>);
+        constexpr nkx::button_result clicked{.clicked = true};
         static_assert(static_cast<bool>(clicked));
-        static_assert(!static_cast<bool>(nk::button_result{.hovered = true}));
+        static_assert(!static_cast<bool>(nkx::button_result{.hovered = true}));
         CHECK(true);
     }
 
     TEST_CASE("an icon's position among the arguments") {
-        using nk::detail::find_icon;
-        using nk::detail::icon_position;
+        using nkx::detail::find_icon;
+        using nkx::detail::icon_position;
         static_assert(find_icon<const char*>() == icon_position::none);
-        static_assert(find_icon<nk::symbol>() == icon_position::first);
-        static_assert(find_icon<nk::symbol, const char*>() == icon_position::first);
-        static_assert(find_icon<const char*, int, nk::symbol>() == icon_position::last);
+        static_assert(find_icon<nkx::symbol>() == icon_position::first);
+        static_assert(find_icon<nkx::symbol, const char*>() == icon_position::first);
+        static_assert(find_icon<const char*, int, nkx::symbol>() == icon_position::last);
         static_assert(find_icon<struct nk_image>() == icon_position::first);       // images are icons too
         static_assert(find_icon<const char*, struct nk_image>() == icon_position::last);
         // an icon in the middle, or two icons, are compile errors
@@ -168,7 +168,7 @@ TEST_SUITE("nuklearpp_button") {
     // =========================================================================
 
     TEST_CASE("a button fires once, on release by default") {
-        auto b = make([](nk::context_ref ctx) { return nk::button(ctx, "OK"); });
+        auto b = make([](nkx::context_ref ctx) { return nkx::button(ctx, "OK"); });
         const auto pressed = b.press();
         const auto released = b.release();
         const auto after = b.hold();
@@ -184,7 +184,7 @@ TEST_SUITE("nuklearpp_button") {
     }
 
     TEST_CASE("trigger::press fires on the press only") {
-        auto b = make([](nk::context_ref ctx) { return nk::button(ctx, {.trigger = nk::trigger::press}, "Fire"); });
+        auto b = make([](nkx::context_ref ctx) { return nkx::button(ctx, {.trigger = nkx::trigger::press}, "Fire"); });
         CHECK(b.press().clicked);
         CHECK_FALSE(b.hold().clicked);
         CHECK_FALSE(b.release().clicked);
@@ -192,13 +192,13 @@ TEST_SUITE("nuklearpp_button") {
 
 #ifdef NK_BUTTON_TRIGGER_ON_RELEASE
     TEST_CASE("trigger::release equals the default release build") {
-        auto b = make([](nk::context_ref ctx) { return nk::button(ctx, {.trigger = nk::trigger::release}, "OK"); });
+        auto b = make([](nkx::context_ref ctx) { return nkx::button(ctx, {.trigger = nkx::trigger::release}, "OK"); });
         CHECK_FALSE(b.press().clicked);
         CHECK(b.release().clicked);
     }
 
     TEST_CASE("pressing over the button and releasing elsewhere cancels the click") {
-        auto b = make([](nk::context_ref ctx) { return nk::button(ctx, "OK"); });
+        auto b = make([](nkx::context_ref ctx) { return nkx::button(ctx, "OK"); });
         (void)b.press();
         (void)b.move_away();
         const auto released = b.frame([](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, 5, 590, nk_false); });
@@ -207,7 +207,7 @@ TEST_SUITE("nuklearpp_button") {
 #endif
 
     TEST_CASE("repeat fires every frame while held") {
-        auto b = make([](nk::context_ref ctx) { return nk::button(ctx, {.repeat = true}, nk::symbol::plus); });
+        auto b = make([](nkx::context_ref ctx) { return nkx::button(ctx, {.repeat = true}, nkx::symbol::plus); });
         CHECK(b.press().clicked);
         CHECK(b.hold().clicked);
         CHECK(b.hold().clicked);
@@ -216,16 +216,16 @@ TEST_SUITE("nuklearpp_button") {
 
     TEST_CASE("the button behavior is restored after a repeat button") {
         frames f;
-        f.run(no_input, [](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { (void)nk::button(ctx, {.repeat = true}, "+"); }
+        f.run(no_input, [](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, {.repeat = true}, "+"); }
         });
         CHECK(f.ctx.button_behavior == NK_BUTTON_DEFAULT);
     }
 
     TEST_CASE("a disabled button doesn't fire") {
-        auto b = make([](nk::context_ref ctx) {
-            nk::button_result r;
-            nk_disabled(ctx) { r = nk::button(ctx, "OK"); }
+        auto b = make([](nkx::context_ref ctx) {
+            nkx::button_result r;
+            nkx_disabled(ctx) { r = nkx::button(ctx, "OK"); }
             return r;
         });
         CHECK_FALSE(b.press().clicked);
@@ -237,7 +237,7 @@ TEST_SUITE("nuklearpp_button") {
     // =========================================================================
 
     TEST_CASE("hover state: entered, hovered, left") {
-        auto b = make([](nk::context_ref ctx) { return nk::button(ctx, "OK"); });
+        auto b = make([](nkx::context_ref ctx) { return nkx::button(ctx, "OK"); });
         const auto first = b.hover();
         const auto second = b.hover();
         const auto away = b.move_away();
@@ -253,9 +253,9 @@ TEST_SUITE("nuklearpp_button") {
     }
 
     TEST_CASE("a disabled button reports no hover state") {
-        auto b = make([](nk::context_ref ctx) {
-            nk::button_result r;
-            nk_disabled(ctx) { r = nk::button(ctx, "OK"); }
+        auto b = make([](nkx::context_ref ctx) {
+            nkx::button_result r;
+            nkx_disabled(ctx) { r = nkx::button(ctx, "OK"); }
             return r;
         });
         const auto over = b.hover();
@@ -267,12 +267,12 @@ TEST_SUITE("nuklearpp_button") {
 
     TEST_CASE("a clipped button reports nothing, not the previous widget's state") {
         frames f;
-        nk::button_result visible;
-        nk::button_result clipped;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { visible = nk::button(ctx, "visible"); }
-            nk_row(ctx, 700, 1) { (void)nk::next_widget_bounds(ctx); nk::spacing(ctx); }
-            nk_row(ctx, 30, 1) { clipped = nk::button(ctx, "below the window"); }
+        nkx::button_result visible;
+        nkx::button_result clipped;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { visible = nkx::button(ctx, "visible"); }
+            nkx_row(ctx, 700, 1) { (void)nkx::next_widget_bounds(ctx); nkx::spacing(ctx); }
+            nkx_row(ctx, 30, 1) { clipped = nkx::button(ctx, "below the window"); }
         };
         f.run(no_input, body);
         f.run([](nk_context* c) { nk_input_motion(c, 100, 20); }, body);
@@ -287,8 +287,8 @@ TEST_SUITE("nuklearpp_button") {
 
     TEST_CASE("text arguments are joined") {
         frames f;
-        f.run(no_input, [](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { (void)nk::button(ctx, "Delete ", 3, " items"); }
+        f.run(no_input, [](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, "Delete ", 3, " items"); }
         });
         REQUIRE(f.texts.size() == 1);
         CHECK(f.texts[0].text == "Delete 3 items");
@@ -297,12 +297,12 @@ TEST_SUITE("nuklearpp_button") {
     TEST_CASE("a symbol goes on the side where it is written") {
         // Nuklear draws the plus symbol as a "+" glyph, so its position is visible in the text commands
         frames left;
-        left.run(no_input, [](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { (void)nk::button(ctx, nk::symbol::plus, "Add"); }
+        left.run(no_input, [](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, nkx::symbol::plus, "Add"); }
         });
         frames right;
-        right.run(no_input, [](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { (void)nk::button(ctx, "Add", nk::symbol::plus); }
+        right.run(no_input, [](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, "Add", nkx::symbol::plus); }
         });
         CHECK(text_x(left.texts, "+") < text_x(left.texts, "Add"));
         CHECK(text_x(right.texts, "+") > text_x(right.texts, "Add"));
@@ -311,9 +311,9 @@ TEST_SUITE("nuklearpp_button") {
     TEST_CASE("align moves the text of a text button, then the style is restored") {
         frames f;
         const nk_flags style_alignment = f.ctx.style.button.text_alignment;
-        f.run(no_input, [](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { (void)nk::button(ctx, "centered"); }
-            nk_row(ctx, 30, 1) { (void)nk::button(ctx, {.align = nk::align::left}, "left"); }
+        f.run(no_input, [](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, "centered"); }
+            nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, {.align = nkx::align::left}, "left"); }
         });
         CHECK(text_x(f.texts, "left") < text_x(f.texts, "centered"));
         CHECK(f.ctx.style.button.text_alignment == style_alignment);
@@ -321,9 +321,9 @@ TEST_SUITE("nuklearpp_button") {
 
     TEST_CASE("color_button fills with the color, from any color type") {
         frames f;
-        nk::button_result result;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { result = nk::color_button(ctx, my_color{12, 34, 56, 255}); }
+        nkx::button_result result;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { result = nkx::color_button(ctx, my_color{12, 34, 56, 255}); }
         });
         bool found = false;
         for (const auto& c : f.fills) {

@@ -19,16 +19,16 @@
 #include <nuklearpp/style.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
-    /// Options of nk::checkbox and nk::radio: `nk::checkbox(ctx, {.box_right = true}, value, "Label")`
+namespace nkx {
+    /// Options of nkx::checkbox and nkx::radio: `nkx::checkbox(ctx, {.box_right = true}, value, "Label")`
     struct toggle_options {
-        flags <nk::align> align{}; ///< the text; default: left, vertically centered
+        flags <nkx::align> align{}; ///< the text; default: left, vertically centered
         bool box_right = false;    ///< put the box after the text instead of before it
     };
 
-    /// Options of nk::selectable
+    /// Options of nkx::selectable
     struct selectable_options {
-        flags <nk::align> align{}; ///< the text; default: left, vertically centered
+        flags <nkx::align> align{}; ///< the text; default: left, vertically centered
     };
 
     namespace detail {
@@ -36,7 +36,7 @@ namespace nk {
             return options.box_right ? NK_WIDGET_RIGHT : NK_WIDGET_LEFT;
         }
 
-        inline void check_toggle_options(context_ref ctx, flags <nk::align> align) {
+        inline void check_toggle_options(context_ref ctx, flags <nkx::align> align) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk toggles must be used inside a window or group");
             DEBUG_ENFORCE(align_valid(align) && "nk toggles: at most one horizontal and one vertical alignment");
         }
@@ -51,31 +51,31 @@ namespace nk {
          * text is left-aligned, else on the left, and draws the text over the whole row: so the text defaults to the
          * side away from the icon, and must not move to the icon's side.
          */
-        [[nodiscard]] inline nk_flags icon_selectable_align(flags <nk::align> align, icon_position position) {
+        [[nodiscard]] inline nk_flags icon_selectable_align(flags <nkx::align> align, icon_position position) {
             nk_flags raw = to_nk(align);
             const nk_flags horizontal = raw & horizontal_align_mask;
             if (position == icon_position::first) {
                 DEBUG_ENFORCE(horizontal != NK_TEXT_ALIGN_LEFT &&
-                              "nk::selectable: with the icon first (on the left), the text can't be left-aligned: "
+                              "nkx::selectable: with the icon first (on the left), the text can't be left-aligned: "
                               "Nuklear would move the icon to the right, under the text");
                 if (horizontal == 0) {
                     raw |= NK_TEXT_ALIGN_RIGHT;
                 }
             } else {
                 DEBUG_ENFORCE((horizontal == 0 || horizontal == NK_TEXT_ALIGN_LEFT) &&
-                              "nk::selectable: with the icon last (on the right), the text must be left-aligned: "
+                              "nkx::selectable: with the icon last (on the right), the text must be left-aligned: "
                               "Nuklear would move the icon to the left otherwise");
             }
-            return resolve_align(flags <nk::align>(raw));
+            return resolve_align(flags <nkx::align>(raw));
         }
     }
 
     // =========================================================================
-    // nk::checkbox
+    // nkx::checkbox
     // =========================================================================
 
     /**
-     * @brief A checkbox for `value`, with text joined as in nk::label: `nk::checkbox(ctx, can_save, "Allow saving")`.
+     * @brief A checkbox for `value`, with text joined as in nkx::label: `nkx::checkbox(ctx, can_save, "Allow saving")`.
      *
      * Clicking flips `value`; the result's `changed` says it did.
      */
@@ -93,14 +93,14 @@ namespace nk {
         return detail::make_result(changed, state);
     }
 
-    /// nk::checkbox with the default options
+    /// nkx::checkbox with the default options
     template<typename... Args>
     widget_result checkbox(context_ref ctx, bool& value, const Args&... text) {
         return checkbox(ctx, toggle_options{}, value, text...);
     }
 
     /**
-     * @brief A checkbox for one bit of a flags value: `nk::checkbox(ctx, wflags, window_flags::border, "Border")`.
+     * @brief A checkbox for one bit of a flags value: `nkx::checkbox(ctx, wflags, window_flags::border, "Border")`.
      *
      * The box shows whether `value` has all the bits of `bit`; clicking sets or clears them.
      */
@@ -115,22 +115,22 @@ namespace nk {
         return toggled;
     }
 
-    /// nk::checkbox for a flag, with the default options
+    /// nkx::checkbox for a flag, with the default options
     template<flags_enum E, typename... Args>
     widget_result checkbox(context_ref ctx, flags <E>& value, E bit, const Args&... text) {
         return checkbox(ctx, toggle_options{}, value, bit, text...);
     }
 
     // =========================================================================
-    // nk::radio
+    // nkx::radio
     // =========================================================================
 
     /**
      * @brief One option of a choice: shown selected when `selected == value`, and selects `value` when clicked.
      *
      * @code
-     * nk::radio(ctx, app.difficulty, difficulty::easy, "Easy");
-     * nk::radio(ctx, app.difficulty, difficulty::hard, "Hard");
+     * nkx::radio(ctx, app.difficulty, difficulty::easy, "Easy");
+     * nkx::radio(ctx, app.difficulty, difficulty::hard, "Hard");
      * @endcode
      *
      * Clicking the selected option keeps it selected (Nuklear's own option would deselect it). `changed` is true
@@ -156,7 +156,7 @@ namespace nk {
         return detail::make_result(changed, state);
     }
 
-    /// nk::radio with the default options
+    /// nkx::radio with the default options
     template<typename T, typename... Args>
         requires (!std::same_as <std::remove_cvref_t <T>, toggle_options>) &&
                  std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -165,17 +165,17 @@ namespace nk {
     }
 
     // =========================================================================
-    // nk::selectable
+    // nkx::selectable
     // =========================================================================
 
     /**
      * @brief A full-width row that is highlighted while `value` is true; clicking flips `value`.
-     * Text is joined as in nk::label.
+     * Text is joined as in nkx::label.
      *
-     * An icon (nk::symbol or nk_image) among the arguments is drawn in the row, as with nk::button: first puts it on
+     * An icon (nkx::symbol or nk_image) among the arguments is drawn in the row, as with nkx::button: first puts it on
      * the left (the text then defaults to right-aligned), last on the right (the text stays left-aligned).
      * @code
-     * nk::selectable(ctx, selected, nk::symbol::circle_solid, selected ? "Selected" : "Unselected");
+     * nkx::selectable(ctx, selected, nkx::symbol::circle_solid, selected ? "Selected" : "Unselected");
      * @endcode
      */
     template<typename... Args>
@@ -209,7 +209,7 @@ namespace nk {
         return detail::make_result(changed, state);
     }
 
-    /// nk::selectable for a bool, with the default options
+    /// nkx::selectable for a bool, with the default options
     template<typename... Args>
     widget_result selectable(context_ref ctx, bool& value, const Args&... text) {
         return selectable(ctx, selectable_options{}, value, text...);
@@ -220,11 +220,11 @@ namespace nk {
      *
      * @code
      * for (int i = 0; i < count; ++i) {
-     *     nk_row(ctx, 22, 1) { nk::selectable(ctx, app.selected, i, names[i]); }
+     *     nkx_row(ctx, 22, 1) { nkx::selectable(ctx, app.selected, i, names[i]); }
      * }
      * @endcode
      *
-     * Like nk::radio, clicking the selected row keeps it selected.
+     * Like nkx::radio, clicking the selected row keeps it selected.
      */
     template<typename T, typename... Args>
         requires (!std::same_as <T, bool>) && std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -240,7 +240,7 @@ namespace nk {
         return row;
     }
 
-    /// nk::selectable for a single-selection list, with the default options
+    /// nkx::selectable for a single-selection list, with the default options
     template<typename T, typename... Args>
         requires (!std::same_as <std::remove_cvref_t <T>, selectable_options>) && (!std::same_as <T, bool>) &&
                  std::equality_comparable <T> && std::assignable_from <T&, const T&>

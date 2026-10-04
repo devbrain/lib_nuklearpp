@@ -8,7 +8,7 @@
 #include <nuklearpp/allocator/generic_allocator.hh>
 #include <nuklearpp/detail/export.hh>
 
-namespace nk {
+namespace nkx {
 
     /**
      * @brief Simple heap-based allocator for Nuklear using global operator new/delete.
@@ -36,4 +36,4 @@ namespace nk {
 
     using default_allocator = simple_allocator;
 
-} // namespace nk
+} // namespace nkx

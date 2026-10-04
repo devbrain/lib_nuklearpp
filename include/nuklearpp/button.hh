@@ -19,7 +19,7 @@
 #include <nuklearpp/style.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
+namespace nkx {
     /// The symbols Nuklear draws on buttons
     enum class symbol {
         x                      = NK_SYMBOL_X,
@@ -54,15 +54,15 @@ namespace nk {
         release
     };
 
-    /// Options of nk::button: `nk::button(ctx, {.repeat = true}, nk::symbol::plus)`
+    /// Options of nkx::button: `nkx::button(ctx, {.repeat = true}, nkx::symbol::plus)`
     struct button_options {
-        flags <nk::align> align{};               ///< text-only buttons; default: the style's (centered)
+        flags <nkx::align> align{};               ///< text-only buttons; default: the style's (centered)
         bool repeat = false;                     ///< fire every frame while held (rate follows the frame rate)
-        nk::trigger trigger = nk::trigger::configured;
+        nkx::trigger trigger = nkx::trigger::configured;
     };
 
     /**
-     * @brief What happened to a button this frame. Tests as `clicked`: `if (nk::button(ctx, "OK")) { ... }`.
+     * @brief What happened to a button this frame. Tests as `clicked`: `if (nkx::button(ctx, "OK")) { ... }`.
      *
      * A button scrolled out of view reports nothing (all false); a disabled or read-only one never fires and
      * reports no hover state.
@@ -149,11 +149,11 @@ namespace nk {
          */
         template<typename Call>
         [[nodiscard]] button_result run_button(context_ref ctx, const button_options& options, Call&& call) {
-            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk::button must be used inside a window or group");
+            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::button must be used inside a window or group");
             DEBUG_ENFORCE(!(options.repeat && options.trigger != trigger::configured) &&
-                "nk::button: repeat fires every frame while held; it can't be combined with a trigger");
+                "nkx::button: repeat fires every frame while held; it can't be combined with a trigger");
             DEBUG_ENFORCE(!(options.trigger == trigger::release && !trigger_on_release_build()) &&
-                "nk::button: trigger::release needs the NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE build setting");
+                "nkx::button: trigger::release needs the NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE build setting");
 
             nk_context* native = ctx.native();
             const bool press_from_repeater = options.trigger == trigger::press && trigger_on_release_build();
@@ -187,7 +187,7 @@ namespace nk {
                 });
             } else {
                 DEBUG_ENFORCE(options.align.empty() &&
-                    "nk::button: icon buttons center their text; the icon's side comes from the argument order");
+                    "nkx::button: icon buttons center their text; the icon's side comes from the argument order");
                 const auto& icon = std::get <icon_index <position, count>>(all);
                 if constexpr (count == 1) {
                     return run_button(ctx, options, [&](nk_context* c) {
@@ -218,17 +218,17 @@ namespace nk {
      * @brief A push button in the next cell of the row.
      *
      * @code
-     * if (nk::button(ctx, "OK")) { ... }
-     * if (nk::button(ctx, "Delete ", count, " items")) { ... }      // joined like nk::label
-     * if (nk::button(ctx, nk::symbol::plus, "Add")) { ... }         // symbol left of the text
-     * if (nk::button(ctx, "Next ", nk::symbol::triangle_right)) { } // symbol right of the text
-     * if (nk::button(ctx, nk::symbol::x)) { ... }                   // symbol only
-     * if (nk::button(ctx, icons.image(), "Open")) { ... }           // an image (nk_image) works as a symbol does
-     * if (nk::button(ctx, {.repeat = true}, nk::symbol::plus)) ++value;
+     * if (nkx::button(ctx, "OK")) { ... }
+     * if (nkx::button(ctx, "Delete ", count, " items")) { ... }      // joined like nkx::label
+     * if (nkx::button(ctx, nkx::symbol::plus, "Add")) { ... }         // symbol left of the text
+     * if (nkx::button(ctx, "Next ", nkx::symbol::triangle_right)) { } // symbol right of the text
+     * if (nkx::button(ctx, nkx::symbol::x)) { ... }                   // symbol only
+     * if (nkx::button(ctx, icons.image(), "Open")) { ... }           // an image (nk_image) works as a symbol does
+     * if (nkx::button(ctx, {.repeat = true}, nkx::symbol::plus)) ++value;
      * @endcode
      *
-     * Text arguments are joined as in nk::label. An icon (symbol or image) goes first or last; `align` applies to text-only
-     * buttons. Fires on release by default (see nk::trigger); the result also reports hover and press state.
+     * Text arguments are joined as in nkx::label. An icon (symbol or image) goes first or last; `align` applies to text-only
+     * buttons. Fires on release by default (see nkx::trigger); the result also reports hover and press state.
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
@@ -236,22 +236,22 @@ namespace nk {
         return detail::button(ctx, options, args...);
     }
 
-    /// nk::button with the default options
+    /// nkx::button with the default options
     template<typename First, typename... Rest>
         requires (!std::same_as <std::remove_cvref_t <First>, button_options>) &&
-                 (!std::same_as <std::remove_cvref_t <First>, nk::trigger>) && (!detail::alignment_like <First>)
+                 (!std::same_as <std::remove_cvref_t <First>, nkx::trigger>) && (!detail::alignment_like <First>)
     [[nodiscard]] button_result button(context_ref ctx, const First& first, const Rest&... rest) {
         return detail::button(ctx, button_options{}, first, rest...);
     }
 
-    /// nk::button with only a trigger: `nk::button(ctx, nk::trigger::press, "Fire")`
-    template<std::same_as <nk::trigger> Trigger, typename... Args>
+    /// nkx::button with only a trigger: `nkx::button(ctx, nkx::trigger::press, "Fire")`
+    template<std::same_as <nkx::trigger> Trigger, typename... Args>
         requires (sizeof...(Args) > 0)
     [[nodiscard]] button_result button(context_ref ctx, Trigger when, const Args&... args) {
         return detail::button(ctx, button_options{.trigger = when}, args...);
     }
 
-    /// nk::button with only an alignment (text-only buttons): `nk::button(ctx, nk::align::left, "Details")`
+    /// nkx::button with only an alignment (text-only buttons): `nkx::button(ctx, nkx::align::left, "Details")`
     template<detail::alignment_like Alignment, typename... Args>
         requires (sizeof...(Args) > 0)
     [[nodiscard]] button_result button(context_ref ctx, const Alignment& align, const Args&... args) {
@@ -261,12 +261,12 @@ namespace nk {
     /// A button filled with `color` (any color type), e.g. a swatch that opens a color picker
     template<detail::color_like Color>
     [[nodiscard]] button_result color_button(context_ref ctx, const button_options& options, const Color& color) {
-        DEBUG_ENFORCE(options.align.empty() && "nk::color_button: a color button has no text to align");
+        DEBUG_ENFORCE(options.align.empty() && "nkx::color_button: a color button has no text to align");
         const struct nk_color c = detail::to_nk_color(color);
         return detail::run_button(ctx, options, [c](nk_context* native) { return nk_button_color(native, c); });
     }
 
-    /// nk::color_button with the default options
+    /// nkx::color_button with the default options
     template<detail::color_like Color>
     [[nodiscard]] button_result color_button(context_ref ctx, const Color& color) {
         return color_button(ctx, button_options{}, color);

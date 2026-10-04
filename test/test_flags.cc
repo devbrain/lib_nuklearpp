@@ -1,6 +1,6 @@
 /**
  * @file test_flags.cc
- * @brief Unit tests for nk::flags and NK_DECLARE_FLAGS
+ * @brief Unit tests for nkx::flags and NKX_DECLARE_FLAGS
  */
 
 #include <doctest/doctest.h>
@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <type_traits>
 
-namespace nk::test_flags {
+namespace nkx::test_flags {
     enum class window : nk_flags {
         border = NK_WINDOW_BORDER,
         movable = NK_WINDOW_MOVABLE,
@@ -25,10 +25,10 @@ namespace nk::test_flags {
     // Narrow underlying type
     enum class small_bits : std::uint8_t { a = 1, b = 2, c = 4 };
 
-    NK_DECLARE_FLAGS(window);
-    NK_DECLARE_FLAGS(align);
-    NK_DECLARE_FLAGS(signed_bits);
-    NK_DECLARE_FLAGS(small_bits);
+    NKX_DECLARE_FLAGS(window);
+    NKX_DECLARE_FLAGS(align);
+    NKX_DECLARE_FLAGS(signed_bits);
+    NKX_DECLARE_FLAGS(small_bits);
 
     // Deliberately NOT opted in: a "pick one" enum
     enum class tree_type { tab, node };
@@ -37,20 +37,20 @@ namespace nk::test_flags {
 namespace app {
     // User enum outside namespace nk
     enum class mine : unsigned { m = 1, n = 2 };
-    NK_DECLARE_FLAGS(mine);
+    NKX_DECLARE_FLAGS(mine);
 }
 
 // Enum in the global namespace
 enum class global_bits : unsigned { g = 1, h = 2 };
-NK_DECLARE_FLAGS(global_bits);
+NKX_DECLARE_FLAGS(global_bits);
 
 namespace {
-    using nk::test_flags::window;
-    using nk::test_flags::align;
-    using nk::test_flags::signed_bits;
-    using nk::test_flags::small_bits;
-    using nk::test_flags::tree_type;
-    using window_flags = nk::flags<window>;
+    using nkx::test_flags::window;
+    using nkx::test_flags::align;
+    using nkx::test_flags::signed_bits;
+    using nkx::test_flags::small_bits;
+    using nkx::test_flags::tree_type;
+    using window_flags = nkx::flags<window>;
 
     template<typename A, typename B>
     concept can_or = requires(A a, B b) { a | b; };
@@ -68,20 +68,20 @@ namespace {
     concept can_complement = requires(T t) { ~t; };
 
     template<typename T>
-    concept can_flags = requires { typename nk::flags<T>; };
+    concept can_flags = requires { typename nkx::flags<T>; };
 }
 
-namespace nk::test_flags_caller {
+namespace nkx::test_flags_caller {
     struct unrelated {};
     [[maybe_unused]] constexpr unrelated operator|(unrelated, unrelated) noexcept { return {}; }
 
-    constexpr nk::flags<nk::test_flags::window> combine() noexcept {
-        return nk::test_flags::window::border | nk::test_flags::window::title;
+    constexpr nkx::flags<nkx::test_flags::window> combine() noexcept {
+        return nkx::test_flags::window::border | nkx::test_flags::window::title;
     }
 }
 
 // Nuklear's unscoped C enums must keep built-in integer semantics, even inside namespace nk
-namespace nk::test_flags {
+namespace nkx::test_flags {
     inline constexpr auto c_combo = NK_WINDOW_BORDER | NK_WINDOW_MOVABLE;
     static_assert(std::is_integral_v<std::remove_const_t<decltype(c_combo)>>);
 }
@@ -93,16 +93,16 @@ TEST_SUITE("nuklearpp_flags") {
     // =========================================================================
 
     TEST_CASE("is_flags_enum / flags_enum opt-in") {
-        static_assert(nk::is_flags_enum<window>);
-        static_assert(nk::is_flags_enum<app::mine>);
-        static_assert(!nk::is_flags_enum<tree_type>);
-        static_assert(!nk::is_flags_enum<nk_panel_flags>);
-        static_assert(!nk::is_flags_enum<int>);
+        static_assert(nkx::is_flags_enum<window>);
+        static_assert(nkx::is_flags_enum<app::mine>);
+        static_assert(!nkx::is_flags_enum<tree_type>);
+        static_assert(!nkx::is_flags_enum<nk_panel_flags>);
+        static_assert(!nkx::is_flags_enum<int>);
 
-        static_assert(nk::flags_enum<window>);
-        static_assert(nk::flags_enum<small_bits>);
-        static_assert(!nk::flags_enum<tree_type>);
-        static_assert(!nk::flags_enum<nk_panel_flags>);
+        static_assert(nkx::flags_enum<window>);
+        static_assert(nkx::flags_enum<small_bits>);
+        static_assert(!nkx::flags_enum<tree_type>);
+        static_assert(!nkx::flags_enum<nk_panel_flags>);
 
         // flags<E> itself is constrained
         static_assert(can_flags<window>);
@@ -116,20 +116,20 @@ TEST_SUITE("nuklearpp_flags") {
         static_assert(!can_complement<tree_type>);
     }
 
-    TEST_CASE("user enums outside namespace nk can opt in") {
+    TEST_CASE("user enums outside namespace nkx can opt in") {
         constexpr auto f = app::mine::m | app::mine::n;
-        static_assert(std::is_same_v<std::remove_const_t<decltype(f)>, nk::flags<app::mine>>);
+        static_assert(std::is_same_v<std::remove_const_t<decltype(f)>, nkx::flags<app::mine>>);
         static_assert(f.raw() == 3u);
         CHECK(f.has(app::mine::m));
 
         constexpr auto g = global_bits::g | global_bits::h;
-        static_assert(std::is_same_v<std::remove_const_t<decltype(g)>, nk::flags<global_bits>>);
-        static_assert(nk::is_flags_enum<global_bits>);
+        static_assert(std::is_same_v<std::remove_const_t<decltype(g)>, nkx::flags<global_bits>>);
+        static_assert(nkx::is_flags_enum<global_bits>);
     }
 
     TEST_CASE("operators are found from an unrelated namespace") {
         // ADL must locate the operators even when the caller's namespace declares its own operator|
-        CHECK(nk::test_flags_caller::combine() == (window::border | window::title));
+        CHECK(nkx::test_flags_caller::combine() == (window::border | window::title));
     }
 
     // =========================================================================
@@ -252,7 +252,7 @@ TEST_SUITE("nuklearpp_flags") {
     // =========================================================================
 
     TEST_CASE("flags of different enums don't mix") {
-        using align_flags = nk::flags<align>;
+        using align_flags = nkx::flags<align>;
 
         static_assert(!can_eq<window_flags, align_flags>);
         static_assert(!can_or<window_flags, align_flags>);
@@ -277,14 +277,14 @@ TEST_SUITE("nuklearpp_flags") {
     // =========================================================================
 
     TEST_CASE("to_nk converts to nk_flags for any underlying type") {
-        static_assert(std::is_same_v<decltype(nk::detail::to_nk(window_flags{})), nk_flags>);
-        static_assert(std::is_same_v<decltype(nk::detail::to_nk(nk::flags<signed_bits>{})), nk_flags>);
-        static_assert(std::is_same_v<decltype(nk::detail::to_nk(nk::flags<small_bits>{})), nk_flags>);
-        static_assert(noexcept(nk::detail::to_nk(window_flags{})));
+        static_assert(std::is_same_v<decltype(nkx::detail::to_nk(window_flags{})), nk_flags>);
+        static_assert(std::is_same_v<decltype(nkx::detail::to_nk(nkx::flags<signed_bits>{})), nk_flags>);
+        static_assert(std::is_same_v<decltype(nkx::detail::to_nk(nkx::flags<small_bits>{})), nk_flags>);
+        static_assert(noexcept(nkx::detail::to_nk(window_flags{})));
 
-        static_assert(nk::detail::to_nk(window::border | window::movable) == (NK_WINDOW_BORDER | NK_WINDOW_MOVABLE));
-        static_assert(nk::detail::to_nk(signed_bits::a | signed_bits::c) == 5u);
-        static_assert(nk::detail::to_nk(small_bits::b | small_bits::c) == 6u);
+        static_assert(nkx::detail::to_nk(window::border | window::movable) == (NK_WINDOW_BORDER | NK_WINDOW_MOVABLE));
+        static_assert(nkx::detail::to_nk(signed_bits::a | signed_bits::c) == 5u);
+        static_assert(nkx::detail::to_nk(small_bits::b | small_bits::c) == 6u);
         CHECK(true);
     }
 
@@ -299,7 +299,7 @@ TEST_SUITE("nuklearpp_flags") {
         REQUIRE(nk_init_default(&ctx, &font));
 
         const auto wf = window::border | window::title;
-        CHECK(nk_begin(&ctx, "FlagsTest", nk_rect(0, 0, 200, 100), nk::detail::to_nk(wf)));
+        CHECK(nk_begin(&ctx, "FlagsTest", nk_rect(0, 0, 200, 100), nkx::detail::to_nk(wf)));
         const nk_flags panel = ctx.current->flags;
         nk_end(&ctx);
 

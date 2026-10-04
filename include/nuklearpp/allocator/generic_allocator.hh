@@ -9,7 +9,7 @@
 #include <nuklearpp/detail/export.hh>
 #include <nuklearpp/nuklear.hh>
 
-namespace nk {
+namespace nkx {
     class NUKLEARPP_EXPORT generic_allocator {
         public:
             generic_allocator();

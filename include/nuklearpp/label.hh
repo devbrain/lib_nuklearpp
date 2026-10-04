@@ -19,7 +19,7 @@
 #include <nuklearpp/detail/format.hh>
 #include <nuklearpp/layout.hh>
 
-namespace nk {
+namespace nkx {
     /**
      * @brief Text alignment inside a widget's cell: at most one horizontal and one vertical value.
      *
@@ -35,7 +35,7 @@ namespace nk {
         bottom = NK_TEXT_ALIGN_BOTTOM
     };
 
-    NK_DECLARE_FLAGS(align);
+    NKX_DECLARE_FLAGS(align);
 
     namespace detail {
         inline constexpr nk_flags horizontal_align_mask = NK_TEXT_ALIGN_LEFT | NK_TEXT_ALIGN_CENTERED | NK_TEXT_ALIGN_RIGHT;
@@ -96,20 +96,20 @@ namespace nk {
         }
     }
 
-    /// Options of nk::label: `nk::label(ctx, {.align = nk::align::right, .color = c}, ...)`
+    /// Options of nkx::label: `nkx::label(ctx, {.align = nkx::align::right, .color = c}, ...)`
     struct label_options {
-        flags <nk::align> align{};  ///< default: left, vertically centered
+        flags <nkx::align> align{};  ///< default: left, vertically centered
         detail::text_color color{}; ///< default: the style's text color
     };
 
-    /// Options of nk::label_wrap: `nk::label_wrap(ctx, {.color = c}, ...)`. Wrapped text has no alignment.
+    /// Options of nkx::label_wrap: `nkx::label_wrap(ctx, {.color = c}, ...)`. Wrapped text has no alignment.
     struct label_wrap_options {
         detail::text_color color{}; ///< default: the style's text color
     };
 
     /**
      * @brief The result of a widget that only shows something (labels, images): where it went, and whether the mouse
-     * is over it: `if (nk::label(ctx, "Port").hovered) nk::tooltip(...)`
+     * is over it: `if (nkx::label(ctx, "Port").hovered) nkx::tooltip(...)`
      */
     struct display_result {
         struct nk_rect bounds{}; ///< the widget's cell
@@ -118,14 +118,14 @@ namespace nk {
         bool left = false;       ///< the mouse moved off it this frame
     };
 
-    /// The former name of nk::display_result
+    /// The former name of nkx::display_result
     using label_result = display_result;
 
     namespace detail {
-        /// An alignment given alone: one nk::align or a combination
+        /// An alignment given alone: one nkx::align or a combination
         template<typename T>
-        concept alignment_like = std::same_as <std::remove_cvref_t <T>, nk::align> ||
-                                 std::same_as <std::remove_cvref_t <T>, flags <nk::align>>;
+        concept alignment_like = std::same_as <std::remove_cvref_t <T>, nkx::align> ||
+                                 std::same_as <std::remove_cvref_t <T>, flags <nkx::align>>;
     }
 
     namespace detail {
@@ -146,16 +146,16 @@ namespace nk {
     /**
      * @brief One line of text in the next cell of the row.
      *
-     * The arguments are joined without separators: `nk::label(ctx, "Volume: ", nk::fixed(v, 1), " dB")`.
+     * The arguments are joined without separators: `nkx::label(ctx, "Volume: ", nkx::fixed(v, 1), " dB")`.
      * A single string is used as it is; anything else is formatted (numbers, bool, byte-sized integers as numbers,
      * optional, containers, wide strings as UTF-8...) into a reused buffer, so labels don't allocate every frame.
-     * Text wider than the cell is cut at the last character that fits; use nk::label_wrap for several lines.
+     * Text wider than the cell is cut at the last character that fits; use nkx::label_wrap for several lines.
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
     display_result label(context_ref ctx, const label_options& options, const Args&... args) {
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label must be used inside a window or group");
-        DEBUG_ENFORCE(detail::align_valid(options.align) && "nk::label: at most one horizontal and one vertical alignment");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::label must be used inside a window or group");
+        DEBUG_ENFORCE(detail::align_valid(options.align) && "nkx::label: at most one horizontal and one vertical alignment");
         const std::string_view text = detail::to_text(args...);
         return detail::place_label(ctx, [&] {
             nk_text_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
@@ -163,7 +163,7 @@ namespace nk {
         });
     }
 
-    /// nk::label with the default options
+    /// nkx::label with the default options
     template<typename First, typename... Rest>
         requires (!std::same_as <std::remove_cvref_t <First>, label_options>) && (!detail::alignment_like <First>) &&
                  (!detail::color_like <First>)
@@ -171,14 +171,14 @@ namespace nk {
         return label(ctx, label_options{}, first, rest...);
     }
 
-    /// nk::label with only an alignment: `nk::label(ctx, nk::align::right, "Volume")`
+    /// nkx::label with only an alignment: `nkx::label(ctx, nkx::align::right, "Volume")`
     template<detail::alignment_like Alignment, typename... Args>
         requires (sizeof...(Args) > 0)
     display_result label(context_ref ctx, const Alignment& align, const Args&... args) {
         return label(ctx, label_options{.align = align}, args...);
     }
 
-    /// nk::label with only a color: `nk::label(ctx, nk_rgb(255, 0, 0), "Error")`
+    /// nkx::label with only a color: `nkx::label(ctx, nk_rgb(255, 0, 0), "Error")`
     template<detail::color_like Color, typename... Args>
         requires (sizeof...(Args) > 0)
     display_result label(context_ref ctx, const Color& color, const Args&... args) {
@@ -190,12 +190,12 @@ namespace nk {
      *
      * Lines start at the top-left of the cell; alignment doesn't apply. The cell's height decides how many lines
      * show: lines that don't fit are dropped, and the row doesn't grow, so give the row an explicit height.
-     * Arguments are joined as in nk::label.
+     * Arguments are joined as in nkx::label.
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
     display_result label_wrap(context_ref ctx, const label_wrap_options& options, const Args&... args) {
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label_wrap must be used inside a window or group");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::label_wrap must be used inside a window or group");
         const std::string_view text = detail::to_text(args...);
         return detail::place_label(ctx, [&] {
             nk_text_wrap_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
@@ -203,14 +203,14 @@ namespace nk {
         });
     }
 
-    /// nk::label_wrap with the default options
+    /// nkx::label_wrap with the default options
     template<typename First, typename... Rest>
         requires (!std::same_as <std::remove_cvref_t <First>, label_wrap_options>) && (!detail::color_like <First>)
     display_result label_wrap(context_ref ctx, const First& first, const Rest&... rest) {
         return label_wrap(ctx, label_wrap_options{}, first, rest...);
     }
 
-    /// nk::label_wrap with only a color
+    /// nkx::label_wrap with only a color
     template<detail::color_like Color, typename... Args>
         requires (sizeof...(Args) > 0)
     display_result label_wrap(context_ref ctx, const Color& color, const Args&... args) {

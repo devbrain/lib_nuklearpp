@@ -20,12 +20,12 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
+namespace nkx {
     // =========================================================================
     // Flags, filters, options, result
     // =========================================================================
 
-    /// Text field behavior (Nuklear's nk_edit_flags); usually start from a preset: nk::edit_field | ...
+    /// Text field behavior (Nuklear's nk_edit_flags); usually start from a preset: nkx::edit_field | ...
     enum class edit_flags : nk_flags {
         read_only            = NK_EDIT_READ_ONLY,            ///< shows the text, can't be changed
         auto_select          = NK_EDIT_AUTO_SELECT,          ///< selects all the text when the field gets focus
@@ -41,7 +41,7 @@ namespace nk {
         goto_end_on_activate = NK_EDIT_GOTO_END_ON_ACTIVATE  ///< the cursor goes to the end when focused
     };
 
-    NK_DECLARE_FLAGS(edit_flags);
+    NKX_DECLARE_FLAGS(edit_flags);
 
     /// Nuklear's presets
     inline constexpr flags <edit_flags> edit_simple = edit_flags::always_insert_mode;
@@ -64,9 +64,9 @@ namespace nk {
         inline constexpr nk_plugin_filter binary = nk_filter_binary;
     }
 
-    /// Options of nk::edit: `nk::edit(ctx, {.flags = nk::edit_box, .max_length = 512}, notes)`
+    /// Options of nkx::edit: `nkx::edit(ctx, {.flags = nkx::edit_box, .max_length = 512}, notes)`
     struct edit_options {
-        nk::flags <edit_flags> flags = edit_field;
+        nkx::flags <edit_flags> flags = edit_field;
         nk_plugin_filter filter = nullptr;       ///< default: any character
         std::optional <std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited
         bool focus = false;                      ///< give this field the keyboard now
@@ -91,15 +91,15 @@ namespace nk {
     };
 
     // =========================================================================
-    // nk::text_editor
+    // nkx::text_editor
     // =========================================================================
 
     /**
-     * @brief Text owned for editing: grows freely and keeps its undo history; edit it with nk::edit.
+     * @brief Text owned for editing: grows freely and keeps its undo history; edit it with nkx::edit.
      *
      * @code
-     * nk::text_editor notes{"first line"};
-     * nk_row(ctx, 300, 1) { nk::edit(ctx, {.flags = nk::edit_editor}, notes); }
+     * nkx::text_editor notes{"first line"};
+     * nkx_row(ctx, 300, 1) { nkx::edit(ctx, {.flags = nkx::edit_editor}, notes); }
      * if (undo_clicked) notes.undo();
      * @endcode
      *
@@ -168,7 +168,7 @@ namespace nk {
     };
 
     // =========================================================================
-    // nk::edit
+    // nkx::edit
     // =========================================================================
 
     namespace detail {
@@ -224,7 +224,7 @@ namespace nk {
         /**
          * The result of a field. Nuklear checks hover only on the field that has the keyboard (and only then asks
          * for the text cursor), so hover and entered come from the mouse here, and a hovered field asks for the
-         * text cursor (nk::wanted_cursor) as Nuklear does for the focused one.
+         * text cursor (nkx::wanted_cursor) as Nuklear does for the focused one.
          */
         [[nodiscard]] inline edit_result make_edit_result(nk_context* ctx, bool changed, nk_flags events,
                                                           widget_state s) noexcept {
@@ -255,9 +255,9 @@ namespace nk {
         }
 
         inline void check_edit(context_ref ctx, const edit_options& options) {
-            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk::edit must be used inside a window or group");
+            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::edit must be used inside a window or group");
             DEBUG_ENFORCE(!(options.password && options.flags.has(edit_flags::multiline)) &&
-                          "nk::edit: password fields are single line");
+                          "nkx::edit: password fields are single line");
         }
 
         /**
@@ -380,10 +380,10 @@ namespace nk {
      * @brief A text field for `text` in the next cell.
      *
      * @code
-     * nk::edit(ctx, app.name);
-     * nk::edit(ctx, {.filter = nk::filter::decimal, .max_length = 5}, app.port);
-     * nk::edit(ctx, {.flags = nk::edit_field | nk::edit_flags::commit_on_enter}, app.command);
-     * nk::edit(ctx, {.password = true}, app.secret);
+     * nkx::edit(ctx, app.name);
+     * nkx::edit(ctx, {.filter = nkx::filter::decimal, .max_length = 5}, app.port);
+     * nkx::edit(ctx, {.flags = nkx::edit_field | nkx::edit_flags::commit_on_enter}, app.command);
+     * nkx::edit(ctx, {.password = true}, app.secret);
      * @endcode
      *
      * - Text is UTF-8; lengths are in bytes. Each frame the field may grow by about 1 KB (typing adds far less;
@@ -414,7 +414,7 @@ namespace nk {
         return result_of_edit;
     }
 
-    /// nk::edit of a std::string with the default options (a single-line field)
+    /// nkx::edit of a std::string with the default options (a single-line field)
     inline edit_result edit(context_ref ctx, std::string& text) {
         return edit(ctx, edit_options{}, text);
     }
@@ -425,7 +425,7 @@ namespace nk {
      *
      * @code
      * char name[64] = "";
-     * nk::edit(ctx, name);
+     * nkx::edit(ctx, name);
      * @endcode
      */
     template<std::size_t N>
@@ -469,8 +469,8 @@ namespace nk {
      */
     inline edit_result edit(context_ref ctx, const edit_options& options, std::span <char> buffer, std::size_t& length) {
         detail::check_edit(ctx, options);
-        DEBUG_ENFORCE(buffer.size() > 1 && "nk::edit: the buffer needs room for at least one byte plus a spare one");
-        DEBUG_ENFORCE(length <= buffer.size() && "nk::edit: length is larger than the buffer");
+        DEBUG_ENFORCE(buffer.size() > 1 && "nkx::edit: the buffer needs room for at least one byte plus a spare one");
+        DEBUG_ENFORCE(length <= buffer.size() && "nkx::edit: length is larger than the buffer");
         const std::size_t limit = std::min(buffer.size() - 1, options.max_length.value_or(buffer.size() - 1));
         return detail::edit_text(ctx, options, buffer.data(), length, limit);
     }
@@ -479,11 +479,11 @@ namespace nk {
         return edit(ctx, edit_options{}, buffer, length);
     }
 
-    /// A text field for an nk::text_editor: grows freely, with undo history (`max_length` and `password` don't apply)
+    /// A text field for an nkx::text_editor: grows freely, with undo history (`max_length` and `password` don't apply)
     inline edit_result edit(context_ref ctx, const edit_options& options, text_editor& editor) {
         detail::check_edit(ctx, options);
         DEBUG_ENFORCE(!options.password && !options.max_length &&
-                      "nk::edit: password and max_length apply to std::string fields");
+                      "nkx::edit: password and max_length apply to std::string fields");
         nk_context* native = ctx.native();
         if (options.focus) {
             nk_edit_focus(native, detail::to_nk(options.flags));
@@ -497,14 +497,14 @@ namespace nk {
         return detail::make_edit_result(native, changed, events, state);
     }
 
-    /// nk::edit of an nk::text_editor with the default options
+    /// nkx::edit of an nkx::text_editor with the default options
     inline edit_result edit(context_ref ctx, text_editor& editor) {
         return edit(ctx, edit_options{}, editor);
     }
 
     /// Takes the keyboard away from the window's focused text field
     inline void edit_unfocus(context_ref ctx) {
-        DEBUG_ENFORCE(ctx.native()->current != nullptr && "nk::edit_unfocus must be used inside a window");
+        DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::edit_unfocus must be used inside a window");
         nk_edit_unfocus(ctx.native());
     }
 }

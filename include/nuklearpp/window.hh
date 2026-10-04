@@ -11,10 +11,11 @@
 #include <nuklearpp/detail/string.hh>
 #include <nuklearpp/detail/geometry.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/scope_guard.hh>
-#include <nuklearpp/input.hh> // nk::wants_mouse lived here; it is in input.hh now
+#include <nuklearpp/input.hh> // nkx::wants_mouse lived here; it is in input.hh now
 
-namespace nk {
+namespace nkx {
     /**
      * @brief Public window flags (Nuklear's nk_panel_flags).
      *
@@ -34,7 +35,7 @@ namespace nk {
         scale_left       = NK_WINDOW_SCALE_LEFT,       ///< Puts the resize handle at the bottom-left corner
         no_input         = NK_WINDOW_NO_INPUT          ///< Ignores input (mouse, keyboard) for the window
     };
-    NK_DECLARE_FLAGS(window_flags);
+    NKX_DECLARE_FLAGS(window_flags);
 
     namespace detail {
         /**
@@ -73,13 +74,78 @@ namespace nk {
     }
 
     /**
+     * @brief Queries on the window being built: from an nkx::window scope (its methods), or from
+     * nkx::current_window(ctx) anywhere inside the window's body (an nkx_window block, a helper function).
+     *
+     * Inside a group, content_region() is the group's area; inside a popup, everything is about the popup (it is
+     * the window being built there).
+     */
+    class window_view {
+        public:
+            explicit window_view(context_ref ctx) noexcept
+                : m_ctx(ctx) {
+            }
+
+            /// The whole window (header included) in screen coordinates
+            [[nodiscard]] struct nk_rect bounds() const {
+                check();
+                return nk_window_get_bounds(m_ctx.native());
+            }
+
+            /// The area left for widgets: the window without its header, borders and padding
+            [[nodiscard]] struct nk_rect content_region() const {
+                check();
+                return nk_window_get_content_region(m_ctx.native());
+            }
+
+            /// The window has the focus: it is on top and gets the keyboard
+            [[nodiscard]] bool focused() const {
+                check();
+                return nk_window_has_focus(m_ctx.native()) != 0;
+            }
+
+            /// The mouse is over the window (and not over a window above it)
+            [[nodiscard]] bool hovered() const {
+                check();
+                return nk_window_is_hovered(m_ctx.native()) != 0;
+            }
+
+            /// The scroll offset of the window's content, in pixels (as for groups and popups)
+            [[nodiscard]] nk_scroll scroll() const {
+                check();
+                nk_scroll offset{};
+                nk_window_get_scroll(m_ctx.native(), &offset.x, &offset.y);
+                return offset;
+            }
+
+            /// Scrolls the content; offsets past the end are clamped by Nuklear
+            void set_scroll(nk_scroll offset) const {
+                check();
+                nk_window_set_scroll(m_ctx.native(), offset.x, offset.y);
+            }
+
+        private:
+            void check() const {
+                DEBUG_ENFORCE(m_ctx.native()->current != nullptr && m_ctx.native()->current->layout != nullptr &&
+                              "nkx window queries need an open window: inside its block, or `if (auto win = ...)`");
+            }
+
+            context_ref m_ctx;
+    };
+
+    /// The window being built, for queries inside its body (see nkx::window_view)
+    [[nodiscard]] inline window_view current_window(context_ref ctx) noexcept {
+        return window_view(ctx);
+    }
+
+    /**
      * @brief Window scope: nk_begin / nk_begin_titled on construction, nk_end on destruction.
      *
      * nk_end is always called, even when begin returned false (e.g. minimized). Test the scope before
      * adding widgets:
      * @code
-     * if (auto win = nk::window(ctx, "Demo", bounds, window_flags::border | window_flags::title)) { ... }
-     * if (auto win = nk::window(ctx, app.show_tools, "Tools", bounds, flags | window_flags::closable)) { ... }
+     * if (auto win = nkx::window(ctx, "Demo", bounds, window_flags::border | window_flags::title)) { ... }
+     * if (auto win = nkx::window(ctx, app.show_tools, "Tools", bounds, flags | window_flags::closable)) { ... }
      * @endcode
      *
      * - Open state: with `bool& open`, your bool shows and hides the window, and its close button sets it to
@@ -87,11 +153,14 @@ namespace nk {
      *   front. Call the scope every frame whether open or not (a window not begun in a frame is freed). The
      *   close button needs this overload: without it the window would stay hidden with no way back.
      * - Bounds: for movable or scalable windows only the first frame's bounds apply; afterwards Nuklear
-     *   keeps its own position and size (use nk::set_window_bounds and friends to change them).
+     *   keeps its own position and size (use nkx::set_window_bounds and friends to change them).
      * - Name: identifies the window across frames. Nuklear stores at most NK_WINDOW_MAX_NAME - 1 characters
      *   of it, but identity uses a hash of the full name.
      * - Windows can't be nested; opening a window inside another trips a Nuklear assert.
-     * - The queries (bounds(), content_region(), ...) are for an open window: call them inside the `if`.
+     * - The queries (bounds(), content_region(), ...) are for an open window: call them inside the `if`, or use
+     *   nkx::current_window(ctx) inside an nkx_window block.
+     *
+     * The block form: `nkx_window(ctx, "Demo", rect, flags) { ... }` (the body runs only while the window is open).
      */
     class [[nodiscard]] window : public detail::scope_guard<detail::end_rule::always, detail::end_window> {
         public:
@@ -125,43 +194,18 @@ namespace nk {
                                          detail::to_null_terminated(title).c_str(), bounds.value, wflags)) {
             }
 
-            /// The whole window (header included) in screen coordinates
-            [[nodiscard]] struct nk_rect bounds() const {
+            /// The window's queries (see nkx::window_view; nkx::current_window gives the same inside the body)
+            [[nodiscard]] window_view view() const {
                 check_open();
-                return nk_window_get_bounds(context());
+                return window_view(context());
             }
 
-            /// The area left for widgets: the window without its header, borders and padding
-            [[nodiscard]] struct nk_rect content_region() const {
-                check_open();
-                return nk_window_get_content_region(context());
-            }
-
-            /// The window has the focus: it is on top and gets the keyboard
-            [[nodiscard]] bool focused() const {
-                check_open();
-                return nk_window_has_focus(context()) != 0;
-            }
-
-            /// The mouse is over the window (and not over a window above it)
-            [[nodiscard]] bool hovered() const {
-                check_open();
-                return nk_window_is_hovered(context()) != 0;
-            }
-
-            /// The scroll offset of the window's content, in pixels (as for groups and popups)
-            [[nodiscard]] nk_scroll scroll() const {
-                check_open();
-                nk_scroll offset{};
-                nk_window_get_scroll(context(), &offset.x, &offset.y);
-                return offset;
-            }
-
-            /// Scrolls the content; offsets past the end are clamped by Nuklear
-            void set_scroll(nk_scroll offset) const {
-                check_open();
-                nk_window_set_scroll(context(), offset.x, offset.y);
-            }
+            [[nodiscard]] struct nk_rect bounds() const { return view().bounds(); }
+            [[nodiscard]] struct nk_rect content_region() const { return view().content_region(); }
+            [[nodiscard]] bool focused() const { return view().focused(); }
+            [[nodiscard]] bool hovered() const { return view().hovered(); }
+            [[nodiscard]] nk_scroll scroll() const { return view().scroll(); }
+            void set_scroll(nk_scroll offset) const { view().set_scroll(offset); }
 
         private:
             /// `name` doubles as the title when `title` is null
@@ -171,7 +215,7 @@ namespace nk {
                 nk_flags nflags = detail::to_nk(wflags);
                 if (open == nullptr) {
                     DEBUG_ENFORCE(!wflags.has(window_flags::closable) &&
-                                  "nk::window: window_flags::closable needs the `bool& open` overload, or the closed "
+                                  "nkx::window: window_flags::closable needs the `bool& open` overload, or the closed "
                                   "window could never be reopened");
                     return nk_begin_titled(native, name, title ? title : name, bounds, nflags) != 0;
                 }
@@ -196,11 +240,11 @@ namespace nk {
 
             void check_open() const {
                 DEBUG_ENFORCE(static_cast<bool>(*this) &&
-                              "nk::window: queries need an open window; call them inside `if (auto win = ...)`");
+                              "nkx::window: queries need an open window; call them inside `if (auto win = ...)`");
             }
     };
 
-    /// The state of a window, from nk::find_window
+    /// The state of a window, from nkx::find_window
     struct window_info {
         struct nk_rect bounds{}; ///< in screen coordinates, as last drawn
         bool collapsed = false;  ///< minimized to its header
@@ -243,9 +287,9 @@ namespace nk {
 
     /**
      * @brief Moves and resizes a window by name, from the next time it is begun. Returns false (doing nothing) if
-     * the window doesn't exist yet: for the first placement, pass the bounds to nk::window.
+     * the window doesn't exist yet: for the first placement, pass the bounds to nkx::window.
      *
-     * Only movable or scalable windows keep it: the others take the bounds given to nk::window every frame.
+     * Only movable or scalable windows keep it: the others take the bounds given to nkx::window every frame.
      */
     template<detail::text_like Name>
     bool set_window_bounds(context_ref ctx, const Name& name, detail::any_rect bounds) {
@@ -254,7 +298,7 @@ namespace nk {
         });
     }
 
-    /// Moves a window by name (see nk::set_window_bounds)
+    /// Moves a window by name (see nkx::set_window_bounds)
     template<detail::text_like Name>
     bool set_window_position(context_ref ctx, const Name& name, detail::any_point position) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
@@ -262,7 +306,7 @@ namespace nk {
         });
     }
 
-    /// Resizes a window by name (see nk::set_window_bounds)
+    /// Resizes a window by name (see nkx::set_window_bounds)
     template<detail::text_like Name>
     bool set_window_size(context_ref ctx, const Name& name, detail::any_size size) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
@@ -287,3 +331,12 @@ namespace nk {
     }
 
 }
+
+/**
+ * @brief `nkx_window(ctx, [open,] [name,] title, bounds[, flags]) { body }`: a window whose body runs only while it
+ * is open (see nkx::window); nkx::current_window(ctx) gives its queries inside. An `else` after the block is a
+ * compile error.
+ */
+#define nkx_window(...) \
+    NKX_SCOPE_IF_OPEN(::nkx::window, nkx_window_, __VA_ARGS__)
+

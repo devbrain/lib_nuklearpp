@@ -13,7 +13,7 @@
 
 #if defined(__cpp_lib_expected) && __cpp_lib_expected >= 202211L
     #include <expected>
-    namespace nk {
+    namespace nkx {
         template<typename T, typename E>
         using expected = std::expected<T, E>;
 
@@ -51,7 +51,7 @@
         #pragma clang diagnostic pop
     #endif
 
-    namespace nk {
+    namespace nkx {
         template<typename T, typename E>
         using expected = tl::expected<T, E>;
 
@@ -67,7 +67,7 @@
     }
 #endif
 
-namespace nk {
+namespace nkx {
     using error_type = std::string;
     using result = expected<void, error_type>;
 
@@ -80,4 +80,4 @@ namespace nk {
     inline constexpr const char* expected_implementation() noexcept {
         return using_std_expected ? "std::expected" : "tl::expected";
     }
-} // namespace nk
+} // namespace nkx

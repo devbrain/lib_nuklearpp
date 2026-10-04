@@ -1,6 +1,6 @@
 /**
  * @file test_popup.cc
- * @brief Unit tests for nk::popup, nk::context_menu, nk::tooltip, nk::tooltip_panel and widget bounds / hover
+ * @brief Unit tests for nkx::popup, nkx::context_menu, nkx::tooltip, nkx::tooltip_panel and widget bounds / hover
  */
 
 #include <doctest/doctest.h>
@@ -54,13 +54,13 @@ TEST_SUITE("nuklearpp_popup") {
     TEST_CASE("widgets report their cell; labels report bounds and hover") {
         frames f;
         struct nk_rect expected{};
-        nk::button_result button;
-        nk::display_result label;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 2) {
-                expected = nk::next_widget_bounds(ctx);
-                button = nk::button(ctx, "OK");
-                label = nk::label(ctx, "Port");
+        nkx::button_result button;
+        nkx::display_result label;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 2) {
+                expected = nkx::next_widget_bounds(ctx);
+                button = nkx::button(ctx, "OK");
+                label = nkx::label(ctx, "Port");
             }
         };
         f.run(no_input, body);
@@ -75,7 +75,7 @@ TEST_SUITE("nuklearpp_popup") {
     }
 
     // =========================================================================
-    // nk::popup
+    // nkx::popup
     // =========================================================================
 
     TEST_CASE("a popup shows while its bool is true, and setting it false closes it") {
@@ -83,10 +83,10 @@ TEST_SUITE("nuklearpp_popup") {
         bool open = false;
         bool close_now = false;
         int runs = 0;
-        auto body = [&](nk::context_ref ctx) {
-            nk_popup(ctx, open, "Error", {20, 100, 220, 90}) {
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, open, "Error", {20, 100, 220, 90}) {
                 ++runs;
-                nk_row(ctx, 25, 1) { nk::label(ctx, "A terrible error"); }
+                nkx_row(ctx, 25, 1) { nkx::label(ctx, "A terrible error"); }
                 if (close_now) {
                     open = false;
                 }
@@ -117,11 +117,11 @@ TEST_SUITE("nuklearpp_popup") {
         bool open = true;
         bool close_now = true;
         int runs = 0;
-        auto body = [&](nk::context_ref ctx) {
-            nk_popup(ctx, open, "Info", {10, 10, 100, 60}) {
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, open, "Info", {10, 10, 100, 60}) {
                 ++runs;
                 if (close_now) {
-                    nk::menu_close(ctx); // closes the enclosing popup
+                    nkx::menu_close(ctx); // closes the enclosing popup
                     close_now = false;
                 }
             }
@@ -137,11 +137,11 @@ TEST_SUITE("nuklearpp_popup") {
         bool open = true;
         struct nk_rect bounds{};
         struct nk_vec2 close_button{};
-        auto body = [&](nk::context_ref ctx) {
-            nk_popup(ctx, {.flags = nk::popup_flags::title | nk::popup_flags::closable}, open, "About",
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, {.flags = nkx::popup_flags::title | nkx::popup_flags::closable}, open, "About",
                      {20, 100, 200, 100}) {
                 bounds = ctx.native()->current->bounds;
-                const auto& header = nk::style(ctx).window.header;
+                const auto& header = nkx::style(ctx).window.header;
                 const float h = ctx.native()->style.font->height + 2 * header.padding.y;
                 close_button = nk_vec2(bounds.x + bounds.w - header.padding.x - h / 2, bounds.y + h / 2);
             }
@@ -158,14 +158,14 @@ TEST_SUITE("nuklearpp_popup") {
         bool open = false;
         struct nk_rect button_bounds{};
         bool fired = false;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) {
-                const auto r = nk::button(ctx, "Behind");
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) {
+                const auto r = nkx::button(ctx, "Behind");
                 button_bounds = r.bounds;
                 fired = fired || r.clicked;
             }
-            nk_popup(ctx, open, "Modal", {200, 300, 150, 80}) {
-                nk_row(ctx, 25, 1) { nk::label(ctx, "modal"); }
+            nkx_popup(ctx, open, "Modal", {200, 300, 150, 80}) {
+                nkx_row(ctx, 25, 1) { nkx::label(ctx, "modal"); }
             }
         };
         f.run(no_input, body);
@@ -183,9 +183,9 @@ TEST_SUITE("nuklearpp_popup") {
         frames f;
         bool first = true;
         bool second = true;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_popup(ctx, first, "First", {10, 10, 100, 60}) {}
-            nk_popup(ctx, second, "Second", {10, 80, 100, 60}) {}
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, first, "First", {10, 10, 100, 60}) {}
+            nkx_popup(ctx, second, "Second", {10, 80, 100, 60}) {}
         });
         CHECK(first);
         CHECK_FALSE(second);
@@ -195,8 +195,8 @@ TEST_SUITE("nuklearpp_popup") {
         frames f;
         bool open = true;
         nk_flags flags = 0;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_popup(ctx, {.flags = nk::popup_flags::title | nk::popup_flags::closable, .fit_height = true}, open,
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, {.flags = nkx::popup_flags::title | nkx::popup_flags::closable, .fit_height = true}, open,
                      "About", {20, 100, 300, 190}) {
                 flags = ctx.native()->current->flags;
             }
@@ -207,7 +207,7 @@ TEST_SUITE("nuklearpp_popup") {
     }
 
     // =========================================================================
-    // nk::context_menu
+    // nkx::context_menu
     // =========================================================================
 
     TEST_CASE("a right-click opens a context menu; an item fires and closes it") {
@@ -216,16 +216,16 @@ TEST_SUITE("nuklearpp_popup") {
         struct nk_rect item{};
         bool open = false;
         bool fired = false; // on whichever frame of a click the item fires (press or release, per the build)
-        auto body = [&](nk::context_ref ctx) {
+        auto body = [&](nkx::context_ref ctx) {
             open = false;
-            nk_row(ctx, 30, 1, 160.0f) {
-                trigger = nk::label(ctx, "Right click me").bounds;
+            nkx_row(ctx, 30, 1, 160.0f) {
+                trigger = nkx::label(ctx, "Right click me").bounds;
             }
-            nk_context_menu(ctx, trigger, {120, 200}) {
+            nkx_context_menu(ctx, trigger, {120, 200}) {
                 open = true;
-                nk_row(ctx, 25, 1) {
-                    item = nk::next_widget_bounds(ctx);
-                    fired = fired || nk::menu_item(ctx, "About").clicked;
+                nkx_row(ctx, 25, 1) {
+                    item = nkx::next_widget_bounds(ctx);
+                    fired = fired || nkx::menu_item(ctx, "About").clicked;
                 }
             }
         };
@@ -252,26 +252,26 @@ TEST_SUITE("nuklearpp_popup") {
 
     TEST_CASE("tooltips show text near the mouse, anchored as asked") {
         frames f;
-        f.run(hover_at(100, 200), [](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { nk::label(ctx, "target"); }
-            nk::tooltip(ctx, "Saves ", 3, " files");
+        f.run(hover_at(100, 200), [](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { nkx::label(ctx, "target"); }
+            nkx::tooltip(ctx, "Saves ", 3, " files");
         });
         REQUIRE(f.drew("Saves 3 files"));
         const float default_x = text_x(f, "Saves 3 files");
 
-        f.run(hover_at(100, 200), [](nk::context_ref ctx) {
-            nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::top_right}, "Saves 3 files");
+        f.run(hover_at(100, 200), [](nkx::context_ref ctx) {
+            nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::top_right}, "Saves 3 files");
         });
         REQUIRE(f.drew("Saves 3 files"));
         CHECK(text_x(f, "Saves 3 files") < default_x); // to the left of the mouse
 
         // an offset replaces the style's default offset
-        f.run(hover_at(100, 200), [](nk::context_ref ctx) {
-            nk::tooltip(ctx, {.offset = nk_vec2(0, 0)}, "Saves 3 files");
+        f.run(hover_at(100, 200), [](nkx::context_ref ctx) {
+            nkx::tooltip(ctx, {.offset = nk_vec2(0, 0)}, "Saves 3 files");
         });
         const float no_offset = text_x(f, "Saves 3 files");
-        f.run(hover_at(100, 200), [](nk::context_ref ctx) {
-            nk::tooltip(ctx, {.offset = nk_vec2(40, 0)}, "Saves 3 files");
+        f.run(hover_at(100, 200), [](nkx::context_ref ctx) {
+            nkx::tooltip(ctx, {.offset = nk_vec2(40, 0)}, "Saves 3 files");
         });
         CHECK(text_x(f, "Saves 3 files") == doctest::Approx(no_offset + 40.0f).epsilon(0.01));
     }
@@ -279,10 +279,10 @@ TEST_SUITE("nuklearpp_popup") {
     TEST_CASE("a tooltip panel holds any content") {
         frames f;
         bool content = false;
-        f.run(hover_at(100, 200), [&](nk::context_ref ctx) {
-            nk_tooltip_panel(ctx, 200) {
+        f.run(hover_at(100, 200), [&](nkx::context_ref ctx) {
+            nkx_tooltip_panel(ctx, 200) {
                 content = true;
-                nk_row(ctx, 20, 1) { nk::label(ctx, "inside the tooltip"); }
+                nkx_row(ctx, 20, 1) { nkx::label(ctx, "inside the tooltip"); }
             }
         });
         CHECK(content);
@@ -292,44 +292,44 @@ TEST_SUITE("nuklearpp_popup") {
     TEST_CASE("geometry arguments take any rect or size type, or braces; popup flags may come last") {
         struct my_rect { int x, y, width, height; };
         struct my_size { int width, height; };
-        static_assert(std::is_constructible_v<nk::popup, nk::context_ref, bool&, const char*, my_rect>);
-        static_assert(std::is_constructible_v<nk::popup, nk::context_ref, bool&, const char*, my_rect,
-                                              nk::popup_flags>);
-        static_assert(std::is_constructible_v<nk::context_menu, nk::context_ref, my_rect, my_size>);
-        static_assert(std::is_constructible_v<nk::menu, nk::context_ref, const char*, my_size>);
-        static_assert(std::is_constructible_v<nk::dropdown, nk::context_ref, my_size, const char*>);
-        static_assert(!std::is_constructible_v<nk::menu, nk::context_ref, const char*, my_rect>); // a rect isn't a size
+        static_assert(std::is_constructible_v<nkx::popup, nkx::context_ref, bool&, const char*, my_rect>);
+        static_assert(std::is_constructible_v<nkx::popup, nkx::context_ref, bool&, const char*, my_rect,
+                                              nkx::popup_flags>);
+        static_assert(std::is_constructible_v<nkx::context_menu, nkx::context_ref, my_rect, my_size>);
+        static_assert(std::is_constructible_v<nkx::menu, nkx::context_ref, const char*, my_size>);
+        static_assert(std::is_constructible_v<nkx::dropdown, nkx::context_ref, my_size, const char*>);
+        static_assert(!std::is_constructible_v<nkx::menu, nkx::context_ref, const char*, my_rect>); // a rect isn't a size
 
         frames f;
         bool open = true;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_popup(ctx, open, "Titled", my_rect{20, 100, 200, 100}, nk::popup_flags::title) {
-                nk_row(ctx, 20, 1) { nk::label(ctx, "inside"); }
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, open, "Titled", my_rect{20, 100, 200, 100}, nkx::popup_flags::title) {
+                nkx_row(ctx, 20, 1) { nkx::label(ctx, "inside"); }
             }
         });
         CHECK(f.drew("Titled")); // the title flag, given last
         CHECK(f.drew("inside"));
 
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 25, 2) {
-                nk_menu(ctx, "Menu", my_size{120, 200}) {}
-                nk_dropdown(ctx, {120, 200}, "Pick") {}
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 25, 2) {
+                nkx_menu(ctx, "Menu", my_size{120, 200}) {}
+                nkx_dropdown(ctx, {120, 200}, "Pick") {}
             }
-            nk_context_menu(ctx, {0, 0, 100, 100}, my_size{150, 100}) {}
+            nkx_context_menu(ctx, {0, 0, 100, 100}, my_size{150, 100}) {}
         });
         CHECK(f.drew("Menu"));
         CHECK(f.drew("Pick"));
-        CHECK(nk::set_window_size(nk::context_ref(&f.ctx), "Widgets", {300, 500}));    // braces for a size
-        CHECK(nk::set_window_position(nk::context_ref(&f.ctx), "Widgets", {0, 0})); // and for a point
+        CHECK(nkx::set_window_size(nkx::context_ref(&f.ctx), "Widgets", {300, 500}));    // braces for a size
+        CHECK(nkx::set_window_position(nkx::context_ref(&f.ctx), "Widgets", {0, 0})); // and for a point
 
         // What each parameter kind accepts
-        static_assert(std::is_convertible_v<my_rect, nk::detail::any_rect>);
-        static_assert(!std::is_convertible_v<my_size, nk::detail::any_rect>);
-        static_assert(std::is_convertible_v<my_size, nk::detail::any_size>);
-        static_assert(std::is_convertible_v<struct nk_vec2, nk::detail::any_size>);
-        static_assert(!std::is_convertible_v<my_rect, nk::detail::any_size>);
-        static_assert(std::is_convertible_v<struct nk_vec2, nk::detail::any_point>);
-        static_assert(!std::is_convertible_v<my_rect, nk::detail::any_point>);
-        static_assert(!std::is_convertible_v<my_size, nk::detail::any_point>); // a size isn't a position
+        static_assert(std::is_convertible_v<my_rect, nkx::detail::any_rect>);
+        static_assert(!std::is_convertible_v<my_size, nkx::detail::any_rect>);
+        static_assert(std::is_convertible_v<my_size, nkx::detail::any_size>);
+        static_assert(std::is_convertible_v<struct nk_vec2, nkx::detail::any_size>);
+        static_assert(!std::is_convertible_v<my_rect, nkx::detail::any_size>);
+        static_assert(std::is_convertible_v<struct nk_vec2, nkx::detail::any_point>);
+        static_assert(!std::is_convertible_v<my_rect, nkx::detail::any_point>);
+        static_assert(!std::is_convertible_v<my_size, nkx::detail::any_point>); // a size isn't a position
     }
 }

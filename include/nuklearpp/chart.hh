@@ -22,14 +22,14 @@
 #include <nuklearpp/style.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
+namespace nkx {
     /// How a series is drawn
     enum class chart_kind {
         lines   = NK_CHART_LINES,
         columns = NK_CHART_COLUMN
     };
 
-    /// Options of one series: `nk::lines(values, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255)})`
+    /// Options of one series: `nkx::lines(values, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255)})`
     struct series_options {
         std::optional <float> min{};     ///< bottom of the scale; default: the smallest value (0 or less for columns)
         std::optional <float> max{};     ///< top of the scale; default: the largest value (0 or more for columns)
@@ -74,7 +74,7 @@ namespace nk {
                                  std::is_arithmetic_v <std::invoke_result_t <const Function&, std::size_t>>;
     }
 
-    /// One series of a chart; made by nk::lines and nk::columns
+    /// One series of a chart; made by nkx::lines and nkx::columns
     template<typename Values>
     struct chart_series {
         chart_kind kind;
@@ -126,7 +126,7 @@ namespace nk {
         }
     };
 
-    /// Options of nk::chart
+    /// Options of nkx::chart
     struct chart_options {
         std::optional <bool> markers{}; ///< draw markers on line points; default: the style's (style.chart.show_markers)
     };
@@ -154,9 +154,9 @@ namespace nk {
             }
             const float min = s.options.min.value_or(low);
             float max = s.options.max.value_or(high);
-            DEBUG_ENFORCE(min <= max && "nk::chart: a series' min must not exceed its max");
+            DEBUG_ENFORCE(min <= max && "nkx::chart: a series' min must not exceed its max");
             DEBUG_ENFORCE((!columns || min <= 0.0f) &&
-                          "nk::chart: columns grow from 0, so their min must be 0 or less (Nuklear draws them wrong otherwise)");
+                          "nkx::chart: columns grow from 0, so their min must be 0 or less (Nuklear draws them wrong otherwise)");
             if (!(max - min > 0.0f)) {
                 max = min + 1.0f;
             }
@@ -186,9 +186,9 @@ namespace nk {
      * @brief A chart of 1 to 4 series in the next cell; reports the point under the mouse and the point clicked.
      *
      * @code
-     * const auto r = nk::chart(ctx, nk::columns(values),
-     *                               nk::lines(32, [](std::size_t i) { return std::cos(0.2 * i); }, {.min = -1, .max = 1}));
-     * if (r.hovered_point) nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered_point->value, 2));
+     * const auto r = nkx::chart(ctx, nkx::columns(values),
+     *                               nkx::lines(32, [](std::size_t i) { return std::cos(0.2 * i); }, {.min = -1, .max = 1}));
+     * if (r.hovered_point) nkx::tooltip(ctx, "Value: ", nkx::fixed(r.hovered_point->value, 2));
      * if (r) app.selected = r.clicked_point->index;
      * @endcode
      *
@@ -201,11 +201,11 @@ namespace nk {
     template<typename... Series>
         requires (sizeof...(Series) > 0) && (detail::is_chart_series_v <Series> && ...)
     chart_result chart(context_ref ctx, const chart_options& options, const Series&... series) {
-        static_assert(sizeof...(Series) <= NK_CHART_MAX_SLOT, "nk::chart: at most NK_CHART_MAX_SLOT (4) series");
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::chart must be used inside a window or group");
+        static_assert(sizeof...(Series) <= NK_CHART_MAX_SLOT, "nkx::chart: at most NK_CHART_MAX_SLOT (4) series");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::chart must be used inside a window or group");
         DEBUG_ENFORCE(((series.values.size() > 0 &&
                         series.values.size() <= static_cast <std::size_t>(std::numeric_limits <int>::max())) && ...) &&
-                      "nk::chart: every series needs at least one point");
+                      "nkx::chart: every series needs at least one point");
 
         nk_context* native = ctx.native();
         chart_result outcome;
@@ -251,7 +251,7 @@ namespace nk {
         return outcome;
     }
 
-    /// nk::chart with the default options
+    /// nkx::chart with the default options
     template<typename... Series>
         requires (sizeof...(Series) > 0) && (detail::is_chart_series_v <Series> && ...)
     chart_result chart(context_ref ctx, const Series&... series) {

@@ -10,7 +10,7 @@
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/detail/type_utils.hh>
 
-namespace nk::detail {
+namespace nkx::detail {
 
     // =========================================================================
     // Color Concepts
@@ -328,4 +328,4 @@ namespace nk::detail {
         }
     }
 
-} // namespace nk::detail
+} // namespace nkx::detail

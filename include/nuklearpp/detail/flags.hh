@@ -9,10 +9,10 @@
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/detail/type_utils.hh>
 
-namespace nk {
+namespace nkx {
     /**
      * @brief Opt-in trait marking an enum as a combinable bit-flag set.
-     *        True when NK_DECLARE_FLAGS(E) was used next to the enum (detected through ADL);
+     *        True when NKX_DECLARE_FLAGS(E) was used next to the enum (detected through ADL);
      *        enums that don't opt in get no bitwise operators.
      */
     template<typename E>
@@ -95,28 +95,28 @@ namespace nk {
 }
 
 /**
- * @brief Opt an enum into nk::flags and define its `E op E` operators.
+ * @brief Opt an enum into nkx::flags and define its `E op E` operators.
  *        Use in the enum's own namespace (not inside a class), right after the enum:
  * @code
  * namespace app {
  *     enum class window_flags : nk_flags { border = NK_WINDOW_BORDER, title = NK_WINDOW_TITLE };
- *     NK_DECLARE_FLAGS(window_flags);
+ *     NKX_DECLARE_FLAGS(window_flags);
  * }
  * @endcode
  *
  *        The operators live next to the enum so argument-dependent lookup finds them from any namespace;
- *        `flags op E` and `E op flags` are handled by nk::flags' hidden friends.
+ *        `flags op E` and `E op flags` are handled by nkx::flags' hidden friends.
  */
-#define NK_DECLARE_FLAGS(E)                                                                         \
+#define NKX_DECLARE_FLAGS(E)                                                                         \
     [[maybe_unused]] constexpr bool nk_flags_enum_opt_in(E) noexcept { return true; }               \
-    [[nodiscard]] constexpr ::nk::flags<E> operator|(E lhs, E rhs) noexcept {                       \
-        return ::nk::flags<E>(lhs) | rhs;                                                           \
+    [[nodiscard]] constexpr ::nkx::flags<E> operator|(E lhs, E rhs) noexcept {                       \
+        return ::nkx::flags<E>(lhs) | rhs;                                                           \
     }                                                                                               \
-    [[nodiscard]] constexpr ::nk::flags<E> operator&(E lhs, E rhs) noexcept {                       \
-        return ::nk::flags<E>(lhs) & rhs;                                                           \
+    [[nodiscard]] constexpr ::nkx::flags<E> operator&(E lhs, E rhs) noexcept {                       \
+        return ::nkx::flags<E>(lhs) & rhs;                                                           \
     }                                                                                               \
-    [[nodiscard]] constexpr ::nk::flags<E> operator^(E lhs, E rhs) noexcept {                       \
-        return ::nk::flags<E>(lhs) ^ rhs;                                                           \
+    [[nodiscard]] constexpr ::nkx::flags<E> operator^(E lhs, E rhs) noexcept {                       \
+        return ::nkx::flags<E>(lhs) ^ rhs;                                                           \
     }                                                                                               \
-    [[nodiscard]] constexpr ::nk::flags<E> operator~(E e) noexcept { return ~::nk::flags<E>(e); }    \
+    [[nodiscard]] constexpr ::nkx::flags<E> operator~(E e) noexcept { return ~::nkx::flags<E>(e); }    \
     static_assert(true, "require a trailing semicolon")

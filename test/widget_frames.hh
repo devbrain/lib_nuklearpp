@@ -57,7 +57,7 @@ namespace test_support {
             input(&ctx);
             nk_input_end(&ctx);
             if (nk_begin(&ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
-                body(nk::context_ref(&ctx));
+                body(nkx::context_ref(&ctx));
             }
             nk_end(&ctx);
 
@@ -105,9 +105,9 @@ namespace test_support {
         struct nk_rect cell{};
 
         explicit one_widget(Widget w) : widget(std::move(w)) {
-            f.run(no_input, [&](nk::context_ref ctx) {
-                nk_row(ctx, 30, 1) {
-                    cell = nk::next_widget_bounds(ctx);
+            f.run(no_input, [&](nkx::context_ref ctx) {
+                nkx_row(ctx, 30, 1) {
+                    cell = nkx::next_widget_bounds(ctx);
                     (void)widget(ctx);
                 }
             });
@@ -118,9 +118,9 @@ namespace test_support {
 
         template<typename Input>
         auto frame(Input&& input) {
-            decltype(widget(std::declval<nk::context_ref>())) result{};
-            f.run(std::forward<Input>(input), [&](nk::context_ref ctx) {
-                nk_row(ctx, 30, 1) { result = widget(ctx); }
+            decltype(widget(std::declval<nkx::context_ref>())) result{};
+            f.run(std::forward<Input>(input), [&](nkx::context_ref ctx) {
+                nkx_row(ctx, 30, 1) { result = widget(ctx); }
             });
             return result;
         }

@@ -1,6 +1,6 @@
 /**
  * @file test_combo.cc
- * @brief Unit tests for nk::combo and nk::dropdown
+ * @brief Unit tests for nkx::combo and nkx::dropdown
  */
 
 #include <doctest/doctest.h>
@@ -33,7 +33,7 @@ namespace {
 
     /// The bounds of the n-th item of an open list combo: items fill rows below the header, inside the popup
     struct nk_rect item_bounds(const nk_context& ctx, struct nk_rect header, int n) {
-        const float item = nk::detail::automatic_row_height(&ctx);
+        const float item = nkx::detail::automatic_row_height(&ctx);
         const float spacing = ctx.style.window.spacing.y;
         const struct nk_vec2 padding = ctx.style.window.combo_padding;
         const float top = header.y + header.h + padding.y;
@@ -63,9 +63,9 @@ TEST_SUITE("nuklearpp_combo") {
         int selected = 1;
         struct nk_rect header{};
         bool changed = false; // on whichever frame of a click the item fires (press or release, per the build)
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 25, 1, 200.0f) {
-                const auto result = nk::combo(ctx, selected, weapons);
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 25, 1, 200.0f) {
+                const auto result = nkx::combo(ctx, selected, weapons);
                 header = result.bounds;
                 changed = changed || result.changed;
             }
@@ -91,8 +91,8 @@ TEST_SUITE("nuklearpp_combo") {
         std::vector<std::string> names{"alpha", "beta"};
         std::size_t index = 1;
         frames f;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 25, 1) { nk::combo(ctx, {.size = {150, 100}, .item_height = 20}, index, names); }
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 25, 1) { nkx::combo(ctx, {.size = {150, 100}, .item_height = 20}, index, names); }
         });
         CHECK(f.drew("beta"));
     }
@@ -102,9 +102,9 @@ TEST_SUITE("nuklearpp_combo") {
         mode m = mode::safe;
         struct nk_rect header{};
         bool changed = false;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 25, 1, 200.0f) {
-                const auto result = nk::combo(ctx, m, {{mode::fast, "Fast"}, {mode::safe, "Safe"}, {mode::slow, "Slow"}});
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 25, 1, 200.0f) {
+                const auto result = nkx::combo(ctx, m, {{mode::fast, "Fast"}, {mode::safe, "Safe"}, {mode::slow, "Slow"}});
                 header = result.bounds;
                 changed = changed || result.changed;
             }
@@ -132,21 +132,21 @@ TEST_SUITE("nuklearpp_combo") {
         nk_input_begin(&f.ctx);
         nk_input_end(&f.ctx);
         if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
-            const nk::context_ref ctx(&f.ctx);
-            nk_grid(ctx, 25, 1) {
-                nk_dropdown(ctx, {200, 200}, "Total: ", 42) {}
-                nk_dropdown(ctx, {200, 200}, swatch) {}
-                nk_dropdown(ctx, {200, 200}, nk::symbol::plus, "Add") {}
+            const nkx::context_ref ctx(&f.ctx);
+            nkx_grid(ctx, 25, 1) {
+                nkx_dropdown(ctx, {200, 200}, "Total: ", 42) {}
+                nkx_dropdown(ctx, {200, 200}, swatch) {}
+                nkx_dropdown(ctx, {200, 200}, nkx::symbol::plus, "Add") {}
             }
         }
         nk_end(&f.ctx);
         CHECK(filled_with(f.ctx, swatch));
         nk_clear(&f.ctx);
 
-        f.run(no_input, [](nk::context_ref ctx) {
-            nk_grid(ctx, 25, 1) {
-                nk_dropdown(ctx, {200, 200}, "Total: ", 42) {}
-                nk_dropdown(ctx, {200, 200}, nk::symbol::plus, "Add") {}
+        f.run(no_input, [](nkx::context_ref ctx) {
+            nkx_grid(ctx, 25, 1) {
+                nkx_dropdown(ctx, {200, 200}, "Total: ", 42) {}
+                nkx_dropdown(ctx, {200, 200}, nkx::symbol::plus, "Add") {}
             }
         });
         CHECK(f.drew("Total: 42"));
@@ -159,15 +159,15 @@ TEST_SUITE("nuklearpp_combo") {
         struct nk_rect header{};
         bool open = false;
         bool close_now = false;
-        auto body = [&](nk::context_ref ctx) {
+        auto body = [&](nkx::context_ref ctx) {
             open = false;
-            nk_row(ctx, 25, 1, 200.0f) {
-                header = nk::next_widget_bounds(ctx);
-                nk_dropdown(ctx, {200, 200}, "Pick") {
+            nkx_row(ctx, 25, 1, 200.0f) {
+                header = nkx::next_widget_bounds(ctx);
+                nkx_dropdown(ctx, {200, 200}, "Pick") {
                     open = true;
-                    nk_row(ctx, 25, 1) { nk::label(ctx, "inside"); }
+                    nkx_row(ctx, 25, 1) { nkx::label(ctx, "inside"); }
                     if (close_now) {
-                        nk::menu_close(ctx);
+                        nkx::menu_close(ctx);
                     }
                 }
             }
@@ -191,12 +191,12 @@ TEST_SUITE("nuklearpp_combo") {
         struct nk_rect second{};
         bool first_open = false;
         bool second_open = false;
-        auto body = [&](nk::context_ref ctx) {
+        auto body = [&](nkx::context_ref ctx) {
             first_open = second_open = false;
-            nk_grid(ctx, 25, 1, 200.0f) {
-                nk_dropdown(ctx, {200, 100}, "First") { first_open = true; }
-                second = nk::next_widget_bounds(ctx);
-                nk_dropdown(ctx, {200, 100}, "Second") { second_open = true; }
+            nkx_grid(ctx, 25, 1, 200.0f) {
+                nkx_dropdown(ctx, {200, 100}, "First") { first_open = true; }
+                second = nkx::next_widget_bounds(ctx);
+                nkx_dropdown(ctx, {200, 100}, "Second") { second_open = true; }
             }
         };
         f.run(no_input, body);

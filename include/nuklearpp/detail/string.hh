@@ -13,7 +13,7 @@
 #include <utility>
 #include <nuklearpp/nuklear.hh>
 
-namespace nk::detail {
+namespace nkx::detail {
 
     // =========================================================================
     // String Concepts
@@ -240,4 +240,4 @@ namespace nk::detail {
         return enc;
     }
 
-} // namespace nk::detail
+} // namespace nkx::detail

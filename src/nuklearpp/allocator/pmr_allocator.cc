@@ -4,7 +4,7 @@
 
 #include <nuklearpp/allocator/pmr_allocator.hh>
 
-namespace nk {
+namespace nkx {
     pmr_allocator::pmr_allocator(std::pmr::memory_resource* resource)
         : m_resource(resource) {
     }

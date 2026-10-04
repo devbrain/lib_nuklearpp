@@ -1,6 +1,6 @@
 /**
  * @file test_style.cc
- * @brief Unit tests for nk::style, style items, nk::style_override, nk::style_scope, nk::disabled
+ * @brief Unit tests for nkx::style, style items, nkx::style_override, nkx::style_scope, nkx::disabled
  *        and the button trigger setting
  */
 
@@ -32,7 +32,7 @@ namespace {
         frames(const frames&) = delete;
         frames& operator=(const frames&) = delete;
 
-        [[nodiscard]] nk::context_ref ref() noexcept { return nk::context_ref(&ctx); }
+        [[nodiscard]] nkx::context_ref ref() noexcept { return nkx::context_ref(&ctx); }
 
         template<typename Input, typename Body>
         void run(Input&& input, Body&& body) {
@@ -67,9 +67,9 @@ namespace {
     click_result click_first_button(Button&& button) {
         frames f;
         struct nk_rect bounds{};
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) {
-                bounds = nk::next_widget_bounds(ctx);
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) {
+                bounds = nkx::next_widget_bounds(ctx);
                 (void)button(ctx);
             }
         });
@@ -80,13 +80,13 @@ namespace {
         f.run([&](nk_context* c) {
             nk_input_motion(c, x, y);
             nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true);
-        }, [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { result.fired_on_press = button(ctx); }
+        }, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { result.fired_on_press = button(ctx); }
         });
         f.run([&](nk_context* c) {
             nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false);
-        }, [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) { result.fired_on_release = button(ctx); }
+        }, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) { result.fired_on_release = button(ctx); }
         });
         return result;
     }
@@ -100,40 +100,40 @@ TEST_SUITE("nuklearpp_style") {
 
     TEST_CASE("style() is the context's nk_style") {
         frames f;
-        CHECK(&nk::style(f.ref()) == &f.ctx.style);
-        nk::style(f.ref()).button.rounding = 7.0f;
+        CHECK(&nkx::style(f.ref()) == &f.ctx.style);
+        nkx::style(f.ref()).button.rounding = 7.0f;
         CHECK(f.ctx.style.button.rounding == doctest::Approx(7.0f));
     }
 
     TEST_CASE("style items") {
-        constexpr struct nk_style_item red = nk::item(nk_color{255, 0, 0, 255});
+        constexpr struct nk_style_item red = nkx::item(nk_color{255, 0, 0, 255});
         static_assert(red.type == NK_STYLE_ITEM_COLOR);
         CHECK(same_color(red.data.color, nk_rgb(255, 0, 0)));
-        CHECK(same_color(nk::item(my_color{1, 2, 3, 4}).data.color, nk_rgba(1, 2, 3, 4)));
+        CHECK(same_color(nkx::item(my_color{1, 2, 3, 4}).data.color, nk_rgba(1, 2, 3, 4)));
 
-        static_assert(nk::item_hide.type == NK_STYLE_ITEM_COLOR);
-        CHECK(nk::item_hide.data.color.a == 0);
+        static_assert(nkx::item_hide.type == NK_STYLE_ITEM_COLOR);
+        CHECK(nkx::item_hide.data.color.a == 0);
 
         struct nk_image img = nk_image_id(42);
-        const struct nk_style_item image_item = nk::item(img);
+        const struct nk_style_item image_item = nkx::item(img);
         CHECK(image_item.type == NK_STYLE_ITEM_IMAGE);
         CHECK(image_item.data.image.handle.id == 42);
 
-        const struct nk_style_item slice_item = nk::item(nk_nine_slice_id(7, 1, 2, 3, 4));
+        const struct nk_style_item slice_item = nkx::item(nk_nine_slice_id(7, 1, 2, 3, 4));
         CHECK(slice_item.type == NK_STYLE_ITEM_NINE_SLICE);
         CHECK(slice_item.data.slice.l == 1);
     }
 
     // =========================================================================
-    // nk::style_override
+    // nkx::style_override
     // =========================================================================
 
     TEST_CASE("style_override: accepted values") {
-        using float_override = nk::style_override<float>;
-        using color_override = nk::style_override<struct nk_color>;
-        using item_override = nk::style_override<struct nk_style_item>;
-        using bool_override = nk::style_override<nk_bool>;
-        using vec_override = nk::style_override<struct nk_vec2>;
+        using float_override = nkx::style_override<float>;
+        using color_override = nkx::style_override<struct nk_color>;
+        using item_override = nkx::style_override<struct nk_style_item>;
+        using bool_override = nkx::style_override<nk_bool>;
+        using vec_override = nkx::style_override<struct nk_vec2>;
 
         static_assert(std::is_constructible_v<float_override, float&, float>);
         static_assert(!std::is_constructible_v<float_override, float&, double>); // must match exactly
@@ -151,14 +151,14 @@ TEST_SUITE("nuklearpp_style") {
 
     TEST_CASE("style_override sets a field and restores it") {
         frames f;
-        auto& s = nk::style(f.ref());
+        auto& s = nkx::style(f.ref());
         const float rounding = s.button.rounding;
         const struct nk_color text = s.text.color;
         {
-            nk::style_override r(s.button.rounding, 9.0f);
-            nk::style_override t(s.text.color, my_color{10, 20, 30, 255});
-            nk::style_override bg(s.button.normal, nk_rgb(1, 2, 3));
-            nk::style_override buttons(s.scrollv.show_buttons, true);
+            nkx::style_override r(s.button.rounding, 9.0f);
+            nkx::style_override t(s.text.color, my_color{10, 20, 30, 255});
+            nkx::style_override bg(s.button.normal, nk_rgb(1, 2, 3));
+            nkx::style_override buttons(s.scrollv.show_buttons, true);
             CHECK(s.button.rounding == doctest::Approx(9.0f));
             CHECK(same_color(s.text.color, nk_rgb(10, 20, 30)));
             CHECK(s.button.normal.type == NK_STYLE_ITEM_COLOR);
@@ -171,12 +171,12 @@ TEST_SUITE("nuklearpp_style") {
 
     TEST_CASE("nested overrides of the same field restore in order") {
         frames f;
-        float& rounding = nk::style(f.ref()).button.rounding;
+        float& rounding = nkx::style(f.ref()).button.rounding;
         const float original = rounding;
         {
-            nk::style_override outer(rounding, 1.0f);
+            nkx::style_override outer(rounding, 1.0f);
             {
-                nk::style_override inner(rounding, 2.0f);
+                nkx::style_override inner(rounding, 2.0f);
                 CHECK(rounding == doctest::Approx(2.0f));
             }
             CHECK(rounding == doctest::Approx(1.0f));
@@ -184,15 +184,15 @@ TEST_SUITE("nuklearpp_style") {
         CHECK(rounding == doctest::Approx(original));
     }
 
-    TEST_CASE("nk_style_override block, and its effect on drawing") {
+    TEST_CASE("nkx_style_override block, and its effect on drawing") {
         frames f;
         struct nk_color drawn{};
         const struct nk_color original = f.ctx.style.text.color;
         nk_input_begin(&f.ctx);
         nk_input_end(&f.ctx);
         if (nk_begin(&f.ctx, "Style", nk_rect(0, 0, 408, 600), 0)) {
-            nk_style_override(nk::style(f.ref()).text.color, nk_rgb(200, 10, 10)) {
-                nk_row(f.ref(), 30, 1) { nk_label(&f.ctx, "red", NK_TEXT_LEFT); }
+            nkx_style_override(nkx::style(f.ref()).text.color, nk_rgb(200, 10, 10)) {
+                nkx_row(f.ref(), 30, 1) { nk_label(&f.ctx, "red", NK_TEXT_LEFT); }
             }
         }
         nk_end(&f.ctx);
@@ -208,17 +208,17 @@ TEST_SUITE("nuklearpp_style") {
     }
 
     // =========================================================================
-    // nk::style_scope
+    // nkx::style_scope
     // =========================================================================
 
     TEST_CASE("style_scope sets several fields and restores them all") {
         frames f;
-        auto& mb = nk::style(f.ref()).menu_button;
+        auto& mb = nkx::style(f.ref()).menu_button;
         const struct nk_style_item normal = mb.normal;
         const struct nk_color text_normal = mb.text_normal;
         const float rounding = mb.rounding;
         {
-            nk::style_scope s;
+            nkx::style_scope s;
             s.set(mb.normal, mb.active)
              .set(mb.text_normal, nk_rgb(255, 255, 255))
              .set_if(false, mb.rounding, 5.0f)
@@ -235,10 +235,10 @@ TEST_SUITE("nuklearpp_style") {
 
     TEST_CASE("style_scope: the same field twice still restores the original") {
         frames f;
-        float& spacing = nk::style(f.ref()).window.spacing.y;
+        float& spacing = nkx::style(f.ref()).window.spacing.y;
         const float original = spacing;
         {
-            nk::style_scope s;
+            nkx::style_scope s;
             s.set(spacing, 1.0f).set(spacing, 2.0f);
             CHECK(spacing == doctest::Approx(2.0f));
         }
@@ -246,18 +246,18 @@ TEST_SUITE("nuklearpp_style") {
     }
 
     TEST_CASE("style_scope fits the common field types") {
-        static_assert(sizeof(struct nk_style_item) <= nk::style_scope::max_field_size);
-        static_assert(sizeof(struct nk_vec2) <= nk::style_scope::max_field_size);
-        static_assert(sizeof(const struct nk_user_font*) <= nk::style_scope::max_field_size);
+        static_assert(sizeof(struct nk_style_item) <= nkx::style_scope::max_field_size);
+        static_assert(sizeof(struct nk_vec2) <= nkx::style_scope::max_field_size);
+        static_assert(sizeof(const struct nk_user_font*) <= nkx::style_scope::max_field_size);
         CHECK(true);
     }
 
     // =========================================================================
-    // Button trigger and nk::disabled
+    // Button trigger and nkx::disabled
     // =========================================================================
 
     TEST_CASE("buttons fire on release by default, on press with NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE=OFF") {
-        const click_result r = click_first_button([](nk::context_ref ctx) {
+        const click_result r = click_first_button([](nkx::context_ref ctx) {
             return nk_button_label(ctx.native(), "OK") != 0;
         });
 #ifdef NK_BUTTON_TRIGGER_ON_RELEASE
@@ -270,9 +270,9 @@ TEST_SUITE("nuklearpp_style") {
     }
 
     TEST_CASE("a disabled button ignores the click") {
-        const click_result r = click_first_button([](nk::context_ref ctx) {
+        const click_result r = click_first_button([](nkx::context_ref ctx) {
             bool fired = false;
-            nk_disabled(ctx) {
+            nkx_disabled(ctx) {
                 fired = nk_button_label(ctx.native(), "OK") != 0;
             }
             return fired;
@@ -282,9 +282,9 @@ TEST_SUITE("nuklearpp_style") {
     }
 
     TEST_CASE("disabled(ctx, false) does nothing") {
-        const click_result r = click_first_button([](nk::context_ref ctx) {
+        const click_result r = click_first_button([](nkx::context_ref ctx) {
             bool fired = false;
-            nk_disabled(ctx, false) {
+            nkx_disabled(ctx, false) {
                 fired = nk_button_label(ctx.native(), "OK") != 0;
             }
             return fired;
@@ -297,15 +297,15 @@ TEST_SUITE("nuklearpp_style") {
         bool after_inner = false;
         bool inside_group = false;
         bool after_outer = true;
-        f.run(no_input, [&](nk::context_ref ctx) {
+        f.run(no_input, [&](nkx::context_ref ctx) {
             {
-                nk::disabled outer(ctx);
+                nkx::disabled outer(ctx);
                 {
-                    nk::disabled inner(ctx);
+                    nkx::disabled inner(ctx);
                 }
                 after_inner = ctx.native()->current->widgets_disabled != 0;
-                nk_row(ctx, 100, 1) {
-                    nk_group(ctx, "group") {
+                nkx_row(ctx, 100, 1) {
+                    nkx_group(ctx, "group") {
                         inside_group = ctx.native()->current->widgets_disabled != 0;
                     }
                 }
@@ -320,9 +320,9 @@ TEST_SUITE("nuklearpp_style") {
     TEST_CASE("disabled widgets are dimmed") {
         frames f;
         float inside = 1.0f;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_disabled(ctx) {
-                inside = nk::style(ctx).button.color_factor_text;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_disabled(ctx) {
+                inside = nkx::style(ctx).button.color_factor_text;
             }
         });
         CHECK(inside == doctest::Approx(f.ctx.style.button.disabled_factor));

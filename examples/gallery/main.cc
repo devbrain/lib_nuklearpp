@@ -3,16 +3,16 @@
  * @brief Widget gallery: Nuklear's official demos (demo/common, v4.13.3) ported to nuklearpp
  *
  * - "Overview" (overview.c): the sections follow overview.c, all of them ported.
- * - "Canvas" (canvas.c): every nk::canvas shape in one nk::custom_widget.
+ * - "Canvas" (canvas.c): every nkx::canvas shape in one nkx::custom_widget.
  * - "Calculator" (calculator.c): the four-function calculator, its state in a struct instead of statics.
  * - "Button Demo" and "Basic Demo" (example/extended.c): images in menus, buttons, combos, context menus and a
- *   pie menu; the icons are loaded from the fetched Nuklear sources with nk::sdl3::texture.
+ *   pie menu; the icons are loaded from the fetched Nuklear sources with nkx::sdl3::texture.
  * - "File Browser" (file_browser.c): std::filesystem listings, with the same icons.
- * - "Node Editor" (node_editor.c): nodes are groups placed in an nk::space, dragged by their title bar (an
- *   nk::custom_widget), linked by dragging from an output connector to an input; right-click for the menu,
+ * - "Node Editor" (node_editor.c): nodes are groups placed in an nkx::space, dragged by their title bar (an
+ *   nkx::custom_widget), linked by dragging from an output connector to an input; right-click for the menu,
  *   middle-drag to pan.
  *
- * Overview's Window section also picks one of style.c's themes (nk::set_theme) for all windows.
+ * Overview's Window section also picks one of style.c's themes (nkx::set_theme) for all windows.
  * Canvas, Calculator and Node Editor close with their close button; Overview's Window section reopens them.
  */
 
@@ -159,29 +159,29 @@ namespace {
 
     // Images of example/extended.c, loaded once the renderer exists
     struct extended_media {
-        nk::sdl3::texture unchecked, checked, rocket, cloud, pen, play, pause, stop, prev, next, tools, dir, copy,
+        nkx::sdl3::texture unchecked, checked, rocket, cloud, pen, play, pause, stop, prev, next, tools, dir, copy,
             convert, del, edit;
-        nk::sdl3::texture home, desktop, computer, default_file, text_file, music_file, font_file, img_file,
+        nkx::sdl3::texture home, desktop, computer, default_file, text_file, music_file, font_file, img_file,
             movie_file; ///< file_browser.c
-        std::array<nk::sdl3::texture, 9> images;
-        std::array<nk::sdl3::texture, 6> menu;
+        std::array<nkx::sdl3::texture, 9> images;
+        std::array<nkx::sdl3::texture, 6> menu;
         std::string error; ///< why loading failed (the first file that failed), empty when all loaded
 
         [[nodiscard]] bool ready() const { return error.empty(); }
 
         void load(SDL_Renderer* renderer) {
             const std::filesystem::path root = NUKLEARPP_NUKLEAR_EXAMPLE_DIR;
-            const auto file = [&](nk::sdl3::texture& texture, const std::filesystem::path& path) {
+            const auto file = [&](nkx::sdl3::texture& texture, const std::filesystem::path& path) {
                 if (!error.empty()) {
                     return;
                 }
-                if (auto loaded = nk::sdl3::texture::load(renderer, (root / path).string())) {
+                if (auto loaded = nkx::sdl3::texture::load(renderer, (root / path).string())) {
                     texture = std::move(*loaded);
                 } else {
                     error = loaded.error();
                 }
             };
-            const std::pair<nk::sdl3::texture*, const char*> icons[] = {
+            const std::pair<nkx::sdl3::texture*, const char*> icons[] = {
                 {&unchecked, "unchecked"}, {&checked, "checked"}, {&rocket, "rocket"}, {&cloud, "cloud"},
                 {&pen, "pen"}, {&play, "play"}, {&pause, "pause"}, {&stop, "stop"}, {&prev, "prev"},
                 {&next, "next"}, {&tools, "tools"}, {&dir, "directory"}, {&copy, "copy"}, {&convert, "export"},
@@ -265,7 +265,7 @@ namespace {
         SDL_Window* window{nullptr};
         SDL_Renderer* renderer{nullptr};
         struct nk_context* ctx{nullptr}; // owned by the SDL3 backend (nk_sdl_init / nk_sdl_shutdown)
-        std::unique_ptr<nk::sdl3::system_cursors> cursors; ///< I-beam, move and resize cursors where Nuklear asks
+        std::unique_ptr<nkx::sdl3::system_cursors> cursors; ///< I-beam, move and resize cursors where Nuklear asks
         struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
 
         node_editor_state node_editor;
@@ -276,7 +276,7 @@ namespace {
         bool show_file_browser{false};
         bool show_button_demo{false};
         bool show_basic_demo{false};
-        nk::theme theme{nk::theme::standard};
+        nkx::theme theme{nkx::theme::standard};
 
         // Layout / List View (not in overview.c)
         std::size_t list_view_selected{0};
@@ -304,15 +304,15 @@ namespace {
         struct nk_color color{255, 0, 0, 255};
         bool popup_active{false};
         double magic_time{0.0};
-        nk::tooltip_anchor custom_anchor{nk::tooltip_anchor::top_left};
+        nkx::tooltip_anchor custom_anchor{nkx::tooltip_anchor::top_left};
         struct nk_vec2 custom_offset{0, 0};
         std::string custom_text{"you can customize this!"};
 
         // Window
-        nk::flags<nk::window_flags> window_flags = nk::window_flags::title | nk::window_flags::border |
-                                                   nk::window_flags::scalable | nk::window_flags::movable |
-                                                   nk::window_flags::minimizable |
-                                                   nk::window_flags::scroll_auto_hide;
+        nkx::flags<nkx::window_flags> window_flags = nkx::window_flags::title | nkx::window_flags::border |
+                                                   nkx::window_flags::scalable | nkx::window_flags::movable |
+                                                   nkx::window_flags::minimizable |
+                                                   nkx::window_flags::scroll_auto_hide;
         bool disable_widgets{false};
 
         // Widgets / Basic
@@ -408,9 +408,9 @@ namespace {
         return text;
     }
 
-    void six_buttons(nk::context_ref ctx) {
+    void six_buttons(nkx::context_ref ctx) {
         for (const char* name : {"#FFAA", "#FFBB", "#FFCC", "#FFDD", "#FFEE", "#FFFF"}) {
-            (void)nk::button(ctx, name);
+            (void)nkx::button(ctx, name);
         }
     }
 
@@ -420,10 +420,10 @@ namespace {
 
     /// One section of the ADVANCED menu's accordion: open while it is the current section
     template<typename Body>
-    void accordion_section(nk::context_ref ctx, menu_section& current, menu_section section, const char* title,
+    void accordion_section(nkx::context_ref ctx, menu_section& current, menu_section section, const char* title,
                            Body&& body) {
         bool open = current == section;
-        nk_tree_state(ctx, nk::tree_kind::tab, open, title) {
+        nkx_tree_state(ctx, nkx::tree_kind::tab, open, title) {
             current = section;
             body();
         }
@@ -432,31 +432,31 @@ namespace {
         }
     }
 
-    void menubar(nk::context_ref ctx, AppState& app) {
+    void menubar(nkx::context_ref ctx, AppState& app) {
         if (!app.show_menu) {
             return;
         }
-        nk_menubar(ctx) {
-            nk_row(ctx, 25, nk::px(45), nk::px(80), nk::px(70), nk::px(70), nk::px(70)) {
-                nk_menu(ctx, "MENU", {120, 200}) {
-                    nk_grid(ctx, 25, 1) {
-                        if (nk::menu_item(ctx, "Hide")) {
+        nkx_menubar(ctx) {
+            nkx_row(ctx, 25, nkx::px(45), nkx::px(80), nkx::px(70), nkx::px(70), nkx::px(70)) {
+                nkx_menu(ctx, "MENU", {120, 200}) {
+                    nkx_grid(ctx, 25, 1) {
+                        if (nkx::menu_item(ctx, "Hide")) {
                             app.show_menu = false;
                         }
-                        if (nk::menu_item(ctx, "About")) {
+                        if (nkx::menu_item(ctx, "About")) {
                             app.show_app_about = true;
                         }
-                        nk::progress(ctx, {.editable = true}, app.menu_prog, 100);
-                        nk::slider(ctx, app.menu_slider, 0, 16, 1);
-                        nk::checkbox(ctx, app.menu_check, "check");
+                        nkx::progress(ctx, {.editable = true}, app.menu_prog, 100);
+                        nkx::slider(ctx, app.menu_slider, 0, 16, 1);
+                        nkx::checkbox(ctx, app.menu_check, "check");
                     }
                 }
 
-                nk_menu(ctx, "ADVANCED", {200, 600}) {
+                nkx_menu(ctx, "ADVANCED", {200, 600}) {
                     auto items = [&ctx](std::initializer_list<const char*> names) {
-                        nk_grid(ctx, 0, 1) {
+                        nkx_grid(ctx, 0, 1) {
                             for (const char* name : names) {
-                                (void)nk::menu_item(ctx, name);
+                                (void)nkx::menu_item(ctx, name);
                             }
                         }
                     };
@@ -472,26 +472,26 @@ namespace {
                     accordion_section(ctx, app.advanced, menu_section::chart, "CHART", [&] {
                         static constexpr std::array values{26.0f, 13.0f, 30.0f, 15.0f, 25.0f, 10.0f,
                                                            20.0f, 40.0f, 12.0f, 8.0f, 22.0f, 28.0f};
-                        nk_row(ctx, 150, 1) {
-                            nk::chart(ctx, nk::columns(values, {.min = 0, .max = 50}));
+                        nkx_row(ctx, 150, 1) {
+                            nkx::chart(ctx, nkx::columns(values, {.min = 0, .max = 50}));
                         }
                     });
                 }
 
-                nk::progress(ctx, {.editable = true}, app.mprog, 100);
-                nk::slider(ctx, app.mslider, 0, 16, 1);
-                nk::checkbox(ctx, app.mcheck, "check");
+                nkx::progress(ctx, {.editable = true}, app.mprog, 100);
+                nkx::slider(ctx, app.mslider, 0, 16, 1);
+                nkx::checkbox(ctx, app.mcheck, "check");
             }
         }
     }
 
-    void about_popup(nk::context_ref ctx, AppState& app) {
-        nk_popup(ctx, app.show_app_about, "About", {20, 100, 300, 190},
-                 nk::popup_flags::title | nk::popup_flags::closable) {
-            nk_grid(ctx, 20, 1) {
-                nk::label(ctx, "Nuklear");
-                nk::label(ctx, "By Micha Mettke");
-                nk::label(ctx, "nuklear is licensed under the public domain License.");
+    void about_popup(nkx::context_ref ctx, AppState& app) {
+        nkx_popup(ctx, app.show_app_about, "About", {20, 100, 300, 190},
+                 nkx::popup_flags::title | nkx::popup_flags::closable) {
+            nkx_grid(ctx, 20, 1) {
+                nkx::label(ctx, "Nuklear");
+                nkx::label(ctx, "By Micha Mettke");
+                nkx::label(ctx, "nuklear is licensed under the public domain License.");
             }
         }
     }
@@ -500,36 +500,36 @@ namespace {
     // Window
     // =========================================================================
 
-    void window_section(nk::context_ref ctx, AppState& app) {
-        using nk::window_flags;
-        nk_tree(ctx, nk::tree_kind::tab, "Window") {
-            nk_grid(ctx, 30, 2) {
-                nk::checkbox(ctx, app.show_menu, "Menu");
-                nk::checkbox(ctx, app.window_flags, window_flags::title, "Titlebar");
-                nk::checkbox(ctx, app.window_flags, window_flags::border, "Border");
-                nk::checkbox(ctx, app.window_flags, window_flags::scalable, "Resizable");
-                nk::checkbox(ctx, app.window_flags, window_flags::movable, "Movable");
-                nk::checkbox(ctx, app.window_flags, window_flags::no_scrollbar, "No Scrollbar");
-                nk::checkbox(ctx, app.window_flags, window_flags::minimizable, "Minimizable");
-                nk::checkbox(ctx, app.window_flags, window_flags::scale_left, "Scale Left");
-                nk::checkbox(ctx, app.disable_widgets, "Disable widgets");
+    void window_section(nkx::context_ref ctx, AppState& app) {
+        using nkx::window_flags;
+        nkx_tree(ctx, nkx::tree_kind::tab, "Window") {
+            nkx_grid(ctx, 30, 2) {
+                nkx::checkbox(ctx, app.show_menu, "Menu");
+                nkx::checkbox(ctx, app.window_flags, window_flags::title, "Titlebar");
+                nkx::checkbox(ctx, app.window_flags, window_flags::border, "Border");
+                nkx::checkbox(ctx, app.window_flags, window_flags::scalable, "Resizable");
+                nkx::checkbox(ctx, app.window_flags, window_flags::movable, "Movable");
+                nkx::checkbox(ctx, app.window_flags, window_flags::no_scrollbar, "No Scrollbar");
+                nkx::checkbox(ctx, app.window_flags, window_flags::minimizable, "Minimizable");
+                nkx::checkbox(ctx, app.window_flags, window_flags::scale_left, "Scale Left");
+                nkx::checkbox(ctx, app.disable_widgets, "Disable widgets");
             }
-            nk_row(ctx, 20, 1) {
-                nk::label(ctx, "Demo windows:");
+            nkx_row(ctx, 20, 1) {
+                nkx::label(ctx, "Demo windows:");
             }
-            nk_grid(ctx, 30, 3) {
-                nk::checkbox(ctx, app.show_canvas, "Canvas");
-                nk::checkbox(ctx, app.show_calculator, "Calculator");
-                nk::checkbox(ctx, app.show_node_editor, "Node Editor");
-                nk::checkbox(ctx, app.show_button_demo, "Button Demo");
-                nk::checkbox(ctx, app.show_basic_demo, "Basic Demo");
-                nk::checkbox(ctx, app.show_file_browser, "File Browser");
+            nkx_grid(ctx, 30, 3) {
+                nkx::checkbox(ctx, app.show_canvas, "Canvas");
+                nkx::checkbox(ctx, app.show_calculator, "Calculator");
+                nkx::checkbox(ctx, app.show_node_editor, "Node Editor");
+                nkx::checkbox(ctx, app.show_button_demo, "Button Demo");
+                nkx::checkbox(ctx, app.show_basic_demo, "Basic Demo");
+                nkx::checkbox(ctx, app.show_file_browser, "File Browser");
             }
             // style.c's themes, for every window (a theme rebuilds the whole style, so no overrides are active here)
-            nk_row(ctx, 25, nk::px(60), nk::fill) {
-                nk::label(ctx, "Theme:");
-                using nk::theme;
-                if (nk::combo(ctx, {.size = {200, 300}}, app.theme, {
+            nkx_row(ctx, 25, nkx::px(60), nkx::fill) {
+                nkx::label(ctx, "Theme:");
+                using nkx::theme;
+                if (nkx::combo(ctx, {.size = {200, 300}}, app.theme, {
                         {theme::standard, "Standard"}, {theme::white, "White"}, {theme::red, "Red"},
                         {theme::blue, "Blue"}, {theme::dark, "Dark"}, {theme::dracula, "Dracula"},
                         {theme::catppuccin_latte, "Catppuccin Latte"},
@@ -537,7 +537,7 @@ namespace {
                         {theme::catppuccin_macchiato, "Catppuccin Macchiato"},
                         {theme::catppuccin_mocha, "Catppuccin Mocha"},
                     })) {
-                    nk::set_theme(ctx, app.theme);
+                    nkx::set_theme(ctx, app.theme);
                 }
             }
         }
@@ -547,137 +547,137 @@ namespace {
     // Widgets
     // =========================================================================
 
-    void text_section(nk::context_ref ctx) {
-        nk_tree(ctx, nk::tree_kind::node, "Text") {
-            nk_grid(ctx, 20, 1) {
-                nk::label(ctx, "Label aligned left");
-                nk::label(ctx, {.align = nk::align::center | nk::align::middle}, "Label aligned centered");
-                nk::label(ctx, {.align = nk::align::right}, "Label aligned right");
-                nk::label(ctx, {.color = nk_rgb(0, 0, 255)}, "Blue text");
-                nk::label(ctx, {.color = nk_rgb(255, 255, 0)}, "Yellow text");
-                nk::label(ctx, {.align = nk::align::right}, std::string_view("Text without /0 terminator", 15));
+    void text_section(nkx::context_ref ctx) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Text") {
+            nkx_grid(ctx, 20, 1) {
+                nkx::label(ctx, "Label aligned left");
+                nkx::label(ctx, {.align = nkx::align::center | nkx::align::middle}, "Label aligned centered");
+                nkx::label(ctx, {.align = nkx::align::right}, "Label aligned right");
+                nkx::label(ctx, {.color = nk_rgb(0, 0, 255)}, "Blue text");
+                nkx::label(ctx, {.color = nk_rgb(255, 255, 0)}, "Yellow text");
+                nkx::label(ctx, {.align = nkx::align::right}, std::string_view("Text without /0 terminator", 15));
             }
-            nk_row(ctx, 100, 1, 200.0f) {
-                nk::label_wrap(ctx, "This is a very long line to hopefully get this text to be wrapped into "
+            nkx_row(ctx, 100, 1, 200.0f) {
+                nkx::label_wrap(ctx, "This is a very long line to hopefully get this text to be wrapped into "
                                     "multiple lines to show line wrapping");
             }
-            nk_row(ctx, 100, 1) {
-                nk::label_wrap(ctx, "This is another long text to show dynamic window changes on multiline text");
+            nkx_row(ctx, 100, 1) {
+                nkx::label_wrap(ctx, "This is another long text to show dynamic window changes on multiline text");
             }
         }
     }
 
-    void button_section(nk::context_ref ctx) {
-        nk_tree(ctx, nk::tree_kind::node, "Button") {
-            nk_row(ctx, 30, 3, 100.0f) {
-                if (nk::button(ctx, "Button")) {
+    void button_section(nkx::context_ref ctx) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Button") {
+            nkx_row(ctx, 30, 3, 100.0f) {
+                if (nkx::button(ctx, "Button")) {
                     SDL_Log("Button pressed!");
                 }
-                if (nk::button(ctx, {.repeat = true}, "Repeater")) {
+                if (nkx::button(ctx, {.repeat = true}, "Repeater")) {
                     SDL_Log("Repeater is being pressed!");
                 }
-                (void)nk::color_button(ctx, nk_rgb(0, 0, 255));
+                (void)nkx::color_button(ctx, nk_rgb(0, 0, 255));
             }
 
-            nk_grid(ctx, 25, 8, 25.0f) {
-                using nk::symbol;
+            nkx_grid(ctx, 25, 8, 25.0f) {
+                using nkx::symbol;
                 for (const symbol s : {symbol::circle_solid, symbol::circle_outline, symbol::rect_solid,
                                        symbol::rect_outline, symbol::triangle_up, symbol::triangle_up_outline,
                                        symbol::triangle_down, symbol::triangle_down_outline, symbol::triangle_left,
                                        symbol::triangle_left_outline, symbol::triangle_right,
                                        symbol::triangle_right_outline}) {
-                    (void)nk::button(ctx, s);
+                    (void)nkx::button(ctx, s);
                 }
             }
 
-            nk_row(ctx, 30, 2, 100.0f) {
-                (void)nk::button(ctx, nk::symbol::triangle_left, "prev");
-                (void)nk::button(ctx, "next", nk::symbol::triangle_right);
+            nkx_row(ctx, 30, 2, 100.0f) {
+                (void)nkx::button(ctx, nkx::symbol::triangle_left, "prev");
+                (void)nkx::button(ctx, "next", nkx::symbol::triangle_right);
             }
         }
     }
 
-    void basic_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Basic") {
-            nk_grid(ctx, 0, 1) {
-                nk::checkbox(ctx, app.check_left_left, "CheckLeft TextLeft");
-                nk::checkbox(ctx, {.align = nk::align::right}, app.check_left_right, "CheckLeft TextRight");
-                nk::checkbox(ctx, {.box_right = true}, app.check_right_left, "CheckRight TextLeft");
-                nk::checkbox(ctx, {.align = nk::align::right, .box_right = true}, app.check_right_right,
+    void basic_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Basic") {
+            nkx_grid(ctx, 0, 1) {
+                nkx::checkbox(ctx, app.check_left_left, "CheckLeft TextLeft");
+                nkx::checkbox(ctx, {.align = nkx::align::right}, app.check_left_right, "CheckLeft TextRight");
+                nkx::checkbox(ctx, {.box_right = true}, app.check_right_left, "CheckRight TextLeft");
+                nkx::checkbox(ctx, {.align = nkx::align::right, .box_right = true}, app.check_right_right,
                              "CheckRight TextRight");
             }
 
-            nk_row(ctx, 30, 3, 80.0f) {
-                nk::radio(ctx, app.option_left, option::a, "optionA");
-                nk::radio(ctx, app.option_left, option::b, "optionB");
-                nk::radio(ctx, app.option_left, option::c, "optionC");
+            nkx_row(ctx, 30, 3, 80.0f) {
+                nkx::radio(ctx, app.option_left, option::a, "optionA");
+                nkx::radio(ctx, app.option_left, option::b, "optionB");
+                nkx::radio(ctx, app.option_left, option::c, "optionC");
             }
-            nk_row(ctx, 30, 3, 80.0f) {
-                const nk::toggle_options right{.align = nk::align::right, .box_right = true};
-                nk::radio(ctx, right, app.option_right, option::a, "optionA");
-                nk::radio(ctx, right, app.option_right, option::b, "optionB");
-                nk::radio(ctx, right, app.option_right, option::c, "optionC");
-            }
-
-            nk_grid(ctx, 30, nk::px(120), nk::px(150)) {
-                nk::label(ctx, "Slider int");
-                nk::slider(ctx, app.int_slider, 0, 10, 1);
-                nk::label(ctx, "Slider float");
-                nk::slider(ctx, app.float_slider, 0, 5, 0.5f);
-                nk::label(ctx, "Progressbar: ", app.prog_value);
-                nk::progress(ctx, {.editable = true}, app.prog_value, 100);
+            nkx_row(ctx, 30, 3, 80.0f) {
+                const nkx::toggle_options right{.align = nkx::align::right, .box_right = true};
+                nkx::radio(ctx, right, app.option_right, option::a, "optionA");
+                nkx::radio(ctx, right, app.option_right, option::b, "optionB");
+                nkx::radio(ctx, right, app.option_right, option::c, "optionC");
             }
 
-            nk_grid(ctx, 40, nk::px(120), nk::px(150)) {
-                const nk::knob_options knob{.zero = nk::heading::down, .dead_zone = 60.0f};
-                nk::label(ctx, "Knob int: ", app.int_knob);
-                nk::knob(ctx, knob, app.int_knob, 0, 10, 1);
-                nk::label(ctx, "Knob float: ", nk::fixed(app.float_knob, 2));
-                nk::knob(ctx, knob, app.float_knob, 0, 5, 0.5f);
+            nkx_grid(ctx, 30, nkx::px(120), nkx::px(150)) {
+                nkx::label(ctx, "Slider int");
+                nkx::slider(ctx, app.int_slider, 0, 10, 1);
+                nkx::label(ctx, "Slider float");
+                nkx::slider(ctx, app.float_slider, 0, 5, 0.5f);
+                nkx::label(ctx, "Progressbar: ", app.prog_value);
+                nkx::progress(ctx, {.editable = true}, app.prog_value, 100);
             }
 
-            nk_grid(ctx, 25, nk::px(120), nk::px(150)) {
-                nk::label(ctx, "Property float:");
-                nk::property(ctx, {.drag_speed = 0.2f}, "Float:", app.property_float, 0, 64, 0.1f);
-                nk::label(ctx, "Property int:");
-                nk::property(ctx, {.drag_speed = 1.0f}, "Int:", app.property_int, 0, 100, 1);
-                nk::label(ctx, "Property neg:");
-                nk::property(ctx, {.drag_speed = 1.0f}, "Neg:", app.property_neg, -10, 10, 1);
+            nkx_grid(ctx, 40, nkx::px(120), nkx::px(150)) {
+                const nkx::knob_options knob{.zero = nkx::heading::down, .dead_zone = 60.0f};
+                nkx::label(ctx, "Knob int: ", app.int_knob);
+                nkx::knob(ctx, knob, app.int_knob, 0, 10, 1);
+                nkx::label(ctx, "Knob float: ", nkx::fixed(app.float_knob, 2));
+                nkx::knob(ctx, knob, app.float_knob, 0, 5, 0.5f);
             }
 
-            nk_row(ctx, 25, 1) {
-                nk::label(ctx, "Range:");
-            }
-            nk_grid(ctx, 25, 3) {
-                const nk::property_options slow{.drag_speed = 0.2f};
-                nk::property(ctx, slow, "#min:", app.range_float_min, 0, app.range_float_max, 1.0f);
-                nk::property(ctx, slow, "#float:", app.range_float_value, app.range_float_min, app.range_float_max, 1.0f);
-                nk::property(ctx, slow, "#max:", app.range_float_max, app.range_float_min, 100, 1.0f);
-
-                const nk::property_options fast{.drag_speed = 10.0f};
-                nk::property(ctx, fast, "#min:", app.range_int_min, INT_MIN, app.range_int_max, 1);
-                nk::property(ctx, fast, "#neg:", app.range_int_value, app.range_int_min, app.range_int_max, 1);
-                nk::property(ctx, fast, "#max:", app.range_int_max, app.range_int_min, INT_MAX, 1);
+            nkx_grid(ctx, 25, nkx::px(120), nkx::px(150)) {
+                nkx::label(ctx, "Property float:");
+                nkx::property(ctx, {.drag_speed = 0.2f}, "Float:", app.property_float, 0, 64, 0.1f);
+                nkx::label(ctx, "Property int:");
+                nkx::property(ctx, {.drag_speed = 1.0f}, "Int:", app.property_int, 0, 100, 1);
+                nkx::label(ctx, "Property neg:");
+                nkx::property(ctx, {.drag_speed = 1.0f}, "Neg:", app.property_neg, -10, 10, 1);
             }
 
-            nk_row(ctx, 2) {
-                nk::label(ctx, "Hidden Label:");
-                nk::property(ctx, {.drag_speed = 10.0f}, "##Hidden Label", app.range_int_value_hidden,
+            nkx_row(ctx, 25, 1) {
+                nkx::label(ctx, "Range:");
+            }
+            nkx_grid(ctx, 25, 3) {
+                const nkx::property_options slow{.drag_speed = 0.2f};
+                nkx::property(ctx, slow, "#min:", app.range_float_min, 0, app.range_float_max, 1.0f);
+                nkx::property(ctx, slow, "#float:", app.range_float_value, app.range_float_min, app.range_float_max, 1.0f);
+                nkx::property(ctx, slow, "#max:", app.range_float_max, app.range_float_min, 100, 1.0f);
+
+                const nkx::property_options fast{.drag_speed = 10.0f};
+                nkx::property(ctx, fast, "#min:", app.range_int_min, INT_MIN, app.range_int_max, 1);
+                nkx::property(ctx, fast, "#neg:", app.range_int_value, app.range_int_min, app.range_int_max, 1);
+                nkx::property(ctx, fast, "#max:", app.range_int_max, app.range_int_min, INT_MAX, 1);
+            }
+
+            nkx_row(ctx, 2) {
+                nkx::label(ctx, "Hidden Label:");
+                nkx::property(ctx, {.drag_speed = 10.0f}, "##Hidden Label", app.range_int_value_hidden,
                              app.range_int_min, INT_MAX, 1);
             }
         }
     }
 
     /// A slider editing one byte of a color, after its label
-    void color_slider(nk::context_ref ctx, const char* label, nk_byte& channel) {
-        nk::label(ctx, label);
+    void color_slider(nkx::context_ref ctx, const char* label, nk_byte& channel) {
+        nkx::label(ctx, label);
         int value = channel;
-        if (nk::slider(ctx, value, 0, 255, 5)) {
+        if (nkx::slider(ctx, value, 0, 255, 5)) {
             channel = static_cast<nk_byte>(value);
         }
     }
 
-    void date_picker(nk::context_ref ctx, AppState& app) {
+    void date_picker(nkx::context_ref ctx, AppState& app) {
         static constexpr std::array<const char*, 12> months{"January", "February", "March", "April", "May", "June",
                                                             "July", "August", "September", "October", "November",
                                                             "December"};
@@ -687,7 +687,7 @@ namespace {
         std::tm& date = app.sel_date;
         const std::string header = zero_padded(date.tm_mday, 2) + "-" + zero_padded(date.tm_mon + 1, 2) + "-" +
                                    std::to_string(date.tm_year + 1900);
-        nk_dropdown(ctx, {350, 400}, header) {
+        nkx_dropdown(ctx, {350, 400}, header) {
             app.date_selected = true;
             const int year = date.tm_year + 1900;
             const bool leap_year = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
@@ -695,9 +695,9 @@ namespace {
             const int days = month_days[month] + ((month == 1 && leap_year) ? 1 : 0);
 
             // Header: month and year between two arrows
-            nk_row(ctx, 20, 3) {
-                nk_width(ctx, nk::ratio(0.05f)) {
-                    if (nk::button(ctx, nk::symbol::triangle_left)) {
+            nkx_row(ctx, 20, 3) {
+                nkx_width(ctx, nkx::ratio(0.05f)) {
+                    if (nkx::button(ctx, nkx::symbol::triangle_left)) {
                         if (date.tm_mon == 0) {
                             date.tm_mon = 11;
                             date.tm_year = std::max(0, date.tm_year - 1);
@@ -706,9 +706,9 @@ namespace {
                         }
                     }
                 }
-                nk_width(ctx, nk::ratio(0.9f)) nk::label(ctx, {.align = nk::align::center | nk::align::middle}, months[month], " ", year);
-                nk_width(ctx, nk::ratio(0.05f)) {
-                    if (nk::button(ctx, nk::symbol::triangle_right)) {
+                nkx_width(ctx, nkx::ratio(0.9f)) nkx::label(ctx, {.align = nkx::align::center | nkx::align::middle}, months[month], " ", year);
+                nkx_width(ctx, nkx::ratio(0.05f)) {
+                    if (nkx::button(ctx, nkx::symbol::triangle_right)) {
                         if (date.tm_mon == 11) {
                             date.tm_mon = 0;
                             ++date.tm_year;
@@ -726,25 +726,25 @@ namespace {
             const int m = static_cast<int>(2.6 * static_cast<double>(((date.tm_mon + 10) % 12) + 1) - 0.2);
             const int week_day = (((1 + m + y + y / 4 + c / 4 - 2 * c) % 7) + 7) % 7;
 
-            nk_grid(ctx, 35, 7) {
+            nkx_grid(ctx, 35, 7) {
                 for (const char* name : week_days) {
-                    nk::label(ctx, {.align = nk::align::center | nk::align::middle}, name);
+                    nkx::label(ctx, {.align = nkx::align::center | nkx::align::middle}, name);
                 }
                 if (week_day > 0) {
-                    nk::spacing(ctx, week_day);
+                    nkx::spacing(ctx, week_day);
                 }
                 for (int day = 1; day <= days; ++day) {
-                    if (nk::button(ctx, day)) {
+                    if (nkx::button(ctx, day)) {
                         date.tm_mday = day;
-                        nk::menu_close(ctx);
+                        nkx::menu_close(ctx);
                     }
                 }
             }
         }
     }
 
-    void combo_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Combo") {
+    void combo_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Combo") {
             // Combos here are not only lists: a header shows a value, and a popup holds whatever changes it
             if (!app.time_selected || !app.date_selected) {
                 // keep time and date current until the user picks one
@@ -754,12 +754,12 @@ namespace {
                 if (!app.date_selected) app.sel_date = *local;
             }
 
-            nk_grid(ctx, 25, 1, 200.0f) {
-                nk::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.current_weapon, weapons);
+            nkx_grid(ctx, 25, 1, 200.0f) {
+                nkx::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.current_weapon, weapons);
 
                 // a color edited with sliders
-                nk_dropdown(ctx, {200, 200}, app.combo_color) {
-                    nk_grid(ctx, 30, nk::ratio(0.15f), nk::ratio(0.85f)) {
+                nkx_dropdown(ctx, {200, 200}, app.combo_color) {
+                    nkx_grid(ctx, 30, nkx::ratio(0.15f), nkx::ratio(0.85f)) {
                         color_slider(ctx, "R:", app.combo_color.r);
                         color_slider(ctx, "G:", app.combo_color.g);
                         color_slider(ctx, "B:", app.combo_color.b);
@@ -768,40 +768,40 @@ namespace {
                 }
 
                 // a color edited with a color picker, as RGB or as HSV
-                nk_dropdown(ctx, {200, 400}, app.combo_color2) {
-                    nk_row(ctx, 120, 1) {
-                        nk::color_picker(ctx, app.combo_color2);
+                nkx_dropdown(ctx, {200, 400}, app.combo_color2) {
+                    nkx_row(ctx, 120, 1) {
+                        nkx::color_picker(ctx, app.combo_color2);
                     }
-                    nk_row(ctx, 25, 2) {
-                        nk::radio(ctx, app.combo_color_mode, color_mode::rgb, "RGB");
-                        nk::radio(ctx, app.combo_color_mode, color_mode::hsv, "HSV");
+                    nkx_row(ctx, 25, 2) {
+                        nkx::radio(ctx, app.combo_color_mode, color_mode::rgb, "RGB");
+                        nkx::radio(ctx, app.combo_color_mode, color_mode::hsv, "HSV");
                     }
-                    nk_grid(ctx, 25, 1) {
+                    nkx_grid(ctx, 25, 1) {
                         struct nk_colorf& color = app.combo_color2;
                         if (app.combo_color_mode == color_mode::rgb) {
-                            const nk::property_options fine{.drag_speed = 0.005f};
-                            nk::property(ctx, fine, "#R:", color.r, 0, 1, 0.01f);
-                            nk::property(ctx, fine, "#G:", color.g, 0, 1, 0.01f);
-                            nk::property(ctx, fine, "#B:", color.b, 0, 1, 0.01f);
-                            nk::property(ctx, fine, "#A:", color.a, 0, 1, 0.01f);
+                            const nkx::property_options fine{.drag_speed = 0.005f};
+                            nkx::property(ctx, fine, "#R:", color.r, 0, 1, 0.01f);
+                            nkx::property(ctx, fine, "#G:", color.g, 0, 1, 0.01f);
+                            nkx::property(ctx, fine, "#B:", color.b, 0, 1, 0.01f);
+                            nkx::property(ctx, fine, "#A:", color.a, 0, 1, 0.01f);
                         } else {
                             std::array<float, 4> hsva{};
                             nk_colorf_hsva_fv(hsva.data(), color);
-                            const nk::property_options coarse{.drag_speed = 0.05f};
-                            nk::property(ctx, coarse, "#H:", hsva[0], 0, 1, 0.01f);
-                            nk::property(ctx, coarse, "#S:", hsva[1], 0, 1, 0.01f);
-                            nk::property(ctx, coarse, "#V:", hsva[2], 0, 1, 0.01f);
-                            nk::property(ctx, coarse, "#A:", hsva[3], 0, 1, 0.01f);
+                            const nkx::property_options coarse{.drag_speed = 0.05f};
+                            nkx::property(ctx, coarse, "#H:", hsva[0], 0, 1, 0.01f);
+                            nkx::property(ctx, coarse, "#S:", hsva[1], 0, 1, 0.01f);
+                            nkx::property(ctx, coarse, "#V:", hsva[2], 0, 1, 0.01f);
+                            nkx::property(ctx, coarse, "#A:", hsva[3], 0, 1, 0.01f);
                             color = nk_hsva_colorfv(hsva.data());
                         }
                     }
                 }
 
                 // progress bars, with their total in the header
-                nk_dropdown(ctx, {200, 200}, app.prog_a + app.prog_b + app.prog_c + app.prog_d) {
-                    nk_grid(ctx, 30, 1) {
+                nkx_dropdown(ctx, {200, 200}, app.prog_a + app.prog_b + app.prog_c + app.prog_d) {
+                    nkx_grid(ctx, 30, 1) {
                         for (std::size_t* p : {&app.prog_a, &app.prog_b, &app.prog_c, &app.prog_d}) {
-                            nk::progress(ctx, {.editable = true}, *p, 100);
+                            nkx::progress(ctx, {.editable = true}, *p, 100);
                         }
                     }
                 }
@@ -811,47 +811,47 @@ namespace {
                 for (const bool value : app.check_values) {
                     checked += value ? 1 : 0;
                 }
-                nk_dropdown(ctx, {200, 200}, checked) {
-                    nk_grid(ctx, 30, 1) {
+                nkx_dropdown(ctx, {200, 200}, checked) {
+                    nkx_grid(ctx, 30, 1) {
                         for (std::size_t i = 0; i < 4; ++i) {
-                            nk::checkbox(ctx, app.check_values[i], weapons[i]);
+                            nkx::checkbox(ctx, app.check_values[i], weapons[i]);
                         }
                     }
                 }
 
                 // a position, shown as text
-                nk_dropdown(ctx, {200, 200}, nk::fixed(app.position[0], 2), ", ", nk::fixed(app.position[1], 2), ", ",
-                            nk::fixed(app.position[2], 2)) {
-                    nk_grid(ctx, 25, 1) {
-                        const nk::property_options half{.drag_speed = 0.5f};
-                        nk::property(ctx, half, "#X:", app.position[0], -1024, 1024, 1);
-                        nk::property(ctx, half, "#Y:", app.position[1], -1024, 1024, 1);
-                        nk::property(ctx, half, "#Z:", app.position[2], -1024, 1024, 1);
+                nkx_dropdown(ctx, {200, 200}, nkx::fixed(app.position[0], 2), ", ", nkx::fixed(app.position[1], 2), ", ",
+                            nkx::fixed(app.position[2], 2)) {
+                    nkx_grid(ctx, 25, 1) {
+                        const nkx::property_options half{.drag_speed = 0.5f};
+                        nkx::property(ctx, half, "#X:", app.position[0], -1024, 1024, 1);
+                        nkx::property(ctx, half, "#Y:", app.position[1], -1024, 1024, 1);
+                        nkx::property(ctx, half, "#Z:", app.position[2], -1024, 1024, 1);
                     }
                 }
 
                 // a value picked from a chart
-                nk_dropdown(ctx, {200, 250}, nk::fixed(app.chart_selection, 1)) {
+                nkx_dropdown(ctx, {200, 250}, nkx::fixed(app.chart_selection, 1)) {
                     static constexpr std::array values{26.0f, 13.0f, 30.0f, 15.0f, 25.0f, 10.0f, 20.0f,
                                                        40.0f, 12.0f, 8.0f, 22.0f, 28.0f, 5.0f};
-                    nk_row(ctx, 150, 1) {
-                        if (const auto r = nk::chart(ctx, nk::columns(values, {.min = 0, .max = 50}))) {
+                    nkx_row(ctx, 150, 1) {
+                        if (const auto r = nkx::chart(ctx, nkx::columns(values, {.min = 0, .max = 50}))) {
                             app.chart_selection = r.clicked_point->value;
-                            nk::menu_close(ctx);
+                            nkx::menu_close(ctx);
                         }
                     }
                 }
 
                 // time
                 std::tm& time = app.sel_time;
-                nk_dropdown(ctx, {200, 250}, zero_padded(time.tm_hour, 2), ":", zero_padded(time.tm_min, 2), ":",
+                nkx_dropdown(ctx, {200, 250}, zero_padded(time.tm_hour, 2), ":", zero_padded(time.tm_min, 2), ":",
                             zero_padded(time.tm_sec, 2)) {
                     app.time_selected = true;
-                    nk_grid(ctx, 25, 1) {
-                        const nk::property_options one{.drag_speed = 1.0f};
-                        nk::property(ctx, one, "#S:", time.tm_sec, 0, 60, 1);
-                        nk::property(ctx, one, "#M:", time.tm_min, 0, 60, 1);
-                        nk::property(ctx, one, "#H:", time.tm_hour, 0, 23, 1);
+                    nkx_grid(ctx, 25, 1) {
+                        const nkx::property_options one{.drag_speed = 1.0f};
+                        nkx::property(ctx, one, "#S:", time.tm_sec, 0, 60, 1);
+                        nkx::property(ctx, one, "#M:", time.tm_min, 0, 60, 1);
+                        nkx::property(ctx, one, "#H:", time.tm_hour, 0, 23, 1);
                     }
                 }
 
@@ -861,41 +861,41 @@ namespace {
         }
     }
 
-    void input_section_widgets(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Input") {
+    void input_section_widgets(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Input") {
             constexpr std::size_t field_length = 63;
-            nk_grid(ctx, 25, nk::px(120), nk::px(150)) {
+            nkx_grid(ctx, 25, nkx::px(120), nkx::px(150)) {
                 const std::array<std::pair<const char*, nk_plugin_filter>, 6> fields{{
-                    {"Default:", nk::filter::any}, {"Int:", nk::filter::decimal}, {"Float:", nk::filter::floating},
-                    {"Hex:", nk::filter::hex}, {"Octal:", nk::filter::oct}, {"Binary:", nk::filter::binary},
+                    {"Default:", nkx::filter::any}, {"Int:", nkx::filter::decimal}, {"Float:", nkx::filter::floating},
+                    {"Hex:", nkx::filter::hex}, {"Octal:", nkx::filter::oct}, {"Binary:", nkx::filter::binary},
                 }};
                 for (std::size_t i = 0; i < fields.size(); ++i) {
-                    nk::label(ctx, fields[i].first);
-                    nk::edit(ctx, {.flags = nk::edit_simple, .filter = fields[i].second, .max_length = field_length},
+                    nkx::label(ctx, fields[i].first);
+                    nkx::edit(ctx, {.flags = nkx::edit_simple, .filter = fields[i].second, .max_length = field_length},
                              app.input_texts[i]);
                 }
 
-                nk::label(ctx, "Password:");
-                nk::edit(ctx, {.max_length = field_length, .password = true}, app.password);
+                nkx::label(ctx, "Password:");
+                nkx::edit(ctx, {.max_length = field_length, .password = true}, app.password);
 
-                nk::label(ctx, "Field:");
-                nk::edit(ctx, {.max_length = field_length}, app.field);
+                nkx::label(ctx, "Field:");
+                nkx::edit(ctx, {.max_length = field_length}, app.field);
 
-                nk::label(ctx, "Field 2:");
-                nk::edit(ctx, {.flags = nk::edit_flags::selectable | nk::edit_flags::clipboard,
+                nkx::label(ctx, "Field 2:");
+                nkx::edit(ctx, {.flags = nkx::edit_flags::selectable | nkx::edit_flags::clipboard,
                                .max_length = field_length}, app.field2);
 
-                nk::label(ctx, "Box:");
+                nkx::label(ctx, "Box:");
             }
-            nk_row(ctx, 180, 1, 278.0f) {
-                nk::edit(ctx, {.flags = nk::edit_box, .max_length = 511}, app.box);
+            nkx_row(ctx, 180, 1, 278.0f) {
+                nkx::edit(ctx, {.flags = nkx::edit_box, .max_length = 511}, app.box);
             }
 
-            nk_row(ctx, 25, nk::px(120), nk::px(150)) {
-                const auto submit = nk::edit(ctx, {.flags = nk::edit_field | nk::edit_flags::commit_on_enter,
-                                                   .filter = nk::filter::ascii, .max_length = field_length},
+            nkx_row(ctx, 25, nkx::px(120), nkx::px(150)) {
+                const auto submit = nkx::edit(ctx, {.flags = nkx::edit_field | nkx::edit_flags::commit_on_enter,
+                                                   .filter = nkx::filter::ascii, .max_length = field_length},
                                              app.submit);
-                if (nk::button(ctx, "Submit") || submit.committed) {
+                if (nkx::button(ctx, "Submit") || submit.committed) {
                     app.box += app.submit;
                     app.box += '\n';
                     app.submit.clear();
@@ -904,29 +904,29 @@ namespace {
         }
     }
 
-    void rule_section(nk::context_ref ctx) {
-        nk_tree(ctx, nk::tree_kind::node, "Horizontal Rule") {
-            nk_row(ctx, 12, 1) {
-                nk::label(ctx, "Use this to subdivide spaces visually");
+    void rule_section(nkx::context_ref ctx) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Horizontal Rule") {
+            nkx_row(ctx, 12, 1) {
+                nkx::label(ctx, "Use this to subdivide spaces visually");
             }
-            nk_row(ctx, 4, 1) {
-                nk::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
+            nkx_row(ctx, 4, 1) {
+                nkx::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
             }
-            nk_row(ctx, 75, 1) {
-                nk::label_wrap(ctx, "Best used in 'Card'-like layouts, with a bigger title font on top. Takes on the "
+            nkx_row(ctx, 75, 1) {
+                nkx::label_wrap(ctx, "Best used in 'Card'-like layouts, with a bigger title font on top. Takes on the "
                                     "size of the previous layout definition. Rounding optional.");
             }
         }
     }
 
-    void inactive_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Inactive") {
-            nk_row(ctx, 30, 1) {
-                nk::checkbox(ctx, app.inactive, "Inactive");
+    void inactive_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Inactive") {
+            nkx_row(ctx, 30, 1) {
+                nkx::checkbox(ctx, app.inactive, "Inactive");
             }
-            nk_row(ctx, 30, 1, 80.0f) {
-                nk_disabled(ctx, app.inactive) {
-                    if (nk::button(ctx, "button")) {
+            nkx_row(ctx, 30, 1, 80.0f) {
+                nkx_disabled(ctx, app.inactive) {
+                    if (nkx::button(ctx, "button")) {
                         SDL_Log("button pressed");
                     }
                 }
@@ -934,22 +934,22 @@ namespace {
         }
     }
 
-    void selectable_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Selectable") {
-            nk_tree(ctx, nk::tree_kind::node, "List") {
-                nk_grid(ctx, 18, 1, 100.0f) {
-                    nk::selectable(ctx, app.list_selected[0], "Selectable");
-                    nk::selectable(ctx, app.list_selected[1], "Selectable");
-                    nk::label(ctx, "Not Selectable");
-                    nk::selectable(ctx, app.list_selected[2], "Selectable");
-                    nk::selectable(ctx, app.list_selected[3], "Selectable");
+    void selectable_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Selectable") {
+            nkx_tree(ctx, nkx::tree_kind::node, "List") {
+                nkx_grid(ctx, 18, 1, 100.0f) {
+                    nkx::selectable(ctx, app.list_selected[0], "Selectable");
+                    nkx::selectable(ctx, app.list_selected[1], "Selectable");
+                    nkx::label(ctx, "Not Selectable");
+                    nkx::selectable(ctx, app.list_selected[2], "Selectable");
+                    nkx::selectable(ctx, app.list_selected[3], "Selectable");
                 }
             }
-            nk_tree(ctx, nk::tree_kind::node, "Grid") {
-                nk_grid(ctx, 50, 4, 50.0f) {
+            nkx_tree(ctx, nkx::tree_kind::node, "Grid") {
+                nkx_grid(ctx, 50, 4, 50.0f) {
                     auto& cells = app.grid_selected;
                     for (std::size_t i = 0; i < cells.size(); ++i) {
-                        if (nk::selectable(ctx, {.align = nk::align::center | nk::align::middle}, cells[i], "Z")) {
+                        if (nkx::selectable(ctx, {.align = nkx::align::center | nkx::align::middle}, cells[i], "Z")) {
                             const std::size_t x = i % 4;
                             const std::size_t y = i / 4;
                             if (x > 0) cells[i - 1] = !cells[i - 1];
@@ -963,8 +963,8 @@ namespace {
         }
     }
 
-    void widgets_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::tab, "Widgets") {
+    void widgets_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::tab, "Widgets") {
             text_section(ctx);
             button_section(ctx);
             basic_section(ctx, app);
@@ -980,61 +980,61 @@ namespace {
     // Chart
     // =========================================================================
 
-    void chart_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::tab, "Chart") {
+    void chart_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::tab, "Chart") {
             // Two simple charts, lines and columns; a value under the mouse shows in a tooltip, a click selects it
-            nk_row(ctx, 15, 1) {
-                nk::checkbox(ctx, app.show_markers, "Show markers");
+            nkx_row(ctx, 15, 1) {
+                nkx::checkbox(ctx, app.show_markers, "Show markers");
             }
-            const nk::chart_options options{.markers = app.show_markers};
-            const nk::series_options unit{.min = -1, .max = 1};
+            const nkx::chart_options options{.markers = app.show_markers};
+            const nkx::series_options unit{.min = -1, .max = 1};
 
             // line chart
-            nk_row(ctx, 100, 1) {
-                const auto r = nk::chart(ctx, options, nk::lines(32, cosine_at, unit));
+            nkx_row(ctx, 100, 1) {
+                const auto r = nkx::chart(ctx, options, nkx::lines(32, cosine_at, unit));
                 if (r.hovered_point) {
-                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered_point->value, 2));
+                    nkx::tooltip(ctx, "Value: ", nkx::fixed(r.hovered_point->value, 2));
                 }
                 if (r) {
                     app.line_index = r.clicked_point->index;
                 }
             }
             if (app.line_index) {
-                nk_row(ctx, 20, 1) {
-                    nk::label(ctx, "Selected value: ", nk::fixed(cosine_at(*app.line_index), 2));
+                nkx_row(ctx, 20, 1) {
+                    nkx::label(ctx, "Selected value: ", nkx::fixed(cosine_at(*app.line_index), 2));
                 }
             }
 
             // column chart
-            nk_row(ctx, 100, 1) {
-                const auto r = nk::chart(ctx, options, nk::columns(32, abs_sine_at, {.min = 0, .max = 1}));
+            nkx_row(ctx, 100, 1) {
+                const auto r = nkx::chart(ctx, options, nkx::columns(32, abs_sine_at, {.min = 0, .max = 1}));
                 if (r.hovered_point) {
-                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered_point->value, 2));
+                    nkx::tooltip(ctx, "Value: ", nkx::fixed(r.hovered_point->value, 2));
                 }
                 if (r) {
                     app.column_index = r.clicked_point->index;
                 }
             }
             if (app.column_index) {
-                nk_row(ctx, 20, 1) {
-                    nk::label(ctx, "Selected value: ", nk::fixed(abs_sine_at(*app.column_index), 2));
+                nkx_row(ctx, 20, 1) {
+                    nkx::label(ctx, "Selected value: ", nkx::fixed(abs_sine_at(*app.column_index), 2));
                 }
             }
 
             // mixed chart
-            nk_row(ctx, 100, 1) {
-                nk::chart(ctx, options, nk::columns(32, abs_sine_at, {.min = 0, .max = 1}),
-                          nk::lines(32, cosine_at, unit), nk::lines(32, sine_at, unit));
+            nkx_row(ctx, 100, 1) {
+                nkx::chart(ctx, options, nkx::columns(32, abs_sine_at, {.min = 0, .max = 1}),
+                          nkx::lines(32, cosine_at, unit), nkx::lines(32, sine_at, unit));
             }
 
             // mixed colored chart
-            nk_row(ctx, 100, 1) {
-                nk::chart(ctx, options,
-                          nk::lines(32, abs_sine_at, {.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
+            nkx_row(ctx, 100, 1) {
+                nkx::chart(ctx, options,
+                          nkx::lines(32, abs_sine_at, {.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
                                                       .highlight = nk_rgb(150, 0, 0)}),
-                          nk::lines(32, cosine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
+                          nkx::lines(32, cosine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
                                                     .highlight = nk_rgb(0, 0, 150)}),
-                          nk::lines(32, sine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 255, 0),
+                          nkx::lines(32, sine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 255, 0),
                                                   .highlight = nk_rgb(0, 150, 0)}));
             }
         }
@@ -1045,41 +1045,41 @@ namespace {
     // =========================================================================
 
     /// An int property editing one byte of a color
-    void color_channel(nk::context_ref ctx, const char* name, nk_byte& channel) {
+    void color_channel(nkx::context_ref ctx, const char* name, nk_byte& channel) {
         int value = channel;
-        if (nk::property(ctx, {.drag_speed = 1.0f}, name, value, 0, 255, 1)) {
+        if (nkx::property(ctx, {.drag_speed = 1.0f}, name, value, 0, 255, 1)) {
             channel = static_cast<nk_byte>(value);
         }
     }
 
-    void popup_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::tab, "Popup") {
+    void popup_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::tab, "Popup") {
             // Context menu
             struct nk_rect trigger{};
-            nk_row(ctx, 30, 1, 200.0f) {
-                trigger = nk::label(ctx, "Right click me for menu").bounds;
+            nkx_row(ctx, 30, 1, 200.0f) {
+                trigger = nkx::label(ctx, "Right click me for menu").bounds;
             }
-            nk_context_menu(ctx, trigger, {100, 300}) {
-                nk_grid(ctx, 25, 1) {
-                    nk::checkbox(ctx, app.show_menu, "Menu");
-                    nk::progress(ctx, {.editable = true}, app.context_prog, 100);
-                    nk::slider(ctx, app.context_slider, 0, 16, 1);
-                    if (nk::menu_item(ctx, {.align = nk::align::center | nk::align::middle}, "About")) {
+            nkx_context_menu(ctx, trigger, {100, 300}) {
+                nkx_grid(ctx, 25, 1) {
+                    nkx::checkbox(ctx, app.show_menu, "Menu");
+                    nkx::progress(ctx, {.editable = true}, app.context_prog, 100);
+                    nkx::slider(ctx, app.context_slider, 0, 16, 1);
+                    if (nkx::menu_item(ctx, {.align = nkx::align::center | nkx::align::middle}, "About")) {
                         app.show_app_about = true;
                     }
                     for (bool& selected : app.context_select) {
-                        nk::selectable(ctx, selected, selected ? "Unselect" : "Select");
+                        nkx::selectable(ctx, selected, selected ? "Unselect" : "Select");
                     }
                 }
             }
 
             // Color context menu
-            nk_row(ctx, 30, nk::px(120), nk::px(50)) {
-                nk::label(ctx, "Right Click here:");
-                trigger = nk::color_button(ctx, app.color).bounds;
+            nkx_row(ctx, 30, nkx::px(120), nkx::px(50)) {
+                nkx::label(ctx, "Right Click here:");
+                trigger = nkx::color_button(ctx, app.color).bounds;
             }
-            nk_context_menu(ctx, trigger, {350, 60}) {
-                nk_grid(ctx, 30, 4) {
+            nkx_context_menu(ctx, trigger, {350, 60}) {
+                nkx_grid(ctx, 30, 4) {
                     color_channel(ctx, "#r", app.color.r);
                     color_channel(ctx, "#g", app.color.g);
                     color_channel(ctx, "#b", app.color.b);
@@ -1088,63 +1088,63 @@ namespace {
             }
 
             // Popup
-            nk_row(ctx, 30, nk::px(120), nk::px(50)) {
-                nk::label(ctx, "Popup:");
-                if (nk::button(ctx, "Popup")) {
+            nkx_row(ctx, 30, nkx::px(120), nkx::px(50)) {
+                nkx::label(ctx, "Popup:");
+                if (nkx::button(ctx, "Popup")) {
                     app.popup_active = true;
                 }
             }
-            nk_popup(ctx, app.popup_active, "Error", {20, 100, 220, 90}) {
-                nk_row(ctx, 25, 1) {
-                    nk::label(ctx, "A terrible error as occurred");
+            nkx_popup(ctx, app.popup_active, "Error", {20, 100, 220, 90}) {
+                nkx_row(ctx, 25, 1) {
+                    nkx::label(ctx, "A terrible error as occurred");
                 }
-                nk_row(ctx, 25, 2) {
-                    if (nk::button(ctx, "OK")) {
+                nkx_row(ctx, 25, 2) {
+                    if (nkx::button(ctx, "OK")) {
                         app.popup_active = false;
                     }
-                    if (nk::button(ctx, "Cancel")) {
+                    if (nkx::button(ctx, "Cancel")) {
                         app.popup_active = false;
                     }
                 }
             }
 
             // Tooltips
-            nk_grid(ctx, 30, 1, 400.0f) {
-                if (nk::label(ctx, "Hover for default tooltip").hovered) {
-                    nk::tooltip(ctx, "This is a default tooltip");
+            nkx_grid(ctx, 30, 1, 400.0f) {
+                if (nkx::label(ctx, "Hover for default tooltip").hovered) {
+                    nkx::tooltip(ctx, "This is a default tooltip");
                 }
-                if (nk::label(ctx, "Hover for Gnome-like tooltip").hovered) {
-                    nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::bottom_center, .offset = nk_vec2(0, -15)},
+                if (nkx::label(ctx, "Hover for Gnome-like tooltip").hovered) {
+                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::bottom_center, .offset = nk_vec2(0, -15)},
                                 "Gnome bottom centers plus a -y offset");
                 }
-                if (nk::label(ctx, "Hover for a bottom left tooltip").hovered) {
-                    nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::bottom_left, .offset = nk_vec2(0, 0)},
+                if (nkx::label(ctx, "Hover for a bottom left tooltip").hovered) {
+                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::bottom_left, .offset = nk_vec2(0, 0)},
                                 "Bottom left positioning");
                 }
-                if (nk::label(ctx, "Hover for MAGIC!").hovered) {
+                if (nkx::label(ctx, "Hover for MAGIC!").hovered) {
                     constexpr double speed = 3.0;
                     constexpr double radius = 50.0;
                     const auto x = static_cast<float>(radius * std::cos(app.magic_time * speed));
                     const auto y = static_cast<float>(radius * std::sin(app.magic_time * speed));
-                    nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::middle_center, .offset = nk_vec2(x, y)}, "WOW!");
+                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::middle_center, .offset = nk_vec2(x, y)}, "WOW!");
                     app.magic_time += static_cast<double>(ctx.native()->delta_time_seconds);
                 }
-                if (nk::label(ctx, "Hover for custom tooltip (you can customize it below)").hovered) {
-                    nk::tooltip(ctx, {.anchor = app.custom_anchor, .offset = app.custom_offset}, app.custom_text);
+                if (nkx::label(ctx, "Hover for custom tooltip (you can customize it below)").hovered) {
+                    nkx::tooltip(ctx, {.anchor = app.custom_anchor, .offset = app.custom_offset}, app.custom_text);
                 }
             }
 
             // Custom tooltip editor
-            nk_row(ctx, 1, 1) {
-                nk::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
+            nkx_row(ctx, 1, 1) {
+                nkx::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
             }
-            nk_row(ctx, 30, 2) {
-                nk::label(ctx, "custom tooltip text:");
-                nk::edit(ctx, {.max_length = 63}, app.custom_text);
+            nkx_row(ctx, 30, 2) {
+                nkx::label(ctx, "custom tooltip text:");
+                nkx::edit(ctx, {.max_length = 63}, app.custom_text);
             }
-            nk_row(ctx, 30, 1) {
-                using nk::tooltip_anchor;
-                nk::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.custom_anchor, {
+            nkx_row(ctx, 30, 1) {
+                using nkx::tooltip_anchor;
+                nkx::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.custom_anchor, {
                     {tooltip_anchor::top_left, "TOP_LEFT"}, {tooltip_anchor::top_center, "TOP_CENTER"},
                     {tooltip_anchor::top_right, "TOP_RIGHT"}, {tooltip_anchor::middle_left, "MIDDLE_LEFT"},
                     {tooltip_anchor::middle_center, "MIDDLE_CENTER"}, {tooltip_anchor::middle_right, "MIDDLE_RIGHT"},
@@ -1152,11 +1152,11 @@ namespace {
                     {tooltip_anchor::bottom_right, "BOTTOM_RIGHT"},
                 });
             }
-            nk_grid(ctx, 30, 2) {
-                nk::label(ctx, "custom tooltip offset");
-                nk::property(ctx, {.drag_speed = 0.5f}, "x", app.custom_offset.x, -100, 100, 5);
-                nk::label(ctx, "custom tooltip offset");
-                nk::property(ctx, {.drag_speed = 0.5f}, "y", app.custom_offset.y, -100, 100, 5);
+            nkx_grid(ctx, 30, 2) {
+                nkx::label(ctx, "custom tooltip offset");
+                nkx::property(ctx, {.drag_speed = 0.5f}, "x", app.custom_offset.x, -100, 100, 5);
+                nkx::label(ctx, "custom tooltip offset");
+                nkx::property(ctx, {.drag_speed = 0.5f}, "y", app.custom_offset.y, -100, 100, 5);
             }
         }
     }
@@ -1165,80 +1165,80 @@ namespace {
     // Layout
     // =========================================================================
 
-    void layout_widget_section(nk::context_ref ctx) {
+    void layout_widget_section(nkx::context_ref ctx) {
         auto caption = [&ctx](const char* text) {
-            nk_row(ctx, 30, 1) { nk::label(ctx, text); }
+            nkx_row(ctx, 30, 1) { nkx::label(ctx, text); }
         };
         auto three_buttons = [&ctx] {
             for (int i = 0; i < 3; ++i) {
-                (void)nk::button(ctx, "button");
+                (void)nkx::button(ctx, "button");
             }
         };
 
-        nk_tree(ctx, nk::tree_kind::node, "Widget") {
+        nkx_tree(ctx, nkx::tree_kind::node, "Widget") {
             caption("Dynamic fixed column layout with generated position and size:");
-            nk_row(ctx, 30, 3) { three_buttons(); }
+            nkx_row(ctx, 30, 3) { three_buttons(); }
 
             caption("static fixed column layout with generated position and size:");
-            nk_row(ctx, 30, 3, 100.0f) { three_buttons(); }
+            nkx_row(ctx, 30, 3, 100.0f) { three_buttons(); }
 
             caption("Dynamic array-based custom column layout with generated position and custom size:");
-            nk_row(ctx, 30, nk::ratio(0.2f), nk::ratio(0.6f), nk::ratio(0.2f)) { three_buttons(); }
+            nkx_row(ctx, 30, nkx::ratio(0.2f), nkx::ratio(0.6f), nkx::ratio(0.2f)) { three_buttons(); }
 
             caption("Static array-based custom column layout with generated position and custom size:");
-            nk_row(ctx, 30, nk::px(100), nk::px(200), nk::px(50)) { three_buttons(); }
+            nkx_row(ctx, 30, nkx::px(100), nkx::px(200), nkx::px(50)) { three_buttons(); }
 
             caption("Dynamic immediate mode custom column layout with generated position and custom size:");
-            nk_row(ctx, 30, 3) {
-                nk_width(ctx, nk::ratio(0.2f)) (void)nk::button(ctx, "button");
-                nk_width(ctx, nk::ratio(0.6f)) (void)nk::button(ctx, "button");
-                nk_width(ctx, nk::ratio(0.2f)) (void)nk::button(ctx, "button");
+            nkx_row(ctx, 30, 3) {
+                nkx_width(ctx, nkx::ratio(0.2f)) (void)nkx::button(ctx, "button");
+                nkx_width(ctx, nkx::ratio(0.6f)) (void)nkx::button(ctx, "button");
+                nkx_width(ctx, nkx::ratio(0.2f)) (void)nkx::button(ctx, "button");
             }
 
             caption("Static immediate mode custom column layout with generated position and custom size:");
-            nk_row(ctx, 30, 3, 100.0f) {
-                (void)nk::button(ctx, "button");
-                nk_width(ctx, nk::px(200)) (void)nk::button(ctx, "button");
-                nk_width(ctx, nk::px(50)) (void)nk::button(ctx, "button");
+            nkx_row(ctx, 30, 3, 100.0f) {
+                (void)nkx::button(ctx, "button");
+                nkx_width(ctx, nkx::px(200)) (void)nkx::button(ctx, "button");
+                nkx_width(ctx, nkx::px(50)) (void)nkx::button(ctx, "button");
             }
 
             caption("Static free space with custom position and custom size:");
-            nk_space(ctx, 60) {
-                nk_at(ctx, nk_rect(100, 0, 100, 30)) (void)nk::button(ctx, "button");
-                nk_at(ctx, nk_rect(0, 15, 100, 30)) (void)nk::button(ctx, "button");
-                nk_at(ctx, nk_rect(200, 15, 100, 30)) (void)nk::button(ctx, "button");
-                nk_at(ctx, nk_rect(100, 30, 100, 30)) (void)nk::button(ctx, "button");
+            nkx_space(ctx, 60) {
+                nkx_at(ctx, nk_rect(100, 0, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nk_rect(0, 15, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nk_rect(200, 15, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nk_rect(100, 30, 100, 30)) (void)nkx::button(ctx, "button");
             }
 
             caption("Row template:");
-            nk_row(ctx, 30, nk::fill, nk::fill(80), nk::px(80)) { three_buttons(); }
+            nkx_row(ctx, 30, nkx::fill, nkx::fill(80), nkx::px(80)) { three_buttons(); }
         }
     }
 
-    void layout_group_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Group") {
-            nk_row(ctx, 30, 3) {
-                nk::checkbox(ctx, app.group_titlebar, "Titlebar");
-                nk::checkbox(ctx, app.group_border, "Border");
-                nk::checkbox(ctx, app.group_no_scrollbar, "No Scrollbar");
+    void layout_group_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Group") {
+            nkx_row(ctx, 30, 3) {
+                nkx::checkbox(ctx, app.group_titlebar, "Titlebar");
+                nkx::checkbox(ctx, app.group_border, "Border");
+                nkx::checkbox(ctx, app.group_no_scrollbar, "No Scrollbar");
             }
 
-            nk_row(ctx, 22, nk::px(50), nk::px(130), nk::px(130)) {
-                nk::label(ctx, "size:");
-                nk::property(ctx, {.drag_speed = 1.0f}, "#Width:", app.group_width, 100, 500, 10);
-                nk::property(ctx, {.drag_speed = 1.0f}, "#Height:", app.group_height, 100, 500, 10);
+            nkx_row(ctx, 22, nkx::px(50), nkx::px(130), nkx::px(130)) {
+                nkx::label(ctx, "size:");
+                nkx::property(ctx, {.drag_speed = 1.0f}, "#Width:", app.group_width, 100, 500, 10);
+                nkx::property(ctx, {.drag_speed = 1.0f}, "#Height:", app.group_height, 100, 500, 10);
             }
 
-            nk::flags<nk::group_flags> flags;
-            if (app.group_border) flags |= nk::group_flags::border;
-            if (app.group_no_scrollbar) flags |= nk::group_flags::no_scrollbar;
-            if (app.group_titlebar) flags |= nk::group_flags::title;
+            nkx::flags<nkx::group_flags> flags;
+            if (app.group_border) flags |= nkx::group_flags::border;
+            if (app.group_no_scrollbar) flags |= nkx::group_flags::no_scrollbar;
+            if (app.group_titlebar) flags |= nkx::group_flags::title;
 
-            nk_row(ctx, static_cast<float>(app.group_height), 2, static_cast<float>(app.group_width)) {
-                nk_group(ctx, "Group", flags) {
-                    nk_grid(ctx, 18, 1, 100.0f) {
+            nkx_row(ctx, static_cast<float>(app.group_height), 2, static_cast<float>(app.group_width)) {
+                nkx_group(ctx, "Group", flags) {
+                    nkx_grid(ctx, 18, 1, 100.0f) {
                         for (bool& selected : app.group_selected) {
-                            nk::selectable(ctx, {.align = nk::align::center | nk::align::middle}, selected,
+                            nkx::selectable(ctx, {.align = nkx::align::center | nkx::align::middle}, selected,
                                            selected ? "Selected" : "Unselected");
                         }
                     }
@@ -1247,30 +1247,30 @@ namespace {
         }
     }
 
-    void layout_tree_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "Tree") {
+    void layout_tree_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Tree") {
             bool root = app.root_selected;
-            nk_tree_element(ctx, nk::tree_kind::node, root, "Root") {
+            nkx_tree_element(ctx, nkx::tree_kind::node, root, "Root") {
                 if (root != app.root_selected) {
                     app.root_selected = root;
                     app.tree_selected.fill(root);
                 }
                 bool node = app.tree_selected[0];
-                nk_tree_element(ctx, nk::tree_kind::node, node, "Node") {
+                nkx_tree_element(ctx, nkx::tree_kind::node, node, "Node") {
                     if (node != app.tree_selected[0]) {
                         app.tree_selected[0] = node;
                         app.node_selected.fill(node);
                     }
-                    nk_grid(ctx, 18, 1, 120.0f) { // overview.c: 100 px, too narrow for the debug font
+                    nkx_grid(ctx, 18, 1, 120.0f) { // overview.c: 100 px, too narrow for the debug font
                         for (bool& selected : app.node_selected) {
-                            nk::selectable(ctx, selected, nk::symbol::circle_solid,
+                            nkx::selectable(ctx, selected, nkx::symbol::circle_solid,
                                            selected ? "Selected" : "Unselected");
                         }
                     }
                 }
-                nk_grid(ctx, 18, 1, 120.0f) { // overview.c: 100 px, too narrow for the debug font
+                nkx_grid(ctx, 18, 1, 120.0f) { // overview.c: 100 px, too narrow for the debug font
                     for (std::size_t i = 1; i < app.tree_selected.size(); ++i) {
-                        nk::selectable(ctx, app.tree_selected[i], nk::symbol::circle_solid,
+                        nkx::selectable(ctx, app.tree_selected[i], nkx::symbol::circle_solid,
                                        app.tree_selected[i] ? "Selected" : "Unselected");
                     }
                 }
@@ -1278,19 +1278,19 @@ namespace {
         }
     }
 
-    void layout_notebook_section(nk::context_ref ctx, AppState& app) {
+    void layout_notebook_section(nkx::context_ref ctx, AppState& app) {
         static constexpr std::array<const char*, 3> names{"Lines", "Columns", "Mixed"};
 
-        nk_tree(ctx, nk::tree_kind::node, "Notebook") {
-            auto& style = nk::style(ctx);
+        nkx_tree(ctx, nkx::tree_kind::node, "Notebook") {
+            auto& style = nkx::style(ctx);
             const struct nk_vec2 spacing = style.window.spacing;
 
             // Tabs touch each other and the page below them; the page itself keeps the normal spacing
-            nk::style_override no_spacing(style.window.spacing, nk_vec2(0, 0));
+            nkx::style_override no_spacing(style.window.spacing, nk_vec2(0, 0));
 
             // Header: square buttons that fit their text, the current one drawn as pressed
             {
-                nk::style_override square(style.button.rounding, 0.0f);
+                nkx::style_override square(style.button.rounding, 0.0f);
                 const struct nk_user_font* font = style.font;
                 std::array<float, names.size()> widths{};
                 for (std::size_t i = 0; i < names.size(); ++i) {
@@ -1298,11 +1298,11 @@ namespace {
                     widths[i] = font->width(font->userdata, font->height, names[i], length) +
                                 3 * style.button.padding.x;
                 }
-                nk_row(ctx, 20, nk::px(widths[0]), nk::px(widths[1]), nk::px(widths[2])) {
+                nkx_row(ctx, 20, nkx::px(widths[0]), nkx::px(widths[1]), nkx::px(widths[2])) {
                     for (std::size_t i = 0; i < names.size(); ++i) {
-                        nk::style_scope current;
+                        nkx::style_scope current;
                         current.set_if(app.current_tab == i, style.button.normal, style.button.active);
-                        if (nk::button(ctx, names[i])) {
+                        if (nkx::button(ctx, names[i])) {
                             app.current_tab = i;
                         }
                     }
@@ -1310,26 +1310,26 @@ namespace {
             }
 
             // Page
-            nk_row(ctx, 140, 1) {
-                nk_group(ctx, "Notebook", nk::group_flags::border) {
-                    nk::style_override normal_spacing(style.window.spacing, spacing);
-                    const nk::series_options red{.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
+            nkx_row(ctx, 140, 1) {
+                nkx_group(ctx, "Notebook", nkx::group_flags::border) {
+                    nkx::style_override normal_spacing(style.window.spacing, spacing);
+                    const nkx::series_options red{.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
                                                  .highlight = nk_rgb(150, 0, 0)};
-                    const nk::series_options blue{.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
+                    const nkx::series_options blue{.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
                                                   .highlight = nk_rgb(0, 0, 150)};
-                    const nk::series_options green{.min = 0, .max = 1, .color = nk_rgb(0, 255, 0),
+                    const nkx::series_options green{.min = 0, .max = 1, .color = nk_rgb(0, 255, 0),
                                                    .highlight = nk_rgb(0, 150, 0)};
-                    nk_row(ctx, 100, 1) {
+                    nkx_row(ctx, 100, 1) {
                         switch (app.current_tab) {
                             case 0:
-                                nk::chart(ctx, nk::lines(32, abs_sine_at, red), nk::lines(32, cosine_at, blue));
+                                nkx::chart(ctx, nkx::lines(32, abs_sine_at, red), nkx::lines(32, cosine_at, blue));
                                 break;
                             case 1:
-                                nk::chart(ctx, nk::columns(32, abs_sine_at, red));
+                                nkx::chart(ctx, nkx::columns(32, abs_sine_at, red));
                                 break;
                             default:
-                                nk::chart(ctx, nk::lines(32, abs_sine_at, red), nk::lines(32, abs_cosine_at, blue),
-                                          nk::columns(32, abs_sine_at, green));
+                                nkx::chart(ctx, nkx::lines(32, abs_sine_at, red), nkx::lines(32, abs_cosine_at, blue),
+                                          nkx::columns(32, abs_sine_at, green));
                                 break;
                         }
                     }
@@ -1338,20 +1338,20 @@ namespace {
         }
     }
 
-    void layout_simple_section(nk::context_ref ctx) {
-        nk_tree(ctx, nk::tree_kind::node, "Simple") {
-            nk_row(ctx, 300, 2) {
-                nk_group(ctx, "Group_Without_Border") {
-                    nk_grid(ctx, 18, 1, 150.0f) {
+    void layout_simple_section(nkx::context_ref ctx) {
+        nkx_tree(ctx, nkx::tree_kind::node, "Simple") {
+            nkx_row(ctx, 300, 2) {
+                nkx_group(ctx, "Group_Without_Border") {
+                    nkx_grid(ctx, 18, 1, 150.0f) {
                         for (int i = 0; i < 64; ++i) {
-                            nk::label(ctx, failsafe::detail::hex(i, 2), ": scrollable region");
+                            nkx::label(ctx, failsafe::detail::hex(i, 2), ": scrollable region");
                         }
                     }
                 }
-                nk_group(ctx, "Group_With_Border", nk::group_flags::border) {
-                    nk_grid(ctx, 25, 2) {
+                nkx_group(ctx, "Group_With_Border", nkx::group_flags::border) {
+                    nkx_grid(ctx, 25, 2) {
                         for (int i = 0; i < 64; ++i) {
-                            (void)nk::button(ctx, zero_padded((((i % 7) * 10) ^ 32) + (64 + (i % 2) * 2), 8));
+                            (void)nkx::button(ctx, zero_padded((((i % 7) * 10) ^ 32) + (64 + (i % 2) * 2), 8));
                         }
                     }
                 }
@@ -1359,48 +1359,48 @@ namespace {
         }
     }
 
-    void layout_complex_section(nk::context_ref ctx, AppState& app) {
+    void layout_complex_section(nkx::context_ref ctx, AppState& app) {
         auto selectables = [&ctx](auto& selected) {
-            nk_grid(ctx, 18, 1, 100.0f) {
+            nkx_grid(ctx, 18, 1, 100.0f) {
                 for (bool& s : selected) {
-                    nk::selectable(ctx, {.align = nk::align::center | nk::align::middle}, s, s ? "Selected" : "Unselected");
+                    nkx::selectable(ctx, {.align = nkx::align::center | nkx::align::middle}, s, s ? "Selected" : "Unselected");
                 }
             }
         };
         auto buttons = [&ctx] {
-            nk_grid(ctx, 25, 1) { six_buttons(ctx); }
+            nkx_grid(ctx, 25, 1) { six_buttons(ctx); }
         };
-        constexpr auto border = nk::group_flags::border;
+        constexpr auto border = nkx::group_flags::border;
 
-        nk_tree(ctx, nk::tree_kind::node, "Complex") {
-            nk_space(ctx, 500) {
-                nk_at(ctx, nk_rect(0, 0, 150, 500)) {
-                    nk_group(ctx, "Group_left", border) { selectables(app.complex_left); }
+        nkx_tree(ctx, nkx::tree_kind::node, "Complex") {
+            nkx_space(ctx, 500) {
+                nkx_at(ctx, nk_rect(0, 0, 150, 500)) {
+                    nkx_group(ctx, "Group_left", border) { selectables(app.complex_left); }
                 }
-                nk_at(ctx, nk_rect(160, 0, 150, 240)) {
-                    nk_group(ctx, "Group_top", border) { buttons(); }
+                nkx_at(ctx, nk_rect(160, 0, 150, 240)) {
+                    nkx_group(ctx, "Group_top", border) { buttons(); }
                 }
-                nk_at(ctx, nk_rect(160, 250, 150, 250)) {
-                    nk_group(ctx, "Group_buttom", border) { buttons(); }
+                nkx_at(ctx, nk_rect(160, 250, 150, 250)) {
+                    nkx_group(ctx, "Group_buttom", border) { buttons(); }
                 }
-                nk_at(ctx, nk_rect(320, 0, 150, 150)) {
-                    nk_group(ctx, "Group_right_top", border) { selectables(app.complex_top); }
+                nkx_at(ctx, nk_rect(320, 0, 150, 150)) {
+                    nkx_group(ctx, "Group_right_top", border) { selectables(app.complex_top); }
                 }
-                nk_at(ctx, nk_rect(320, 160, 150, 150)) {
-                    nk_group(ctx, "Group_right_center", border) { selectables(app.complex_center); }
+                nkx_at(ctx, nk_rect(320, 160, 150, 150)) {
+                    nkx_group(ctx, "Group_right_center", border) { selectables(app.complex_center); }
                 }
-                nk_at(ctx, nk_rect(320, 320, 150, 150)) {
-                    nk_group(ctx, "Group_right_bottom", border) { selectables(app.complex_bottom); }
+                nkx_at(ctx, nk_rect(320, 320, 150, 150)) {
+                    nkx_group(ctx, "Group_right_bottom", border) { selectables(app.complex_bottom); }
                 }
             }
         }
     }
 
     /// True while the left mouse button is held over `bounds` (or was over it last frame, so a fast drag holds)
-    bool dragging(nk::context_ref ctx, struct nk_rect bounds) {
-        const auto in = nk::input(ctx);
+    bool dragging(nkx::context_ref ctx, struct nk_rect bounds) {
+        const auto in = nkx::input(ctx);
         return (in.hovering(bounds) || in.was_hovering(bounds)) &&
-               in.down(nk::mouse_button::left);
+               in.down(nkx::mouse_button::left);
     }
 
     /// Moves `delta` from `shrink` to `grow`, keeping both at least 10 pixels
@@ -1410,115 +1410,115 @@ namespace {
         shrink = total - grow;
     }
 
-    void layout_splitter_section(nk::context_ref ctx, AppState& app) {
-        constexpr auto tile = nk::group_flags::border | nk::group_flags::no_scrollbar;
+    void layout_splitter_section(nkx::context_ref ctx, AppState& app) {
+        constexpr auto tile = nkx::group_flags::border | nkx::group_flags::no_scrollbar;
 
-        nk_tree(ctx, nk::tree_kind::node, "Splitter") {
-            const float dx = nk::input(ctx).mouse_delta().x;
-            const float dy = nk::input(ctx).mouse_delta().y;
-            nk_grid(ctx, 20, 1, 320.0f) {
-                nk::label(ctx, "Use slider and spinner to change tile size");
-                nk::label(ctx, "Drag the space between tiles to change tile ratio");
+        nkx_tree(ctx, nkx::tree_kind::node, "Splitter") {
+            const float dx = nkx::input(ctx).mouse_delta().x;
+            const float dy = nkx::input(ctx).mouse_delta().y;
+            nkx_grid(ctx, 20, 1, 320.0f) {
+                nkx::label(ctx, "Use slider and spinner to change tile size");
+                nkx::label(ctx, "Drag the space between tiles to change tile ratio");
             }
 
-            nk_tree(ctx, nk::tree_kind::node, "Vertical") {
+            nkx_tree(ctx, nkx::tree_kind::node, "Vertical") {
                 float& a = app.vertical_a;
                 float& b = app.vertical_b;
                 float& c = app.vertical_c;
-                nk_grid(ctx, 30, 2, 100.0f) {
-                    nk::label(ctx, "left:");
-                    nk::slider(ctx, a, 10, 200, 10);
-                    nk::label(ctx, "middle:");
-                    nk::slider(ctx, b, 10, 200, 10);
-                    nk::label(ctx, "right:");
-                    nk::slider(ctx, c, 10, 200, 10);
+                nkx_grid(ctx, 30, 2, 100.0f) {
+                    nkx::label(ctx, "left:");
+                    nkx::slider(ctx, a, 10, 200, 10);
+                    nkx::label(ctx, "middle:");
+                    nkx::slider(ctx, b, 10, 200, 10);
+                    nkx::label(ctx, "right:");
+                    nkx::slider(ctx, c, 10, 200, 10);
                 }
 
-                nk_row(ctx, 200, nk::px(a), nk::px(8), nk::px(b), nk::px(8), nk::px(c)) {
-                    nk_group(ctx, "left", tile) { nk_grid(ctx, 25, 1) { six_buttons(ctx); } }
-                    if (dragging(ctx, nk::next_widget_bounds(ctx))) {
+                nkx_row(ctx, 200, nkx::px(a), nkx::px(8), nkx::px(b), nkx::px(8), nkx::px(c)) {
+                    nkx_group(ctx, "left", tile) { nkx_grid(ctx, 25, 1) { six_buttons(ctx); } }
+                    if (dragging(ctx, nkx::next_widget_bounds(ctx))) {
                         move_size(a, b, dx);
                     }
-                    nk::spacing(ctx); // the scaler
-                    nk_group(ctx, "center", tile) { nk_grid(ctx, 25, 1) { six_buttons(ctx); } }
-                    if (dragging(ctx, nk::next_widget_bounds(ctx))) {
+                    nkx::spacing(ctx); // the scaler
+                    nkx_group(ctx, "center", tile) { nkx_grid(ctx, 25, 1) { six_buttons(ctx); } }
+                    if (dragging(ctx, nkx::next_widget_bounds(ctx))) {
                         move_size(b, c, dx);
                     }
-                    nk::spacing(ctx);
-                    nk_group(ctx, "right", tile) { nk_grid(ctx, 25, 1) { six_buttons(ctx); } }
+                    nkx::spacing(ctx);
+                    nkx_group(ctx, "right", tile) { nkx_grid(ctx, 25, 1) { six_buttons(ctx); } }
                 }
             }
 
-            nk_tree(ctx, nk::tree_kind::node, "Horizontal") {
+            nkx_tree(ctx, nkx::tree_kind::node, "Horizontal") {
                 float& a = app.horizontal_a;
                 float& b = app.horizontal_b;
                 float& c = app.horizontal_c;
-                nk_grid(ctx, 30, 2, 100.0f) {
-                    nk::label(ctx, "top:");
-                    nk::slider(ctx, a, 10, 200, 10);
-                    nk::label(ctx, "middle:");
-                    nk::slider(ctx, b, 10, 200, 10);
-                    nk::label(ctx, "bottom:");
-                    nk::slider(ctx, c, 10, 200, 10);
+                nkx_grid(ctx, 30, 2, 100.0f) {
+                    nkx::label(ctx, "top:");
+                    nkx::slider(ctx, a, 10, 200, 10);
+                    nkx::label(ctx, "middle:");
+                    nkx::slider(ctx, b, 10, 200, 10);
+                    nkx::label(ctx, "bottom:");
+                    nkx::slider(ctx, c, 10, 200, 10);
                 }
 
-                nk_row(ctx, a, 1) {
-                    nk_group(ctx, "top", tile) { nk_grid(ctx, 25, 3) { six_buttons(ctx); } }
+                nkx_row(ctx, a, 1) {
+                    nkx_group(ctx, "top", tile) { nkx_grid(ctx, 25, 3) { six_buttons(ctx); } }
                 }
-                nk_row(ctx, 8, 1) {
-                    if (dragging(ctx, nk::next_widget_bounds(ctx))) {
+                nkx_row(ctx, 8, 1) {
+                    if (dragging(ctx, nkx::next_widget_bounds(ctx))) {
                         move_size(a, b, dy);
                     }
-                    nk::spacing(ctx);
+                    nkx::spacing(ctx);
                 }
-                nk_row(ctx, b, 1) {
-                    nk_group(ctx, "middle", tile) { nk_grid(ctx, 25, 3) { six_buttons(ctx); } }
+                nkx_row(ctx, b, 1) {
+                    nkx_group(ctx, "middle", tile) { nkx_grid(ctx, 25, 3) { six_buttons(ctx); } }
                 }
-                nk_row(ctx, 8, 1) {
-                    if (dragging(ctx, nk::next_widget_bounds(ctx))) {
+                nkx_row(ctx, 8, 1) {
+                    if (dragging(ctx, nkx::next_widget_bounds(ctx))) {
                         move_size(b, c, dy);
                     }
-                    nk::spacing(ctx);
+                    nkx::spacing(ctx);
                 }
-                nk_row(ctx, c, 1) {
-                    nk_group(ctx, "bottom", tile) { nk_grid(ctx, 25, 3) { six_buttons(ctx); } }
+                nkx_row(ctx, c, 1) {
+                    nkx_group(ctx, "bottom", tile) { nkx_grid(ctx, 25, 3) { six_buttons(ctx); } }
                 }
             }
         }
     }
 
-    /// Not in overview.c: nk::list_view over 100,000 rows, with clicks read through nk::clicked
-    void layout_list_view_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::node, "List View") {
+    /// Not in overview.c: nkx::list_view over 100,000 rows, with clicks read through nkx::clicked
+    void layout_list_view_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::node, "List View") {
             constexpr std::size_t rows = 100000;
-            const nk::list_view_options options{.row_height = 18, .flags = nk::group_flags::border};
-            nk_grid(ctx, 25, 3) {
-                if (nk::button(ctx, "Top")) nk::scroll_list_view_to(ctx, "rows", 0, options);
-                if (nk::button(ctx, "Middle")) nk::scroll_list_view_to(ctx, "rows", rows / 2, options);
-                if (nk::button(ctx, "End")) nk::scroll_list_view_to(ctx, "rows", rows, options);
+            const nkx::list_view_options options{.row_height = 18, .flags = nkx::group_flags::border};
+            nkx_grid(ctx, 25, 3) {
+                if (nkx::button(ctx, "Top")) nkx::scroll_list_view_to(ctx, "rows", 0, options);
+                if (nkx::button(ctx, "Middle")) nkx::scroll_list_view_to(ctx, "rows", rows / 2, options);
+                if (nkx::button(ctx, "End")) nkx::scroll_list_view_to(ctx, "rows", rows, options);
             }
-            nk_row(ctx, 200, 1) {
-                nk::list_view view(ctx, "rows", rows, options);
+            nkx_row(ctx, 200, 1) {
+                nkx::list_view view(ctx, "rows", rows, options);
                 for (std::size_t i : view) {
-                    const auto row = nk::selectable(ctx, app.list_view_selected, i, "Row ", i);
-                    if (nk::clicked(ctx, row, nk::mouse_button::double_click)) {
+                    const auto row = nkx::selectable(ctx, app.list_view_selected, i, "Row ", i);
+                    if (nkx::clicked(ctx, row, nkx::mouse_button::double_click)) {
                         app.list_view_status = "Opened row " + std::to_string(i);
-                    } else if (nk::clicked(ctx, row, nk::mouse_button::right)) {
+                    } else if (nkx::clicked(ctx, row, nkx::mouse_button::right)) {
                         app.list_view_status = "Right-clicked row " + std::to_string(i);
                     }
                 }
                 app.list_view_shown = {view.first(), view.count()};
             }
-            nk_row(ctx, 20, 1) {
-                nk::label(ctx, "Built rows ", app.list_view_shown.first, "..",
+            nkx_row(ctx, 20, 1) {
+                nkx::label(ctx, "Built rows ", app.list_view_shown.first, "..",
                           app.list_view_shown.first + app.list_view_shown.second, " of ", rows);
             }
-            nk_row(ctx, 20, 1) { nk::label(ctx, app.list_view_status); }
+            nkx_row(ctx, 20, 1) { nkx::label(ctx, app.list_view_status); }
         }
     }
 
-    void layout_section(nk::context_ref ctx, AppState& app) {
-        nk_tree(ctx, nk::tree_kind::tab, "Layout") {
+    void layout_section(nkx::context_ref ctx, AppState& app) {
+        nkx_tree(ctx, nkx::tree_kind::tab, "Layout") {
             layout_widget_section(ctx);
             layout_group_section(ctx, app);
             layout_tree_section(ctx, app);
@@ -1534,34 +1534,34 @@ namespace {
     // Input
     // =========================================================================
 
-    void input_section(nk::context_ref ctx) {
-        static constexpr std::array<const char*, nk::mouse_button_count> button_names{
+    void input_section(nkx::context_ref ctx) {
+        static constexpr std::array<const char*, nkx::mouse_button_count> button_names{
             "Left", "Middle", "Right", "Double Click", "X1", "X2"
         };
-        const auto in = nk::input(ctx);
+        const auto in = nkx::input(ctx);
 
-        nk_tree(ctx, nk::tree_kind::tab, "Input") {
-            nk_row(ctx, 30, 1) { nk::label(ctx, "Mouse Buttons"); }
-            nk_grid(ctx, 20, 2) {
+        nkx_tree(ctx, nkx::tree_kind::tab, "Input") {
+            nkx_row(ctx, 30, 1) { nkx::label(ctx, "Mouse Buttons"); }
+            nkx_grid(ctx, 20, 2) {
                 for (std::size_t i = 0; i < button_names.size(); ++i) {
-                    const auto button = static_cast<nk::mouse_button>(i);
-                    nk::label(ctx, button_names[i]);
+                    const auto button = static_cast<nkx::mouse_button>(i);
+                    nkx::label(ctx, button_names[i]);
                     if (in.pressed(button)) {
-                        nk::label(ctx, "Pressed");
+                        nkx::label(ctx, "Pressed");
                     } else if (in.down(button)) {
-                        nk::label(ctx, "Down");
+                        nkx::label(ctx, "Down");
                     } else if (in.released(button)) {
-                        nk::label(ctx, "Released");
+                        nkx::label(ctx, "Released");
                     } else {
-                        nk::label(ctx, "Up");
+                        nkx::label(ctx, "Up");
                     }
                 }
             }
 
-            nk_row(ctx, 30, 1) { nk::label(ctx, "Mouse Wheel"); }
-            nk_row(ctx, 20, 2) {
-                nk::label(ctx, "X: ", nk::fixed(in.wheel().x, 2));
-                nk::label(ctx, "Y: ", nk::fixed(in.wheel().y, 2));
+            nkx_row(ctx, 30, 1) { nkx::label(ctx, "Mouse Wheel"); }
+            nkx_row(ctx, 20, 2) {
+                nkx::label(ctx, "X: ", nkx::fixed(in.wheel().x, 2));
+                nkx::label(ctx, "Y: ", nkx::fixed(in.wheel().y, 2));
             }
         }
     }
@@ -1570,18 +1570,18 @@ namespace {
     // Overview
     // =========================================================================
 
-    void overview(nk::context_ref ctx, AppState& app) {
+    void overview(nkx::context_ref ctx, AppState& app) {
         auto flags = app.window_flags;
-        if (!flags.has(nk::window_flags::title)) {
-            flags &= ~(nk::window_flags::minimizable | nk::window_flags::closable);
+        if (!flags.has(nkx::window_flags::title)) {
+            flags &= ~(nkx::window_flags::minimizable | nkx::window_flags::closable);
         }
 
-        if (auto win = nk::window(ctx, "Overview", nk_rect(10, 10, 420, 780), flags)) {
+        nkx_window(ctx, "Overview", nk_rect(10, 10, 420, 780), flags) {
             menubar(ctx, app);
             about_popup(ctx, app);
             window_section(ctx, app);
 
-            nk::disabled disable_all(ctx, app.disable_widgets);
+            nkx::disabled disable_all(ctx, app.disable_widgets);
             widgets_section(ctx, app);
             chart_section(ctx, app);
             popup_section(ctx, app);
@@ -1594,24 +1594,24 @@ namespace {
     // Canvas (canvas.c)
     // =========================================================================
 
-    void canvas_window(nk::context_ref ctx, AppState& app) {
+    void canvas_window(nkx::context_ref ctx, AppState& app) {
         // canvas.c's canvas_begin: no padding or spacing, so one widget fills the window, on a light background
-        nk::style_scope s;
-        auto& window_style = nk::style(ctx).window;
+        nkx::style_scope s;
+        auto& window_style = nkx::style(ctx).window;
         s.set(window_style.spacing, nk_vec2(0, 0))
          .set(window_style.padding, nk_vec2(0, 0))
          .set(window_style.fixed_background, nk_rgb(250, 250, 250));
 
-        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::scalable |
-                               nk::window_flags::minimizable | nk::window_flags::closable |
-                               nk::window_flags::title | nk::window_flags::no_scrollbar;
-        if (auto win = nk::window(ctx, app.show_canvas, "Canvas", nk_rect(440, 10, 500, 550), flags)) {
-            nk_row(ctx, win.content_region().h, 1) {
-                const auto widget = nk::custom_widget(ctx);
+        constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
+                               nkx::window_flags::minimizable | nkx::window_flags::closable |
+                               nkx::window_flags::title | nkx::window_flags::no_scrollbar;
+        if (auto win = nkx::window(ctx, app.show_canvas, "Canvas", nk_rect(440, 10, 500, 550), flags)) {
+            nkx_row(ctx, win.content_region().h, 1) {
+                const auto widget = nkx::custom_widget(ctx);
                 if (!widget.visible) {
                     return;
                 }
-                const nk::canvas c = widget.canvas(); // coordinates from the widget's top-left corner
+                const nkx::canvas c = widget.canvas(); // coordinates from the widget's top-left corner
                 constexpr float pi = 3.141592654f;
 
                 c.fill_rect(nk_rect(15, 15, 210, 210), nk_rgb(247, 230, 154), {.rounding = 5});
@@ -1646,14 +1646,14 @@ namespace {
     // Calculator (calculator.c)
     // =========================================================================
 
-    void calculator_window(nk::context_ref ctx, AppState& app) {
+    void calculator_window(nkx::context_ref ctx, AppState& app) {
         calculator_state& calc = app.calculator;
-        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::title |
-                               nk::window_flags::closable | nk::window_flags::no_scrollbar;
-        if (auto win = nk::window(ctx, app.show_calculator, "Calculator", nk_rect(440, 570, 180, 245), flags)) {
+        constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::title |
+                               nkx::window_flags::closable | nkx::window_flags::no_scrollbar;
+        nkx_window(ctx, app.show_calculator, "Calculator", nk_rect(440, 570, 180, 245), flags) {
             // The display shows the current operand; typing into it replaces the operand
-            nk_row(ctx, 35, 1) {
-                const auto field = nk::edit(ctx, {.flags = nk::edit_simple, .filter = nk::filter::floating},
+            nkx_row(ctx, 35, 1) {
+                const auto field = nkx::edit(ctx, {.flags = nkx::edit_simple, .filter = nkx::filter::floating},
                                             calc.display);
                 if (field.changed) {
                     calc.current() = std::strtod(calc.display.c_str(), nullptr);
@@ -1666,10 +1666,10 @@ namespace {
             }
 
             static constexpr std::array<std::string_view, 4> keys{"789+", "456-", "123*", "C0=/"};
-            nk_grid(ctx, 35, 4) {
+            nkx_grid(ctx, 35, 4) {
                 for (const std::string_view row : keys) {
                     for (std::size_t i = 0; i < row.size(); ++i) {
-                        if (nk::button(ctx, row.substr(i, 1))) {
+                        if (nkx::button(ctx, row.substr(i, 1))) {
                             calc.press(row[i]);
                         }
                     }
@@ -1682,71 +1682,71 @@ namespace {
     // Button Demo and Basic Demo (example/extended.c)
     // =========================================================================
 
-    constexpr auto extended_flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::title |
-                                    nk::window_flags::closable;
+    constexpr auto extended_flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::title |
+                                    nkx::window_flags::closable;
 
     /// extended.c's ui_header: a section title
-    void extended_header(nk::context_ref ctx, const char* title) {
-        nk_row(ctx, 20, 1) { nk::label(ctx, title); }
+    void extended_header(nkx::context_ref ctx, const char* title) {
+        nkx_row(ctx, 20, 1) { nkx::label(ctx, title); }
     }
 
     /// Shown instead of a demo when its images didn't load
-    [[nodiscard]] bool media_missing(nk::context_ref ctx, const extended_media& m) {
+    [[nodiscard]] bool media_missing(nkx::context_ref ctx, const extended_media& m) {
         if (m.ready()) {
             return false;
         }
-        nk_row(ctx, 1) { nk::label_wrap(ctx, "The images didn't load: ", m.error); }
+        nkx_row(ctx, 1) { nkx::label_wrap(ctx, "The images didn't load: ", m.error); }
         return true;
     }
 
-    void button_demo_window(nk::context_ref ctx, AppState& app) {
+    void button_demo_window(nkx::context_ref ctx, AppState& app) {
         const extended_media& m = app.media;
         extended_state& st = app.extended;
-        if (auto win = nk::window(ctx, app.show_button_demo, "Button Demo", nk_rect(640, 270, 255, 610),
+        if (auto win = nkx::window(ctx, app.show_button_demo, "Button Demo", nk_rect(640, 270, 255, 610),
                                   extended_flags)) {
             if (media_missing(ctx, m)) {
                 return;
             }
             // A toolbar: an image menu and three image buttons
-            nk_menubar(ctx) {
-                nk_row(ctx, 40, 4, 40.0f) {
-                    nk_menu(ctx, nk::menu_id{"Music"}, m.play.image(), {110, 120}) {
-                        nk_grid(ctx, 25, 1) {
-                            const std::pair<const nk::sdl3::texture*, const char*> items[] = {
+            nkx_menubar(ctx) {
+                nkx_row(ctx, 40, 4, 40.0f) {
+                    nkx_menu(ctx, nkx::menu_id{"Music"}, m.play.image(), {110, 120}) {
+                        nkx_grid(ctx, 25, 1) {
+                            const std::pair<const nkx::sdl3::texture*, const char*> items[] = {
                                 {&m.play, "Play"}, {&m.stop, "Stop"}, {&m.pause, "Pause"},
                                 {&m.next, "Next"}, {&m.prev, "Prev"}};
                             for (const auto& [icon, name] : items) {
-                                if (nk::menu_item(ctx, icon->image(), name)) {
+                                if (nkx::menu_item(ctx, icon->image(), name)) {
                                     st.last_action = name;
                                 }
                             }
                         }
                     }
-                    if (nk::button(ctx, m.tools.image())) st.last_action = "Tools";
-                    if (nk::button(ctx, m.cloud.image())) st.last_action = "Cloud";
-                    if (nk::button(ctx, m.pen.image())) st.last_action = "Pen";
+                    if (nkx::button(ctx, m.tools.image())) st.last_action = "Tools";
+                    if (nkx::button(ctx, m.cloud.image())) st.last_action = "Cloud";
+                    if (nkx::button(ctx, m.pen.image())) st.last_action = "Pen";
                 }
             }
 
             // extended.c's ui_widget: an indent, then the widget
             const auto widget_row = [&](float height, auto&& widget) {
-                nk_row(ctx, height, nk::ratio(0.15f), nk::ratio(0.85f)) {
-                    nk::spacing(ctx);
+                nkx_row(ctx, height, nkx::ratio(0.15f), nkx::ratio(0.85f)) {
+                    nkx::spacing(ctx);
                     widget();
                 }
             };
 
             extended_header(ctx, "Push buttons");
-            widget_row(35, [&] { if (nk::button(ctx, "Push me")) st.last_action = "Pushed"; });
-            widget_row(35, [&] { if (nk::button(ctx, m.rocket.image(), "Styled")) st.last_action = "Rocket"; });
+            widget_row(35, [&] { if (nkx::button(ctx, "Push me")) st.last_action = "Pushed"; });
+            widget_row(35, [&] { if (nkx::button(ctx, m.rocket.image(), "Styled")) st.last_action = "Rocket"; });
 
             extended_header(ctx, "Repeater");
-            widget_row(35, [&] { if (nk::button(ctx, {.repeat = true}, "Press me")) st.last_action = "Repeating"; });
+            widget_row(35, [&] { if (nkx::button(ctx, {.repeat = true}, "Press me")) st.last_action = "Repeating"; });
 
             extended_header(ctx, "Toggle buttons");
             for (bool& toggle : st.toggles) {
                 widget_row(35, [&] {
-                    if (nk::button(ctx, "Toggle", toggle ? m.checked.image() : m.unchecked.image())) {
+                    if (nkx::button(ctx, "Toggle", toggle ? m.checked.image() : m.unchecked.image())) {
                         toggle = !toggle;
                     }
                 });
@@ -1756,21 +1756,21 @@ namespace {
             for (int i = 0; i < 3; ++i) {
                 widget_row(35, [&] {
                     // extended.c's quirk kept: the selected option shows the outline
-                    if (nk::button(ctx, "Select", st.option == i ? nk::symbol::circle_outline : nk::symbol::circle_solid)) {
+                    if (nkx::button(ctx, "Select", st.option == i ? nkx::symbol::circle_outline : nkx::symbol::circle_solid)) {
                         st.option = i;
                     }
                 });
             }
 
-            nk_row(ctx, 20, 1) { nk::label(ctx, "Last: ", st.last_action); }
+            nkx_row(ctx, 20, 1) { nkx::label(ctx, "Last: ", st.last_action); }
 
             // Right-click anywhere in the window
-            nk_context_menu(ctx, win.bounds(), nk_vec2(150, 300)) {
-                nk_grid(ctx, 30, 1) {
-                    const std::pair<const nk::sdl3::texture*, const char*> items[] = {
+            nkx_context_menu(ctx, win.bounds(), nk_vec2(150, 300)) {
+                nkx_grid(ctx, 30, 1) {
+                    const std::pair<const nkx::sdl3::texture*, const char*> items[] = {
                         {&m.copy, "Clone"}, {&m.del, "Delete"}, {&m.convert, "Convert"}, {&m.edit, "Edit"}};
                     for (const auto& [icon, name] : items) {
-                        if (nk::menu_item(ctx, icon->image(), name)) {
+                        if (nkx::menu_item(ctx, icon->image(), name)) {
                             st.last_action = name;
                         }
                     }
@@ -1783,14 +1783,14 @@ namespace {
      * extended.c's pie menu: a round popup at `center` (screen coordinates) while the right button is held; the
      * item under the mouse is picked on release. Returns the item picked this frame.
      */
-    [[nodiscard]] std::optional<int> pie_menu(nk::context_ref ctx, const nk::window& win, bool& active,
+    [[nodiscard]] std::optional<int> pie_menu(nkx::context_ref ctx, const nkx::window& win, bool& active,
                                               struct nk_vec2 center, float radius,
-                                              std::span<const nk::sdl3::texture> icons) {
+                                              std::span<const nkx::sdl3::texture> icons) {
         constexpr float pi = 3.141592654f;
         // Only the round content shows: no background, border or padding
-        nk::style_scope s;
-        auto& window_style = nk::style(ctx).window;
-        s.set(window_style.fixed_background, nk::item_hide)
+        nkx::style_scope s;
+        auto& window_style = nkx::style(ctx).window;
+        s.set(window_style.fixed_background, nkx::item_hide)
          .set(window_style.popup_border_color, nk_rgba(0, 0, 0, 0))
          .set(window_style.popup_padding, nk_vec2(0, 0))
          .set(window_style.spacing, nk_vec2(0, 0));
@@ -1799,13 +1799,13 @@ namespace {
         const struct nk_rect bounds = nk_rect(center.x - content.x - radius, center.y - content.y - radius,
                                               2 * radius, 2 * radius);
         std::optional<int> picked;
-        nk_popup(ctx, active, "piemenu", bounds, nk::popup_flags::no_scrollbar) {
-            nk_row(ctx, nk_window_get_content_region(ctx.native()).h, 1) {
-                const auto w = nk::custom_widget(ctx);
-                const nk::canvas c = w.canvas();
+        nkx_popup(ctx, active, "piemenu", bounds, nkx::popup_flags::no_scrollbar) {
+            nkx_row(ctx, nk_window_get_content_region(ctx.native()).h, 1) {
+                const auto w = nkx::custom_widget(ctx);
+                const nkx::canvas c = w.canvas();
                 const float r = w.bounds.w / 2;
                 const struct nk_vec2 mid = nk_vec2(r, w.bounds.h / 2);
-                const struct nk_vec2 mouse = nk::input(ctx).mouse_position();
+                const struct nk_vec2 mouse = nkx::input(ctx).mouse_position();
                 const float step = 2 * pi / static_cast<float>(icons.size());
                 float angle = std::atan2(mouse.y - (w.bounds.y + mid.y), mouse.x - (w.bounds.x + mid.x));
                 if (angle < 0) {
@@ -1825,7 +1825,7 @@ namespace {
                 c.fill_circle(mid, r / 2, nk_rgb(45, 45, 45));
                 c.image(nk_rect(mid.x - r / 4, mid.y - r / 4, r / 2, r / 2), icons[hot].image());
 
-                if (!nk::input(ctx).down(nk::mouse_button::right)) {
+                if (!nkx::input(ctx).down(nkx::mouse_button::right)) {
                     picked = static_cast<int>(hot);
                     active = false;
                 }
@@ -1834,36 +1834,36 @@ namespace {
         return picked;
     }
 
-    void basic_demo_window(nk::context_ref ctx, AppState& app) {
+    void basic_demo_window(nkx::context_ref ctx, AppState& app) {
         const extended_media& m = app.media;
         extended_state& st = app.extended;
-        if (auto win = nk::window(ctx, app.show_basic_demo, "Basic Demo", nk_rect(905, 270, 275, 610),
+        if (auto win = nkx::window(ctx, app.show_basic_demo, "Basic Demo", nk_rect(905, 270, 275, 610),
                                   extended_flags)) {
             if (media_missing(ctx, m)) {
                 return;
             }
             const auto widget_row = [&](float height, auto&& widget) {
-                nk_row(ctx, height, nk::ratio(0.15f), nk::ratio(0.85f)) {
-                    nk::spacing(ctx);
+                nkx_row(ctx, height, nkx::ratio(0.15f), nkx::ratio(0.85f)) {
+                    nkx::spacing(ctx);
                     widget();
                 }
             };
             static constexpr std::array<const char*, 3> items{"Item 0", "item 1", "item 2"};
 
             extended_header(ctx, "Popup & Scrollbar & Images");
-            widget_row(35, [&] { if (nk::button(ctx, m.dir.image(), "Images")) st.image_active = !st.image_active; });
+            widget_row(35, [&] { if (nkx::button(ctx, m.dir.image(), "Images")) st.image_active = !st.image_active; });
 
             extended_header(ctx, "Selected Image");
-            nk_row(ctx, 100, nk::ratio(0.15f), nk::ratio(0.50f), nk::ratio(0.35f)) {
-                nk::spacing(ctx);
-                nk::image(ctx, m.images[st.selected_image].image());
-                nk::spacing(ctx);
+            nkx_row(ctx, 100, nkx::ratio(0.15f), nkx::ratio(0.50f), nkx::ratio(0.35f)) {
+                nkx::spacing(ctx);
+                nkx::image(ctx, m.images[st.selected_image].image());
+                nkx::spacing(ctx);
             }
 
-            nk_popup(ctx, st.image_active, "Image Popup", {265, 0, 320, 220}) {
-                nk_grid(ctx, 82, 3, 82.0f) {
+            nkx_popup(ctx, st.image_active, "Image Popup", {265, 0, 320, 220}) {
+                nkx_grid(ctx, 82, 3, 82.0f) {
                     for (std::size_t i = 0; i < m.images.size(); ++i) {
-                        if (nk::button(ctx, m.images[i].image())) {
+                        if (nkx::button(ctx, m.images[i].image())) {
                             st.selected_image = i;
                             st.image_active = false;
                         }
@@ -1872,12 +1872,12 @@ namespace {
             }
 
             extended_header(ctx, "Combo box");
-            widget_row(40, [&] { nk::combo(ctx, {.size = {0, 200}, .item_height = 35}, st.selected_item, items); });
+            widget_row(40, [&] { nkx::combo(ctx, {.size = {0, 200}, .item_height = 35}, st.selected_item, items); });
             widget_row(40, [&] {
-                nk_dropdown(ctx, {0, 200}, m.images[st.selected_icon].image(), items[st.selected_icon]) {
-                    nk_grid(ctx, 35, 1) {
+                nkx_dropdown(ctx, {0, 200}, m.images[st.selected_icon].image(), items[st.selected_icon]) {
+                    nkx_grid(ctx, 35, 1) {
                         for (std::size_t i = 0; i < items.size(); ++i) {
-                            if (nk::menu_item(ctx, m.images[i].image(), items[i])) {
+                            if (nkx::menu_item(ctx, m.images[i].image(), items[i])) {
                                 st.selected_icon = i;
                             }
                         }
@@ -1886,23 +1886,23 @@ namespace {
             });
 
             extended_header(ctx, "Checkbox");
-            widget_row(30, [&] { nk::checkbox(ctx, st.check0, "Flag 1"); });
-            widget_row(30, [&] { nk::checkbox(ctx, st.check1, "Flag 2"); });
+            widget_row(30, [&] { nkx::checkbox(ctx, st.check0, "Flag 1"); });
+            widget_row(30, [&] { nkx::checkbox(ctx, st.check1, "Flag 2"); });
 
             extended_header(ctx, "Progressbar");
-            widget_row(35, [&] { nk::progress(ctx, {.editable = true}, st.progress, 100); });
+            widget_row(35, [&] { nkx::progress(ctx, {.editable = true}, st.progress, 100); });
 
-            nk_row(ctx, 20, 1) {
+            nkx_row(ctx, 20, 1) {
                 if (st.piemenu_picked) {
-                    nk::label(ctx, "Pie menu: item ", *st.piemenu_picked);
+                    nkx::label(ctx, "Pie menu: item ", *st.piemenu_picked);
                 } else {
-                    nk::label(ctx, "Right-press: pie menu");
+                    nkx::label(ctx, "Right-press: pie menu");
                 }
             }
 
             // Pie menu: opens where the right button goes down over the window
-            const auto in = nk::input(ctx);
-            if (win.hovered() && in.pressed(nk::mouse_button::right)) {
+            const auto in = nkx::input(ctx);
+            if (win.hovered() && in.pressed(nkx::mouse_button::right)) {
                 st.piemenu_pos = in.mouse_position();
                 st.piemenu_active = true;
             }
@@ -1919,7 +1919,7 @@ namespace {
     // =========================================================================
 
     /// file_browser.c's file groups: the icon for a file name, by its extension
-    [[nodiscard]] const nk::sdl3::texture& file_icon(const extended_media& m, const std::string& name) {
+    [[nodiscard]] const nkx::sdl3::texture& file_icon(const extended_media& m, const std::string& name) {
         std::string ext = std::filesystem::path(name).extension().string();
         std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         static constexpr std::array<const char*, 5> text{".txt", ".c", ".cpp", ".h", ".hpp"};
@@ -1933,26 +1933,26 @@ namespace {
         return m.default_file; // file_browser.c defines a movie group but maps no extension to it
     }
 
-    void file_browser_window(nk::context_ref ctx, AppState& app) {
+    void file_browser_window(nkx::context_ref ctx, AppState& app) {
         const extended_media& m = app.media;
         file_browser_state& fb = app.browser;
-        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::scalable |
-                               nk::window_flags::no_scrollbar | nk::window_flags::closable |
-                               nk::window_flags::minimizable | nk::window_flags::title;
-        if (auto win = nk::window(ctx, app.show_file_browser, "File Browser", nk_rect(640, 100, 600, 400), flags)) {
+        constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
+                               nkx::window_flags::no_scrollbar | nkx::window_flags::closable |
+                               nkx::window_flags::minimizable | nkx::window_flags::title;
+        if (auto win = nkx::window(ctx, app.show_file_browser, "File Browser", nk_rect(640, 100, 600, 400), flags)) {
             if (media_missing(ctx, m)) {
                 return;
             }
             std::optional<std::filesystem::path> go; // a directory to open, after this frame's drawing
 
             // The path as buttons, one per directory, in the menubar
-            nk_menubar(ctx) {
-                nk_style_override(nk::style(ctx).window.spacing.x, 0.0f) {
-                    nk_grid(ctx, 25, 6) {
+            nkx_menubar(ctx) {
+                nkx_style_override(nkx::style(ctx).window.spacing.x, 0.0f) {
+                    nkx_grid(ctx, 25, 6) {
                         std::filesystem::path prefix;
                         for (const std::filesystem::path& part : fb.directory) {
                             prefix /= part;
-                            if (nk::button(ctx, part.string())) {
+                            if (nkx::button(ctx, part.string())) {
                                 go = prefix;
                             }
                         }
@@ -1960,42 +1960,42 @@ namespace {
                 }
             }
 
-            nk_row(ctx, win.content_region().h - 40, nk::ratio(0.25f), nk::fill) {
-                nk_group(ctx, "Special", nk::group_flags::no_scrollbar) {
-                    nk_grid(ctx, 40, 1) {
-                        if (nk::button(ctx, m.home.image(), "home")) go = fb.home;
-                        if (nk::button(ctx, m.desktop.image(), "desktop")) go = fb.desktop;
-                        if (nk::button(ctx, m.computer.image(), "computer")) go = fb.directory.root_path();
+            nkx_row(ctx, win.content_region().h - 40, nkx::ratio(0.25f), nkx::fill) {
+                nkx_group(ctx, "Special", nkx::group_flags::no_scrollbar) {
+                    nkx_grid(ctx, 40, 1) {
+                        if (nkx::button(ctx, m.home.image(), "home")) go = fb.home;
+                        if (nkx::button(ctx, m.desktop.image(), "desktop")) go = fb.desktop;
+                        if (nkx::button(ctx, m.computer.image(), "computer")) go = fb.directory.root_path();
                     }
                 }
-                nk_group(ctx, "Content", nk::group_flags::border) {
-                    nk_grid(ctx, 30, nk::ratio(0.08f), nk::fill) {
+                nkx_group(ctx, "Content", nkx::group_flags::border) {
+                    nkx_grid(ctx, 30, nkx::ratio(0.08f), nkx::fill) {
                         for (const std::string& name : fb.directories) {
-                            if (nk::button(ctx, m.dir.image())) {
+                            if (nkx::button(ctx, m.dir.image())) {
                                 go = fb.directory / name;
                             }
-                            nk::label(ctx, name);
+                            nkx::label(ctx, name);
                         }
                         for (const std::string& name : fb.files) {
-                            if (nk::button(ctx, file_icon(m, name).image())) {
+                            if (nkx::button(ctx, file_icon(m, name).image())) {
                                 fb.selected = fb.directory / name;
                             }
-                            nk::label(ctx, name);
+                            nkx::label(ctx, name);
                         }
                     }
                 }
             }
 
-            nk_row(ctx, 30, nk::ratio(0.6f), nk::ratio(0.2f), nk::ratio(0.2f)) {
+            nkx_row(ctx, 30, nkx::ratio(0.6f), nkx::ratio(0.2f), nkx::ratio(0.2f)) {
                 if (!fb.status.empty()) {
-                    nk::label(ctx, fb.status);
+                    nkx::label(ctx, fb.status);
                 } else {
-                    nk::label(ctx, fb.selected.filename().string());
+                    nkx::label(ctx, fb.selected.filename().string());
                 }
-                if (nk::button(ctx, "Cancel")) {
+                if (nkx::button(ctx, "Cancel")) {
                     app.show_file_browser = false;
                 }
-                if (nk::button(ctx, "Open") && !fb.selected.empty()) {
+                if (nkx::button(ctx, "Open") && !fb.selected.empty()) {
                     fb.status = "Open: " + fb.selected.string(); // file_browser.c leaves this to you
                 }
             }
@@ -2016,26 +2016,26 @@ namespace {
     }
 
     /// A link's curve: leaves the output to the right, enters the input from the left
-    void draw_link(const nk::canvas& c, struct nk_vec2 from, struct nk_vec2 to) {
+    void draw_link(const nkx::canvas& c, struct nk_vec2 from, struct nk_vec2 to) {
         c.curve(from, nk_vec2(from.x + 50, from.y), nk_vec2(to.x - 50, to.y), to, nk_rgb(100, 100, 100));
     }
 
-    void node_editor_window(nk::context_ref ctx, AppState& app) {
+    void node_editor_window(nkx::context_ref ctx, AppState& app) {
         node_editor_state& ed = app.node_editor;
-        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::scalable |
-                               nk::window_flags::minimizable | nk::window_flags::closable |
-                               nk::window_flags::title | nk::window_flags::no_scrollbar;
-        if (auto win = nk::window(ctx, app.show_node_editor, "Node Editor", nk_rect(950, 10, 640, 550), flags)) {
-            const auto in = nk::input(ctx);
-            const struct nk_style& style = nk::style(ctx);
+        constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
+                               nkx::window_flags::minimizable | nkx::window_flags::closable |
+                               nkx::window_flags::title | nkx::window_flags::no_scrollbar;
+        if (auto win = nkx::window(ctx, app.show_node_editor, "Node Editor", nk_rect(950, 10, 640, 550), flags)) {
+            const auto in = nkx::input(ctx);
+            const struct nk_style& style = nkx::style(ctx);
             const float header = style.font->height + 2 * style.window.header.padding.y +
                                  2 * style.window.header.label_padding.y; // a group's title bar, as Nuklear sizes it
             constexpr float connector_radius = 4.0f;
             const struct nk_color connector_color = nk_rgb(100, 100, 100);
 
-            nk::space space(ctx, win.content_region().h);
+            nkx::space space(ctx, win.content_region().h);
             const struct nk_rect area = space.bounds();
-            const nk::canvas c(ctx, area); // space coordinates
+            const nkx::canvas c(ctx, area); // space coordinates
             const auto view = [&](struct nk_rect r) { // editor coordinates to space coordinates
                 return nk_rect(r.x - ed.panning.x, r.y - ed.panning.y, r.w, r.h);
             };
@@ -2054,23 +2054,23 @@ namespace {
 
             for (node& n : ed.nodes) {
                 const struct nk_rect r = view(n.bounds);
-                nk_at(ctx, r) {
-                    nk_group(ctx, n.key, n.name, nk::group_flags::border | nk::group_flags::title |
-                                                 nk::group_flags::no_scrollbar) {
-                        nk_grid(ctx, 25, 1) {
-                            (void)nk::color_button(ctx, n.color);
-                            nk::property(ctx, "#R:", n.color.r, 0, 255, 1);
-                            nk::property(ctx, "#G:", n.color.g, 0, 255, 1);
-                            nk::property(ctx, "#B:", n.color.b, 0, 255, 1);
-                            nk::property(ctx, "#A:", n.color.a, 0, 255, 1);
+                nkx_at(ctx, r) {
+                    nkx_group(ctx, n.key, n.name, nkx::group_flags::border | nkx::group_flags::title |
+                                                 nkx::group_flags::no_scrollbar) {
+                        nkx_grid(ctx, 25, 1) {
+                            (void)nkx::color_button(ctx, n.color);
+                            nkx::property(ctx, "#R:", n.color.r, 0, 255, 1);
+                            nkx::property(ctx, "#G:", n.color.g, 0, 255, 1);
+                            nkx::property(ctx, "#B:", n.color.b, 0, 255, 1);
+                            nkx::property(ctx, "#A:", n.color.a, 0, 255, 1);
                         }
                     }
                 }
 
                 // The title bar drags the node; it keeps hold however far the node moves
-                nk_at(ctx, nk_rect(r.x, r.y, r.w, header)) {
+                nkx_at(ctx, nk_rect(r.x, r.y, r.w, header)) {
                     const bool dragged = ed.dragging == n.id;
-                    const auto handle = nk::custom_widget(ctx, {.drag_moves = dragged});
+                    const auto handle = nkx::custom_widget(ctx, {.drag_moves = dragged});
                     if (dragged && handle.active) {
                         n.bounds.x += handle.drag.x;
                         n.bounds.y += handle.drag.y;
@@ -2080,9 +2080,9 @@ namespace {
                 // Outputs: a press starts a link
                 for (int slot = 0; slot < n.outputs; ++slot) {
                     const struct nk_vec2 p = connector_at(r, n.outputs, slot, true);
-                    nk_at(ctx, nk_rect(p.x - connector_radius, p.y - connector_radius, 2 * connector_radius,
+                    nkx_at(ctx, nk_rect(p.x - connector_radius, p.y - connector_radius, 2 * connector_radius,
                                        2 * connector_radius)) {
-                        const auto out = nk::custom_widget(ctx);
+                        const auto out = nkx::custom_widget(ctx);
                         c.fill_circle(p, connector_radius, connector_color);
                         if (out.active && !ed.linking) {
                             ed.linking = connector{n.id, slot};
@@ -2096,19 +2096,19 @@ namespace {
                 // Inputs: a release over one ends the link there
                 for (int slot = 0; slot < n.inputs; ++slot) {
                     const struct nk_vec2 p = connector_at(r, n.inputs, slot, false);
-                    nk_at(ctx, nk_rect(p.x - connector_radius, p.y - connector_radius, 2 * connector_radius,
+                    nkx_at(ctx, nk_rect(p.x - connector_radius, p.y - connector_radius, 2 * connector_radius,
                                        2 * connector_radius)) {
-                        const auto input = nk::custom_widget(ctx);
+                        const auto input = nkx::custom_widget(ctx);
                         c.fill_circle(p, connector_radius, connector_color);
                         if (ed.linking && ed.linking->node != n.id && input.hovered &&
-                            in.released(nk::mouse_button::left)) {
+                            in.released(nkx::mouse_button::left)) {
                             ed.links.push_back({ed.linking->node, ed.linking->slot, n.id, slot});
                             ed.linking.reset();
                         }
                     }
                 }
             }
-            if (ed.linking && !in.down(nk::mouse_button::left)) {
+            if (ed.linking && !in.down(nkx::mouse_button::left)) {
                 ed.linking.reset(); // released elsewhere: no link
             }
 
@@ -2122,7 +2122,7 @@ namespace {
             }
 
             // A press brings the topmost node under the mouse to the front, and starts dragging it on its title bar
-            if (in.pressed(nk::mouse_button::left) && in.hovering(area)) {
+            if (in.pressed(nkx::mouse_button::left) && in.hovering(area)) {
                 const struct nk_vec2 mouse = space.to_local(in.mouse_position());
                 const auto hit = std::ranges::find_if(ed.nodes.rbegin(), ed.nodes.rend(), [&](const node& n) {
                     return NK_INBOX(mouse.x, mouse.y, n.bounds.x - ed.panning.x, n.bounds.y - ed.panning.y,
@@ -2135,23 +2135,23 @@ namespace {
                     }
                     std::rotate(std::prev(hit.base()), hit.base(), ed.nodes.end());
                 }
-            } else if (!in.down(nk::mouse_button::left)) {
+            } else if (!in.down(nkx::mouse_button::left)) {
                 ed.dragging = -1;
             }
 
             // Middle-drag pans the view
-            if (in.hovering(area) && in.down(nk::mouse_button::middle)) {
+            if (in.hovering(area) && in.down(nkx::mouse_button::middle)) {
                 ed.panning.x -= in.mouse_delta().x;
                 ed.panning.y -= in.mouse_delta().y;
             }
 
-            nk_context_menu(ctx, area, nk_vec2(100, 220)) {
-                nk_grid(ctx, 25, 1) {
-                    if (nk::menu_item(ctx, {.align = nk::align::center | nk::align::middle}, "New")) {
+            nkx_context_menu(ctx, area, nk_vec2(100, 220)) {
+                nkx_grid(ctx, 25, 1) {
+                    if (nkx::menu_item(ctx, {.align = nkx::align::center | nkx::align::middle}, "New")) {
                         ed.add("New", nk_rect(400 + ed.panning.x, 260 + ed.panning.y, 180, 220),
                                nk_rgb(255, 255, 255), 1, 2);
                     }
-                    if (nk::menu_item(ctx, {.align = nk::align::center | nk::align::middle}, ed.show_grid ? "Hide Grid" : "Show Grid")) {
+                    if (nkx::menu_item(ctx, {.align = nkx::align::center | nkx::align::middle}, ed.show_grid ? "Hide Grid" : "Show Grid")) {
                         ed.show_grid = !ed.show_grid;
                     }
                 }
@@ -2186,7 +2186,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     }
 
     nk_sdl_style_set_debug_font(app->ctx);
-    app->cursors = std::make_unique<nk::sdl3::system_cursors>(nk::context_ref(app->ctx));
+    app->cursors = std::make_unique<nkx::sdl3::system_cursors>(nkx::context_ref(app->ctx));
     app->media.load(app->renderer);
     if (!app->media.ready()) {
         SDL_Log("%s", app->media.error.c_str());
@@ -2219,19 +2219,19 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
     nk_input_end(app->ctx);
 
-    overview(nk::context_ref(app->ctx), *app);
-    canvas_window(nk::context_ref(app->ctx), *app);
-    calculator_window(nk::context_ref(app->ctx), *app);
-    button_demo_window(nk::context_ref(app->ctx), *app);
-    basic_demo_window(nk::context_ref(app->ctx), *app);
-    file_browser_window(nk::context_ref(app->ctx), *app);
-    node_editor_window(nk::context_ref(app->ctx), *app);
+    overview(nkx::context_ref(app->ctx), *app);
+    canvas_window(nkx::context_ref(app->ctx), *app);
+    calculator_window(nkx::context_ref(app->ctx), *app);
+    button_demo_window(nkx::context_ref(app->ctx), *app);
+    basic_demo_window(nkx::context_ref(app->ctx), *app);
+    file_browser_window(nkx::context_ref(app->ctx), *app);
+    node_editor_window(nkx::context_ref(app->ctx), *app);
 
     SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g, app->background.b,
                                 app->background.a);
     SDL_RenderClear(app->renderer);
 
-    app->cursors->apply(nk::context_ref(app->ctx)); // after the UI, before rendering clears the frame
+    app->cursors->apply(nkx::context_ref(app->ctx)); // after the UI, before rendering clears the frame
     nk_sdl_render(app->ctx, NK_ANTI_ALIASING_ON);
     nk_sdl_update_TextInput(app->ctx);
 

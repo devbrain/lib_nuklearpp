@@ -19,14 +19,14 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
+namespace nkx {
     /// Options of rectangles: `c.stroke_rect(r, blue, {.thickness = 3, .rounding = 10})`
     struct shape_options {
         float thickness = 1.0f; ///< outlines only
         float rounding = 0.0f;  ///< corner radius
     };
 
-    /// Options of nk::canvas::text
+    /// Options of nkx::canvas::text
     struct canvas_text_options {
         const struct nk_user_font* font = nullptr; ///< default: the style's font
         detail::text_color background{};          ///< default: transparent
@@ -84,7 +84,7 @@ namespace nk {
      * @brief Draws shapes, text and images on the current window (or the group being built, which clips them).
      *
      * @code
-     * nk::canvas c(ctx, origin);                 // coordinates relative to `origin`; nk::canvas(ctx): screen coordinates
+     * nkx::canvas c(ctx, origin);                 // coordinates relative to `origin`; nkx::canvas(ctx): screen coordinates
      * c.fill_rect({15, 15, 210, 210}, nk_rgb(247, 230, 154), {.rounding = 5});
      * c.fill_circle({70, 300}, 50, nk_rgb(255, 0, 0));
      * c.line({15, 10}, {200, 10}, nk_rgb(189, 45, 75), 2);
@@ -92,7 +92,7 @@ namespace nk {
      * @endcode
      *
      * A light handle: copy it freely. Points, rectangles and colors are any geometry or color type. Drawing doesn't
-     * take a layout cell; to draw inside a cell use nk::custom_widget, or nk_space for free placement. Shapes entirely
+     * take a layout cell; to draw inside a cell use nkx::custom_widget, or nkx_space for free placement. Shapes entirely
      * outside the clip are skipped.
      */
     class canvas {
@@ -235,12 +235,12 @@ namespace nk {
 
             // ---------------------------------------------------------------- text and images
 
-            /// Text in `rect`, joined as in nk::label (no wrapping; cut at the rectangle's width)
+            /// Text in `rect`, joined as in nkx::label (no wrapping; cut at the rectangle's width)
             template<detail::rect_like R, detail::color_like C, typename... Args>
                 requires (sizeof...(Args) > 0)
             void text(const canvas_text_options& options, const R& rect, const C& color, const Args&... args) const {
                 const struct nk_user_font* font = options.font != nullptr ? options.font : m_ctx.native()->style.font;
-                DEBUG_ENFORCE(font != nullptr && "nk::canvas::text needs a font (the style's, or options.font)");
+                DEBUG_ENFORCE(font != nullptr && "nkx::canvas::text needs a font (the style's, or options.font)");
                 const std::string_view content = detail::to_text(args...);
                 nk_draw_text(m_buffer, screen(rect), detail::text_data(content), detail::text_length(content), font,
                              options.background.value_or(nk_rgba(0, 0, 0, 0)), detail::to_nk_color(color));
@@ -289,7 +289,7 @@ namespace nk {
 
         private:
             static struct nk_command_buffer* begin_canvas(context_ref ctx) {
-                DEBUG_ENFORCE(ctx.native()->current != nullptr && "nk::canvas must be used inside a window");
+                DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::canvas must be used inside a window");
                 return nk_window_get_canvas(ctx.native());
             }
 
@@ -308,7 +308,7 @@ namespace nk {
                     xy.push_back(p.x);
                     xy.push_back(p.y);
                 }
-                DEBUG_ENFORCE(xy.size() >= 4 && "nk::canvas: a polyline or polygon needs at least two points");
+                DEBUG_ENFORCE(xy.size() >= 4 && "nkx::canvas: a polyline or polygon needs at least two points");
                 return xy;
             }
 
@@ -318,7 +318,7 @@ namespace nk {
     };
 
     // =========================================================================
-    // nk::custom_widget
+    // nkx::custom_widget
     // =========================================================================
 
     /// A cell reserved for drawing, and the mouse's interaction with it this frame. Tests as `clicked`.
@@ -348,9 +348,9 @@ namespace nk {
         nk_context* context = nullptr;
 
         /// A canvas with its origin at the cell's top-left corner
-        [[nodiscard]] nk::canvas canvas() const {
-            DEBUG_ENFORCE(context != nullptr && "nk::custom_widget_result::canvas: no widget was placed");
-            return nk::canvas(context_ref(context), bounds);
+        [[nodiscard]] nkx::canvas canvas() const {
+            DEBUG_ENFORCE(context != nullptr && "nkx::custom_widget_result::canvas: no widget was placed");
+            return nkx::canvas(context_ref(context), bounds);
         }
 
         /**
@@ -371,7 +371,7 @@ namespace nk {
         template<detail::vector2_like Offset>
             requires (!detail::rect_like <Offset>)
         void moved_by(const Offset& offset) const {
-            DEBUG_ENFORCE(context != nullptr && "nk::custom_widget_result::moved_by: no widget was placed");
+            DEBUG_ENFORCE(context != nullptr && "nkx::custom_widget_result::moved_by: no widget was placed");
             if (active) {
                 detail::move_press(context, detail::to_nk_vec2(offset));
             }
@@ -382,7 +382,7 @@ namespace nk {
         }
     };
 
-    /// Options of nk::custom_widget
+    /// Options of nkx::custom_widget
     struct custom_widget_options {
         /// The widget follows the mouse while dragged (you move it by `drag` each frame): its press position moves
         /// with it, so the drag keeps hold however far it goes, as Nuklear does for movable windows. For a
@@ -394,7 +394,7 @@ namespace nk {
      * @brief Reserves the next cell of the row for your own drawing and reports the mouse over it.
      *
      * @code
-     * const auto w = nk::custom_widget(ctx);
+     * const auto w = nkx::custom_widget(ctx);
      * if (w.visible) {
      *     auto c = w.canvas();
      *     c.fill_rect({0, 0, w.bounds.w, w.bounds.h}, w.active ? dark : face);
@@ -403,13 +403,13 @@ namespace nk {
      * if (w) on_click();
      * @endcode
      *
-     * The interaction follows the same rules as nk::button: clicks complete on release after a press inside (or on
+     * The interaction follows the same rules as nkx::button: clicks complete on release after a press inside (or on
      * press, per the build), and a disabled or read-only window gives no input. `active` and `drag` keep tracking while
      * the button is held, even when the mouse leaves the cell; for a widget that moves with the mouse (a drag handle),
      * use {.drag_moves = true}, or report a constrained move with moved_by.
      */
     inline custom_widget_result custom_widget(context_ref ctx, const custom_widget_options& options) {
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::custom_widget must be used inside a window or group");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::custom_widget must be used inside a window or group");
         nk_context* native = ctx.native();
         custom_widget_result widget;
         widget.context = native;
@@ -439,7 +439,7 @@ namespace nk {
         return widget;
     }
 
-    /// nk::custom_widget with the default options
+    /// nkx::custom_widget with the default options
     inline custom_widget_result custom_widget(context_ref ctx) {
         return custom_widget(ctx, custom_widget_options{});
     }

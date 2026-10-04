@@ -1,6 +1,6 @@
 /**
  * @file test_chart.cc
- * @brief Unit tests for nk::chart, nk::lines and nk::columns
+ * @brief Unit tests for nkx::chart, nkx::lines and nkx::columns
  */
 
 #include <doctest/doctest.h>
@@ -54,7 +54,7 @@ namespace {
         nk_input_begin(&f.ctx);
         nk_input_end(&f.ctx);
         if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
-            body(nk::context_ref(&f.ctx));
+            body(nkx::context_ref(&f.ctx));
         }
         nk_end(&f.ctx);
         auto rects = fills_of(f.ctx, color);
@@ -70,11 +70,11 @@ TEST_SUITE("nuklearpp_chart") {
     TEST_CASE("columns draw one bar per value in the series color, clamped to the cell") {
         frames f;
         const struct nk_color red = nk_rgb(200, 10, 10);
-        nk::chart_result r;
+        nkx::chart_result r;
         const std::array<float, 4> values{0.5f, 1.0f, 3.0f, -2.0f}; // 3 and -2 are outside 0..1
-        const auto bars = draw_fills(f, red, [&](nk::context_ref ctx) {
-            nk_row(ctx, 100, 1) {
-                r = nk::chart(ctx, nk::columns(values, {.min = 0, .max = 1, .color = red, .highlight = red}));
+        const auto bars = draw_fills(f, red, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) {
+                r = nkx::chart(ctx, nkx::columns(values, {.min = 0, .max = 1, .color = red, .highlight = red}));
             }
         });
         REQUIRE(bars.size() == 3); // -2 is clamped to 0: an empty bar, which Nuklear doesn't draw
@@ -88,9 +88,9 @@ TEST_SUITE("nuklearpp_chart") {
 
     TEST_CASE("the hovered column, and a click on it") {
         frames f;
-        nk::chart_result r;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 100, 1) { r = nk::chart(ctx, nk::columns(full, {.min = 0, .max = 1})); }
+        nkx::chart_result r;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) { r = nkx::chart(ctx, nkx::columns(full, {.min = 0, .max = 1})); }
         };
         f.run(no_input, body);
         const struct nk_vec2 c2 = column_center(f.ctx, r.bounds, 2, 4);
@@ -125,13 +125,13 @@ TEST_SUITE("nuklearpp_chart") {
 
     TEST_CASE("a line point is hovered near it; a function series equals a range series") {
         frames f;
-        nk::chart_result from_range;
-        nk::chart_result from_function;
+        nkx::chart_result from_range;
+        nkx::chart_result from_function;
         const std::array<float, 4> values{0.0f, 0.5f, 1.0f, 0.25f};
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 100, 1) { from_range = nk::chart(ctx, nk::lines(values, {.min = 0, .max = 1})); }
-            nk_row(ctx, 100, 1) {
-                from_function = nk::chart(ctx, nk::lines(4, [&values](std::size_t i) { return values[i]; },
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) { from_range = nkx::chart(ctx, nkx::lines(values, {.min = 0, .max = 1})); }
+            nkx_row(ctx, 100, 1) {
+                from_function = nkx::chart(ctx, nkx::lines(4, [&values](std::size_t i) { return values[i]; },
                                                          {.min = 0, .max = 1}));
             }
         };
@@ -152,11 +152,11 @@ TEST_SUITE("nuklearpp_chart") {
 
     TEST_CASE("several series: the hover names its series") {
         frames f;
-        nk::chart_result r;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 100, 1) {
-                r = nk::chart(ctx, nk::lines(std::array{0.0f, 0.0f}, {.min = 0, .max = 1}),
-                              nk::columns(full, {.min = 0, .max = 1}));
+        nkx::chart_result r;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) {
+                r = nkx::chart(ctx, nkx::lines(std::array{0.0f, 0.0f}, {.min = 0, .max = 1}),
+                              nkx::columns(full, {.min = 0, .max = 1}));
             }
         };
         f.run(no_input, body);
@@ -170,8 +170,8 @@ TEST_SUITE("nuklearpp_chart") {
         frames f;
         const struct nk_color green = nk_rgb(10, 200, 10);
         const std::vector<int> flat{2, 2, 2};
-        const auto bars = draw_fills(f, green, [&](nk::context_ref ctx) {
-            nk_row(ctx, 100, 1) { nk::chart(ctx, nk::columns(flat, {.color = green, .highlight = green})); }
+        const auto bars = draw_fills(f, green, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) { nkx::chart(ctx, nkx::columns(flat, {.color = green, .highlight = green})); }
         });
         REQUIRE(bars.size() == 3);
         for (const auto& bar : bars) {
@@ -184,9 +184,9 @@ TEST_SUITE("nuklearpp_chart") {
         frames f;
         const nk_bool before = f.ctx.style.chart.show_markers;
         nk_bool during = before;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 100, 1) {
-                nk::chart(ctx, {.markers = !before}, nk::lines(full));
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) {
+                nkx::chart(ctx, {.markers = !before}, nkx::lines(full));
                 during = !before; // the override is restored by the time the call returns
             }
         });

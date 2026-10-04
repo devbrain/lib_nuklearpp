@@ -1,6 +1,6 @@
 /**
  * @file test_context.cc
- * @brief Unit tests for nk::context_ref
+ * @brief Unit tests for nkx::context_ref
  */
 
 #include <doctest/doctest.h>
@@ -35,7 +35,7 @@ namespace {
     }
 
     // Takes the handle by value, the way drawing code will
-    bool draw(nk::context_ref ctx, const char* name) {
+    bool draw(nkx::context_ref ctx, const char* name) {
         return frame(ctx, name);
     }
 
@@ -55,24 +55,24 @@ TEST_SUITE("nuklearpp_context") {
 
     TEST_CASE("type traits") {
         // A pointer-sized value type, cheap to pass by value
-        static_assert(std::is_trivially_copyable_v<nk::context_ref>);
-        static_assert(std::is_trivially_destructible_v<nk::context_ref>);
-        static_assert(sizeof(nk::context_ref) == sizeof(nk_context*));
+        static_assert(std::is_trivially_copyable_v<nkx::context_ref>);
+        static_assert(std::is_trivially_destructible_v<nkx::context_ref>);
+        static_assert(sizeof(nkx::context_ref) == sizeof(nk_context*));
 
         // No null handles by default; construction from a raw pointer is explicit
-        static_assert(!std::is_default_constructible_v<nk::context_ref>);
-        static_assert(std::is_nothrow_constructible_v<nk::context_ref, nk_context*>);
-        static_assert(!std::is_convertible_v<nk_context*, nk::context_ref>);
+        static_assert(!std::is_default_constructible_v<nkx::context_ref>);
+        static_assert(std::is_nothrow_constructible_v<nkx::context_ref, nk_context*>);
+        static_assert(!std::is_convertible_v<nk_context*, nkx::context_ref>);
 
         // Converts back to the raw pointer for the C API
-        static_assert(std::is_convertible_v<nk::context_ref, nk_context*>);
-        static_assert(std::is_convertible_v<const nk::context_ref&, nk_context*>);
+        static_assert(std::is_convertible_v<nkx::context_ref, nk_context*>);
+        static_assert(std::is_convertible_v<const nkx::context_ref&, nk_context*>);
         CHECK(true);
     }
 
     TEST_CASE("usable in constant expressions") {
-        constexpr nk::context_ref a(&static_ctx);
-        constexpr nk::context_ref b(&static_ctx);
+        constexpr nkx::context_ref a(&static_ctx);
+        constexpr nkx::context_ref b(&static_ctx);
         static_assert(a.native() == &static_ctx);
         static_assert(a == b);
         CHECK(true);
@@ -81,9 +81,9 @@ TEST_SUITE("nuklearpp_context") {
     TEST_CASE("copies and equality refer to the same context") {
         nk_context x{};
         nk_context y{};
-        const nk::context_ref rx(&x);
-        const nk::context_ref rx2 = rx;
-        const nk::context_ref ry(&y);
+        const nkx::context_ref rx(&x);
+        const nkx::context_ref rx2 = rx;
+        const nkx::context_ref ry(&y);
 
         CHECK(rx2.native() == &x);
         CHECK(rx == rx2);
@@ -95,7 +95,7 @@ TEST_SUITE("nuklearpp_context") {
         nk_context ctx{};
         REQUIRE(nk_init_default(&ctx, &font));
 
-        const nk::context_ref ref(&ctx);
+        const nkx::context_ref ref(&ctx);
         CHECK(ref.native() == &ctx);
         CHECK(draw(ref, "Stack"));
         CHECK(nk_window_find(ref, "Stack") != nullptr);
@@ -111,7 +111,7 @@ TEST_SUITE("nuklearpp_context") {
         REQUIRE(ctx != nullptr);
         REQUIRE(nk_init_default(ctx, &font));
 
-        CHECK(draw(nk::context_ref(ctx), "Malloc"));
+        CHECK(draw(nkx::context_ref(ctx), "Malloc"));
         nk_clear(ctx);
 
         nk_free(ctx);
@@ -129,7 +129,7 @@ TEST_SUITE("nuklearpp_context") {
         std::unique_ptr<nk_context, free_context> owner(new nk_context{});
         REQUIRE(nk_init_default(owner.get(), &font));
 
-        const nk::context_ref ref(owner.get());
+        const nkx::context_ref ref(owner.get());
         CHECK(draw(ref, "Heap"));
         nk_clear(ref);
     }
@@ -141,14 +141,14 @@ TEST_SUITE("nuklearpp_context") {
 
         nk_window* window = nullptr;
         {
-            const nk::context_ref first(&ctx);
+            const nkx::context_ref first(&ctx);
             REQUIRE(draw(first, "Persistent"));
             nk_clear(first);
             window = nk_window_find(first, "Persistent");
             REQUIRE(window != nullptr);
         } // handle gone, context untouched
 
-        const nk::context_ref second(&ctx);
+        const nkx::context_ref second(&ctx);
         REQUIRE(draw(second, "Persistent"));
         CHECK(nk_window_find(second, "Persistent") == window);
         nk_clear(second);

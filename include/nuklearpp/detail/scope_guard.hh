@@ -9,7 +9,7 @@
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/context.hh>
 
-namespace nk::detail {
+namespace nkx::detail {
     enum class end_rule {
         always,
         if_open
@@ -31,8 +31,8 @@ namespace nk::detail {
                 }
             }
 
-            /// Rejects testing a temporary: in `if (nk::window(...))` the guard would end the scope
-            /// before the body runs. Name it instead: `if (auto win = nk::window(...))`.
+            /// Rejects testing a temporary: in `if (nkx::window(...))` the guard would end the scope
+            /// before the body runs. Name it instead: `if (auto win = nkx::window(...))`.
             explicit operator bool() && noexcept = delete;
 
             explicit operator bool() const & noexcept {

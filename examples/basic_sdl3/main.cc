@@ -29,43 +29,43 @@ struct AppState {
  * @brief Builds the GUI for one frame
  * @return true if the user asked to exit
  */
-static bool draw_ui(nk::context_ref ctx, AppState& app) {
-    using nk::window_flags;
+static bool draw_ui(nkx::context_ref ctx, AppState& app) {
+    using nkx::window_flags;
 
     constexpr auto style = window_flags::border | window_flags::movable | window_flags::scalable |
                            window_flags::minimizable | window_flags::title;
 
     // nk_end runs when `win` goes out of scope, on every path (including the early return below)
-    if (auto win = nk::window (ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300), style)) {
-        nk_row(ctx, 28, 1) {
-            nk::label(ctx, {.align = nk::align::center}, "Nuklear with SDL3 App Callbacks");
+    nkx_window(ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300), style) {
+        nkx_row(ctx, 28, 1) {
+            nkx::label(ctx, {.align = nkx::align::center}, "Nuklear with SDL3 App Callbacks");
         }
 
-        nk_row(ctx, 24, 1) {
-            nk::label(ctx, "Library Version: ", nk::version());
+        nkx_row(ctx, 24, 1) {
+            nkx::label(ctx, "Library Version: ", nkx::version());
         }
 
-        nk_row(ctx, 30, 2) {
-            if (nk::button(ctx, "Increment")) {
+        nkx_row(ctx, 30, 2) {
+            if (nkx::button(ctx, "Increment")) {
                 app.counter++;
             }
-            if (nk::button(ctx, "Reset")) {
+            if (nkx::button(ctx, "Reset")) {
                 app.counter = 0;
             }
         }
 
-        nk_row(ctx, 24, 1) {
-            nk::label(ctx, "Counter value: ", app.counter);
+        nkx_row(ctx, 24, 1) {
+            nkx::label(ctx, "Counter value: ", app.counter);
         }
 
         // The slider fills the line; its value gets a fixed 110 px column on the right
-        nk_row(ctx, 25, nk::fill, nk::px(110)) {
-            nk::slider(ctx, app.slider_value, 0, 100, 1);
-            nk::label(ctx, {.align = nk::align::right}, "Slider: ", nk::fixed(app.slider_value, 1));
+        nkx_row(ctx, 25, nkx::fill, nkx::px(110)) {
+            nkx::slider(ctx, app.slider_value, 0, 100, 1);
+            nkx::label(ctx, {.align = nkx::align::right}, "Slider: ", nkx::fixed(app.slider_value, 1));
         }
 
-        nk_row(ctx, 32, 1) {
-            if (nk::button(ctx, "Exit Application")) {
+        nkx_row(ctx, 32, 1) {
+            if (nkx::button(ctx, "Exit Application")) {
                 return true; // ends the row and the window on the way out
             }
         }
@@ -129,7 +129,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
     nk_input_end(app->ctx);
 
-    if (draw_ui(nk::context_ref(app->ctx), *app)) {
+    if (draw_ui(nkx::context_ref(app->ctx), *app)) {
         return SDL_APP_SUCCESS;
     }
 

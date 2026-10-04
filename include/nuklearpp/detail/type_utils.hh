@@ -11,7 +11,7 @@
 #include <utility>
 #include <string>
 
-namespace nk::detail {
+namespace nkx::detail {
     /**
      * @brief Safely convert between numeric types with bounds checking
      */
@@ -55,4 +55,4 @@ namespace nk::detail {
         }
     }
 
-} // namespace nk::detail
+} // namespace nkx::detail

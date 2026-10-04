@@ -1,6 +1,6 @@
 /**
  * @file test_edit.cc
- * @brief Unit tests for nk::edit (std::string and nk::text_editor), password fields and the unmasking logic
+ * @brief Unit tests for nkx::edit (std::string and nkx::text_editor), password fields and the unmasking logic
  */
 
 #include <doctest/doctest.h>
@@ -23,19 +23,19 @@ namespace {
         frames f;
         Field field;
         struct nk_rect bounds{};
-        nk::edit_result last;
+        nkx::edit_result last;
 
         explicit typing(Field fn) : field(std::move(fn)) { frame(no_input); }
 
         template<typename Input>
-        nk::edit_result frame(Input&& input) {
-            f.run(std::forward<Input>(input), [&](nk::context_ref ctx) {
-                nk_row(ctx, 30, 1) { last = field(ctx); bounds = last.bounds; }
+        nkx::edit_result frame(Input&& input) {
+            f.run(std::forward<Input>(input), [&](nkx::context_ref ctx) {
+                nkx_row(ctx, 30, 1) { last = field(ctx); bounds = last.bounds; }
             });
             return last;
         }
 
-        nk::edit_result click() {
+        nkx::edit_result click() {
             const int x = static_cast<int>(bounds.x + bounds.w / 2);
             const int y = static_cast<int>(bounds.y + bounds.h / 2);
             const auto pressed = frame([=](nk_context* c) {
@@ -46,7 +46,7 @@ namespace {
             return pressed;
         }
 
-        nk::edit_result type(const char* text) {
+        nkx::edit_result type(const char* text) {
             return frame([text](nk_context* c) {
                 for (const char* p = text; *p != '\0'; ++p) {
                     nk_input_char(c, *p);
@@ -54,7 +54,7 @@ namespace {
             });
         }
 
-        nk::edit_result key(nk_keys k) {
+        nkx::edit_result key(nk_keys k) {
             const auto down = frame([k](nk_context* c) { nk_input_key(c, k, nk_true); });
             frame([k](nk_context* c) { nk_input_key(c, k, nk_false); });
             return down;
@@ -69,7 +69,7 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("typing into a std::string field") {
         std::string text = "ab";
-        auto t = make_typing([&text](nk::context_ref ctx) { return nk::edit(ctx, text); });
+        auto t = make_typing([&text](nkx::context_ref ctx) { return nkx::edit(ctx, text); });
         CHECK_FALSE(t.last.focused);
 
         const auto clicked = t.click();
@@ -90,7 +90,7 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("the string keeps its storage while typing") {
         std::string text;
-        auto t = make_typing([&text](nk::context_ref ctx) { return nk::edit(ctx, text); });
+        auto t = make_typing([&text](nkx::context_ref ctx) { return nkx::edit(ctx, text); });
         t.click();
         t.type("x");
         const char* storage = text.data();
@@ -104,14 +104,14 @@ TEST_SUITE("nuklearpp_edit") {
         std::string first = "1";
         std::string second = "2";
         frames f;
-        nk::edit_result r1;
-        nk::edit_result r2;
+        nkx::edit_result r1;
+        nkx::edit_result r2;
         struct nk_rect b1{};
-        auto body = [&](nk::context_ref ctx) {
-            nk_grid(ctx, 30, 1) {
-                r1 = nk::edit(ctx, first);
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_grid(ctx, 30, 1) {
+                r1 = nkx::edit(ctx, first);
                 b1 = r1.bounds;
-                r2 = nk::edit(ctx, second);
+                r2 = nkx::edit(ctx, second);
             }
         };
         f.run(no_input, body);
@@ -127,8 +127,8 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("filters and max_length") {
         std::string digits;
-        auto t = make_typing([&digits](nk::context_ref ctx) {
-            return nk::edit(ctx, {.filter = nk::filter::decimal, .max_length = 4}, digits);
+        auto t = make_typing([&digits](nkx::context_ref ctx) {
+            return nkx::edit(ctx, {.filter = nkx::filter::decimal, .max_length = 4}, digits);
         });
         t.click();
         t.type("1a2b");
@@ -139,8 +139,8 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("a custom filter: a lambda without captures") {
         std::string text;
-        auto t = make_typing([&text](nk::context_ref ctx) {
-            return nk::edit(ctx, {.filter = [](const nk_text_edit*, nk_rune c) -> nk_bool { return c != ' '; }}, text);
+        auto t = make_typing([&text](nkx::context_ref ctx) {
+            return nkx::edit(ctx, {.filter = [](const nk_text_edit*, nk_rune c) -> nk_bool { return c != ' '; }}, text);
         });
         t.click();
         t.type("a b c");
@@ -149,8 +149,8 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("commit_on_enter reports Enter instead of inserting a newline") {
         std::string command;
-        auto t = make_typing([&command](nk::context_ref ctx) {
-            return nk::edit(ctx, {.flags = nk::edit_field | nk::edit_flags::commit_on_enter}, command);
+        auto t = make_typing([&command](nkx::context_ref ctx) {
+            return nkx::edit(ctx, {.flags = nkx::edit_field | nkx::edit_flags::commit_on_enter}, command);
         });
         t.click();
         t.type("run");
@@ -158,14 +158,14 @@ TEST_SUITE("nuklearpp_edit") {
         CHECK(entered.committed);
         CHECK(command == "run");
         CHECK(t.frame(no_input).focused); // Nuklear keeps the keyboard on the field
-        t.f.run(no_input, [](nk::context_ref ctx) { nk::edit_unfocus(ctx); });
+        t.f.run(no_input, [](nkx::context_ref ctx) { nkx::edit_unfocus(ctx); });
         CHECK_FALSE(t.frame(no_input).focused);
     }
 
     TEST_CASE("focus = true gives a field the keyboard without a click") {
         std::string text;
         bool focus = true;
-        auto t = make_typing([&](nk::context_ref ctx) { return nk::edit(ctx, {.focus = focus}, text); });
+        auto t = make_typing([&](nkx::context_ref ctx) { return nkx::edit(ctx, {.focus = focus}, text); });
         focus = false;
         t.type("hi");
         CHECK(text == "hi");
@@ -176,8 +176,8 @@ TEST_SUITE("nuklearpp_edit") {
     // =========================================================================
 
     TEST_CASE("unmask: one deleted range and/or one inserted run") {
-        using nk::detail::unmask;
-        using state = nk::detail::edit_focus_state;
+        using nkx::detail::unmask;
+        using state = nkx::detail::edit_focus_state;
         // append at the end: cursor at 2 before
         CHECK(unmask("ab", "**c", state{true, 2, 2, 2}, state{true, 3, 3, 3}) == "abc");
         // insert in the middle, and a typed '*' is kept
@@ -197,7 +197,7 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("a password field shows stars and keeps the real text") {
         std::string secret;
-        auto t = make_typing([&secret](nk::context_ref ctx) { return nk::edit(ctx, {.password = true}, secret); });
+        auto t = make_typing([&secret](nkx::context_ref ctx) { return nkx::edit(ctx, {.password = true}, secret); });
         t.click();
         t.type("pa*");
         CHECK(secret == "pa*");
@@ -219,7 +219,7 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("a char array: typing stays null-terminated and stops at N - 1 bytes") {
         char name[6] = "ab";
-        auto t = make_typing([&name](nk::context_ref ctx) { return nk::edit(ctx, name); });
+        auto t = make_typing([&name](nkx::context_ref ctx) { return nkx::edit(ctx, name); });
         t.click();
         CHECK(t.type("cd").changed);
         CHECK(std::strcmp(name, "abcd") == 0);
@@ -231,8 +231,8 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("a std::array, with max_length below its size") {
         std::array<char, 16> code{};
-        auto t = make_typing([&code](nk::context_ref ctx) {
-            return nk::edit(ctx, {.filter = nk::filter::hex, .max_length = 4}, code);
+        auto t = make_typing([&code](nkx::context_ref ctx) {
+            return nkx::edit(ctx, {.filter = nkx::filter::hex, .max_length = 4}, code);
         });
         t.click();
         t.type("12zz3456");
@@ -243,7 +243,7 @@ TEST_SUITE("nuklearpp_edit") {
         std::array<char, 8> storage{};
         storage.fill('#');
         std::size_t length = 0;
-        auto t = make_typing([&](nk::context_ref ctx) { return nk::edit(ctx, std::span<char>(storage), length); });
+        auto t = make_typing([&](nkx::context_ref ctx) { return nkx::edit(ctx, std::span<char>(storage), length); });
         t.click();
         t.type("abcdefghij");
         CHECK(length == 7); // size - 1: Nuklear keeps one byte spare
@@ -252,7 +252,7 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("a password field over a char array") {
         char secret[16] = "";
-        auto t = make_typing([&secret](nk::context_ref ctx) { return nk::edit(ctx, {.password = true}, secret); });
+        auto t = make_typing([&secret](nkx::context_ref ctx) { return nkx::edit(ctx, {.password = true}, secret); });
         t.click();
         t.type("hunter2");
         CHECK(std::strcmp(secret, "hunter2") == 0);
@@ -263,16 +263,16 @@ TEST_SUITE("nuklearpp_edit") {
     }
 
     // =========================================================================
-    // nk::text_editor
+    // nkx::text_editor
     // =========================================================================
 
     TEST_CASE("text_editor: text from code and from typing, and undo") {
-        nk::text_editor editor{"hello"};
+        nkx::text_editor editor{"hello"};
         CHECK(editor.text() == "hello");
         editor.set_text("start");
         CHECK(editor.text() == "start");
 
-        auto t = make_typing([&editor](nk::context_ref ctx) { return nk::edit(ctx, editor); });
+        auto t = make_typing([&editor](nkx::context_ref ctx) { return nkx::edit(ctx, editor); });
         t.click();
         t.key(NK_KEY_TEXT_END);
         const auto typed = t.type("!");
@@ -293,7 +293,7 @@ TEST_SUITE("nuklearpp_edit") {
 
     TEST_CASE("a field without the keyboard still reports hover and entered") {
         std::string text = "abc";
-        auto w = test_support::make_widget([&text](nk::context_ref ctx) { return nk::edit(ctx, text); });
+        auto w = test_support::make_widget([&text](nkx::context_ref ctx) { return nkx::edit(ctx, text); });
         const int x = w.x_at(0.5f);
         const int y = w.y_mid();
         const auto idle = w.idle();

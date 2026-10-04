@@ -10,16 +10,16 @@
 
 TEST_SUITE("nuklearpp_core") {
     TEST_CASE("version check") {
-        CHECK(!nk::version().empty());
-        CHECK(nk::version() == "0.1.0");
+        CHECK(!nkx::version().empty());
+        CHECK(nkx::version() == "0.1.0");
     }
 
     TEST_CASE("expected error type check") {
-        nk::expected<int, nk::error_type> exp = 42;
+        nkx::expected<int, nkx::error_type> exp = 42;
         CHECK(exp.has_value());
         CHECK(*exp == 42);
 
-        nk::result res = {};
+        nkx::result res = {};
         CHECK(res.has_value());
     }
 
@@ -45,7 +45,7 @@ TEST_SUITE("nuklearpp_core") {
     }
 
     TEST_CASE("simple_allocator basic allocation and context initialization") {
-        nk::simple_allocator alloc;
+        nkx::simple_allocator alloc;
         nk_allocator* nk_alloc = alloc.get();
         REQUIRE(nk_alloc != nullptr);
         REQUIRE(nk_alloc->alloc != nullptr);
@@ -69,7 +69,7 @@ TEST_SUITE("nuklearpp_core") {
         nk_alloc->free(nk_alloc->userdata, realloc_ptr);
 
         // Test static get_default()
-        nk::simple_allocator& default_alloc = nk::simple_allocator::get_default();
+        nkx::simple_allocator& default_alloc = nkx::simple_allocator::get_default();
         CHECK(default_alloc.get() != nullptr);
 
         // Test initializing a Nuklear context with simple_allocator

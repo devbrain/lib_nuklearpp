@@ -8,7 +8,7 @@
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/detail/type_utils.hh>
 
-namespace nk::detail {
+namespace nkx::detail {
     template<typename T>
     concept vector2_members_like = requires(const T& t)
     {

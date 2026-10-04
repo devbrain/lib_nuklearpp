@@ -9,8 +9,8 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 
-namespace nk {
-    /// Options of nk::rule
+namespace nkx {
+    /// Options of nkx::rule
     struct rule_options {
         detail::text_color color{}; ///< default: the style's window border color
         bool rounded = false;       ///< round the ends (when the rule is thicker than a pixel and a half)
@@ -20,12 +20,12 @@ namespace nk {
      * @brief A horizontal line filling the next cell, to separate parts of a panel. The row's height is its thickness.
      *
      * @code
-     * nk_row(ctx, 2, 1) { nk::rule(ctx); }
-     * nk_row(ctx, 4, 1) { nk::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true}); }
+     * nkx_row(ctx, 2, 1) { nkx::rule(ctx); }
+     * nkx_row(ctx, 4, 1) { nkx::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true}); }
      * @endcode
      */
     inline void rule(context_ref ctx, const rule_options& options = {}) {
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::rule must be used inside a window or group");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::rule must be used inside a window or group");
         nk_rule_horizontal(ctx.native(), options.color.value_or(ctx.native()->style.window.border_color),
                            options.rounded ? nk_true : nk_false);
     }

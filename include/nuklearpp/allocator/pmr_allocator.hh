@@ -10,7 +10,7 @@
 #include <nuklearpp/allocator/generic_allocator.hh>
 #include <nuklearpp/detail/export.hh>
 
-namespace nk {
+namespace nkx {
     class NUKLEARPP_EXPORT pmr_allocator : public generic_allocator {
         public:
             explicit pmr_allocator(std::pmr::memory_resource* resource = std::pmr::get_default_resource());

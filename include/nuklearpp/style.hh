@@ -15,12 +15,12 @@
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/color.hh>
 
-namespace nk {
+namespace nkx {
     /**
      * @brief The context's style: Nuklear's `nk_style`, read and written directly.
      *
-     * A skin is a function that writes fields once (`nk::style(ctx).button.rounding = 0.0f;`); the changes last
-     * until changed again. For temporary changes use nk::style_override or nk::style_scope.
+     * A skin is a function that writes fields once (`nkx::style(ctx).button.rounding = 0.0f;`); the changes last
+     * until changed again. For temporary changes use nkx::style_override or nkx::style_scope.
      */
     [[nodiscard]] inline struct nk_style& style(context_ref ctx) noexcept {
         return ctx.native()->style;
@@ -88,8 +88,8 @@ namespace nk {
      * @brief Sets one style field for the lifetime of the object, then restores its previous value.
      *
      * @code
-     * nk::style_override spacing(nk::style(ctx).window.spacing.y, 0.0f);
-     * nk::style_override face(nk::style(ctx).button.normal, nk_rgb(192, 192, 192)); // color -> background
+     * nkx::style_override spacing(nkx::style(ctx).window.spacing.y, 0.0f);
+     * nkx::style_override face(nkx::style(ctx).button.normal, nk_rgb(192, 192, 192)); // color -> background
      * @endcode
      *
      * Values must match the field's type, except a color for a background (nk_style_item) or nk_color field
@@ -128,16 +128,16 @@ namespace nk {
      * @brief Several temporary style changes restored together, in reverse order, when the scope ends.
      *
      * @code
-     * auto& mb = nk::style(ctx).menu_button;
-     * nk::style_scope s;
+     * auto& mb = nkx::style(ctx).menu_button;
+     * nkx::style_scope s;
      * s.set(mb.normal, mb.active)
      *  .set(mb.text_normal, mb.text_active)
      *  .set_if(is_open, mb.hover, mb.active);   // only when is_open
      * @endcode
      *
-     * Values follow the rules of nk::style_override. Saved values are kept inline (no allocation): up to
+     * Values follow the rules of nkx::style_override. Saved values are kept inline (no allocation): up to
      * `capacity` changes per scope, each field at most `max_field_size` bytes (whole sub-structs such as
-     * nk_style_button are larger: use nk::style_override for those).
+     * nk_style_button are larger: use nkx::style_override for those).
      */
     class [[nodiscard]] style_scope {
         public:
@@ -159,10 +159,10 @@ namespace nk {
             template<typename T, typename V>
                 requires detail::style_value_for <T, V>
             style_scope& set(T& slot, const V& value) {
-                static_assert(std::is_trivially_copyable_v <T>, "nk::style_scope: style fields are plain data");
+                static_assert(std::is_trivially_copyable_v <T>, "nkx::style_scope: style fields are plain data");
                 static_assert(sizeof(T) <= max_field_size,
-                              "nk::style_scope: field too large; use nk::style_override for whole style structs");
-                DEBUG_ENFORCE(m_count < capacity && "nk::style_scope: too many changes in one scope");
+                              "nkx::style_scope: field too large; use nkx::style_override for whole style structs");
+                DEBUG_ENFORCE(m_count < capacity && "nkx::style_scope: too many changes in one scope");
                 if (m_count == capacity) {
                     return *this;
                 }
@@ -202,7 +202,7 @@ namespace nk {
     /**
      * @brief Widgets placed during its lifetime are drawn dimmed and ignore input (nk_widget_disable_begin / end).
      *
-     * `disabled(ctx, false)` does nothing, so `nk_disabled(ctx, !can_save) { save button }` works.
+     * `disabled(ctx, false)` does nothing, so `nkx_disabled(ctx, !can_save) { save button }` works.
      * Nested blocks are fine: only the outermost one ends the disabled state (Nuklear's end call would
      * re-enable everything). It applies to the enclosing window, including groups inside it.
      * At the end Nuklear resets the widgets' color factors to 1.0, so custom `color_factor` style values
@@ -227,7 +227,7 @@ namespace nk {
         private:
             /// True if this scope disabled the widgets and must end it
             static bool begin_disabled(context_ref ctx, bool when) {
-                DEBUG_ENFORCE(ctx.native()->current != nullptr && "nk::disabled must be used inside a window");
+                DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::disabled must be used inside a window");
                 if (!when || ctx.native()->current->widgets_disabled) {
                     return false;
                 }
@@ -242,15 +242,15 @@ namespace nk {
 
 
 /**
- * @brief `nk_style_override(field, value) { widgets }`: the field has `value` inside the block (see nk::style_override).
+ * @brief `nkx_style_override(field, value) { widgets }`: the field has `value` inside the block (see nkx::style_override).
  *
  */
-#define nk_style_override(...) \
-    NUKLEARPP_SCOPE_ALWAYS(::nk::style_override, nk_style_override_, __VA_ARGS__)
+#define nkx_style_override(...) \
+    NKX_SCOPE_ALWAYS(::nkx::style_override, nkx_style_override_, __VA_ARGS__)
 
 /**
- * @brief `nk_disabled(ctx) { widgets }` or `nk_disabled(ctx, condition) { widgets }`: widgets inside are dimmed
- * and ignore input (see nk::disabled).
+ * @brief `nkx_disabled(ctx) { widgets }` or `nkx_disabled(ctx, condition) { widgets }`: widgets inside are dimmed
+ * and ignore input (see nkx::disabled).
  */
-#define nk_disabled(...) \
-    NUKLEARPP_SCOPE_ALWAYS(::nk::disabled, nk_disabled_, __VA_ARGS__)
+#define nkx_disabled(...) \
+    NKX_SCOPE_ALWAYS(::nkx::disabled, nkx_disabled_, __VA_ARGS__)

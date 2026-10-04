@@ -1,6 +1,6 @@
 /**
  * @file test_scope_guard.cc
- * @brief Unit tests for nk::detail::scope_guard
+ * @brief Unit tests for nkx::detail::scope_guard
  */
 
 #include <doctest/doctest.h>
@@ -11,8 +11,8 @@
 #include <vector>
 
 namespace {
-    using nk::detail::end_rule;
-    using nk::detail::scope_guard;
+    using nkx::detail::end_rule;
+    using nkx::detail::scope_guard;
 
     // Records every end call as (which ender, which context), in call order
     struct end_call {
@@ -30,43 +30,43 @@ namespace {
     }
 
     struct always_guard : scope_guard<end_rule::always, end_a> {
-        always_guard(nk::context_ref ctx, bool status) : scope_guard(ctx, status) {}
+        always_guard(nkx::context_ref ctx, bool status) : scope_guard(ctx, status) {}
     };
 
     struct if_open_guard : scope_guard<end_rule::if_open, end_a> {
-        if_open_guard(nk::context_ref ctx, bool status) : scope_guard(ctx, status) {}
+        if_open_guard(nkx::context_ref ctx, bool status) : scope_guard(ctx, status) {}
     };
 
     struct other_guard : scope_guard<end_rule::always, end_b> {
-        explicit other_guard(nk::context_ref ctx) : scope_guard(ctx, true) {}
+        explicit other_guard(nkx::context_ref ctx) : scope_guard(ctx, true) {}
     };
 
     struct bool_ender_guard : scope_guard<end_rule::always, end_returning_bool> {
-        explicit bool_ender_guard(nk::context_ref ctx) : scope_guard(ctx, true) {}
+        explicit bool_ender_guard(nkx::context_ref ctx) : scope_guard(ctx, true) {}
     };
 
-    always_guard make_guard(nk::context_ref ctx) {
+    always_guard make_guard(nkx::context_ref ctx) {
         return always_guard(ctx, true); // guaranteed copy elision: no copy/move needed
     }
 
-    void throw_inside_scope(nk::context_ref ctx) {
+    void throw_inside_scope(nkx::context_ref ctx) {
         always_guard guard(ctx, true);
         throw std::runtime_error("unwind");
     }
 
     // Real Nuklear scopes built on scope_guard
     struct window_scope : scope_guard<end_rule::always, nk_end> {
-        window_scope(nk::context_ref ctx, const char* title, nk_flags flags)
+        window_scope(nkx::context_ref ctx, const char* title, nk_flags flags)
             : scope_guard(ctx, nk_begin(ctx, title, nk_rect(10, 10, 200, 200), flags) != 0) {}
     };
 
     struct group_scope : scope_guard<end_rule::if_open, nk_group_end> {
-        group_scope(nk::context_ref ctx, const char* title)
+        group_scope(nkx::context_ref ctx, const char* title)
             : scope_guard(ctx, nk_group_begin(ctx, title, NK_WINDOW_BORDER) != 0) {}
     };
 
     struct style_float_scope : scope_guard<end_rule::if_open, nk_style_pop_float> {
-        style_float_scope(nk::context_ref ctx, float* address, float value)
+        style_float_scope(nkx::context_ref ctx, float* address, float value)
             : scope_guard(ctx, nk_style_push_float(ctx, address, value) != 0) {}
     };
 
@@ -125,7 +125,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
     }
 
     TEST_CASE("the end function is part of the type, not stored") {
-        static_assert(sizeof(always_guard) == sizeof(nk::context_ref) * 2);
+        static_assert(sizeof(always_guard) == sizeof(nkx::context_ref) * 2);
         static_assert(sizeof(always_guard) == sizeof(other_guard));
         static_assert(!std::is_same_v<always_guard::scope_guard, other_guard::scope_guard>);
         CHECK(true);
@@ -153,7 +153,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
 
         g_calls.clear();
         {
-            always_guard guard(nk::context_ref{&ctx}, true);
+            always_guard guard(nkx::context_ref{&ctx}, true);
             CHECK(static_cast<bool>(guard));
             CHECK(g_calls.empty());
         }
@@ -163,7 +163,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
 
         g_calls.clear();
         {
-            always_guard guard(nk::context_ref{&ctx}, false);
+            always_guard guard(nkx::context_ref{&ctx}, false);
             CHECK_FALSE(static_cast<bool>(guard));
         }
         CHECK(g_calls.size() == 1);
@@ -174,14 +174,14 @@ TEST_SUITE("nuklearpp_scope_guard") {
 
         g_calls.clear();
         {
-            if_open_guard guard(nk::context_ref{&ctx}, true);
+            if_open_guard guard(nkx::context_ref{&ctx}, true);
             CHECK(static_cast<bool>(guard));
         }
         CHECK(g_calls.size() == 1);
 
         g_calls.clear();
         {
-            if_open_guard guard(nk::context_ref{&ctx}, false);
+            if_open_guard guard(nkx::context_ref{&ctx}, false);
             CHECK_FALSE(static_cast<bool>(guard));
         }
         CHECK(g_calls.empty());
@@ -192,7 +192,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
 
         g_calls.clear();
         bool body_ran = false;
-        if (if_open_guard guard(nk::context_ref{&ctx}, true); guard) {
+        if (if_open_guard guard(nkx::context_ref{&ctx}, true); guard) {
             body_ran = true;
             CHECK(g_calls.empty()); // still open inside the body
         }
@@ -203,7 +203,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
     TEST_CASE("Ender returning a value is called and its result ignored") {
         nk_context ctx{};
         g_calls.clear();
-        { bool_ender_guard guard(nk::context_ref{&ctx}); }
+        { bool_ender_guard guard(nkx::context_ref{&ctx}); }
         REQUIRE(g_calls.size() == 1);
         CHECK(g_calls[0].id == 3);
     }
@@ -216,8 +216,8 @@ TEST_SUITE("nuklearpp_scope_guard") {
         nk_context ctx{};
         g_calls.clear();
         {
-            always_guard outer(nk::context_ref{&ctx}, true);
-            other_guard inner(nk::context_ref{&ctx});
+            always_guard outer(nkx::context_ref{&ctx}, true);
+            other_guard inner(nkx::context_ref{&ctx});
         }
         REQUIRE(g_calls.size() == 2);
         CHECK(g_calls[0].id == 2); // inner first
@@ -228,7 +228,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
         nk_context ctx{};
         g_calls.clear();
         {
-            auto guard = make_guard(nk::context_ref{&ctx});
+            auto guard = make_guard(nkx::context_ref{&ctx});
             CHECK(static_cast<bool>(guard));
             CHECK(g_calls.empty());
         }
@@ -238,7 +238,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
     TEST_CASE("ends during exception unwinding") {
         nk_context ctx{};
         g_calls.clear();
-        CHECK_THROWS_AS(throw_inside_scope(nk::context_ref{&ctx}), std::runtime_error);
+        CHECK_THROWS_AS(throw_inside_scope(nkx::context_ref{&ctx}), std::runtime_error);
         CHECK(g_calls.size() == 1);
     }
 
@@ -250,7 +250,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
         const auto font = make_font();
         nk_context ctx{};
         REQUIRE(nk_init_default(&ctx, &font));
-        const nk::context_ref ref(&ctx);
+        const nkx::context_ref ref(&ctx);
 
         for (int frame = 0; frame < 2; ++frame) {
             nk_input_begin(ref);
@@ -280,7 +280,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
         const auto font = make_font();
         nk_context ctx{};
         REQUIRE(nk_init_default(&ctx, &font));
-        const nk::context_ref ref(&ctx);
+        const nkx::context_ref ref(&ctx);
 
         // Create the window, then minimize it so the next nk_begin returns false
         nk_input_begin(ref);
@@ -305,7 +305,7 @@ TEST_SUITE("nuklearpp_scope_guard") {
         const auto font = make_font();
         nk_context ctx{};
         REQUIRE(nk_init_default(&ctx, &font));
-        const nk::context_ref ref(&ctx);
+        const nkx::context_ref ref(&ctx);
 
         float& border = ctx.style.window.border;
         const float original = border;

@@ -1,6 +1,6 @@
 /**
  * @file test_canvas.cc
- * @brief Unit tests for nk::canvas, nk::clip_scope and nk::custom_widget
+ * @brief Unit tests for nkx::canvas, nkx::clip_scope and nkx::custom_widget
  */
 
 #include <doctest/doctest.h>
@@ -27,7 +27,7 @@ namespace {
         nk_input_begin(&f.ctx);
         nk_input_end(&f.ctx);
         if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
-            body(nk::context_ref(&f.ctx));
+            body(nkx::context_ref(&f.ctx));
         }
         nk_end(&f.ctx);
         const struct nk_command* cmd = nullptr;
@@ -54,9 +54,9 @@ TEST_SUITE("nuklearpp_canvas") {
     TEST_CASE("an origin makes coordinates relative") {
         frames f;
         int found = 0;
-        draw(f, [](nk::context_ref ctx) {
-            nk::canvas(ctx, nk_rect(100, 50, 10, 10)).fill_rect(nk_rect(5, 6, 40, 30), marker, {.rounding = 4});
-            nk::canvas(ctx).fill_rect(nk_rect(5, 6, 40, 30), marker);
+        draw(f, [](nkx::context_ref ctx) {
+            nkx::canvas(ctx, nk_rect(100, 50, 10, 10)).fill_rect(nk_rect(5, 6, 40, 30), marker, {.rounding = 4});
+            nkx::canvas(ctx).fill_rect(nk_rect(5, 6, 40, 30), marker);
         }, [&](const struct nk_command* cmd) {
             if (cmd->type == NK_COMMAND_RECT_FILLED && same(as<nk_command_rect_filled>(cmd).color, marker)) {
                 const auto& r = as<nk_command_rect_filled>(cmd);
@@ -81,8 +81,8 @@ TEST_SUITE("nuklearpp_canvas") {
         bool rect = false;
         bool circle = false;
         bool line = false;
-        draw(f, [](nk::context_ref ctx) {
-            const nk::canvas c(ctx, nk_vec2(10, 10));
+        draw(f, [](nkx::context_ref ctx) {
+            const nkx::canvas c(ctx, nk_vec2(10, 10));
             c.stroke_rect(nk_rect(0, 0, 50, 20), marker, {.thickness = 3, .rounding = 6});
             c.fill_circle(nk_vec2(100, 100), 25, marker);
             c.line(nk_vec2(0, 200), nk_vec2(80, 220), marker, 2);
@@ -109,8 +109,8 @@ TEST_SUITE("nuklearpp_canvas") {
         int polygon_points = 0;
         const std::vector<struct nk_vec2> zigzag{{0, 0}, {10, 10}, {20, 0}, {30, 10}};
         const std::array triangle{nk_vec2(50, 50), nk_vec2(80, 50), nk_vec2(65, 80)};
-        draw(f, [&](nk::context_ref ctx) {
-            const nk::canvas c(ctx, nk_vec2(5, 5));
+        draw(f, [&](nkx::context_ref ctx) {
+            const nkx::canvas c(ctx, nk_vec2(5, 5));
             c.polyline(zigzag, marker, 2);
             c.fill_polygon(triangle, marker);
         }, [&](const struct nk_command* cmd) {
@@ -130,8 +130,8 @@ TEST_SUITE("nuklearpp_canvas") {
     TEST_CASE("text is joined and drawn in the style's font") {
         frames f;
         std::string drawn;
-        draw(f, [](nk::context_ref ctx) {
-            nk::canvas(ctx).text(nk_rect(10, 10, 200, 20), marker, "Score: ", 42);
+        draw(f, [](nkx::context_ref ctx) {
+            nkx::canvas(ctx).text(nk_rect(10, 10, 200, 20), marker, "Score: ", 42);
         }, [&](const struct nk_command* cmd) {
             if (cmd->type == NK_COMMAND_TEXT && same(as<nk_command_text>(cmd).foreground, marker)) {
                 const auto& t = as<nk_command_text>(cmd);
@@ -148,8 +148,8 @@ TEST_SUITE("nuklearpp_canvas") {
         std::vector<struct nk_rect> scissors;
         int inside = 0;
         int outside = 0;
-        draw(f, [](nk::context_ref ctx) {
-            const nk::canvas c(ctx);
+        draw(f, [](nkx::context_ref ctx) {
+            const nkx::canvas c(ctx);
             const auto clip = c.clip(nk_rect(20, 20, 50, 50));
             c.fill_rect(nk_rect(30, 30, 10, 10), marker);
             c.fill_rect(nk_rect(300, 300, 10, 10), marker); // entirely outside the clip
@@ -174,20 +174,20 @@ TEST_SUITE("nuklearpp_canvas") {
     }
 
     // =========================================================================
-    // nk::custom_widget
+    // nkx::custom_widget
     // =========================================================================
 
     TEST_CASE("a custom widget takes a cell, and its canvas starts at the cell") {
         frames f;
-        nk::custom_widget_result w;
+        nkx::custom_widget_result w;
         struct nk_rect after{};
         bool drawn_at_cell = false;
-        draw(f, [&](nk::context_ref ctx) {
-            nk_row(ctx, 40, 2) {
-                w = nk::custom_widget(ctx);
+        draw(f, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 40, 2) {
+                w = nkx::custom_widget(ctx);
                 w.canvas().fill_rect(nk_rect(0, 0, 10, 10), marker);
-                after = nk::next_widget_bounds(ctx);
-                (void)nk::custom_widget(ctx);
+                after = nkx::next_widget_bounds(ctx);
+                (void)nkx::custom_widget(ctx);
             }
         }, [&](const struct nk_command* cmd) {
             if (cmd->type == NK_COMMAND_RECT_FILLED && same(as<nk_command_rect_filled>(cmd).color, marker)) {
@@ -202,8 +202,8 @@ TEST_SUITE("nuklearpp_canvas") {
 
     TEST_CASE("custom widget: hover, click and drag") {
         frames f;
-        nk::custom_widget_result w;
-        auto body = [&](nk::context_ref ctx) { nk_row(ctx, 40, 1, 100.0f) { w = nk::custom_widget(ctx); } };
+        nkx::custom_widget_result w;
+        auto body = [&](nkx::context_ref ctx) { nkx_row(ctx, 40, 1, 100.0f) { w = nkx::custom_widget(ctx); } };
         f.run(no_input, body);
         const int x = static_cast<int>(w.bounds.x + 50);
         const int y = static_cast<int>(w.bounds.y + 20);
@@ -239,11 +239,11 @@ TEST_SUITE("nuklearpp_canvas") {
         auto run = [](bool drag_moves) {
             frames f;
             struct nk_vec2 offset{0, 0}; // the widget is placed at offset each frame, and moved by its drag
-            nk::custom_widget_result w;
-            auto body = [&](nk::context_ref ctx) {
-                nk_space(ctx, 400) {
-                    nk_at(ctx, nk_rect(offset.x, offset.y, 60, 20)) {
-                        w = nk::custom_widget(ctx, {.drag_moves = drag_moves});
+            nkx::custom_widget_result w;
+            auto body = [&](nkx::context_ref ctx) {
+                nkx_space(ctx, 400) {
+                    nkx_at(ctx, nk_rect(offset.x, offset.y, 60, 20)) {
+                        w = nkx::custom_widget(ctx, {.drag_moves = drag_moves});
                     }
                 }
                 offset.x += w.drag.x;
@@ -273,11 +273,11 @@ TEST_SUITE("nuklearpp_canvas") {
         auto run = [](bool report) {
             frames f;
             float x_pos = 0;
-            nk::custom_widget_result w;
-            auto body = [&](nk::context_ref ctx) {
-                nk_space(ctx, 400) {
-                    nk_at(ctx, nk_rect(x_pos, 0, 60, 20)) {
-                        w = nk::custom_widget(ctx);
+            nkx::custom_widget_result w;
+            auto body = [&](nkx::context_ref ctx) {
+                nkx_space(ctx, 400) {
+                    nkx_at(ctx, nk_rect(x_pos, 0, 60, 20)) {
+                        w = nkx::custom_widget(ctx);
                         if (w.active) {
                             const float before = x_pos;
                             x_pos = std::clamp(x_pos + w.drag.x, 0.0f, 60.0f);
@@ -317,10 +317,10 @@ TEST_SUITE("nuklearpp_canvas") {
 
     TEST_CASE("custom widget: a full click inside fires once") {
         frames f;
-        nk::custom_widget_result w;
+        nkx::custom_widget_result w;
         int clicks = 0;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 40, 1, 100.0f) { w = nk::custom_widget(ctx); }
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 40, 1, 100.0f) { w = nkx::custom_widget(ctx); }
             clicks += w.clicked ? 1 : 0;
         };
         f.run(no_input, body);
@@ -334,14 +334,14 @@ TEST_SUITE("nuklearpp_canvas") {
 
     TEST_CASE("custom widget: no input when disabled, not visible when clipped") {
         frames f;
-        nk::custom_widget_result disabled;
-        nk::custom_widget_result clipped;
-        auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 40, 1, 100.0f) {
-                nk_disabled(ctx) { disabled = nk::custom_widget(ctx); }
+        nkx::custom_widget_result disabled;
+        nkx::custom_widget_result clipped;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 40, 1, 100.0f) {
+                nkx_disabled(ctx) { disabled = nkx::custom_widget(ctx); }
             }
-            nk_row(ctx, 700, 1) { nk::spacing(ctx); }
-            nk_row(ctx, 40, 1) { clipped = nk::custom_widget(ctx); }
+            nkx_row(ctx, 700, 1) { nkx::spacing(ctx); }
+            nkx_row(ctx, 40, 1) { clipped = nkx::custom_widget(ctx); }
         };
         f.run(no_input, body);
         const int x = static_cast<int>(disabled.bounds.x + 50);

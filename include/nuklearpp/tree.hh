@@ -23,21 +23,21 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 
-namespace nk {
+namespace nkx {
     /// How a tree's header looks
     enum class tree_kind {
         tab  = NK_TREE_TAB, ///< a framed header, like a section tab
         node = NK_TREE_NODE ///< a triangle and a title, for nested items
     };
 
-    /// Where a tree is written: the nk_tree / nk_tree_element macros pass `"file:line"`; any stable string works
+    /// Where a tree is written: the nkx_tree / nkx_tree_element macros pass `"file:line"`; any stable string works
     struct tree_site {
         const char* key;
     };
 
     /**
-     * @brief A tree kind that remembers where it was written: what lets `nk::tree` be declared without the macros,
-     * `if (auto t = nk::tree(ctx, nk::tree_kind::node, "Assets")) { ... }`. It converts from nk::tree_kind at the call,
+     * @brief A tree kind that remembers where it was written: what lets `nkx::tree` be declared without the macros,
+     * `if (auto t = nkx::tree(ctx, nkx::tree_kind::node, "Assets")) { ... }`. It converts from nkx::tree_kind at the call,
      * capturing the caller's file, line and column as the tree's identity.
      */
     struct located_tree_kind {
@@ -79,7 +79,7 @@ namespace nk {
             int m_seed{0};
     };
 
-    /// Options of nk::tree and nk::tree_element: `nk_tree(ctx, nk::tree_kind::node, {.open = true, .id = i}, "Item")`
+    /// Options of nkx::tree and nkx::tree_element: `nkx_tree(ctx, nkx::tree_kind::node, {.open = true, .id = i}, "Item")`
     struct tree_options {
         bool open = false; ///< the state the first time this tree is seen; afterwards Nuklear remembers it
         tree_id id{};      ///< tells apart trees written at the same place
@@ -144,29 +144,29 @@ namespace nk {
     /**
      * @brief A collapsible section: a header the user clicks to open or close it, and indented content.
      *
-     * Use it through the nk_tree macro, which keys the open state by the source line:
+     * Use it through the nkx_tree macro, which keys the open state by the source line:
      * @code
-     * nk_tree(ctx, nk::tree_kind::tab, "Widgets") {
-     *     nk_row(ctx, 25, 1) { ... }
+     * nkx_tree(ctx, nkx::tree_kind::tab, "Widgets") {
+     *     nkx_row(ctx, 25, 1) { ... }
      * }
      * for (std::size_t i = 0; i < n; ++i) {
-     *     nk_tree(ctx, nk::tree_kind::node, {.id = i}, "Item ", i) { ... }   // one state per id
+     *     nkx_tree(ctx, nkx::tree_kind::node, {.id = i}, "Item ", i) { ... }   // one state per id
      * }
      * @endcode
      *
      * Or declared, without the macro (the identity is then where the call is written: file, line and column):
      * @code
-     * if (auto assets = nk::tree(ctx, nk::tree_kind::tab, "Assets")) { ... }
+     * if (auto assets = nkx::tree(ctx, nkx::tree_kind::tab, "Assets")) { ... }
      * @endcode
      *
      * - The open state lives in the window, keyed by the place the tree is written and `options.id`: trees
      *   written in a loop, or in a helper function called for several sections, share one state unless they get
      *   different ids. `options.open` is used only the first time a tree is seen.
      * - The header is a row of its own (Nuklear starts a new layout row for it): don't put a tree inside
-     *   nk_row, and start rows inside it. The header also resets the minimum row height (nk_min_row_height).
+     *   nkx_row, and start rows inside it. The header also resets the minimum row height (nkx_min_row_height).
      * - Content is indented by `style.tab.indent`; nk_tree_pop runs only if the tree is open.
-     * - The title is joined as in nk::label; it is only drawn, so it may change every frame. An nk_image before it
-     *   is drawn in the header: `nk_tree(ctx, nk::tree_kind::tab, icons->image(), "Assets") { ... }`.
+     * - The title is joined as in nkx::label; it is only drawn, so it may change every frame. An nk_image before it
+     *   is drawn in the header: `nkx_tree(ctx, nkx::tree_kind::tab, icons->image(), "Assets") { ... }`.
      */
     class [[nodiscard]] tree : public detail::scope_guard <detail::end_rule::if_open, nk_tree_pop> {
         public:
@@ -220,7 +220,7 @@ namespace nk {
      * opens or closes the section. No identity is needed.
      *
      * @code
-     * nk_tree_state(ctx, nk::tree_kind::tab, app.settings_open, "Settings") { ... }
+     * nkx_tree_state(ctx, nkx::tree_kind::tab, app.settings_open, "Settings") { ... }
      * @endcode
      */
     class [[nodiscard]] tree_state : public detail::scope_guard <detail::end_rule::if_open, nk_tree_state_pop> {
@@ -246,10 +246,10 @@ namespace nk {
 
     /**
      * @brief A collapsible section whose title is also a selectable: clicking the title flips `selected`.
-     * Identity and options as nk::tree.
+     * Identity and options as nkx::tree.
      *
      * @code
-     * nk_tree_element(ctx, nk::tree_kind::node, file.selected, file.name) { ... }
+     * nkx_tree_element(ctx, nkx::tree_kind::node, file.selected, file.name) { ... }
      * @endcode
      */
     class [[nodiscard]] tree_element : public detail::scope_guard <detail::end_rule::if_open, nk_tree_element_pop> {
@@ -305,30 +305,30 @@ namespace nk {
     };
 }
 
-#define NUKLEARPP_STRINGIFY_IMPL(x) #x
-#define NUKLEARPP_STRINGIFY(x) NUKLEARPP_STRINGIFY_IMPL(x)
+#define NKX_STRINGIFY_IMPL(x) #x
+#define NKX_STRINGIFY(x) NKX_STRINGIFY_IMPL(x)
 
 /// The source location as a tree identity: `"file:line"`
-#define NUKLEARPP_TREE_SITE ::nk::tree_site{__FILE__ ":" NUKLEARPP_STRINGIFY(__LINE__)}
+#define NKX_TREE_SITE ::nkx::tree_site{__FILE__ ":" NKX_STRINGIFY(__LINE__)}
 
 /**
- * @brief `nk_tree(ctx, kind, [options,] title...) { content }`: a collapsible section keyed by this source line
- * (see nk::tree). The content runs only while it is open; an `else` after the block is a compile error.
- * Two nk_tree on the same source line need different `.id`s (they share the line's identity).
+ * @brief `nkx_tree(ctx, kind, [options,] title...) { content }`: a collapsible section keyed by this source line
+ * (see nkx::tree). The content runs only while it is open; an `else` after the block is a compile error.
+ * Two nkx_tree on the same source line need different `.id`s (they share the line's identity).
  */
-#define nk_tree(ctx, ...) \
-    NUKLEARPP_SCOPE_IF_OPEN(::nk::tree, nk_tree_, (ctx), NUKLEARPP_TREE_SITE, __VA_ARGS__)
+#define nkx_tree(ctx, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::tree, nkx_tree_, (ctx), NKX_TREE_SITE, __VA_ARGS__)
 
 /**
- * @brief `nk_tree_state(ctx, kind, open, title...) { content }`: a collapsible section whose state is your bool
- * (see nk::tree_state).
+ * @brief `nkx_tree_state(ctx, kind, open, title...) { content }`: a collapsible section whose state is your bool
+ * (see nkx::tree_state).
  */
-#define nk_tree_state(...) \
-    NUKLEARPP_SCOPE_IF_OPEN(::nk::tree_state, nk_tree_state_, __VA_ARGS__)
+#define nkx_tree_state(...) \
+    NKX_SCOPE_IF_OPEN(::nkx::tree_state, nkx_tree_state_, __VA_ARGS__)
 
 /**
- * @brief `nk_tree_element(ctx, kind, [options,] selected, title...) { content }`: a collapsible section with a
- * selectable title, keyed by this source line (see nk::tree_element).
+ * @brief `nkx_tree_element(ctx, kind, [options,] selected, title...) { content }`: a collapsible section with a
+ * selectable title, keyed by this source line (see nkx::tree_element).
  */
-#define nk_tree_element(ctx, ...) \
-    NUKLEARPP_SCOPE_IF_OPEN(::nk::tree_element, nk_tree_element_, (ctx), NUKLEARPP_TREE_SITE, __VA_ARGS__)
+#define nkx_tree_element(ctx, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::tree_element, nkx_tree_element_, (ctx), NKX_TREE_SITE, __VA_ARGS__)

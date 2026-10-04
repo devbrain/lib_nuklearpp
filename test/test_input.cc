@@ -1,6 +1,6 @@
 /**
  * @file test_input.cc
- * @brief Unit tests for nk::clicked (right, middle and double clicks on widgets)
+ * @brief Unit tests for nkx::clicked (right, middle and double clicks on widgets)
  */
 
 #include <doctest/doctest.h>
@@ -47,59 +47,59 @@ namespace {
 TEST_SUITE("nuklearpp_input") {
 
     TEST_CASE("clicked takes a widget result or a rect") {
-        static_assert(nk::detail::has_bounds<nk::display_result>);
-        static_assert(nk::detail::has_bounds<nk::widget_result>);
-        static_assert(!nk::detail::has_bounds<int>);
+        static_assert(nkx::detail::has_bounds<nkx::display_result>);
+        static_assert(nkx::detail::has_bounds<nkx::widget_result>);
+        static_assert(!nkx::detail::has_bounds<int>);
         CHECK(true);
     }
 
     TEST_CASE("a right click on a label fires once; a left click doesn't count as right") {
-        auto w = make_widget([](nk::context_ref ctx) {
-            const auto label = nk::label(ctx, "Row");
-            return nk::clicked(ctx, label, nk::mouse_button::right);
+        auto w = make_widget([](nkx::context_ref ctx) {
+            const auto label = nkx::label(ctx, "Row");
+            return nkx::clicked(ctx, label, nkx::mouse_button::right);
         });
         CHECK(fired_frames(w, NK_BUTTON_RIGHT) == 1);
         CHECK_FALSE(click_with(w, NK_BUTTON_LEFT));
     }
 
     TEST_CASE("middle and double clicks, and a rect instead of a result") {
-        auto middle = make_widget([](nk::context_ref ctx) {
-            const auto label = nk::label(ctx, "Row");
-            return nk::clicked(ctx, label.bounds, nk::mouse_button::middle);
+        auto middle = make_widget([](nkx::context_ref ctx) {
+            const auto label = nkx::label(ctx, "Row");
+            return nkx::clicked(ctx, label.bounds, nkx::mouse_button::middle);
         });
         CHECK(click_with(middle, NK_BUTTON_MIDDLE));
 
         bool selected = false;
-        auto twice = make_widget([&selected](nk::context_ref ctx) {
-            const auto row = nk::selectable(ctx, selected, "file.txt");
-            return nk::clicked(ctx, row, nk::mouse_button::double_click);
+        auto twice = make_widget([&selected](nkx::context_ref ctx) {
+            const auto row = nkx::selectable(ctx, selected, "file.txt");
+            return nkx::clicked(ctx, row, nkx::mouse_button::double_click);
         });
         CHECK(click_with(twice, NK_BUTTON_DOUBLE));
     }
 
     TEST_CASE("no click outside the cell, while a popup blocks the window, or while disabled") {
-        auto half = make_widget([](nk::context_ref ctx) {
-            const auto label = nk::label(ctx, "Row");
-            return nk::clicked(ctx, nk_rect(label.bounds.x, label.bounds.y, label.bounds.w / 2, label.bounds.h),
-                               nk::mouse_button::right);
+        auto half = make_widget([](nkx::context_ref ctx) {
+            const auto label = nkx::label(ctx, "Row");
+            return nkx::clicked(ctx, nk_rect(label.bounds.x, label.bounds.y, label.bounds.w / 2, label.bounds.h),
+                               nkx::mouse_button::right);
         });
         CHECK_FALSE(click_with(half, NK_BUTTON_RIGHT, 0.75f)); // in the cell, outside the rect
         CHECK(click_with(half, NK_BUTTON_RIGHT, 0.25f));
 
         bool open = true;
-        auto blocked = make_widget([&open](nk::context_ref ctx) {
-            const auto label = nk::label(ctx, "Row");
-            const bool hit = nk::clicked(ctx, label, nk::mouse_button::right);
-            nk_popup(ctx, open, "over", {200, 300, 100, 50}) {}
+        auto blocked = make_widget([&open](nkx::context_ref ctx) {
+            const auto label = nkx::label(ctx, "Row");
+            const bool hit = nkx::clicked(ctx, label, nkx::mouse_button::right);
+            nkx_popup(ctx, open, "over", {200, 300, 100, 50}) {}
             return hit;
         });
         CHECK_FALSE(click_with(blocked, NK_BUTTON_RIGHT));
 
-        auto disabled = make_widget([](nk::context_ref ctx) {
+        auto disabled = make_widget([](nkx::context_ref ctx) {
             bool hit = false;
-            nk_disabled(ctx, true) {
-                const auto label = nk::label(ctx, "Row");
-                hit = nk::clicked(ctx, label, nk::mouse_button::right);
+            nkx_disabled(ctx, true) {
+                const auto label = nkx::label(ctx, "Row");
+                hit = nkx::clicked(ctx, label, nkx::mouse_button::right);
             }
             return hit;
         });
@@ -112,11 +112,11 @@ TEST_SUITE("nuklearpp_input") {
             const bool released = w.frame(button_at(button, w.x_at(0.25f), w.y_mid(), false));     // inside
             return pressed || released;
         };
-        auto left = make_widget([](nk::context_ref ctx) {
-            return nk::clicked(ctx, nk::label(ctx, "Row"), nk::mouse_button::left);
+        auto left = make_widget([](nkx::context_ref ctx) {
+            return nkx::clicked(ctx, nkx::label(ctx, "Row"), nkx::mouse_button::left);
         });
-        auto right = make_widget([](nk::context_ref ctx) {
-            return nk::clicked(ctx, nk::label(ctx, "Row"), nk::mouse_button::right);
+        auto right = make_widget([](nkx::context_ref ctx) {
+            return nkx::clicked(ctx, nkx::label(ctx, "Row"), nkx::mouse_button::right);
         });
 #ifdef NK_BUTTON_TRIGGER_ON_RELEASE
         CHECK_FALSE(drag_into(left, NK_BUTTON_LEFT));
@@ -129,17 +129,17 @@ TEST_SUITE("nuklearpp_input") {
 
     TEST_CASE("input view: mouse position, delta, wheel and buttons this frame") {
         frames f;
-        nk::input_view seen(nk::context_ref(&f.ctx));
+        nkx::input_view seen(nkx::context_ref(&f.ctx));
         struct nk_vec2 pos{}, delta{}, wheel{};
         bool pressed = false, down = false, released = false, hovering = false, was_hovering = false;
-        const auto body = [&](nk::context_ref ctx) {
-            const auto in = nk::input(ctx);
+        const auto body = [&](nkx::context_ref ctx) {
+            const auto in = nkx::input(ctx);
             pos = in.mouse_position();
             delta = in.mouse_delta();
             wheel = in.wheel();
-            pressed = in.pressed(nk::mouse_button::right);
-            down = in.down(nk::mouse_button::right);
-            released = in.released(nk::mouse_button::right);
+            pressed = in.pressed(nkx::mouse_button::right);
+            down = in.down(nkx::mouse_button::right);
+            released = in.released(nkx::mouse_button::right);
             hovering = in.hovering(nk_rect(0, 0, 50, 50));
             was_hovering = in.was_hovering(nk_rect(0, 0, 20, 30));
         };
@@ -167,11 +167,11 @@ TEST_SUITE("nuklearpp_input") {
         frames f;
         bool enter_pressed = false, shift_down = false, shift_released = false;
         std::string typed;
-        const auto body = [&](nk::context_ref ctx) {
-            const auto in = nk::input(ctx);
-            enter_pressed = in.key_pressed(nk::key::enter);
-            shift_down = in.key_down(nk::key::shift);
-            shift_released = in.key_released(nk::key::shift);
+        const auto body = [&](nkx::context_ref ctx) {
+            const auto in = nkx::input(ctx);
+            enter_pressed = in.key_pressed(nkx::key::enter);
+            shift_down = in.key_down(nkx::key::shift);
+            shift_released = in.key_released(nkx::key::shift);
             typed = std::string(in.text());
         };
         f.run([](nk_context* c) {
@@ -194,12 +194,12 @@ TEST_SUITE("nuklearpp_input") {
         std::string text;
         float value = 1.0f;
         struct nk_rect field{}, prop{};
-        const auto body = [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 1) {
-                field = nk::edit(ctx, text).bounds;
+        const auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 1) {
+                field = nkx::edit(ctx, text).bounds;
             }
-            nk_row(ctx, 30, 1) {
-                prop = nk::property(ctx, "#value", value, 0.0f, 10.0f, 1.0f).bounds;
+            nkx_row(ctx, 30, 1) {
+                prop = nkx::property(ctx, "#value", value, 0.0f, 10.0f, 1.0f).bounds;
             }
         };
         const auto click = [&](struct nk_rect r, float at = 0.5f) {
@@ -208,14 +208,14 @@ TEST_SUITE("nuklearpp_input") {
             f.run([=](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false); }, body);
         };
         f.run(no_input, body);
-        CHECK_FALSE(nk::wants_keyboard(nk::context_ref(&f.ctx)));
+        CHECK_FALSE(nkx::wants_keyboard(nkx::context_ref(&f.ctx)));
         click(field);
-        CHECK(nk::wants_keyboard(nk::context_ref(&f.ctx)));
+        CHECK(nkx::wants_keyboard(nkx::context_ref(&f.ctx)));
         click(nk_rect(field.x, field.y + 150, field.w, field.h)); // empty space: the field lets go
-        CHECK_FALSE(nk::wants_keyboard(nk::context_ref(&f.ctx)));
+        CHECK_FALSE(nkx::wants_keyboard(nkx::context_ref(&f.ctx)));
         // A click on a property's value starts typing into it: the value is drawn right-aligned, just left of the
         // right arrow (a click elsewhere on the property drags it instead)
         click(nk_rect(prop.x + prop.w - 40, prop.y, 20, prop.h));
-        CHECK(nk::wants_keyboard(nk::context_ref(&f.ctx)));
+        CHECK(nkx::wants_keyboard(nkx::context_ref(&f.ctx)));
     }
 }

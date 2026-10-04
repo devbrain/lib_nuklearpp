@@ -9,7 +9,7 @@
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
 
-namespace nk {
+namespace nkx {
     /// The mouse cursors Nuklear knows (nk_style_cursor)
     enum class cursor {
         arrow = NK_CURSOR_ARROW,
@@ -25,10 +25,10 @@ namespace nk {
 
     /**
      * @brief Gives Nuklear an image for `kind` (nk_cursor: image, size, hotspot offset), to draw it itself when
-     * nk::show_cursor is on, and to report it with nk::wanted_cursor.
+     * nkx::show_cursor is on, and to report it with nkx::wanted_cursor.
      *
      * Nuklear keeps a pointer: `image` must stay alive (and in place) while the context uses it. Themes and
-     * nk::set_style_colors leave loaded cursors in place.
+     * nkx::set_style_colors leave loaded cursors in place.
      */
     inline void load_cursor(context_ref ctx, cursor kind, const struct nk_cursor& image) {
         nk_style_load_cursor(ctx.native(), static_cast <nk_style_cursor>(kind), &image);
@@ -48,7 +48,7 @@ namespace nk {
      * dragged, resize over a resize corner, else arrow. Ask after building the UI, before rendering.
      *
      * Nuklear records the request as a pointer to a loaded cursor, so this needs a distinct cursor loaded for each
-     * kind (nk::load_cursor); without them every request reads as arrow. The SDL3 backend's nk::sdl3::system_cursors
+     * kind (nkx::load_cursor); without them every request reads as arrow. The SDL3 backend's nkx::sdl3::system_cursors
      * loads placeholders for this and sets the matching system cursor.
      */
     [[nodiscard]] inline cursor wanted_cursor(context_ref ctx) {

@@ -12,8 +12,8 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
 
-namespace nk {
-    /// Options of nk::color_picker
+namespace nkx {
+    /// Options of nkx::color_picker
     struct color_picker_options {
         std::optional <bool> alpha{}; ///< show the alpha bar; default: when the color type has an alpha channel
     };
@@ -22,7 +22,7 @@ namespace nk {
      * @brief A color picker for `color` in the next cell: a saturation/value square, a hue bar and an alpha bar.
      *
      * @code
-     * nk_row(ctx, 120, 1) { nk::color_picker(ctx, app.color); }
+     * nkx_row(ctx, 120, 1) { nkx::color_picker(ctx, app.color); }
      * @endcode
      *
      * The picker fills its cell, so give its row a height (around 120 pixels). `color` is any color type whose
@@ -31,7 +31,7 @@ namespace nk {
      */
     template<detail::writable_color Color>
     widget_result color_picker(context_ref ctx, const color_picker_options& options, Color& color) {
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::color_picker must be used inside a window or group");
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::color_picker must be used inside a window or group");
         const bool alpha = options.alpha.value_or(detail::color_has_alpha_v <Color>);
         struct nk_colorf picked = detail::to_nk_colorf(color);
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
@@ -43,7 +43,7 @@ namespace nk {
         return detail::make_result(changed, state);
     }
 
-    /// nk::color_picker with the default options
+    /// nkx::color_picker with the default options
     template<detail::writable_color Color>
     widget_result color_picker(context_ref ctx, Color& color) {
         return color_picker(ctx, color_picker_options{}, color);

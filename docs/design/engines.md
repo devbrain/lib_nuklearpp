@@ -5,7 +5,7 @@ Status: design, for review. Nothing here is implemented yet.
 ## 1. Goal
 
 An **engine** gives every widget a complete look, for example Windows 3.11, without new widget functions. The
-application keeps calling `nk::button(ctx, "OK")`, `nk::checkbox(...)` and `nk::window(...)`. Applying an engine to
+application keeps calling `nkx::button(ctx, "OK")`, `nkx::checkbox(...)` and `nkx::window(...)`. Applying an engine to
 the context, or to a single window, changes how those widgets are drawn.
 
 Requirements:
@@ -49,7 +49,7 @@ Non-goals for the first version:
   - `nk_style_toggle` (`checkbox`, `option`), `nk_style_selectable`, `nk_style_slider`, `nk_style_knob`,
     `nk_style_progress`, `nk_style_scrollbar` (`scrollh`, `scrollv`) and `nk_style_property`.
 
-  `nk_style_from_table` (and so `nk::set_theme`) resets every one of them to null.
+  `nk_style_from_table` (and so `nkx::set_theme`) resets every one of them to null.
 - **`ctx->userdata` is taken.** It is copied into every draw command, and our SDL3 backend
   (`nuklear_sdl3_renderer.h`) keeps its own `nk_sdl*` there. The core can't use it.
 
@@ -57,7 +57,7 @@ Non-goals for the first version:
 
 An engine has three parts:
 
-1. **An atlas recipe.** It is pixel art drawn by code into an RGBA buffer (`nk::pixmap`), not loaded from files:
+1. **An atlas recipe.** It is pixel art drawn by code into an RGBA buffer (`nkx::pixmap`), not loaded from files:
    bevel pieces, checkbox and radio boxes and marks, arrow boxes, title bar pieces, the resize grip. There are no
    assets to ship, the palette can be changed, and it can be drawn at an integer scale (1×, 2×) for HiDPI.
 2. **A style.** A complete `nk_style` whose style items are nine-slices and images in the atlas, plus colors and
@@ -77,29 +77,29 @@ The engine pointer is stored in the **`userdata` of the style struct that draws 
 
 | Widget (wrapper function) | Reads the engine from |
 |---|---|
-| `nk::button`, `nk::color_button` | `style.button.userdata` |
-| `nk::menu_item` (menus, context menus, dropdown content) | `style.contextual_button.userdata` |
-| `nk_menu` header | `style.menu_button.userdata` |
-| `nk::checkbox` | `style.checkbox.userdata` |
-| `nk::radio` | `style.option.userdata` |
-| `nk::selectable` | `style.selectable.userdata` |
-| `nk::slider` | `style.slider.userdata` |
-| `nk::knob` | `style.knob.userdata` |
-| `nk::progress` | `style.progress.userdata` |
-| `nk::combo`, `nk_dropdown` header | `style.combo.button.userdata` (the combo's own struct has no slot) |
-| `nk_tree*` header | `style.tab.node_maximize_button.userdata` (same reason) |
-| `nk::label`, `nk::label_wrap`, `nk::image` | `style.button.userdata` (there's no text style slot) |
+| `nkx::button`, `nkx::color_button` | `style.button.userdata` |
+| `nkx::menu_item` (menus, context menus, dropdown content) | `style.contextual_button.userdata` |
+| `nkx_menu` header | `style.menu_button.userdata` |
+| `nkx::checkbox` | `style.checkbox.userdata` |
+| `nkx::radio` | `style.option.userdata` |
+| `nkx::selectable` | `style.selectable.userdata` |
+| `nkx::slider` | `style.slider.userdata` |
+| `nkx::knob` | `style.knob.userdata` |
+| `nkx::progress` | `style.progress.userdata` |
+| `nkx::combo`, `nkx_dropdown` header | `style.combo.button.userdata` (the combo's own struct has no slot) |
+| `nkx_tree*` header | `style.tab.node_maximize_button.userdata` (same reason) |
+| `nkx::label`, `nkx::label_wrap`, `nkx::image` | `style.button.userdata` (there's no text style slot) |
 
 Applying an engine writes the engine's style (§3.2) into `ctx->style`, with those slots pointing at the engine.
 
 Semantics that follow:
 
-- **Per window, for free.** `nk_style_override(nk::style(ctx), engine.style()) { window... }` swaps the painters
+- **Per window, for free.** `nkx_style_override(nkx::style(ctx), engine.style()) { window... }` swaps the painters
   along with the images and colors. This already works today for whole-style skins.
 - **Per widget kind.** A slot left null makes that widget kind draw through the style alone. Overriding a whole
-  struct in a scope (`nk_style_override(nk::style(ctx).button, plain_button)`) gives plain Nuklear buttons inside
+  struct in a scope (`nkx_style_override(nkx::style(ctx).button, plain_button)`) gives plain Nuklear buttons inside
   the scope, which is the natural meaning of replacing the button style.
-- **Themes reset it.** `nk::set_theme` / `nk::set_style_colors` zero the slots, so the result is plain Nuklear.
+- **Themes reset it.** `nkx::set_theme` / `nkx::set_style_colors` zero the slots, so the result is plain Nuklear.
   The docs will say so.
 - **Lifetime.** The engine (and its texture) must outlive every style that points at it: the same rule as for
   textures and loaded cursors.
@@ -112,7 +112,7 @@ Semantics that follow:
 A `nk_handle` is a `void*` or an `int`, so the wrapper keeps the pointer behind one accessor:
 
 ```cpp
-namespace nk::detail {
+namespace nkx::detail {
     [[nodiscard]] const engine* engine_in(const nk_handle& slot) noexcept;  // null: none
     void set_engine(nk_style&, const engine*) noexcept;                     // fills the slots above
 }
@@ -137,26 +137,26 @@ uses nine-slices and images. Known approximations, inherent to style-only drawin
 For a widget whose slot holds an engine with a painter:
 
 1. The wrapper makes that widget's style invisible for the call, with a `style_scope`: every style item becomes
-   `nk::item_hide`, and text, border and symbol colors get alpha 0.
+   `nkx::item_hide`, and text, border and symbol colors get alpha 0.
 2. It calls Nuklear's **text-only** variant of the widget, e.g. `nk_button_text(c, " ", 1)`, whatever the content
    is. Behavior doesn't depend on content, and the text variant never draws an image or line that alpha 0 can't
    suppress (§2).
 3. It reads the state as today (`observe_widget`): bounds, hovered, active, entered, left, plus the widget's
    value (checked, selected, slider position).
-4. It calls the painter with an `nk::canvas` on the window and a **look** struct describing what to draw.
+4. It calls the painter with an `nkx::canvas` on the window and a **look** struct describing what to draw.
 
 So behavior is Nuklear's own and tested once (R2), and painters are pure drawing. Results are unchanged.
 
 ### 5.2 Painter interface
 
 ```cpp
-namespace nk {
+namespace nkx {
     /// What every painter gets about the widget's situation
     struct widget_look {
         struct nk_rect bounds;   ///< the widget's cell, screen coordinates
         bool hovered;
         bool pressed;            ///< the left button went down on it and is held
-        bool disabled;           ///< nk_disabled, or a read-only window (a popup open over it)
+        bool disabled;           ///< nkx_disabled, or a read-only window (a popup open over it)
         bool window_focused;     ///< its window is the focused one
     };
 
@@ -203,27 +203,27 @@ metrics and atlas through the engine.
 |---|---|---|---|
 | `button`, `color_button` | `nk_button_text(" ")` | `button.{normal,hover,active}`, `border_color`, `text_*` | `button_look{push}`; `color_button` passes the color via `image=null, text=""` + a `swatch` field |
 | `menu_item` | `nk_menu_item_text(" ")` | `contextual_button.*` | `button_look{menu_item}` |
-| `nk_menu` header | `nk_menu_begin_text(id, " ")` | `menu_button.*` | `header_look{menu}` |
+| `nkx_menu` header | `nk_menu_begin_text(id, " ")` | `menu_button.*` | `header_look{menu}` |
 | `checkbox` / `radio` | `nk_checkbox_text` / `nk_radio_text` with `" "` | `checkbox` / `option` items, cursors, text | `toggle_look` |
 | `selectable` | `nk_selectable_text(" ")` | `selectable.*` | `selectable_look` |
 | `slider` | `nk_slider_*` | `slider.*` (bar colors, cursor items) | `slider_look` |
 | `progress` | `nk_progress` | `progress.*` | `progress_look` |
-| `combo` / `nk_dropdown` header | `nk_combo_begin_text(" ")` | `combo.*`, `combo.button.*` | `header_look{combo}` |
-| `nk_tree*` header | `nk_tree_*push*` with the real title (the identity hash uses the site, not the text; text alpha 0) | `tab.*`, tab and node buttons | `header_look{tree_tab/node}` |
+| `combo` / `nkx_dropdown` header | `nk_combo_begin_text(" ")` | `combo.*`, `combo.button.*` | `header_look{combo}` |
+| `nkx_tree*` header | `nk_tree_*push*` with the real title (the identity hash uses the site, not the text; text alpha 0) | `tab.*`, tab and node buttons | `header_look{tree_tab/node}` |
 | `label`, `label_wrap`, `image` | none: placed with `nk_widget` / `nk_spacing` | n/a | `text_look` (images: no painter in v1) |
 
 Edge cases to keep:
 
 - **Clipped widgets.** Nuklear returns early for widgets outside the clip. The wrapper skips the painter when the
   cell is invisible (`nk_widget` state `NK_WIDGET_INVALID`).
-- **Text.** Painters draw text with the style's font through `nk::canvas::text`. Clipping uses the canvas
+- **Text.** Painters draw text with the style's font through `nkx::canvas::text`. Clipping uses the canvas
   `clip()` scope.
-- **Disabled.** `widget_look::disabled` is true inside `nk_disabled` or when the window is read-only. Painters
+- **Disabled.** `widget_look::disabled` is true inside `nkx_disabled` or when the window is read-only. Painters
   choose the look, e.g. Win3.11 grey text, Win95 embossed text.
 - **Trees.** Their identity hash uses the source site and seed, never the title (checked in `tree.hh`), so passing
   the real title with transparent text is safe and keeps any title-based behavior.
 
-## 6. Atlas: `nk::pixmap`
+## 6. Atlas: `nkx::pixmap`
 
 A small core raster type, with no backend dependency:
 
@@ -252,20 +252,20 @@ a piece name to the `nk_image` / `nk_nine_slice` of the uploaded texture.
 Backend (SDL3):
 
 ```cpp
-auto win311 = nk::sdl3::load_engine(renderer, nk::engines::windows311());   // expected<engine_instance, std::string>
+auto win311 = nkx::sdl3::load_engine(renderer, nkx::engines::windows311());   // expected<engine_instance, std::string>
 win311->apply(ctx);                                     // the whole context
-nk_style_override(nk::style(ctx), win311->style()) { … }  // one window
+nkx_style_override(nkx::style(ctx), win311->style()) { … }  // one window
 ```
 
 `engine_instance` owns the texture (nearest-neighbor scaling) and the `engine`. It can't be moved, because styles
-point at it. Uploading uses `nk::sdl3::texture::from_pixels`.
+point at it. Uploading uses `nkx::sdl3::texture::from_pixels`.
 
 ## 7. Applying engines
 
 - `instance.apply(ctx)`: copies the engine's style into `ctx->style` (font kept), slots set (§4.1).
-- `instance.style()`: the complete style, for `nk_style_override` around a window.
-- `nk::detail::engine_in(...)`: what widgets read. It is a pointer load and a null check per widget.
-- Removing an engine: `nk::set_theme(ctx, ...)`, or restore a saved style.
+- `instance.style()`: the complete style, for `nkx_style_override` around a window.
+- `nkx::detail::engine_in(...)`: what widgets read. It is a pointer load and a null check per widget.
+- Removing an engine: `nkx::set_theme(ctx, ...)`, or restore a saved style.
 
 ## 8. Testing
 
@@ -330,10 +330,10 @@ point at it. Uploading uses `nk::sdl3::texture::from_pixels`.
 | Warlords today | After |
 |---|---|
 | `nuklear/win31_skin.cc` (`apply_win31_skin`) | `win311->apply(ctx)` |
-| `nuklear/win31_palette.hh` | `nk::engines::windows311_palette` (or pass Warlords' palette to the recipe) |
-| `widgets/button.hh` (`button_label`, `disabled_button_label`) | `nk::button` inside `nk_disabled` |
-| `widgets/vslider.hh` | `nk::slider` (a vertical slider is a separate wrapper question) |
-| `widgets/group_box.hh`, `bevel_frame.hh` | stay. They draw frames around arbitrary areas; they could become `nk::engine` helpers later (`bevel(canvas, rect, kind)`) |
+| `nuklear/win31_palette.hh` | `nkx::engines::windows311_palette` (or pass Warlords' palette to the recipe) |
+| `widgets/button.hh` (`button_label`, `disabled_button_label`) | `nkx::button` inside `nkx_disabled` |
+| `widgets/vslider.hh` | `nkx::slider` (a vertical slider is a separate wrapper question) |
+| `widgets/group_box.hh`, `bevel_frame.hh` | stay. They draw frames around arbitrary areas; they could become `nkx::engine` helpers later (`bevel(canvas, rect, kind)`) |
 | `widgets/tab_strip.hh`, `list_row.hh`, `marble_panel.hh` | stay. They are game-specific |
 
 ## 11. Implementation plan
@@ -342,12 +342,12 @@ Each phase ends with a full test run in both trigger builds and is committed sep
 
 | Phase | Deliverable | Tests |
 |---|---|---|
-| **1. Pixmap** | `nk::pixmap` (core): fill, frame, bevel, pattern, glyph; `atlas` with named pieces; `nk::sdl3::texture::from_pixmap` | pixel tests, piece lookup |
-| **2. Engine core** | `nk::engine`, look structs, `detail::engine_in` / `set_engine`; the invisible-call helper; **button** as the first painted widget; `engine_instance` (SDL3) with `apply` / `style` | §8 items 1–5 for button, with a recording engine |
+| **1. Pixmap** | `nkx::pixmap` (core): fill, frame, bevel, pattern, glyph; `atlas` with named pieces; `nkx::sdl3::texture::from_pixmap` | pixel tests, piece lookup |
+| **2. Engine core** | `nkx::engine`, look structs, `detail::engine_in` / `set_engine`; the invisible-call helper; **button** as the first painted widget; `engine_instance` (SDL3) with `apply` / `style` | §8 items 1–5 for button, with a recording engine |
 | **3. Painted widgets** | menu item, checkbox, radio, selectable, slider, progress, combo/dropdown header, menu header, tree header, label (disabled text), one at a time | §8 items 2–4 for each |
 | **4. Windows 3.11 engine** | atlas recipe, style (§9.2), painters (§9.3), palette override | atlas layout test, smoke frame with every widget |
 | **5. Gallery** | "Engines" window: one widget sample, an engine combo (None / Windows 3.11), per-window application shown beside a plain window | screenshots |
-| **6. Fonts** (separate design) | TTF/bitmap font loading in SDL3, `nk::font_scope`, per-engine default font | own tests |
+| **6. Fonts** (separate design) | TTF/bitmap font loading in SDL3, `nkx::font_scope`, per-engine default font | own tests |
 | **7. Warlords** | migration per §10 | Warlords' own screens |
 | **8. More engines** | Windows 95, Mac OS (System 7 / Platinum), Amiga Workbench 3, reusing phases 1–3 | per engine: atlas + smoke + screenshots |
 
@@ -359,7 +359,7 @@ Rough sizes: phase 1 ~300 lines, phase 2 ~400, phase 3 ~600, phase 4 ~500 (the a
 1. Should engines also provide a **desktop background** for the SDL clear color (Win3.11 teal), or leave that to
    the app?
 2. **Scale.** Integer scales only (crisp pixels), or also fractional with linear filtering?
-3. **Vertical slider.** Warlords has one. Should the wrapper get `nk::slider(ctx, {.vertical = true}, ...)` (custom
+3. **Vertical slider.** Warlords has one. Should the wrapper get `nkx::slider(ctx, {.vertical = true}, ...)` (custom
    behavior, since Nuklear has no vertical slider) as part of this work, or later?
 4. Should painters be allowed for **groups** (frame around a group), via the wrapper drawing after `nk_group_end`?
    Nuklear draws the group border itself; the engine would set the border to transparent and paint its own.

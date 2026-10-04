@@ -81,9 +81,9 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         software_renderer sw;
         REQUIRE(sw.renderer != nullptr);
         const auto pixels = checker(4, 2);
-        auto made = nk::sdl3::texture::from_pixels(sw.renderer, 4, 2, pixels);
+        auto made = nkx::sdl3::texture::from_pixels(sw.renderer, 4, 2, pixels);
         REQUIRE(made.has_value());
-        const nk::sdl3::texture& tex = *made;
+        const nkx::sdl3::texture& tex = *made;
         CHECK(static_cast<bool>(tex));
         CHECK(tex.width() == 4);
         CHECK(tex.height() == 2);
@@ -110,7 +110,7 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         software_renderer sw;
         REQUIRE(sw.renderer != nullptr);
         const auto pixels = checker(2, 2);
-        const auto made = nk::sdl3::texture::from_pixels(sw.renderer, 4, 2, pixels);
+        const auto made = nkx::sdl3::texture::from_pixels(sw.renderer, 4, 2, pixels);
         REQUIRE_FALSE(made.has_value());
         INFO(made.error());
         CHECK(made.error().find("16 bytes") != std::string::npos);
@@ -127,7 +127,7 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
             REQUIRE(SDL_SaveBMP(surface, file.string().c_str()));
             SDL_DestroySurface(surface);
         }
-        auto loaded = nk::sdl3::texture::load(sw.renderer, file.string(), {.scaling = nk::sdl3::scale_mode::nearest});
+        auto loaded = nkx::sdl3::texture::load(sw.renderer, file.string(), {.scaling = nkx::sdl3::scale_mode::nearest});
         std::filesystem::remove(file);
         REQUIRE(loaded.has_value());
         CHECK(loaded->width() == 5);
@@ -136,7 +136,7 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         REQUIRE(SDL_GetTextureScaleMode(loaded->native(), &mode));
         CHECK(mode == SDL_SCALEMODE_NEAREST);
 
-        const auto missing = nk::sdl3::texture::load(sw.renderer, "no/such/image.png");
+        const auto missing = nkx::sdl3::texture::load(sw.renderer, "no/such/image.png");
         REQUIRE_FALSE(missing.has_value());
         CHECK(missing.error().find("no/such/image.png") != std::string::npos);
     }
@@ -145,13 +145,13 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         software_renderer sw;
         REQUIRE(sw.renderer != nullptr);
         const auto pixels = checker(2, 2);
-        nk::sdl3::texture first = std::move(*nk::sdl3::texture::from_pixels(sw.renderer, 2, 2, pixels));
+        nkx::sdl3::texture first = std::move(*nkx::sdl3::texture::from_pixels(sw.renderer, 2, 2, pixels));
         const struct nk_image img = first.image();
-        nk::sdl3::texture second = std::move(first);
+        nkx::sdl3::texture second = std::move(first);
         CHECK_FALSE(static_cast<bool>(first));
         CHECK(first.width() == 0);
         CHECK(second.native() == img.handle.ptr);
-        nk::sdl3::texture third;
+        nkx::sdl3::texture third;
         third = std::move(second);
         CHECK(third.native() == img.handle.ptr);
         CHECK(third.width() == 2);
@@ -164,12 +164,12 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         nk_context ctx{};
         nk_init_default(&ctx, &font);
         {
-            nk::sdl3::system_cursors cursors{nk::context_ref(&ctx)};
+            nkx::sdl3::system_cursors cursors{nkx::context_ref(&ctx)};
             for (const nk_cursor* loaded : ctx.style.cursors) {
                 CHECK(loaded != nullptr);
             }
             ctx.style.cursor_active = ctx.style.cursors[NK_CURSOR_TEXT];
-            CHECK(nk::wanted_cursor(nk::context_ref(&ctx)) == nk::cursor::text);
+            CHECK(nkx::wanted_cursor(nkx::context_ref(&ctx)) == nkx::cursor::text);
             CHECK_FALSE(ctx.style.cursor_visible); // placeholders are never drawn
         }
         for (const nk_cursor* loaded : ctx.style.cursors) {
@@ -178,9 +178,9 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         CHECK(ctx.style.cursor_active == nullptr);
         nk_free(&ctx);
 
-        static_assert(nk::sdl3::system_cursors::system_kind(nk::cursor::text) == SDL_SYSTEM_CURSOR_TEXT);
-        static_assert(nk::sdl3::system_cursors::system_kind(nk::cursor::resize_top_right_down_left) ==
+        static_assert(nkx::sdl3::system_cursors::system_kind(nkx::cursor::text) == SDL_SYSTEM_CURSOR_TEXT);
+        static_assert(nkx::sdl3::system_cursors::system_kind(nkx::cursor::resize_top_right_down_left) ==
                       SDL_SYSTEM_CURSOR_NESW_RESIZE);
-        static_assert(nk::sdl3::system_cursors::system_kind(nk::cursor::arrow) == SDL_SYSTEM_CURSOR_DEFAULT);
+        static_assert(nkx::sdl3::system_cursors::system_kind(nkx::cursor::arrow) == SDL_SYSTEM_CURSOR_DEFAULT);
     }
 }

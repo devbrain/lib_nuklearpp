@@ -1,6 +1,6 @@
 /**
  * @file test_value.cc
- * @brief Unit tests for nk::slider, nk::knob, nk::property and nk::progress
+ * @brief Unit tests for nkx::slider, nkx::knob, nkx::property and nkx::progress
  */
 
 #include <doctest/doctest.h>
@@ -18,7 +18,7 @@ using test_support::no_input;
 
 namespace {
     template<typename T, typename Range>
-    concept slider_callable = requires(nk::context_ref ctx, T& v, Range r) { nk::slider(ctx, v, r, r, r); };
+    concept slider_callable = requires(nkx::context_ref ctx, T& v, Range r) { nkx::slider(ctx, v, r, r, r); };
 }
 
 TEST_SUITE("nuklearpp_value") {
@@ -35,7 +35,7 @@ TEST_SUITE("nuklearpp_value") {
 
     TEST_CASE("other number types: a double slider, a byte property, an unsigned knob") {
         double ratio = 0.5;
-        auto slider = make_widget([&ratio](nk::context_ref ctx) { return nk::slider(ctx, ratio, 0.0, 1.0, 0.01); });
+        auto slider = make_widget([&ratio](nkx::context_ref ctx) { return nkx::slider(ctx, ratio, 0.0, 1.0, 0.01); });
         (void)slider.press(0.5f);
         const auto dragged = slider.frame([&slider](nk_context* c) { nk_input_motion(c, slider.x_at(0.95f), slider.y_mid()); });
         (void)slider.release(0.95f);
@@ -44,30 +44,30 @@ TEST_SUITE("nuklearpp_value") {
         CHECK(ratio <= 1.0);
 
         std::uint8_t red = 250;
-        auto prop = make_widget([&red](nk::context_ref ctx) { return nk::property(ctx, "#R", red, 0, 255, 10); });
+        auto prop = make_widget([&red](nkx::context_ref ctx) { return nkx::property(ctx, "#R", red, 0, 255, 10); });
         CHECK(prop.click(0.98f).changed);
         CHECK(red == 255); // clamped to the range, within the byte
 
         unsigned turns = 3;
-        auto knob = make_widget([&turns](nk::context_ref ctx) { return nk::knob(ctx, turns, 0u, 10u, 1u); });
+        auto knob = make_widget([&turns](nkx::context_ref ctx) { return nkx::knob(ctx, turns, 0u, 10u, 1u); });
         CHECK_FALSE(knob.idle().changed);
         CHECK(turns == 3);
     }
 
     TEST_CASE("a value Nuklear can't represent exactly isn't rewritten when nothing changed") {
         double precise = 0.1234567890123;           // not a float
-        auto w = make_widget([&precise](nk::context_ref ctx) { return nk::slider(ctx, precise, 0.0, 1.0, 0.1); });
+        auto w = make_widget([&precise](nkx::context_ref ctx) { return nkx::slider(ctx, precise, 0.0, 1.0, 0.1); });
         CHECK_FALSE(w.idle().changed);
         CHECK(precise == 0.1234567890123);         // exactly the same double
     }
 
     // =========================================================================
-    // nk::slider
+    // nkx::slider
     // =========================================================================
 
     TEST_CASE("a slider without input doesn't change") {
         float volume = 40.0f;
-        auto w = make_widget([&volume](nk::context_ref ctx) { return nk::slider(ctx, volume, 0, 100, 1); });
+        auto w = make_widget([&volume](nkx::context_ref ctx) { return nkx::slider(ctx, volume, 0, 100, 1); });
         const auto r = w.idle();
         CHECK_FALSE(r.changed);
         CHECK(volume == doctest::Approx(40.0f));
@@ -75,7 +75,7 @@ TEST_SUITE("nuklearpp_value") {
 
     TEST_CASE("dragging a slider's thumb moves the value, within the range") {
         int value = 50;
-        auto w = make_widget([&value](nk::context_ref ctx) { return nk::slider(ctx, value, 0, 100, 1); });
+        auto w = make_widget([&value](nkx::context_ref ctx) { return nkx::slider(ctx, value, 0, 100, 1); });
         // the thumb sits in the middle for 50; a press elsewhere on the bar does nothing in Nuklear
         CHECK_FALSE(w.press(0.95f).changed);
         (void)w.release(0.95f);
@@ -91,17 +91,17 @@ TEST_SUITE("nuklearpp_value") {
     }
 
     // =========================================================================
-    // nk::knob
+    // nkx::knob
     // =========================================================================
 
     TEST_CASE("a knob without input doesn't change, with any options") {
         float angle = 90.0f;
         frames f;
-        nk::widget_result r;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 60, 2) {
-                r = nk::knob(ctx, angle, 0, 360, 1);
-                (void)nk::knob(ctx, {.zero = nk::heading::down, .dead_zone = 60.0f}, angle, 0, 360, 1);
+        nkx::widget_result r;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 60, 2) {
+                r = nkx::knob(ctx, angle, 0, 360, 1);
+                (void)nkx::knob(ctx, {.zero = nkx::heading::down, .dead_zone = 60.0f}, angle, 0, 360, 1);
             }
         });
         CHECK_FALSE(r.changed);
@@ -109,12 +109,12 @@ TEST_SUITE("nuklearpp_value") {
     }
 
     // =========================================================================
-    // nk::property
+    // nkx::property
     // =========================================================================
 
     TEST_CASE("a property shows its name, and its right arrow adds a step") {
         int width = 10;
-        auto w = make_widget([&width](nk::context_ref ctx) { return nk::property(ctx, "Width", width, 0, 100, 5); });
+        auto w = make_widget([&width](nkx::context_ref ctx) { return nkx::property(ctx, "Width", width, 0, 100, 5); });
         CHECK(w.f.drew("Width"));
         const auto clicked = w.click(0.98f); // the increment arrow sits at the right end
         CHECK(clicked.changed);
@@ -124,11 +124,11 @@ TEST_SUITE("nuklearpp_value") {
     TEST_CASE("Nuklear's '#' names: '#' isn't shown, '##' hides the label") {
         double value = 1.5;
         frames f;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 3) {
-                (void)nk::property(ctx, "#Step", value, 0.0, 10.0, 0.5);
-                (void)nk::property(ctx, "#Step", value, 0.0, 10.0, 0.5); // the same name may repeat
-                (void)nk::property(ctx, std::string("##Hidden"), value, 0.0, 10.0, 0.5);
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 3) {
+                (void)nkx::property(ctx, "#Step", value, 0.0, 10.0, 0.5);
+                (void)nkx::property(ctx, "#Step", value, 0.0, 10.0, 0.5); // the same name may repeat
+                (void)nkx::property(ctx, std::string("##Hidden"), value, 0.0, 10.0, 0.5);
             }
         });
         CHECK(f.drew("Step"));
@@ -138,21 +138,21 @@ TEST_SUITE("nuklearpp_value") {
     }
 
     // =========================================================================
-    // nk::progress
+    // nkx::progress
     // =========================================================================
 
     TEST_CASE("a display progress bar ignores clicks and accepts any integer, even a temporary") {
         std::size_t done = 30;
-        auto w = make_widget([&done](nk::context_ref ctx) { return nk::progress(ctx, done, 100); });
+        auto w = make_widget([&done](nkx::context_ref ctx) { return nkx::progress(ctx, done, 100); });
         CHECK_FALSE(w.click(0.9f).changed);
         CHECK(done == 30);
 
         frames f;
         const int fixed = 3;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 30, 2) {
-                (void)nk::progress(ctx, fixed, 10);
-                (void)nk::progress(ctx, std::uint8_t{7}, 10);
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 2) {
+                (void)nkx::progress(ctx, fixed, 10);
+                (void)nkx::progress(ctx, std::uint8_t{7}, 10);
             }
         });
         CHECK(true);
@@ -160,8 +160,8 @@ TEST_SUITE("nuklearpp_value") {
 
     TEST_CASE("an editable progress bar follows the mouse") {
         int level = 10;
-        auto w = make_widget([&level](nk::context_ref ctx) {
-            return nk::progress(ctx, {.editable = true}, level, 100);
+        auto w = make_widget([&level](nkx::context_ref ctx) {
+            return nkx::progress(ctx, {.editable = true}, level, 100);
         });
         const auto pressed = w.press(0.8f);
         (void)w.release(0.8f);

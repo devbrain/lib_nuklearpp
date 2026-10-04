@@ -33,13 +33,13 @@
 
 
 
-namespace nk {
+namespace nkx {
 
     /**
      * @brief Get nuklearpp wrapper library version string
      */
     [[nodiscard]] NUKLEARPP_EXPORT std::string_view version() noexcept;
 
-} // namespace nk
+} // namespace nkx
 
 

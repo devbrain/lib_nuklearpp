@@ -1,6 +1,6 @@
 /**
  * @file test_tree.cc
- * @brief Unit tests for nk::tree, nk::tree_state, nk::tree_element and their macros
+ * @brief Unit tests for nkx::tree, nkx::tree_state, nkx::tree_element and their macros
  */
 
 #include <doctest/doctest.h>
@@ -34,13 +34,13 @@ namespace {
 TEST_SUITE("nuklearpp_tree") {
 
     TEST_CASE("tree ids accept any integer, and fold wide ones") {
-        static_assert(std::is_convertible_v<int, nk::tree_id>);
-        static_assert(std::is_convertible_v<std::size_t, nk::tree_id>);
-        static_assert(std::is_convertible_v<std::uint8_t, nk::tree_id>);
-        static_assert(!std::is_convertible_v<bool, nk::tree_id>);
-        static_assert(nk::tree_id(7).seed() == 7);
-        static_assert(nk::tree_id(std::uint64_t{1} << 32).seed() != nk::tree_id(0).seed());
-        constexpr nk::tree_options options{.open = true, .id = std::size_t{3}};
+        static_assert(std::is_convertible_v<int, nkx::tree_id>);
+        static_assert(std::is_convertible_v<std::size_t, nkx::tree_id>);
+        static_assert(std::is_convertible_v<std::uint8_t, nkx::tree_id>);
+        static_assert(!std::is_convertible_v<bool, nkx::tree_id>);
+        static_assert(nkx::tree_id(7).seed() == 7);
+        static_assert(nkx::tree_id(std::uint64_t{1} << 32).seed() != nkx::tree_id(0).seed());
+        constexpr nkx::tree_options options{.open = true, .id = std::size_t{3}};
         static_assert(options.id.seed() == 3);
         CHECK(true);
     }
@@ -48,8 +48,8 @@ TEST_SUITE("nuklearpp_tree") {
     TEST_CASE("a tree starts closed: the header is drawn, the content isn't run") {
         frames f;
         bool content = false;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_tree(ctx, nk::tree_kind::tab, "Widgets ", 2) {
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_tree(ctx, nkx::tree_kind::tab, "Widgets ", 2) {
                 content = true;
             }
         });
@@ -60,10 +60,10 @@ TEST_SUITE("nuklearpp_tree") {
     TEST_CASE("open = true opens it the first time; clicking the header closes and reopens it") {
         frames f;
         int runs = 0;
-        auto body = [&](nk::context_ref ctx) {
-            nk_tree(ctx, nk::tree_kind::tab, {.open = true}, "Section") {
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_tree(ctx, nkx::tree_kind::tab, {.open = true}, "Section") {
                 ++runs;
-                nk_row(ctx, 20, 1) { nk::label(ctx, "inside"); }
+                nkx_row(ctx, 20, 1) { nkx::label(ctx, "inside"); }
             }
         };
         f.run(no_input, body);
@@ -87,15 +87,15 @@ TEST_SUITE("nuklearpp_tree") {
         float inside = 0.0f;
         float nested = 0.0f;
         float after = 0.0f;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_row(ctx, 20, 1) { outside = nk::next_widget_bounds(ctx).x; nk::label(ctx, "a"); }
-            nk_tree(ctx, nk::tree_kind::tab, {.open = true}, "Outer") {
-                nk_row(ctx, 20, 1) { inside = nk::next_widget_bounds(ctx).x; nk::label(ctx, "b"); }
-                nk_tree(ctx, nk::tree_kind::node, {.open = true}, "Inner") {
-                    nk_row(ctx, 20, 1) { nested = nk::next_widget_bounds(ctx).x; nk::label(ctx, "c"); }
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 20, 1) { outside = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "a"); }
+            nkx_tree(ctx, nkx::tree_kind::tab, {.open = true}, "Outer") {
+                nkx_row(ctx, 20, 1) { inside = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "b"); }
+                nkx_tree(ctx, nkx::tree_kind::node, {.open = true}, "Inner") {
+                    nkx_row(ctx, 20, 1) { nested = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "c"); }
                 }
             }
-            nk_row(ctx, 20, 1) { after = nk::next_widget_bounds(ctx).x; nk::label(ctx, "d"); }
+            nkx_row(ctx, 20, 1) { after = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "d"); }
         });
         CHECK(inside > outside);
         CHECK(nested > inside);
@@ -106,13 +106,13 @@ TEST_SUITE("nuklearpp_tree") {
         frames f;
         int with_ids = 0;
         int without_ids = 0;
-        f.run(no_input, [&](nk::context_ref ctx) {
+        f.run(no_input, [&](nkx::context_ref ctx) {
             for (int i = 0; i < 2; ++i) {
-                nk_tree(ctx, nk::tree_kind::node, {.open = i == 0, .id = i}, "Item ", i) { ++with_ids; }
+                nkx_tree(ctx, nkx::tree_kind::node, {.open = i == 0, .id = i}, "Item ", i) { ++with_ids; }
             }
             for (int i = 0; i < 2; ++i) {
                 // same source line, no id: the second tree finds the state the first one created (open)
-                nk_tree(ctx, nk::tree_kind::node, {.open = i == 0}, "Shared ", i) { ++without_ids; }
+                nkx_tree(ctx, nkx::tree_kind::node, {.open = i == 0}, "Shared ", i) { ++without_ids; }
             }
         });
         CHECK(with_ids == 1);
@@ -123,8 +123,8 @@ TEST_SUITE("nuklearpp_tree") {
         frames f;
         bool open = false;
         int runs = 0;
-        auto body = [&](nk::context_ref ctx) {
-            nk_tree_state(ctx, nk::tree_kind::tab, open, "Mine") { ++runs; }
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_tree_state(ctx, nkx::tree_kind::tab, open, "Mine") { ++runs; }
         };
         f.run(no_input, body);
         CHECK(runs == 0);
@@ -137,12 +137,12 @@ TEST_SUITE("nuklearpp_tree") {
         CHECK_FALSE(open); // closed by the user
     }
 
-    TEST_CASE("tree_element passes its selection through, and keys its state like nk::tree") {
+    TEST_CASE("tree_element passes its selection through, and keys its state like nkx::tree") {
         frames f;
         bool selected = true;
         int runs = 0;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            nk_tree_element(ctx, nk::tree_kind::node, {.open = true}, selected, "main.cc") { ++runs; }
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_tree_element(ctx, nkx::tree_kind::node, {.open = true}, selected, "main.cc") { ++runs; }
         });
         CHECK(selected);
         CHECK(runs == 1);
@@ -152,8 +152,8 @@ TEST_SUITE("nuklearpp_tree") {
     TEST_CASE("the class works without the macro, with an explicit key") {
         frames f;
         bool content = false;
-        f.run(no_input, [&](nk::context_ref ctx) {
-            if (nk::tree t(ctx, nk::tree_site{"settings"}, nk::tree_kind::tab, {.open = true}, "Settings"); t) {
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            if (nkx::tree t(ctx, nkx::tree_site{"settings"}, nkx::tree_kind::tab, {.open = true}, "Settings"); t) {
                 content = true;
             }
         });

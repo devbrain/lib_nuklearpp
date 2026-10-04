@@ -6,22 +6,22 @@ v4.13.3), with an optional SDL3 backend, built with [neutrino-cmake](https://git
 ```cpp
 #include <nuklearpp/nuklearpp.hh>
 
-void draw(nk::context_ref ctx, App& app) {
-    if (auto win = nk::window(ctx, "Settings", nk_rect(50, 50, 360, 300),
-                              nk::window_flags::title | nk::window_flags::border | nk::window_flags::movable)) {
-        nk_row(ctx, 25, nk::px(80), nk::fill, nk::px(50)) {           // label | slider fills | value
-            nk::label(ctx, "Volume");
-            nk::slider(ctx, app.volume, 0, 100, 1);
-            nk::label(ctx, {.align = nk::align::right}, nk::fixed(app.volume, 0));
+void draw(nkx::context_ref ctx, App& app) {
+    nkx_window(ctx, "Settings", nk_rect(50, 50, 360, 300),
+               nkx::window_flags::title | nkx::window_flags::border | nkx::window_flags::movable) {
+        nkx_row(ctx, 25, nkx::px(80), nkx::fill, nkx::px(50)) {           // label | slider fills | value
+            nkx::label(ctx, "Volume");
+            nkx::slider(ctx, app.volume, 0, 100, 1);
+            nkx::label(ctx, {.align = nkx::align::right}, nkx::fixed(app.volume, 0));
         }
-        nk_row(ctx, 25, 2) {
-            nk::checkbox(ctx, app.mute, "Mute");
-            nk::combo(ctx, app.device, app.device_names);
+        nkx_row(ctx, 25, 2) {
+            nkx::checkbox(ctx, app.mute, "Mute");
+            nkx::combo(ctx, app.device, app.device_names);
         }
-        nk_row(ctx, 30, 2) {
-            if (nk::button(ctx, "Apply")) app.apply();
-            if (const auto reset = nk::button(ctx, "Reset"); reset) app.reset();
-            else if (reset.hovered) nk::tooltip(ctx, "Restore the defaults");
+        nkx_row(ctx, 30, 2) {
+            if (nkx::button(ctx, "Apply")) app.apply();
+            if (const auto reset = nkx::button(ctx, "Reset"); reset) app.reset();
+            else if (reset.hovered) nkx::tooltip(ctx, "Restore the defaults");
         }
     }
 }
@@ -29,20 +29,25 @@ void draw(nk::context_ref ctx, App& app) {
 
 ## Principles
 
-- **A wrapper, not a replacement.** `nk::context_ref` wraps an `nk_context*`; `ctx.native()` gives it back, so raw
+- **Two prefixes, two layers.** `nk_` (functions, `struct nk_rect`, `nk_color`, ...) is Nuklear's C API, used as it is.
+  `nkx::` is the wrapper, and `nkx_` its block macros: every scope is a class `nkx::x`, and `nkx_x(...) { }` is its
+  block form, e.g. `nkx_row(ctx, 25, 2) { ... }` for `nkx::row`. Name the object only to call its methods
+  (`if (auto win = nkx::window(...)) win.content_region();`), or ask from inside the block:
+  `nkx::current_window(ctx)`, `nkx::current_space(ctx)`. The one exception is `nkx::list_view`, a loop over rows:
+  `for (auto i : nkx::list_view(...))`.
+- **A wrapper, not a replacement.** `nkx::context_ref` wraps an `nk_context*`; `ctx.native()` gives it back, so raw
   `nk_*` calls mix freely with the wrapper.
-- **Scopes are RAII.** Windows, rows, groups, trees, menus, popups and combos end themselves, on every path. Each has a
-  macro form that reads like a block: `nk_row(ctx, 25, 2) { ... }`. Scopes that open conditionally (groups, trees,
-  menus, popups) use an inverted `if`, so an `else` written after the block is a compile error instead of silently
+- **Scopes are RAII.** Windows, rows, groups, trees, menus, popups and combos end themselves, on every path. Scopes
+  that open conditionally (windows, groups, trees, menus, popups) use an inverted `if` in their block form, so an `else` written after the block is a compile error instead of silently
   binding to the hidden `if`. The macros nest freely, even on one source line.
-- **Types instead of C idioms.** Typed flags (`nk::flags<E>`), typed widths (`nk::px`, `nk::ratio`, `nk::fill`), any
+- **Types instead of C idioms.** Typed flags (`nkx::flags<E>`), typed widths (`nkx::px`, `nkx::ratio`, `nkx::fill`), any
   string type, any color type, any range; any rect, size or point type (or `{x, y, w, h}` in place) wherever a
   rectangle, size or position is taken; values by reference (`bool&`, `T&`, `std::string&`). Results are small
-  structs: `if (nk::button(...))` tests a click, `if (nk::slider(...))` a change, and both also report hover state and
+  structs: `if (nkx::button(...))` tests a click, `if (nkx::slider(...))` a change, and both also report hover state and
   the widget's bounds.
 - **Text without per-frame allocation.** Several arguments are joined like `std::cout << a << b` (numbers, `bool`,
   `optional`, containers, wide strings as UTF-8, via [failsafe](https://github.com/devbrain/failsafe)'s formatting)
-  into a reused buffer; `nk::fixed(value, digits)` fixes float precision.
+  into a reused buffer; `nkx::fixed(value, digits)` fixes float precision.
 - **Nuklear's traps handled.** E.g. groups ended twice after a close, a slider reporting "hovered" while dragged,
   `nk_layout_ratio_from_pixel` dividing by the window's position, popups reappearing after `nk_popup_close`, hidden windows dropped from the window list, text fields that report hover only while focused, column
   charts that only work from a zero baseline. Where Nuklear can't be fixed from outside, the doc comments say so.
@@ -55,29 +60,29 @@ void draw(nk::context_ref ctx, App& app) {
 
 | Header | Contents |
 |---|---|
-| `context.hh` | `nk::context_ref` |
-| `window.hh` | `nk::window` scope (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the current window (`bounds()`, `content_region()`, `scroll()`, ...), `nk::find_window`, `nk::set_window_bounds` / `_position` / `_size`, `nk::focus_window`, `nk::collapse_window` |
-| `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`, also computed at run time as a `std::span`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group` (and `nk::group_scroll` / `nk::set_group_scroll` by name), `nk::list_view` (builds only the visible rows, `for (auto i : nk::list_view(...))`), `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
-| `label.hh` | `nk::label`, `nk::label_wrap`, `nk::align`; labels return their bounds and hover state |
-| `button.hh` | `nk::button` (text, symbol, symbol + text; repeat; per-button trigger), `nk::color_button` |
-| `toggle.hh` | `nk::checkbox` (a `bool` or one bit of `nk::flags`), `nk::radio`, `nk::selectable` (on/off or single selection, optionally with a symbol) |
-| `value.hh` | `nk::slider`, `nk::knob`, `nk::property` (any number type), `nk::progress` |
-| `edit.hh` | `nk::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nk::text_editor` (undo/redo); flags, filters, password fields |
-| `combo.hh` | `nk::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum), `nk_dropdown` (any content) |
-| `tree.hh` | `nk_tree`, `nk_tree_state` (your `bool`), `nk_tree_element` (selectable title), also declared without the macro (`if (auto t = nk::tree(ctx, kind, "Title"))`); an image may precede the title |
-| `menu.hh` | `nk_menubar`, `nk_menu`, `nk::menu_item`, `nk::menu_close` |
-| `popup.hh` | `nk_popup` (driven by your `bool`, scrollable from code), `nk_context_menu`, `nk::tooltip`, `nk_tooltip_panel` |
-| `chart.hh` | `nk::chart` with `nk::lines` / `nk::columns` from data or a function; reports the hovered and clicked point |
-| `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
-| `canvas.hh` | `nk::canvas` (shapes, text, images, clipping in local coordinates), `nk::custom_widget` (a cell for your own drawing, with hover, click and drag) |
-| `rule.hh` | `nk::rule` (a horizontal separator) |
-| `input.hh` | `nk::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nk::wants_mouse` / `nk::wants_keyboard`, `nk::clicked` (right, middle and double clicks on a widget, from its result) |
-| `cursor.hh` | `nk::load_cursor`, `nk::show_cursor` (Nuklear-drawn cursors), `nk::wanted_cursor` (what Nuklear asks for) |
-| `image.hh` | `nk::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
-| `theme.hh` | `nk::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nk::theme_colors`, `nk::color_table` / `nk::style_color`, `nk::set_style_colors` (custom themes) |
-| `style.hh` | `nk::style(ctx)`, style items (`nk::item`), `nk_style_override` / `nk::style_scope` (temporary changes), `nk_disabled` |
+| `context.hh` | `nkx::context_ref` |
+| `window.hh` | `nkx_window` / `nkx::window` (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the window being built (`bounds()`, `content_region()`, `scroll()`, ... on the scope or `nkx::current_window(ctx)`), `nkx::find_window`, `nkx::set_window_bounds` / `_position` / `_size`, `nkx::focus_window`, `nkx::collapse_window` |
+| `layout.hh` | `nkx_row` (a column count, fixed widths, or a column list such as `nkx::px(80), nkx::fill, nkx::ratio(.25f)`, also computed at run time as a `std::span`), `nkx_width` (per-widget widths), `nkx_grid` (repeating rows), `nkx_group` (and `nkx::group_scroll` / `nkx::set_group_scroll` by name), `nkx::list_view` (builds only the visible rows, `for (auto i : nkx::list_view(...))`), `nkx_space` / `nkx_at` (absolute placement; `nkx::current_space(ctx)` inside), `nkx::spacing`, `nkx_min_row_height`, `nkx::next_widget_bounds` |
+| `label.hh` | `nkx::label`, `nkx::label_wrap`, `nkx::align`; labels return their bounds and hover state |
+| `button.hh` | `nkx::button` (text, symbol, symbol + text; repeat; per-button trigger), `nkx::color_button` |
+| `toggle.hh` | `nkx::checkbox` (a `bool` or one bit of `nkx::flags`), `nkx::radio`, `nkx::selectable` (on/off or single selection, optionally with a symbol) |
+| `value.hh` | `nkx::slider`, `nkx::knob`, `nkx::property` (any number type), `nkx::progress` |
+| `edit.hh` | `nkx::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nkx::text_editor` (undo/redo); flags, filters, password fields |
+| `combo.hh` | `nkx::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum), `nkx_dropdown` (any content) |
+| `tree.hh` | `nkx_tree`, `nkx_tree_state` (your `bool`), `nkx_tree_element` (selectable title), also declared without the macro (`if (auto t = nkx::tree(ctx, kind, "Title"))`); an image may precede the title |
+| `menu.hh` | `nkx_menubar`, `nkx_menu`, `nkx::menu_item`, `nkx::menu_close` |
+| `popup.hh` | `nkx_popup` (driven by your `bool`, scrollable from code), `nkx_context_menu`, `nkx::tooltip`, `nkx_tooltip_panel` |
+| `chart.hh` | `nkx::chart` with `nkx::lines` / `nkx::columns` from data or a function; reports the hovered and clicked point |
+| `color_picker.hh` | `nkx::color_picker` for any color type with writable channels |
+| `canvas.hh` | `nkx::canvas` (shapes, text, images, clipping in local coordinates), `nkx::custom_widget` (a cell for your own drawing, with hover, click and drag) |
+| `rule.hh` | `nkx::rule` (a horizontal separator) |
+| `input.hh` | `nkx::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nkx::wants_mouse` / `nkx::wants_keyboard`, `nkx::clicked` (right, middle and double clicks on a widget, from its result) |
+| `cursor.hh` | `nkx::load_cursor`, `nkx::show_cursor` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
+| `image.hh` | `nkx::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
+| `theme.hh` | `nkx::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nkx::theme_colors`, `nkx::color_table` / `nkx::style_color`, `nkx::set_style_colors` (custom themes) |
+| `style.hh` | `nkx::style(ctx)`, style items (`nkx::item`), `nkx_style_override` / `nkx::style_scope` (temporary changes), `nkx_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
-| `backend/sdl3.hh` | The SDL3 renderer backend (separate target); `nk::sdl3::texture` loads BMP/PNG files or pixels into textures and makes images, sub-images and nine-slices of them; `nk::sdl3::system_cursors` shows the system cursor Nuklear asks for |
+| `backend/sdl3.hh` | The SDL3 renderer backend (separate target); `nkx::sdl3::texture` loads BMP/PNG files or pixels into textures and makes images, sub-images and nine-slices of them; `nkx::sdl3::system_cursors` shows the system cursor Nuklear asks for |
 
 `nuklearpp.hh` includes everything except the backend.
 
@@ -86,7 +91,7 @@ void draw(nk::context_ref ctx, App& app) {
 Nuklear identifies stateful widgets in three ways; the doc comment of each wrapper says which applies:
 
 - **By name** (unique within the window, stable between frames): windows, groups, menus, popups, properties.
-- **By source line:** `nk_tree` / `nk_tree_element`; trees in a loop need `{.id = i}`.
+- **By source line:** `nkx_tree` / `nkx_tree_element`; trees in a loop need `{.id = i}`.
 - **By order in the window:** combos, dropdowns, context menus, text fields; call them every frame in the same order.
 
 A window shows one popup at a time (menus, combos, context menus, tooltips and popups share it), and one text field
@@ -104,7 +109,7 @@ Dependencies (Nuklear, SDL3, failsafe, expected, doctest, neutrino-cmake) are fe
 | Option | Default | Meaning |
 |---|---|---|
 | `NUKLEARPP_BUILD_SDL3_BACKEND` | `ON` | Build the `nuklearpp_sdl3` backend target (`nuklearpp::sdl3`). The core `nuklearpp` target never depends on SDL3. |
-| `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE` | `ON` | Buttons and other clickable widgets fire on mouse release after a press over them, like most desktop toolkits. `OFF` makes them fire on press. Single buttons can still choose with `{.trigger = nk::trigger::press}`. |
+| `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE` | `ON` | Buttons and other clickable widgets fire on mouse release after a press over them, like most desktop toolkits. `OFF` makes them fire on press. Single buttons can still choose with `{.trigger = nkx::trigger::press}`. |
 | `NEUTRINO_NUKLEARPP_BUILD_EXAMPLES` | `ON` at top level | Build the examples. |
 | `NEUTRINO_NUKLEARPP_BUILD_TESTS` | `ON` at top level | Build the tests. |
 

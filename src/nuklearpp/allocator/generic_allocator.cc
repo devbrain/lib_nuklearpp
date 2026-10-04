@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <nuklearpp/allocator/generic_allocator.hh>
 
-namespace nk {
+namespace nkx {
     namespace {
         // Hidden header to track allocation size, strictly aligned
         struct alignas(std::max_align_t) Header {

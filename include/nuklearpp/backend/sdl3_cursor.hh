@@ -2,7 +2,7 @@
 
 /**
  * @file sdl3_cursor.hh
- * @brief nk::sdl3::system_cursors: the system cursor Nuklear asks for (I-beam over text fields, move, resize)
+ * @brief nkx::sdl3::system_cursors: the system cursor Nuklear asks for (I-beam over text fields, move, resize)
  */
 
 #include <array>
@@ -13,19 +13,19 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/cursor.hh>
 
-namespace nk::sdl3 {
+namespace nkx::sdl3 {
     /**
      * @brief Shows the system cursor Nuklear asks for: an I-beam over text fields, a move cursor while a window is
      * dragged, a resize cursor over a resize corner, the default arrow otherwise.
      *
      * @code
-     * auto cursors = std::make_unique<nk::sdl3::system_cursors>(ctx);   // after nk_sdl_init
+     * auto cursors = std::make_unique<nkx::sdl3::system_cursors>(ctx);   // after nk_sdl_init
      * // each frame, after building the UI and before nk_sdl_render:
      * cursors->apply(ctx);
      * @endcode
      *
-     * It loads placeholder cursors into the context so nk::wanted_cursor can tell the requests apart (Nuklear never
-     * draws them unless nk::show_cursor is turned on). The context keeps pointers to them, so the object can't be
+     * It loads placeholder cursors into the context so nkx::wanted_cursor can tell the requests apart (Nuklear never
+     * draws them unless nkx::show_cursor is turned on). The context keeps pointers to them, so the object can't be
      * moved, and must outlive the context's use or be destroyed first (which unloads them).
      */
     class system_cursors {
@@ -55,7 +55,7 @@ namespace nk::sdl3 {
             system_cursors(const system_cursors&) = delete;
             system_cursors& operator=(const system_cursors&) = delete;
 
-            /// Sets the system cursor for nk::wanted_cursor (only when it changed)
+            /// Sets the system cursor for nkx::wanted_cursor (only when it changed)
             void apply(context_ref ctx) {
                 const cursor wanted = wanted_cursor(ctx);
                 if (m_current_set && wanted == m_current) {
