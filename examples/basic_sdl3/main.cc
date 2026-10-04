@@ -11,6 +11,7 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/button.hh>
+#include <nuklearpp/value.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
 #include <memory>
@@ -59,7 +60,7 @@ static bool draw_ui(nk::context_ref ctx, AppState& app) {
 
         // The slider fills the line; its value gets a fixed 110 px column on the right
         nk_row(ctx, 25, nk::fill, nk::px(110)) {
-            nk_slider_float(ctx, 0.0f, &app.slider_value, 100.0f, 1.0f);
+            nk::slider(ctx, app.slider_value, 0, 100, 1);
             nk::label(ctx, {.align = nk::align::right}, "Slider: ", nk::fixed(app.slider_value, 1));
         }
 

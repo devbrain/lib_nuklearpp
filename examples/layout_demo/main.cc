@@ -13,6 +13,8 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/button.hh>
+#include <nuklearpp/toggle.hh>
+#include <nuklearpp/value.hh>
 #include <nuklearpp/style.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
@@ -43,7 +45,7 @@ namespace {
         float volume{40.0f};
 
         // "Groups"
-        int selected{0};
+        std::size_t selected{0};
         nk_scroll log_scroll{};    // a scrolled group's position lives here, so it must outlive the frame
         std::vector<std::string> log_lines{"Started", "Loaded settings", "Ready"};
 
@@ -61,7 +63,7 @@ namespace {
         struct nk_vec2 mouse_in_space{0, 0};
 
         // "Style"
-        nk_bool can_save{nk_true};
+        bool can_save{true};
         struct nk_color accent{255, 200, 90, 255}; ///< heading color, chosen to suit the skin
     };
 
@@ -89,7 +91,7 @@ namespace {
     // =========================================================================
 
     void rows_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Rows & widths", nk_rect(10, 10, 430, 780), window_style)) {
+        if (auto win = nk::window(ctx, "Rows & widths", nk_rect(10, 10, 430, 780), window_style); win) {
             heading(ctx, app, "nk_row(ctx, 25, 3): equal columns");
             nk_row(ctx, 25, 3) {
                 (void)nk::button(ctx, "One");
@@ -120,7 +122,7 @@ namespace {
             heading(ctx, app, "Column list: px(70) | fill | px(50)");
             nk_row(ctx, 25, nk::px(70), nk::fill, nk::px(50)) {
                 nk::label(ctx, "Volume");
-                nk_slider_float(ctx, 0.0f, &app.volume, 100.0f, 1.0f);
+                nk::slider(ctx, app.volume, 0, 100, 1);
                 nk::label(ctx, {.align = nk::align::right}, nk::fixed(app.volume, 0));
             }
 
@@ -179,24 +181,20 @@ namespace {
     // =========================================================================
 
     void groups_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Groups", nk_rect(450, 10, 400, 450), window_style)) {
+        if (auto win = nk::window(ctx, "Groups", nk_rect(450, 10, 400, 450), window_style); win) {
             heading(ctx, app, "Sidebar and content: two groups in one row");
             nk_row(ctx, 150, nk::px(110), nk::fill) {
                 nk_group(ctx, "sidebar", nk::group_flags::border) {
                     for (std::size_t i = 0; i < sections.size(); ++i) {
                         nk_row(ctx, 22, 1) {
-                            nk_bool is_selected = app.selected == static_cast<int>(i) ? nk_true : nk_false;
-                            if (nk_selectable_label(ctx, sections[i], NK_TEXT_LEFT, &is_selected) && is_selected) {
-                                app.selected = static_cast<int>(i);
-                            }
+                            nk::selectable(ctx, app.selected, i, sections[i]);
                         }
                     }
                 }
                 // Titled group: "content" keeps the scroll state, the title follows the selection
-                const auto selected = static_cast<std::size_t>(app.selected);
-                nk_group(ctx, "content", sections[selected], nk::group_flags::border | nk::group_flags::title) {
+                nk_group(ctx, "content", sections[app.selected], nk::group_flags::border | nk::group_flags::title) {
                     nk_row(ctx, 60, 1) {
-                        nk::label_wrap(ctx, section_texts[selected]);
+                        nk::label_wrap(ctx, section_texts[app.selected]);
                     }
                 }
             }
@@ -235,7 +233,7 @@ namespace {
     // =========================================================================
 
     void cards_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Cards", nk_rect(450, 470, 400, 320), window_style)) {
+        if (auto win = nk::window(ctx, "Cards", nk_rect(450, 470, 400, 320), window_style); win) {
             heading(ctx, app, "A grid of groups: 2 rows of 3 cells");
             for (std::size_t r = 0; r < 2; ++r) {
                 nk_row(ctx, 120, 3) {
@@ -248,7 +246,7 @@ namespace {
                                 nk::label(ctx, app.progress[i], "%");
                             }
                             nk_row(ctx, 18, 1) {
-                                nk_progress(ctx, &app.progress[i], 100, nk_true);
+                                nk::progress(ctx, {.editable = true}, app.progress[i], 100);
                             }
                         }
                     }
@@ -262,7 +260,7 @@ namespace {
     // =========================================================================
 
     void space_window(nk::context_ref ctx, AppState& app) {
-        if (auto win = nk::window(ctx, "Layout space", nk_rect(860, 10, 410, 470), window_style)) {
+        if (auto win = nk::window(ctx, "Layout space", nk_rect(860, 10, 410, 470), window_style); win) {
             heading(ctx, app, "Drag the nodes by their title bar");
             {
                 nk::space space(ctx, 340);
@@ -415,7 +413,7 @@ namespace {
         frame.set(nk::style(ctx).window.border_color, nk_rgb(255, 200, 90))
              .set(nk::style(ctx).window.border, 2.0f);
 
-        if (auto win = nk::window(ctx, "Style", nk_rect(860, 490, 410, 300), window_style)) {
+        if (auto win = nk::window(ctx, "Style", nk_rect(860, 490, 410, 300), window_style); win) {
             heading(ctx, app, "Skin: written once, lasts until changed");
             nk_row(ctx, 25, 2) {
                 if (nk::button(ctx, "Retro skin")) {
@@ -455,7 +453,7 @@ namespace {
 
             heading(ctx, app, "nk_disabled(ctx, !can_save)");
             nk_row(ctx, 25, nk::fill, nk::px(90)) {
-                nk_checkbox_label(ctx, "Allow saving", &app.can_save);
+                nk::checkbox(ctx, app.can_save, "Allow saving");
                 nk_disabled(ctx, !app.can_save) {
                     (void)nk::button(ctx, "Save");
                 }

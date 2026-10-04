@@ -1,0 +1,162 @@
+/**
+ * @file test_tree.cc
+ * @brief Unit tests for nk::tree, nk::tree_state, nk::tree_element and their macros
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/tree.hh>
+
+#include "widget_frames.hh"
+
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+
+using test_support::frames;
+using test_support::no_input;
+
+namespace {
+    // A full click at a point: press in one frame, release in the next
+    template<typename Body>
+    void click(frames& f, int x, int y, Body&& body) {
+        f.run([x, y](nk_context* c) {
+            nk_input_motion(c, x, y);
+            nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true);
+        }, body);
+        f.run([x, y](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false); }, body);
+    }
+
+    // The first header of a window: the first row, below the window padding
+    constexpr int header_x = 200;
+    constexpr int header_y = 12;
+}
+
+TEST_SUITE("nuklearpp_tree") {
+
+    TEST_CASE("tree ids accept any integer, and fold wide ones") {
+        static_assert(std::is_convertible_v<int, nk::tree_id>);
+        static_assert(std::is_convertible_v<std::size_t, nk::tree_id>);
+        static_assert(std::is_convertible_v<std::uint8_t, nk::tree_id>);
+        static_assert(!std::is_convertible_v<bool, nk::tree_id>);
+        static_assert(nk::tree_id(7).seed() == 7);
+        static_assert(nk::tree_id(std::uint64_t{1} << 32).seed() != nk::tree_id(0).seed());
+        constexpr nk::tree_options options{.open = true, .id = std::size_t{3}};
+        static_assert(options.id.seed() == 3);
+        CHECK(true);
+    }
+
+    TEST_CASE("a tree starts closed: the header is drawn, the content isn't run") {
+        frames f;
+        bool content = false;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_tree(ctx, nk::tree_kind::tab, "Widgets ", 2) {
+                content = true;
+            }
+        });
+        CHECK(f.drew("Widgets 2"));
+        CHECK_FALSE(content);
+    }
+
+    TEST_CASE("open = true opens it the first time; clicking the header closes and reopens it") {
+        frames f;
+        int runs = 0;
+        auto body = [&](nk::context_ref ctx) {
+            nk_tree(ctx, nk::tree_kind::tab, {.open = true}, "Section") {
+                ++runs;
+                nk_row(ctx, 20, 1) { nk::label(ctx, "inside"); }
+            }
+        };
+        f.run(no_input, body);
+        CHECK(runs == 1);
+        CHECK(f.drew("inside"));
+
+        click(f, header_x, header_y, body); // closes on release
+        runs = 0;
+        f.run(no_input, body);
+        CHECK(runs == 0);
+
+        click(f, header_x, header_y, body);
+        runs = 0;
+        f.run(no_input, body);
+        CHECK(runs == 1);
+    }
+
+    TEST_CASE("content is indented, and the indentation ends with the tree") {
+        frames f;
+        float outside = 0.0f;
+        float inside = 0.0f;
+        float nested = 0.0f;
+        float after = 0.0f;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_row(ctx, 20, 1) { outside = nk::next_widget_bounds(ctx).x; nk::label(ctx, "a"); }
+            nk_tree(ctx, nk::tree_kind::tab, {.open = true}, "Outer") {
+                nk_row(ctx, 20, 1) { inside = nk::next_widget_bounds(ctx).x; nk::label(ctx, "b"); }
+                nk_tree(ctx, nk::tree_kind::node, {.open = true}, "Inner") {
+                    nk_row(ctx, 20, 1) { nested = nk::next_widget_bounds(ctx).x; nk::label(ctx, "c"); }
+                }
+            }
+            nk_row(ctx, 20, 1) { after = nk::next_widget_bounds(ctx).x; nk::label(ctx, "d"); }
+        });
+        CHECK(inside > outside);
+        CHECK(nested > inside);
+        CHECK(after == doctest::Approx(outside));
+    }
+
+    TEST_CASE("trees in a loop share one state unless they have ids") {
+        frames f;
+        int with_ids = 0;
+        int without_ids = 0;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            for (int i = 0; i < 2; ++i) {
+                nk_tree(ctx, nk::tree_kind::node, {.open = i == 0, .id = i}, "Item ", i) { ++with_ids; }
+            }
+            for (int i = 0; i < 2; ++i) {
+                // same source line, no id: the second tree finds the state the first one created (open)
+                nk_tree(ctx, nk::tree_kind::node, {.open = i == 0}, "Shared ", i) { ++without_ids; }
+            }
+        });
+        CHECK(with_ids == 1);
+        CHECK(without_ids == 2);
+    }
+
+    TEST_CASE("tree_state: your bool decides, and clicking the header flips it") {
+        frames f;
+        bool open = false;
+        int runs = 0;
+        auto body = [&](nk::context_ref ctx) {
+            nk_tree_state(ctx, nk::tree_kind::tab, open, "Mine") { ++runs; }
+        };
+        f.run(no_input, body);
+        CHECK(runs == 0);
+
+        open = true; // opened from code
+        f.run(no_input, body);
+        CHECK(runs == 1);
+
+        click(f, header_x, header_y, body);
+        CHECK_FALSE(open); // closed by the user
+    }
+
+    TEST_CASE("tree_element passes its selection through, and keys its state like nk::tree") {
+        frames f;
+        bool selected = true;
+        int runs = 0;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_tree_element(ctx, nk::tree_kind::node, {.open = true}, selected, "main.cc") { ++runs; }
+        });
+        CHECK(selected);
+        CHECK(runs == 1);
+        CHECK(f.drew("main.cc"));
+    }
+
+    TEST_CASE("the class works without the macro, with an explicit key") {
+        frames f;
+        bool content = false;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            if (nk::tree t(ctx, nk::tree_site{"settings"}, nk::tree_kind::tab, {.open = true}, "Settings"); t) {
+                content = true;
+            }
+        });
+        CHECK(content);
+    }
+}

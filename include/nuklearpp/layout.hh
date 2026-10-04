@@ -141,6 +141,81 @@ namespace nk {
     namespace detail {
         template<typename T>
         concept column_width_like = std::convertible_to <const T&, column_width>;
+
+        /// Starts a Nuklear template row for a column list (nk::row and nk::grid): px is a static column, fill a
+        /// dynamic one, fill(min) a variable one, and ratio a static column of that fraction of the usable width
+        inline bool begin_column_list(context_ref ctx, float height, std::span <const column_width> columns) {
+            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk::row / nk::grid must be used inside a window or group");
+            DEBUG_ENFORCE(height >= 0 && "nk::row / nk::grid: height must be >= 0 (0 = automatic)");
+
+            const float usable = usable_row_width(ctx, static_cast <int>(columns.size()));
+            float ratio_sum = 0.0f;
+            nk_layout_row_template_begin(ctx.native(), height);
+            for (const column_width& column : columns) {
+                switch (column.kind) {
+                    case column_width::unit::px:
+                        DEBUG_ENFORCE(column.value > 0 && "nk::row / nk::grid: nk::px widths must be positive");
+                        nk_layout_row_template_push_static(ctx.native(), column.value);
+                        break;
+                    case column_width::unit::ratio:
+                        DEBUG_ENFORCE(column.value > 0 && column.value <= 1 &&
+                                      "nk::row / nk::grid: nk::ratio must be in (0, 1]");
+                        ratio_sum += column.value;
+                        nk_layout_row_template_push_static(ctx.native(), usable > 0.0f ? column.value * usable : 0.0f);
+                        break;
+                    case column_width::unit::fill:
+                        DEBUG_ENFORCE(column.value >= 0 && "nk::row / nk::grid: nk::fill minimum must not be negative");
+                        DEBUG_ENFORCE((column.value <= 0 || column.value > 1) &&
+                            "nk::row / nk::grid: nk::fill minimum must be > 1 pixel (Nuklear treats smaller ones as plain fill)");
+                        if (column.value > 0) {
+                            nk_layout_row_template_push_variable(ctx.native(), column.value);
+                        } else {
+                            nk_layout_row_template_push_dynamic(ctx.native());
+                        }
+                        break;
+                }
+            }
+            DEBUG_ENFORCE(ratio_sum <= 1.0f + ratio_epsilon && "nk::row / nk::grid: nk::ratio columns add up to more than 1");
+            nk_layout_row_template_end(ctx.native());
+            return true;
+        }
+
+        /// Ends a layout space. Nuklear leaves the row marked as a free space after nk_layout_space_end; marking it
+        /// as an ended row instead keeps in_space() accurate (widgets after it get zero size either way)
+        inline void end_space(nk_context* ctx) {
+            nk_layout_space_end(ctx);
+            nk_panel* panel = (ctx != nullptr && ctx->current != nullptr) ? ctx->current->layout : nullptr;
+            if (panel != nullptr && panel->row.type == NK_LAYOUT_STATIC_FREE) {
+                panel->row.type = NK_LAYOUT_DYNAMIC_ROW;
+                panel->row.item_width = 0.0f;
+            }
+        }
+
+        /// Ends a grid. Nuklear's repeating rows have no end, so widgets placed after it without a new layout call
+        /// would keep filling it; as after nk::row they get zero width instead
+        inline void end_grid(nk_context* ctx) {
+            nk_panel* panel = (ctx != nullptr && ctx->current != nullptr) ? ctx->current->layout : nullptr;
+            if (panel == nullptr) {
+                return;
+            }
+            switch (panel->row.type) {
+                case NK_LAYOUT_TEMPLATE:
+                    for (int i = 0; i < panel->row.columns; ++i) {
+                        panel->row.templates[i] = 0.0f;
+                    }
+                    break;
+                case NK_LAYOUT_STATIC_FIXED:
+                    panel->row.item_width = 0.0f;
+                    break;
+                case NK_LAYOUT_DYNAMIC_FIXED:
+                    // equal columns are computed from the panel width; an ended single-width row draws nothing
+                    panel->row.type = NK_LAYOUT_DYNAMIC_ROW;
+                    panel->row.item_width = 0.0f;
+                    break;
+                default: // a layout call inside the grid already replaced it
+                    break;
+            }
+        }
     }
 
     /**
@@ -232,41 +307,8 @@ namespace nk {
                 return true;
             }
 
-            /// Column lists become a Nuklear template row: px is a static column, fill a dynamic one, fill(min)
-            /// a variable one, and ratio a static column of that fraction of the usable width
             static bool init_nk_template(context_ref ctx, float height, std::span <const column_width> columns) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::row must be used inside a window or group");
-                DEBUG_ENFORCE(height >= 0 && "nk::row: height must be >= 0 (0 = automatic)");
-
-                const float usable = detail::usable_row_width(ctx, static_cast <int>(columns.size()));
-                float ratio_sum = 0.0f;
-                nk_layout_row_template_begin(ctx.native(), height);
-                for (const column_width& column : columns) {
-                    switch (column.kind) {
-                        case column_width::unit::px:
-                            DEBUG_ENFORCE(column.value > 0 && "nk::row: nk::px widths must be positive");
-                            nk_layout_row_template_push_static(ctx.native(), column.value);
-                            break;
-                        case column_width::unit::ratio:
-                            DEBUG_ENFORCE(column.value > 0 && column.value <= 1 && "nk::row: nk::ratio must be in (0, 1]");
-                            ratio_sum += column.value;
-                            nk_layout_row_template_push_static(ctx.native(), usable > 0.0f ? column.value * usable : 0.0f);
-                            break;
-                        case column_width::unit::fill:
-                            DEBUG_ENFORCE(column.value >= 0 && "nk::row: nk::fill minimum must not be negative");
-                            DEBUG_ENFORCE((column.value <= 0 || column.value > 1) &&
-                                "nk::row: nk::fill minimum must be > 1 pixel (Nuklear treats smaller ones as plain fill)");
-                            if (column.value > 0) {
-                                nk_layout_row_template_push_variable(ctx.native(), column.value);
-                            } else {
-                                nk_layout_row_template_push_dynamic(ctx.native());
-                            }
-                            break;
-                    }
-                }
-                DEBUG_ENFORCE(ratio_sum <= 1.0f + detail::ratio_epsilon && "nk::row: nk::ratio columns add up to more than 1");
-                nk_layout_row_template_end(ctx.native());
-                return true;
+                return detail::begin_column_list(ctx, height, columns);
             }
 
             float m_start_y;
@@ -360,6 +402,74 @@ namespace nk {
     };
 
     /**
+     * @brief Rows that repeat: widgets fill the columns, then wrap onto a new line with the same columns.
+     *
+     * - grid(ctx, columns)                      equal columns that share the row, automatic height
+     * - grid(ctx, height, columns)              equal columns that share the row; height 0 = automatic
+     * - grid(ctx, height, columns, item_width)  equal columns of item_width pixels
+     * - grid(ctx, [height,] column...)          one column per nk::px / nk::ratio / nk::fill, as nk::row
+     *
+     * @code
+     * nk_grid(ctx, 30, 2) { eight checkboxes }               // four lines of two
+     * nk_grid(ctx, 25, nk::px(120), nk::fill) { label; value; label; value; }
+     * @endcode
+     *
+     * Every line has the grid's height. Unlike nk::row it may wrap, so there is no overflow check, and nk::width
+     * doesn't apply (each column has a fixed width). The grid's widgets are its direct content: a row, grid or
+     * tree inside it replaces it. Widgets placed after it ends, without a new layout call, get zero width.
+     */
+    class [[nodiscard]] grid : public detail::scope_guard <detail::end_rule::always, detail::end_grid> {
+        public:
+            grid(context_ref ctx, int num_columns)
+                : grid(ctx, 0.0f, num_columns) {
+            }
+
+            grid(context_ref ctx, float item_height, int num_columns)
+                : scope_guard(ctx, init_dynamic(ctx, item_height, num_columns)) {
+            }
+
+            grid(context_ref ctx, float item_height, int num_columns, float item_width)
+                : scope_guard(ctx, init_static(ctx, item_height, num_columns, item_width)) {
+            }
+
+            template<detail::column_width_like... Columns>
+                requires (sizeof...(Columns) > 0)
+            grid(context_ref ctx, const Columns&... columns)
+                : grid(ctx, 0.0f, columns...) {
+            }
+
+            template<detail::column_width_like... Columns>
+                requires (sizeof...(Columns) > 0)
+            grid(context_ref ctx, float item_height, const Columns&... columns)
+                : scope_guard(ctx,
+                              detail::begin_column_list(ctx, item_height,
+                                                        std::array <column_width, sizeof...(Columns)>{
+                                                            static_cast <column_width>(columns)...
+                                                        })) {
+                static_assert(sizeof...(Columns) <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS,
+                              "nk::grid: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
+            }
+
+        private:
+            static bool init_dynamic(context_ref ctx, float height, int columns) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::grid must be used inside a window or group");
+                DEBUG_ENFORCE(columns > 0 && "nk::grid: columns must be positive");
+                DEBUG_ENFORCE(height >= 0 && "nk::grid: height must be >= 0 (0 = automatic)");
+                nk_layout_row_dynamic(ctx.native(), height, columns);
+                return true;
+            }
+
+            static bool init_static(context_ref ctx, float height, int columns, float item_width) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::grid must be used inside a window or group");
+                DEBUG_ENFORCE(columns > 0 && "nk::grid: columns must be positive");
+                DEBUG_ENFORCE(height > 0 && "nk::grid: height of a grid with fixed widths must be positive");
+                DEBUG_ENFORCE(item_width >= 1.0f && "nk::grid: item_width must be at least one pixel");
+                nk_layout_row_static(ctx.native(), height, static_cast <int>(item_width + 0.5f), columns);
+                return true;
+            }
+    };
+
+    /**
      * @brief Leaves `cells` cells of the current row empty.
      *
      * A skipped cell is an invisible widget: it takes the next column (or the current nk::width) and counts
@@ -445,7 +555,7 @@ namespace nk {
      * To use bounds() or the coordinate conversions, declare the scope instead of using the macro:
      * `nk::space s(ctx, 200);`. They stay valid inside groups nested in the space.
      */
-    class [[nodiscard]] space : public detail::scope_guard <detail::end_rule::always, nk_layout_space_end> {
+    class [[nodiscard]] space : public detail::scope_guard <detail::end_rule::always, detail::end_space> {
         public:
             space(context_ref ctx, float height)
                 : scope_guard(ctx,
@@ -683,6 +793,13 @@ namespace nk {
  */
 #define nk_width(...) \
     if (::nk::width NUKLEARPP_CONCAT(nk_width_, __LINE__)(__VA_ARGS__); false) {} else
+
+/**
+ * @brief `nk_grid(ctx, ...) { widgets }`: repeating rows that end at the closing brace (see nk::grid).
+ * Arguments are those of nk::grid. Two nk_grid on the same source line can't be nested.
+ */
+#define nk_grid(...) \
+    if (::nk::grid NUKLEARPP_CONCAT(nk_grid_, __LINE__)(__VA_ARGS__); false) {} else
 
 /**
  * @brief `nk_min_row_height(ctx, height) { rows }`: rows with automatic height inside are at least `height` tall

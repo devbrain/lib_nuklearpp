@@ -20,6 +20,10 @@ add_executable(nuklearpp_unittest
     test_label.cc
     test_style.cc
     test_button.cc
+    test_toggle.cc
+    test_value.cc
+    test_tree.cc
+    test_menu.cc
 )
 
 target_link_libraries(nuklearpp_unittest

@@ -17,6 +17,7 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/style.hh>
+#include <nuklearpp/widget.hh>
 
 namespace nk {
     /// The symbols Nuklear draws on buttons
@@ -71,7 +72,7 @@ namespace nk {
         bool hovered = false; ///< the mouse is over it
         bool active = false;  ///< held down
         bool entered = false; ///< the mouse moved onto it this frame
-        bool left = false;    ///< the mouse moved off it this frame (computed here: Nuklear's flag is unreliable)
+        bool left = false;    ///< the mouse moved off it this frame
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return clicked;
@@ -134,42 +135,18 @@ namespace nk {
                 "nk::button: trigger::release needs the NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE build setting");
 
             nk_context* native = ctx.native();
-            // The hover area: the widget's bounds widened by the touch padding, as Nuklear's button does
-            const struct nk_vec2 touch = native->style.button.touch_padding;
-            const struct nk_rect cell = next_widget_bounds(ctx);
-            const struct nk_rect hover_area = nk_rect(cell.x - touch.x, cell.y - touch.y,
-                                                      cell.w + 2 * touch.x, cell.h + 2 * touch.y);
-            const bool takes_input = !native->current->widgets_disabled &&
-                                     (native->current->layout->flags & NK_WINDOW_ROM) == 0;
             const bool press_from_repeater = options.trigger == trigger::press && trigger_on_release_build();
             const nk_button_behavior behavior =
                 (options.repeat || press_from_repeater) ? NK_BUTTON_REPEATER : NK_BUTTON_DEFAULT;
 
-            // A clipped button returns before Nuklear writes its state; start from "nothing happened"
-            native->last_widget_state = 0;
-            bool fired;
-            {
-                style_override saved_behavior(native->button_behavior, behavior);
-                fired = std::forward <Call>(call)(native) != 0;
-            }
-            if (press_from_repeater) {
-                fired = fired && nk_input_is_mouse_pressed(&native->input, NK_BUTTON_LEFT);
-            }
-
-            const nk_flags state = native->last_widget_state;
-            const bool visible = state != 0;
-            // Nuklear sets LEFT while the mouse stays over the button, and never when it moves off (the widget is
-            // read-only once the mouse isn't over it), so "left" comes from the mouse positions instead
-            const bool left = visible && takes_input &&
-                              nk_input_is_mouse_prev_hovering_rect(&native->input, hover_area) &&
-                              !nk_input_is_mouse_hovering_rect(&native->input, hover_area);
-            return button_result{
-                fired,
-                (state & NK_WIDGET_STATE_HOVER) != 0,
-                (state & NK_WIDGET_STATE_ACTIVED) != 0,
-                (state & NK_WIDGET_STATE_ENTERED) != 0,
-                left
-            };
+            const auto [fired, state] = observe_widget(ctx, native->style.button.touch_padding, [&](nk_context* c) {
+                style_override saved_behavior(c->button_behavior, behavior);
+                return std::forward <Call>(call)(c) != 0;
+            });
+            const bool clicked = press_from_repeater
+                                     ? fired && nk_input_is_mouse_pressed(&native->input, NK_BUTTON_LEFT)
+                                     : fired;
+            return button_result{clicked, state.hovered, state.active, state.entered, state.left};
         }
 
         template<typename... Args>

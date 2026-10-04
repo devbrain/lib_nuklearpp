@@ -437,6 +437,64 @@ TEST_SUITE("nuklearpp_layout") {
     }
 
     // =========================================================================
+    // nk::grid
+    // =========================================================================
+
+    TEST_CASE("a grid with a column count wraps like nk_layout_row_dynamic") {
+        test_window t;
+        nk_layout_row_dynamic(&t.ctx, 30, 2);
+        const auto expected = t.widgets(5);
+
+        std::vector<struct nk_rect> actual;
+        nk_grid(t.ref(), 30, 2) {
+            actual = t.widgets(5);
+        }
+        check_same(actual, expected);
+        CHECK(actual[2].y > actual[0].y);              // the third widget starts a new line
+        CHECK(actual[2].x == doctest::Approx(actual[0].x));
+        CHECK(actual[4].y > actual[2].y);
+        CHECK(t.widget().w == doctest::Approx(0.0f));   // ended
+    }
+
+    TEST_CASE("a grid with fixed widths wraps like nk_layout_row_static") {
+        test_window t;
+        nk_layout_row_static(&t.ctx, 50, 50, 4);
+        const auto expected = t.widgets(16);
+
+        std::vector<struct nk_rect> actual;
+        nk_grid(t.ref(), 50, 4, 50.0f) {
+            actual = t.widgets(16);
+        }
+        check_same(actual, expected);
+        CHECK(actual[0].w == doctest::Approx(50.0f));
+        CHECK(actual[15].y > actual[11].y);
+        CHECK(t.widget().w == doctest::Approx(0.0f));
+    }
+
+    TEST_CASE("a grid with a column list repeats its columns") {
+        test_window t;
+        std::vector<struct nk_rect> cells;
+        nk_grid(t.ref(), 25, nk::px(120), nk::fill) {
+            CHECK_FALSE(nk::detail::in_builder_row(&t.ctx)); // nk::width doesn't apply
+            cells = t.widgets(6);
+        }
+        CHECK(cells[0].w == doctest::Approx(120.0f));
+        CHECK(cells[2].w == doctest::Approx(120.0f));
+        CHECK(cells[2].y > cells[0].y);
+        CHECK(cells[3].w == doctest::Approx(cells[1].w));
+        CHECK(t.widget().w == doctest::Approx(0.0f));
+    }
+
+    TEST_CASE("a grid with automatic height matches nk::row's") {
+        test_window t;
+        float row_height = 0.0f;
+        float grid_height = 0.0f;
+        nk_row(t.ref(), 2) { row_height = t.widget().h; (void)t.widget(); }
+        nk_grid(t.ref(), 2) { grid_height = t.widget().h; }
+        CHECK(grid_height == doctest::Approx(row_height));
+    }
+
+    // =========================================================================
     // nk::spacing
     // =========================================================================
 
@@ -696,6 +754,8 @@ TEST_SUITE("nuklearpp_layout") {
         nk_space(t.ref(), 50) {
             CHECK(nk::detail::in_space(&t.ctx));
         }
+        CHECK_FALSE(nk::detail::in_space(&t.ctx)); // the space ended (Nuklear alone would still say "free space")
+        CHECK(t.widget().w == doctest::Approx(0.0f));
     }
 
     // =========================================================================

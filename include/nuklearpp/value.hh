@@ -1,0 +1,193 @@
+//
+// Created by igor on 04/10/2026.
+//
+
+#pragma once
+
+#include <concepts>
+#include <type_traits>
+#include <utility>
+
+#include <failsafe/enforce.hh>
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/string.hh>
+#include <nuklearpp/style.hh>
+#include <nuklearpp/widget.hh>
+
+namespace nk {
+    namespace detail {
+        /// Value types of sliders and knobs (Nuklear has int and float versions)
+        template<typename T>
+        concept slider_value = std::same_as <T, int> || std::same_as <T, float>;
+
+        /// Value types of properties (Nuklear adds double)
+        template<typename T>
+        concept property_value = slider_value <T> || std::same_as <T, double>;
+
+        template<typename T>
+        void check_range(context_ref ctx, T min, T max, T step) {
+            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk value widgets must be used inside a window or group");
+            DEBUG_ENFORCE(min <= max && "nk value widgets: min must not exceed max");
+            DEBUG_ENFORCE(step > T{} && "nk value widgets: step must be positive");
+        }
+    }
+
+    // =========================================================================
+    // nk::slider
+    // =========================================================================
+
+    /**
+     * @brief A horizontal slider for `value` (int or float) between `min` and `max`, moving in `step`s.
+     *
+     * The range takes its type from `value`, so `nk::slider(ctx, volume, 0, 100, 1)` works for a float volume.
+     */
+    template<detail::slider_value T>
+    widget_result slider(context_ref ctx, T& value, std::type_identity_t <T> min, std::type_identity_t <T> max,
+                         std::type_identity_t <T> step) {
+        detail::check_range(ctx, min, max, step);
+        const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
+            if constexpr (std::same_as <T, float>) {
+                return nk_slider_float(c, min, &value, max, step) != 0;
+            } else {
+                return nk_slider_int(c, min, &value, max, step) != 0;
+            }
+        });
+        return detail::make_result(changed, state);
+    }
+
+    // =========================================================================
+    // nk::knob
+    // =========================================================================
+
+    /// Where a knob's minimum points
+    enum class heading {
+        up    = NK_UP,
+        right = NK_RIGHT,
+        down  = NK_DOWN,
+        left  = NK_LEFT
+    };
+
+    /// Options of nk::knob: `nk::knob(ctx, {.zero = nk::heading::down, .dead_zone = 60.0f}, angle, 0.0f, 360.0f, 1.0f)`
+    struct knob_options {
+        heading zero = heading::up; ///< where the minimum points
+        float dead_zone = 0.0f;     ///< degrees of the dial, around `zero`, that the knob doesn't cover
+    };
+
+    /// A round knob for `value` (int or float) between `min` and `max`, moving in `step`s; drag to turn it
+    template<detail::slider_value T>
+    widget_result knob(context_ref ctx, const knob_options& options, T& value, std::type_identity_t <T> min,
+                       std::type_identity_t <T> max, std::type_identity_t <T> step) {
+        detail::check_range(ctx, min, max, step);
+        DEBUG_ENFORCE(options.dead_zone >= 0.0f && options.dead_zone < 360.0f &&
+                      "nk::knob: the dead zone must be in [0, 360) degrees");
+        const auto zero = static_cast <nk_heading>(options.zero);
+        const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
+            if constexpr (std::same_as <T, float>) {
+                return nk_knob_float(c, min, &value, max, step, zero, options.dead_zone) != 0;
+            } else {
+                return nk_knob_int(c, min, &value, max, step, zero, options.dead_zone) != 0;
+            }
+        });
+        return detail::make_result(changed, state);
+    }
+
+    /// nk::knob with the default options
+    template<detail::slider_value T>
+    widget_result knob(context_ref ctx, T& value, std::type_identity_t <T> min, std::type_identity_t <T> max,
+                       std::type_identity_t <T> step) {
+        return knob(ctx, knob_options{}, value, min, max, step);
+    }
+
+    // =========================================================================
+    // nk::property
+    // =========================================================================
+
+    /// Options of nk::property
+    struct property_options {
+        float drag_speed = 0.0f; ///< value change per pixel dragged; 0 = one step per pixel
+    };
+
+    /**
+     * @brief A labeled number field for `value` (int, float or double): drag it, click its arrows, or click to type.
+     *
+     * `name` is the label and also the field's identity while it is being edited, so it must be unique in the
+     * window and must not change between frames (use a label next to it for changing text). Nuklear's convention:
+     * a leading '#' is not shown and makes the field's identity its position among the window's '#' properties
+     * instead, so "#Width" shows "Width" and may repeat; "##Width" shows no label at all.
+     */
+    template<detail::property_value T, detail::text_like Name>
+    widget_result property(context_ref ctx, const property_options& options, const Name& name, T& value,
+                           std::type_identity_t <T> min, std::type_identity_t <T> max, std::type_identity_t <T> step) {
+        detail::check_range(ctx, min, max, step);
+        DEBUG_ENFORCE(options.drag_speed >= 0.0f && "nk::property: drag_speed must not be negative");
+        const auto text = detail::to_null_terminated(name);
+        DEBUG_ENFORCE(*text.c_str() != '\0' && "nk::property: the name must not be empty (it identifies the field)");
+        float per_pixel = options.drag_speed;
+        if (per_pixel <= 0.0f) {
+            per_pixel = static_cast <float>(step);
+        }
+        const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
+            if constexpr (std::same_as <T, double>) {
+                return nk_property_double(c, text.c_str(), min, &value, max, step, per_pixel) != 0;
+            } else if constexpr (std::same_as <T, float>) {
+                return nk_property_float(c, text.c_str(), min, &value, max, step, per_pixel) != 0;
+            } else {
+                return nk_property_int(c, text.c_str(), min, &value, max, step, per_pixel) != 0;
+            }
+        });
+        return detail::make_result(changed, state);
+    }
+
+    /// nk::property with the default options
+    template<detail::property_value T, detail::text_like Name>
+    widget_result property(context_ref ctx, const Name& name, T& value, std::type_identity_t <T> min,
+                           std::type_identity_t <T> max, std::type_identity_t <T> step) {
+        return property(ctx, property_options{}, name, value, min, max, step);
+    }
+
+    // =========================================================================
+    // nk::progress
+    // =========================================================================
+
+    /// Options of nk::progress
+    struct progress_options {
+        bool editable = false; ///< the user can drag the bar; needs a variable, not a temporary or const value
+    };
+
+    /**
+     * @brief A progress bar for `value` out of `max` (any integer type).
+     *
+     * @code
+     * nk::progress(ctx, done, total);                          // display
+     * nk::progress(ctx, {.editable = true}, app.level, 100);   // the user can drag it
+     * @endcode
+     */
+    template<typename V>
+        requires std::integral <std::remove_cvref_t <V>> && (!std::same_as <std::remove_cvref_t <V>, bool>)
+    widget_result progress(context_ref ctx, const progress_options& options, V&& value,
+                           std::type_identity_t <std::remove_cvref_t <V>> max) {
+        using T = std::remove_cvref_t <V>;
+        constexpr bool writable = std::is_lvalue_reference_v <V> && !std::is_const_v <std::remove_reference_t <V>>;
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::progress must be used inside a window or group");
+        DEBUG_ENFORCE((writable || !options.editable) && "nk::progress: an editable bar needs a variable to change");
+        DEBUG_ENFORCE(value >= T{} && max >= T{} && "nk::progress: value and max must not be negative");
+
+        nk_size current = static_cast <nk_size>(value);
+        const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
+            return nk_progress(c, &current, static_cast <nk_size>(max), options.editable ? nk_true : nk_false) != 0;
+        });
+        if constexpr (writable) {
+            if (changed) {
+                value = static_cast <T>(current);
+            }
+        }
+        return detail::make_result(changed, state);
+    }
+
+    /// nk::progress with the default options: a display
+    template<typename V>
+        requires std::integral <std::remove_cvref_t <V>> && (!std::same_as <std::remove_cvref_t <V>, bool>)
+    widget_result progress(context_ref ctx, V&& value, std::type_identity_t <std::remove_cvref_t <V>> max) {
+        return progress(ctx, progress_options{}, std::forward <V>(value), max);
+    }
+}
