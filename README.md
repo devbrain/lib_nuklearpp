@@ -78,6 +78,7 @@ void draw(nkx::context_ref ctx, App& app) {
 | `rule.hh` | `nkx::rule` (a horizontal separator) |
 | `input.hh` | `nkx::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nkx::wants_mouse` / `nkx::wants_keyboard`, `nkx::clicked` (right, middle and double clicks on a widget, from its result) |
 | `cursor.hh` | `nkx::load_cursor`, `nkx::show_cursor` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
+| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`; fonts are plain `nk_user_font` from any backend |
 | `image.hh` | `nkx::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nkx::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nkx::theme_colors`, `nkx::color_table` / `nkx::style_color`, `nkx::set_style_colors` (custom themes) |
 | `style.hh` | `nkx::style(ctx)`, style items (`nkx::item`), `nkx_style_override` / `nkx::style_scope` (temporary changes), `nkx_disabled` |

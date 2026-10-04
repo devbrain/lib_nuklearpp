@@ -27,6 +27,7 @@ namespace test_support {
         std::string text;
         float x;
         float y = 0;
+        const struct nk_user_font* font = nullptr; ///< the font it was drawn with
     };
 
     inline constexpr auto no_input = [](nk_context*) {};
@@ -77,7 +78,7 @@ namespace test_support {
                 if (cmd->type == NK_COMMAND_TEXT) {
                     const auto* t = reinterpret_cast<const struct nk_command_text*>(cmd);
                     texts.push_back({std::string(t->string, static_cast<std::size_t>(t->length)),
-                                     static_cast<float>(t->x), static_cast<float>(t->y)});
+                                     static_cast<float>(t->x), static_cast<float>(t->y), t->font});
                 }
             }
             nk_clear(&ctx);

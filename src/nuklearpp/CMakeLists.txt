@@ -69,6 +69,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/image.hh
         ${PROJECT_ROOT}/include/nuklearpp/input.hh
         ${PROJECT_ROOT}/include/nuklearpp/cursor.hh
+        ${PROJECT_ROOT}/include/nuklearpp/font.hh
         ${PROJECT_ROOT}/include/nuklearpp/edit.hh
         ${PROJECT_ROOT}/include/nuklearpp/canvas.hh
     PRIVATE

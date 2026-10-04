@@ -28,6 +28,7 @@
 #include <nuklearpp/image.hh>
 #include <nuklearpp/input.hh>
 #include <nuklearpp/cursor.hh>
+#include <nuklearpp/font.hh>
 #include <nuklearpp/edit.hh>
 #include <nuklearpp/canvas.hh>
 
