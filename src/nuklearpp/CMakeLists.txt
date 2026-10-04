@@ -54,6 +54,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/layout.hh
         ${PROJECT_ROOT}/include/nuklearpp/label.hh
         ${PROJECT_ROOT}/include/nuklearpp/style.hh
+        ${PROJECT_ROOT}/include/nuklearpp/button.hh
     PRIVATE
         nuklearpp.cc
         nuklear_impl.c

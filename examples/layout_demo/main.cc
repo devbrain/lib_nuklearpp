@@ -12,6 +12,7 @@
 #include <nuklearpp/window.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/label.hh>
+#include <nuklearpp/button.hh>
 #include <nuklearpp/style.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
@@ -91,9 +92,9 @@ namespace {
         if (auto win = nk::window(ctx, "Rows & widths", nk_rect(10, 10, 430, 780), window_style)) {
             heading(ctx, app, "nk_row(ctx, 25, 3): equal columns");
             nk_row(ctx, 25, 3) {
-                nk_button_label(ctx, "One");
-                nk_button_label(ctx, "Two");
-                nk_button_label(ctx, "Three");
+                (void)nk::button(ctx, "One");
+                (void)nk::button(ctx, "Two");
+                (void)nk::button(ctx, "Three");
             }
 
             heading(ctx, app, "nk_row(ctx, 2): automatic height");
@@ -104,16 +105,16 @@ namespace {
 
             heading(ctx, app, "nk_row(ctx, 25, 3, 80.0f): 80 px columns");
             nk_row(ctx, 25, 3, 80.0f) {
-                nk_button_label(ctx, "A");
-                nk_button_label(ctx, "B");
-                nk_button_label(ctx, "C");
+                (void)nk::button(ctx, "A");
+                (void)nk::button(ctx, "B");
+                (void)nk::button(ctx, "C");
             }
 
             heading(ctx, app, "nk_width: px, ratio, fill");
             nk_row(ctx, 25, 3) {
-                nk_width(ctx, nk::px(80)) nk_button_label(ctx, "px(80)");
-                nk_width(ctx, nk::ratio(0.25f)) nk_button_label(ctx, "ratio(.25)");
-                nk_width(ctx, nk::fill) nk_button_label(ctx, "fill");
+                nk_width(ctx, nk::px(80)) (void)nk::button(ctx, "px(80)");
+                nk_width(ctx, nk::ratio(0.25f)) (void)nk::button(ctx, "ratio(.25)");
+                nk_width(ctx, nk::fill) (void)nk::button(ctx, "fill");
             }
 
             heading(ctx, app, "Column list: px(70) | fill | px(50)");
@@ -125,16 +126,16 @@ namespace {
 
             heading(ctx, app, "ratio(.3) | ratio(.2) | fill");
             nk_row(ctx, 25, nk::ratio(0.3f), nk::ratio(0.2f), nk::fill) {
-                nk_button_label(ctx, "30%");
-                nk_button_label(ctx, "20%");
-                nk_button_label(ctx, "rest");
+                (void)nk::button(ctx, "30%");
+                (void)nk::button(ctx, "20%");
+                (void)nk::button(ctx, "rest");
             }
 
             heading(ctx, app, "px(60) | fill | fill(150): resize the window");
             nk_row(ctx, 25, nk::px(60), nk::fill, nk::fill(150)) {
-                nk_button_label(ctx, "60 px");
-                nk_button_label(ctx, "fill");
-                nk_button_label(ctx, "fill(150)");
+                (void)nk::button(ctx, "60 px");
+                (void)nk::button(ctx, "fill");
+                (void)nk::button(ctx, "fill(150)");
             }
             nk_row(ctx, 48, 1) {
                 nk::label_wrap(ctx, "Fill columns share the rest equally; when the share drops below 150, "
@@ -144,22 +145,22 @@ namespace {
             heading(ctx, app, "nk::spacing: right-aligned button, a 20 px gap");
             nk_row(ctx, 25, nk::fill, nk::px(90)) {
                 nk::spacing(ctx);
-                nk_button_label(ctx, "OK");
+                (void)nk::button(ctx, "OK");
             }
             nk_row(ctx, 25, 3) {
-                nk_button_label(ctx, "Before");
+                (void)nk::button(ctx, "Before");
                 nk_width(ctx, nk::px(20)) nk::spacing(ctx);
-                nk_width(ctx, nk::fill) nk_button_label(ctx, "After the gap");
+                nk_width(ctx, nk::fill) (void)nk::button(ctx, "After the gap");
             }
 
             heading(ctx, app, "nk_min_row_height(ctx, 40): taller automatic rows");
             nk_min_row_height(ctx, 40) {
                 nk_row(ctx, 2) {
-                    nk_button_label(ctx, "40 px");
-                    nk_button_label(ctx, "tall");
+                    (void)nk::button(ctx, "40 px");
+                    (void)nk::button(ctx, "tall");
                 }
                 nk_row(ctx, 25, 1) {
-                    nk_button_label(ctx, "An explicit height ignores the minimum");
+                    (void)nk::button(ctx, "An explicit height ignores the minimum");
                 }
             }
 
@@ -202,13 +203,13 @@ namespace {
 
             heading(ctx, app, "Scrolled group: you own the nk_scroll");
             nk_row(ctx, 25, 3) {
-                if (nk_button_label(ctx, "Add line")) {
+                if (nk::button(ctx, "Add line")) {
                     app.log_lines.push_back("Event " + std::to_string(app.log_lines.size() + 1));
                 }
-                if (nk_button_label(ctx, "Top")) {
+                if (nk::button(ctx, nk::symbol::triangle_up, "Top")) {
                     app.log_scroll.y = 0;
                 }
-                if (nk_button_label(ctx, "Bottom")) {
+                if (nk::button(ctx, nk::symbol::triangle_down, "Bottom")) {
                     // Nuklear clamps the offset when the group ends, so "far enough" is enough
                     // (this frame draws past the end; the next ones are clamped)
                     app.log_scroll.y = 1'000'000;
@@ -316,8 +317,8 @@ namespace {
                                 nk::label(ctx, "at ", nk::fixed(n.bounds.x, 0), ", ", nk::fixed(n.bounds.y, 0));
                             }
                             nk_row(ctx, 20, 2) {
-                                nk_button_label(ctx, "in");
-                                nk_button_label(ctx, "out");
+                                (void)nk::button(ctx, "in");
+                                (void)nk::button(ctx, "out");
                             }
                         }
                     }
@@ -417,11 +418,11 @@ namespace {
         if (auto win = nk::window(ctx, "Style", nk_rect(860, 490, 410, 300), window_style)) {
             heading(ctx, app, "Skin: written once, lasts until changed");
             nk_row(ctx, 25, 2) {
-                if (nk_button_label(ctx, "Retro skin")) {
+                if (nk::button(ctx, "Retro skin")) {
                     apply_retro_skin(ctx);
                     app.accent = nk_rgb(0x00, 0x00, 0x80);
                 }
-                if (nk_button_label(ctx, "Default skin")) {
+                if (nk::button(ctx, "Default skin")) {
                     nk_style_default(ctx.native());
                     app.accent = nk_rgb(255, 200, 90);
                 }
@@ -436,27 +437,27 @@ namespace {
                           .set(nk::style(ctx).button.active, nk_rgb(130, 30, 30))
                           .set(nk::style(ctx).button.text_normal, nk_rgb(255, 255, 255))
                           .set(nk::style(ctx).button.text_hover, nk_rgb(255, 255, 255));
-                    nk_button_label(ctx, "Delete");
+                    (void)nk::button(ctx, "Delete");
                 }
-                nk_button_label(ctx, "Cancel");
+                (void)nk::button(ctx, "Cancel");
             }
 
             heading(ctx, app, "nk_style_override: rounded and flat buttons");
             nk_row(ctx, 25, 3) {
                 nk_style_override(nk::style(ctx).button.rounding, 10.0f) {
-                    nk_button_label(ctx, "Rounded");
+                    (void)nk::button(ctx, "Rounded");
                 }
                 nk_style_override(nk::style(ctx).button.normal, nk::item_hide) {
-                    nk_button_label(ctx, "Flat");
+                    (void)nk::button(ctx, "Flat");
                 }
-                nk_button_label(ctx, "Normal");
+                (void)nk::button(ctx, "Normal");
             }
 
             heading(ctx, app, "nk_disabled(ctx, !can_save)");
             nk_row(ctx, 25, nk::fill, nk::px(90)) {
                 nk_checkbox_label(ctx, "Allow saving", &app.can_save);
                 nk_disabled(ctx, !app.can_save) {
-                    nk_button_label(ctx, "Save");
+                    (void)nk::button(ctx, "Save");
                 }
             }
         }

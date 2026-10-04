@@ -10,6 +10,7 @@
 #include <nuklearpp/window.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/label.hh>
+#include <nuklearpp/button.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
 #include <memory>
@@ -44,10 +45,10 @@ static bool draw_ui(nk::context_ref ctx, AppState& app) {
         }
 
         nk_row(ctx, 30, 2) {
-            if (nk_button_label(ctx, "Increment")) {
+            if (nk::button(ctx, "Increment")) {
                 app.counter++;
             }
-            if (nk_button_label(ctx, "Reset")) {
+            if (nk::button(ctx, "Reset")) {
                 app.counter = 0;
             }
         }
@@ -63,7 +64,7 @@ static bool draw_ui(nk::context_ref ctx, AppState& app) {
         }
 
         nk_row(ctx, 32, 1) {
-            if (nk_button_label(ctx, "Exit Application")) {
+            if (nk::button(ctx, "Exit Application")) {
                 return true; // ends the row and the window on the way out
             }
         }

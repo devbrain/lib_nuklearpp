@@ -19,6 +19,7 @@ add_executable(nuklearpp_unittest
     test_layout.cc
     test_label.cc
     test_style.cc
+    test_button.cc
 )
 
 target_link_libraries(nuklearpp_unittest
