@@ -6,7 +6,7 @@
  * - "Canvas" (canvas.c): every nkx::canvas shape in one nkx::custom_widget.
  * - "Calculator" (calculator.c): the four-function calculator, its state in a struct instead of statics.
  * - "Button Demo" and "Basic Demo" (example/extended.c): images in menus, buttons, combos, context menus and a
- *   pie menu; the icons are loaded from the fetched Nuklear sources with nkx::sdl3::texture.
+ *   pie menu; the icons are loaded from the fetched Nuklear sources with nkx::sdlpp::texture.
  * - "File Browser" (file_browser.c): std::filesystem listings, with the same icons.
  * - "Node Editor" (node_editor.c): nodes are groups placed in an nkx::space, dragged by their title bar (an
  *   nkx::custom_widget), linked by dragging from an output connector to an input; right-click for the menu,
@@ -16,11 +16,13 @@
  * Canvas, Calculator and Node Editor close with their close button; Overview's Window section reopens them.
  */
 
-#define SDL_MAIN_USE_CALLBACKS 1
-#include <nuklearpp/backend/sdl3_main.hh>
+#include <sdlpp/app/entry_point.hh>
+#include <sdlpp/app/game_application.hh>
 
 #include <nuklearpp/nuklearpp.hh>
-#include <nuklearpp/backend/sdl3.hh>
+#include <nuklearpp/backend/sdlpp.hh>
+
+#include <onyx_font/font_factory.hh>
 
 #include <algorithm>
 #include <array>
@@ -34,6 +36,7 @@
 #include <ctime>
 #include <filesystem>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -159,29 +162,29 @@ namespace {
 
     // Images of example/extended.c, loaded once the renderer exists
     struct extended_media {
-        nkx::sdl3::texture unchecked, checked, rocket, cloud, pen, play, pause, stop, prev, next, tools, dir, copy,
+        nkx::sdlpp::texture unchecked, checked, rocket, cloud, pen, play, pause, stop, prev, next, tools, dir, copy,
             convert, del, edit;
-        nkx::sdl3::texture home, desktop, computer, default_file, text_file, music_file, font_file, img_file,
+        nkx::sdlpp::texture home, desktop, computer, default_file, text_file, music_file, font_file, img_file,
             movie_file; ///< file_browser.c
-        std::array<nkx::sdl3::texture, 9> images;
-        std::array<nkx::sdl3::texture, 6> menu;
+        std::array<nkx::sdlpp::texture, 9> images;
+        std::array<nkx::sdlpp::texture, 6> menu;
         std::string error; ///< why loading failed (the first file that failed), empty when all loaded
 
         [[nodiscard]] bool ready() const { return error.empty(); }
 
-        void load(SDL_Renderer* renderer) {
+        void load(sdlpp::renderer& renderer) {
             const std::filesystem::path root = NUKLEARPP_NUKLEAR_EXAMPLE_DIR;
-            const auto file = [&](nkx::sdl3::texture& texture, const std::filesystem::path& path) {
+            const auto file = [&](nkx::sdlpp::texture& texture, const std::filesystem::path& path) {
                 if (!error.empty()) {
                     return;
                 }
-                if (auto loaded = nkx::sdl3::texture::load(renderer, (root / path).string())) {
+                if (auto loaded = nkx::sdlpp::texture::load(renderer, root / path)) {
                     texture = std::move(*loaded);
                 } else {
                     error = loaded.error();
                 }
             };
-            const std::pair<nkx::sdl3::texture*, const char*> icons[] = {
+            const std::pair<nkx::sdlpp::texture*, const char*> icons[] = {
                 {&unchecked, "unchecked"}, {&checked, "checked"}, {&rocket, "rocket"}, {&cloud, "cloud"},
                 {&pen, "pen"}, {&play, "play"}, {&pause, "pause"}, {&stop, "stop"}, {&prev, "prev"},
                 {&next, "next"}, {&tools, "tools"}, {&dir, "directory"}, {&copy, "copy"}, {&convert, "export"},
@@ -261,11 +264,119 @@ namespace {
         }
     };
 
+    // Fonts (the sdlpp backend's fonts): onyx_font's BIOS fonts, its test fonts, and system fonts
+    struct font_entry {
+        std::string label;
+        std::filesystem::path path;                ///< empty for a BIOS font
+        std::optional<nkx::sdlpp::bios_font> bios;
+        std::size_t index{0};                      ///< the font within a container (.FON files hold several)
+    };
+
+    struct fonts_state {
+        std::vector<font_entry> entries;
+        std::vector<std::string> labels; ///< the picker's items
+        std::size_t selected{0};
+        int size{18};                    ///< for scalable fonts
+        bool whole_ui{false};
+        std::string sample{"The quick brown fox jumps over the lazy dog"};
+        std::map<std::pair<std::size_t, int>, std::unique_ptr<nkx::sdlpp::font>> loaded;
+        std::map<std::pair<std::size_t, int>, std::string> failed;
+
+        /// A font file: one entry per font it holds (a .FON file usually has several sizes)
+        void add_file(const std::string& prefix, const std::filesystem::path& path) {
+            const std::string name = path.filename().string();
+            try {
+                const onyx_font::container_info info = onyx_font::font_factory::analyze(path);
+                if (info.fonts.size() > 1) {
+                    for (std::size_t i = 0; i < info.fonts.size(); ++i) {
+                        const auto& f = info.fonts[i];
+                        entries.push_back({prefix + name + " (" + f.name + " " + std::to_string(f.pixel_height) +
+                                               " px" + (f.weight >= 700 ? " bold" : "") + (f.italic ? " italic" : "") +
+                                               ")",
+                                           path, std::nullopt, i});
+                    }
+                    return;
+                }
+            } catch (const std::exception&) {
+                // listed anyway: loading it will say what's wrong
+            }
+            entries.push_back({prefix + name, path, std::nullopt, 0});
+        }
+
+        void scan() {
+            entries.push_back({"BIOS 8x8", {}, nkx::sdlpp::bios_font::cga_8x8});
+            entries.push_back({"BIOS 8x14", {}, nkx::sdlpp::bios_font::ega_8x14});
+            entries.push_back({"BIOS 8x16", {}, nkx::sdlpp::bios_font::vga_8x16});
+#ifdef NUKLEARPP_ONYX_FONT_TESTDATA_DIR
+            const std::filesystem::path testdata = NUKLEARPP_ONYX_FONT_TESTDATA_DIR;
+            for (const char* file : {"winfonts/ARIAL.TTF", "ttf/marlett.ttf", "winfonts/HELVA.FON",
+                                     "winfonts/VGAOEM.FON", "winfonts/ROMANP.FNT"}) {
+                if (std::error_code ec; std::filesystem::exists(testdata / file, ec)) {
+                    add_file("onyx_font: ", testdata / file);
+                }
+            }
+#endif
+            // System fonts, where each platform keeps them (missing directories are skipped)
+            std::vector<std::filesystem::path> found;
+            std::vector<std::filesystem::path> roots{"/usr/share/fonts", "/usr/local/share/fonts",
+                                                     "C:/Windows/Fonts", "/System/Library/Fonts", "/Library/Fonts"};
+            if (const char* home = std::getenv("HOME")) {
+                roots.emplace_back(std::filesystem::path(home) / ".fonts");
+                roots.emplace_back(std::filesystem::path(home) / ".local/share/fonts");
+            }
+            for (const auto& root : roots) {
+                std::error_code ec;
+                for (std::filesystem::recursive_directory_iterator it(
+                         root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+                     !ec && it != end && found.size() < 60; it.increment(ec)) {
+                    std::string ext = it->path().extension().string();
+                    std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    if (ext == ".ttf" || ext == ".otf" || ext == ".fon" || ext == ".fnt") {
+                        found.push_back(it->path());
+                    }
+                }
+            }
+            std::ranges::sort(found, {}, [](const std::filesystem::path& p) { return p.filename().string(); });
+            for (const auto& path : found) {
+                add_file("system: ", path);
+            }
+            for (const auto& e : entries) {
+                labels.push_back(e.label);
+            }
+        }
+
+        /// The selected font at the chosen size, loaded once (null with `error` set when it can't be)
+        [[nodiscard]] const nkx::sdlpp::font* get(nkx::sdlpp::context& ui, std::string& error) {
+            if (entries.empty()) {
+                error = "no fonts";
+                return nullptr;
+            }
+            const font_entry& entry = entries[selected];
+            const auto key = std::pair{selected, entry.bios ? 0 : size};
+            if (auto it = loaded.find(key); it != loaded.end()) {
+                return it->second.get();
+            }
+            if (auto it = failed.find(key); it != failed.end()) {
+                error = it->second;
+                return nullptr;
+            }
+            auto made = entry.bios ? nkx::sdlpp::font::load(ui, *entry.bios)
+                                   : nkx::sdlpp::font::load(ui, entry.path, static_cast<float>(size),
+                                                            {.index = entry.index});
+            if (!made) {
+                failed[key] = made.error();
+                error = made.error();
+                return nullptr;
+            }
+            return loaded.emplace(key, std::move(*made)).first->second.get();
+        }
+    };
+
     struct AppState {
-        SDL_Window* window{nullptr};
-        SDL_Renderer* renderer{nullptr};
-        struct nk_context* ctx{nullptr}; // owned by the SDL3 backend (nk_sdl_init / nk_sdl_shutdown)
-        std::unique_ptr<nkx::sdl3::system_cursors> cursors; ///< I-beam, move and resize cursors where Nuklear asks
+        nkx::sdlpp::context* ui{nullptr}; ///< the backend context (owned by the application object)
+        std::unique_ptr<nkx::sdlpp::system_cursors> cursors; ///< I-beam, move and resize cursors where Nuklear asks
+        fonts_state fonts;
+        bool show_fonts{false};
         struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
 
         node_editor_state node_editor;
@@ -524,6 +635,7 @@ namespace {
                 nkx::checkbox(ctx, app.show_button_demo, "Button Demo");
                 nkx::checkbox(ctx, app.show_basic_demo, "Basic Demo");
                 nkx::checkbox(ctx, app.show_file_browser, "File Browser");
+                nkx::checkbox(ctx, app.show_fonts, "Fonts");
             }
             // style.c's themes, for every window (a theme rebuilds the whole style, so no overrides are active here)
             nkx_row(ctx, 25, nkx::px(60), nkx::fill) {
@@ -1712,7 +1824,7 @@ namespace {
                 nkx_row(ctx, 40, 4, 40.0f) {
                     nkx_menu(ctx, nkx::menu_id{"Music"}, m.play.image(), {110, 120}) {
                         nkx_grid(ctx, 25, 1) {
-                            const std::pair<const nkx::sdl3::texture*, const char*> items[] = {
+                            const std::pair<const nkx::sdlpp::texture*, const char*> items[] = {
                                 {&m.play, "Play"}, {&m.stop, "Stop"}, {&m.pause, "Pause"},
                                 {&m.next, "Next"}, {&m.prev, "Prev"}};
                             for (const auto& [icon, name] : items) {
@@ -1767,7 +1879,7 @@ namespace {
             // Right-click anywhere in the window
             nkx_context_menu(ctx, win.bounds(), nk_vec2(150, 300)) {
                 nkx_grid(ctx, 30, 1) {
-                    const std::pair<const nkx::sdl3::texture*, const char*> items[] = {
+                    const std::pair<const nkx::sdlpp::texture*, const char*> items[] = {
                         {&m.copy, "Clone"}, {&m.del, "Delete"}, {&m.convert, "Convert"}, {&m.edit, "Edit"}};
                     for (const auto& [icon, name] : items) {
                         if (nkx::menu_item(ctx, icon->image(), name)) {
@@ -1785,7 +1897,7 @@ namespace {
      */
     [[nodiscard]] std::optional<int> pie_menu(nkx::context_ref ctx, const nkx::window& win, bool& active,
                                               struct nk_vec2 center, float radius,
-                                              std::span<const nkx::sdl3::texture> icons) {
+                                              std::span<const nkx::sdlpp::texture> icons) {
         constexpr float pi = 3.141592654f;
         // Only the round content shows: no background, border or padding
         nkx::style_scope s;
@@ -1919,7 +2031,7 @@ namespace {
     // =========================================================================
 
     /// file_browser.c's file groups: the icon for a file name, by its extension
-    [[nodiscard]] const nkx::sdl3::texture& file_icon(const extended_media& m, const std::string& name) {
+    [[nodiscard]] const nkx::sdlpp::texture& file_icon(const extended_media& m, const std::string& name) {
         std::string ext = std::filesystem::path(name).extension().string();
         std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         static constexpr std::array<const char*, 5> text{".txt", ".c", ".cpp", ".h", ".hpp"};
@@ -2001,6 +2113,53 @@ namespace {
             }
             if (go) {
                 fb.open(*go);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Fonts (the sdlpp backend)
+    // =========================================================================
+
+    void fonts_window(nkx::context_ref ctx, AppState& app) {
+        fonts_state& fs = app.fonts;
+        constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
+                               nkx::window_flags::closable | nkx::window_flags::title;
+        nkx_window(ctx, app.show_fonts, "Fonts", nk_rect(440, 100, 600, 460), flags) {
+            nkx_row(ctx, 25, nkx::px(60), nkx::fill) {
+                nkx::label(ctx, "Font:");
+                nkx::combo(ctx, {.size = {0, 320}}, fs.selected, fs.labels);
+            }
+            const bool scalable = !fs.entries.empty() && !fs.entries[fs.selected].bios &&
+                                  fs.entries[fs.selected].path.extension() != ".FON" &&
+                                  fs.entries[fs.selected].path.extension() != ".fon";
+            nkx_row(ctx, 25, nkx::px(60), nkx::fill) {
+                nkx::label(ctx, "Size:");
+                nkx_disabled(ctx, !scalable) { nkx::property(ctx, "#pixels", fs.size, 6, 72, 1); }
+            }
+            nkx_row(ctx, 25, 1) { nkx::checkbox(ctx, fs.whole_ui, "Use it for the whole UI"); }
+            nkx_row(ctx, 25, 1) { nkx::edit(ctx, fs.sample); }
+
+            std::string error;
+            const nkx::sdlpp::font* font = fs.get(*app.ui, error);
+            if (font == nullptr) {
+                nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nk_rgb(255, 120, 120), "Can't load it: ", error); }
+                return;
+            }
+            nkx_row(ctx, 20, 1) {
+                nkx::label(ctx, nk_rgb(160, 200, 255), font->is_bitmap() ? "bitmap" : "scalable", " font, ",
+                           nkx::fixed(font->height(), 0), " px tall");
+            }
+            nkx_row(ctx, 6, 1) { nkx::rule(ctx); }
+            nkx_font_scope(ctx, *font) {
+                nkx_row(ctx, 1) { nkx::label(ctx, fs.sample); }
+                nkx_row(ctx, 1) { nkx::label(ctx, "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz"); }
+                nkx_row(ctx, 1) { nkx::label(ctx, "0123456789 !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"); }
+                nkx_row(ctx, 1) { nkx::label(ctx, "\xc3\xa0\xc3\xa9\xc3\xae\xc3\xb6\xc3\xbc \xc3\x9f \xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82"); }
+                nkx_row(ctx, 2) {
+                    (void)nkx::button(ctx, "A button");
+                    nkx::checkbox(ctx, fs.whole_ui, "A checkbox");
+                }
             }
         }
     }
@@ -2160,103 +2319,92 @@ namespace {
     }
 }
 
-SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
-    SDL_SetAppMetadata("nuklearpp gallery", "1.0", "org.neutrino.nuklearpp.gallery");
-
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        SDL_Log("Failed to initialize SDL: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
-
-    auto app = std::make_unique<AppState>();
-
-    if (!SDL_CreateWindowAndRenderer("nuklearpp gallery", 1600, 900, SDL_WINDOW_RESIZABLE, &app->window,
-                                     &app->renderer)) {
-        SDL_Log("Failed to create window and renderer: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
-
-    app->ctx = nk_sdl_init(app->window, app->renderer, nk_sdl_allocator());
-    if (!app->ctx) {
-        SDL_Log("Failed to initialize Nuklear SDL3 backend");
-        return SDL_APP_FAILURE;
-    }
-
-    nk_sdl_style_set_debug_font(app->ctx);
-    app->cursors = std::make_unique<nkx::sdl3::system_cursors>(nkx::context_ref(app->ctx));
-    app->media.load(app->renderer);
-    if (!app->media.ready()) {
-        SDL_Log("%s", app->media.error.c_str());
-    }
-    nk_input_begin(app->ctx);
-
-    *appstate = app.release();
-    return SDL_APP_CONTINUE;
-}
-
-SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
-    auto* app = static_cast<AppState*>(appstate);
-    if (!app) return SDL_APP_FAILURE;
-
-    if (event->type == SDL_EVENT_QUIT) {
-        return SDL_APP_SUCCESS;
-    }
-    if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
-        return SDL_APP_SUCCESS;
-    }
-
-    SDL_ConvertEventToRenderCoordinates(app->renderer, event);
-    nk_sdl_handle_event(app->ctx, event);
-    return SDL_APP_CONTINUE;
-}
-
-SDL_AppResult SDL_AppIterate(void* appstate) {
-    auto* app = static_cast<AppState*>(appstate);
-    if (!app) return SDL_APP_FAILURE;
-
-    nk_input_end(app->ctx);
-
-    overview(nkx::context_ref(app->ctx), *app);
-    canvas_window(nkx::context_ref(app->ctx), *app);
-    calculator_window(nkx::context_ref(app->ctx), *app);
-    button_demo_window(nkx::context_ref(app->ctx), *app);
-    basic_demo_window(nkx::context_ref(app->ctx), *app);
-    file_browser_window(nkx::context_ref(app->ctx), *app);
-    node_editor_window(nkx::context_ref(app->ctx), *app);
-
-    SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g, app->background.b,
-                                app->background.a);
-    SDL_RenderClear(app->renderer);
-
-    app->cursors->apply(nkx::context_ref(app->ctx)); // after the UI, before rendering clears the frame
-    nk_sdl_render(app->ctx, NK_ANTI_ALIASING_ON);
-    nk_sdl_update_TextInput(app->ctx);
-
-    SDL_RenderPresent(app->renderer);
-
-    nk_input_begin(app->ctx);
-    return SDL_APP_CONTINUE;
-}
-
-void SDL_AppQuit(void* appstate, SDL_AppResult result) {
-    (void)result;
-    if (appstate) {
-        auto* app = static_cast<AppState*>(appstate);
-        app->cursors.reset(); // unloads its placeholder cursors from the context
-        if (app->ctx) {
-            nk_input_end(app->ctx);
-            nk_sdl_shutdown(app->ctx);
+/// lib_sdlpp's application loop: Nuklear's input frame spans the events between two renders
+class gallery_app : public sdlpp::game_application {
+    protected:
+        sdlpp::window_config get_window_config() override {
+            return {"nuklearpp gallery", 1600, 900, sdlpp::window_flags::resizable, 60};
         }
-        app->media = extended_media{}; // the textures belong to the renderer: release them before it goes
-        if (app->renderer) {
-            SDL_DestroyRenderer(app->renderer);
+
+        void on_ready() override {
+            auto made = nkx::sdlpp::context::create(get_renderer(), {.window = &get_window()});
+            if (!made) {
+                SDL_Log("%s", made.error().c_str());
+                quit();
+                return;
+            }
+            m_ui = std::move(*made);
+            m_app.ui = m_ui.get();
+            m_app.cursors = std::make_unique<nkx::sdlpp::system_cursors>(m_ui->ref());
+            m_app.media.load(get_renderer());
+            if (!m_app.media.ready()) {
+                SDL_Log("%s", m_app.media.error.c_str());
+            }
+            m_app.fonts.scan();
+            m_ui->begin_input();
         }
-        if (app->window) {
-            SDL_DestroyWindow(app->window);
+
+        void handle_event(const sdlpp::event& e) override {
+            if (!m_ui) {
+                return;
+            }
+            if (e.type() == sdlpp::event_type::key_down && e.raw().key.key == SDLK_ESCAPE) {
+                quit();
+                return;
+            }
+            SDL_Event raw = e.raw();
+            SDL_ConvertEventToRenderCoordinates(get_renderer().get(), &raw);
+            m_ui->handle_sdl_event(raw);
         }
-        delete app;
-    }
-}
+
+        void on_update(float) override {
+            if (!m_ui) {
+                return;
+            }
+            m_ui->end_input();
+            const nkx::context_ref ctx = m_ui->ref();
+            // The Fonts window's choice for the whole UI (the built-in font otherwise)
+            std::string unused;
+            const nkx::sdlpp::font* chosen = m_app.fonts.whole_ui ? m_app.fonts.get(*m_ui, unused) : nullptr;
+            nkx::set_font(ctx, chosen != nullptr ? chosen->native() : *m_ui->default_font());
+
+            overview(ctx, m_app);
+            canvas_window(ctx, m_app);
+            calculator_window(ctx, m_app);
+            button_demo_window(ctx, m_app);
+            basic_demo_window(ctx, m_app);
+            file_browser_window(ctx, m_app);
+            fonts_window(ctx, m_app);
+            node_editor_window(ctx, m_app);
+        }
+
+        void on_render(sdlpp::renderer& r) override {
+            if (!m_ui) {
+                return;
+            }
+            SDL_SetRenderDrawColorFloat(r.get(), m_app.background.r, m_app.background.g, m_app.background.b,
+                                        m_app.background.a);
+            SDL_RenderClear(r.get());
+            m_app.cursors->apply(m_ui->ref()); // after the UI, before rendering clears the frame
+            if (auto drawn = m_ui->render(); !drawn) {
+                SDL_Log("%s", drawn.error().c_str());
+            }
+            r.present();
+            m_ui->begin_input();
+        }
+
+        void on_quit() noexcept override {
+            // Everything that belongs to the context or the renderer goes before them
+            m_app.cursors.reset();
+            m_app.fonts.loaded.clear();
+            m_app.media = extended_media{};
+            m_app.ui = nullptr;
+            m_ui.reset();
+        }
+
+    private:
+        AppState m_app;
+        std::unique_ptr<nkx::sdlpp::context> m_ui;
+};
+
+SDLPP_MAIN(gallery_app)

@@ -5,8 +5,8 @@
  *        skins, temporary overrides and disabled widgets
  */
 
-#define SDL_MAIN_USE_CALLBACKS 1
-#include <nuklearpp/backend/sdl3_main.hh>
+#include <sdlpp/app/entry_point.hh>
+#include <sdlpp/app/game_application.hh>
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/window.hh>
@@ -16,7 +16,7 @@
 #include <nuklearpp/toggle.hh>
 #include <nuklearpp/value.hh>
 #include <nuklearpp/style.hh>
-#include <nuklearpp/backend/sdl3.hh>
+#include <nuklearpp/backend/sdlpp.hh>
 
 #include <algorithm>
 #include <array>
@@ -40,9 +40,6 @@ namespace {
     enum class skin { none, retro, standard };
 
     struct AppState {
-        SDL_Window* window{nullptr};
-        SDL_Renderer* renderer{nullptr};
-        struct nk_context* ctx{nullptr}; // owned by the SDL3 backend (nk_sdl_init / nk_sdl_shutdown)
         struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
 
         // "Rows & widths"
@@ -472,96 +469,71 @@ namespace {
     }
 }
 
-SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
-    SDL_SetAppMetadata("nuklearpp layout demo", "1.0", "org.neutrino.nuklearpp.layout-demo");
-
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        SDL_Log("Failed to initialize SDL: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
-
-    auto app = std::make_unique<AppState>();
-
-    if (!SDL_CreateWindowAndRenderer("nuklearpp layout demo", 1280, 800,
-                                     SDL_WINDOW_RESIZABLE, &app->window, &app->renderer)) {
-        SDL_Log("Failed to create window and renderer: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
-
-    app->ctx = nk_sdl_init(app->window, app->renderer, nk_sdl_allocator());
-    if (!app->ctx) {
-        SDL_Log("Failed to initialize Nuklear SDL3 backend");
-        return SDL_APP_FAILURE;
-    }
-
-    nk_sdl_style_set_debug_font(app->ctx);
-    nk_input_begin(app->ctx);
-
-    *appstate = app.release();
-    return SDL_APP_CONTINUE;
-}
-
-SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
-    auto* app = static_cast<AppState*>(appstate);
-    if (!app) return SDL_APP_FAILURE;
-
-    if (event->type == SDL_EVENT_QUIT) {
-        return SDL_APP_SUCCESS;
-    }
-
-    if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
-        return SDL_APP_SUCCESS;
-    }
-
-    SDL_ConvertEventToRenderCoordinates(app->renderer, event);
-    nk_sdl_handle_event(app->ctx, event);
-
-    return SDL_APP_CONTINUE;
-}
-
-SDL_AppResult SDL_AppIterate(void* appstate) {
-    auto* app = static_cast<AppState*>(appstate);
-    if (!app) return SDL_APP_FAILURE;
-
-    nk_input_end(app->ctx);
-
-    const nkx::context_ref ctx(app->ctx);
-    rows_window(ctx, *app);
-    groups_window(ctx, *app);
-    cards_window(ctx, *app);
-    space_window(ctx, *app);
-    style_window(ctx, *app);
-
-    SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g,
-                                app->background.b, app->background.a);
-    SDL_RenderClear(app->renderer);
-
-    nk_sdl_render(app->ctx, NK_ANTI_ALIASING_ON);
-    nk_sdl_update_TextInput(app->ctx);
-
-    SDL_RenderPresent(app->renderer);
-
-    nk_input_begin(app->ctx);
-    return SDL_APP_CONTINUE;
-}
-
-void SDL_AppQuit(void* appstate, SDL_AppResult result) {
-    (void)result;
-    if (appstate) {
-        auto* app = static_cast<AppState*>(appstate);
-        if (app->ctx) {
-            nk_input_end(app->ctx);
-            nk_sdl_shutdown(app->ctx);
+/// lib_sdlpp's application loop: Nuklear's input frame spans the events between two renders
+class layout_demo_app : public sdlpp::game_application {
+    protected:
+        sdlpp::window_config get_window_config() override {
+            return {"nuklearpp layout demo", 1280, 800, sdlpp::window_flags::resizable, 60};
         }
-        if (app->renderer) {
-            SDL_DestroyRenderer(app->renderer);
+
+        void on_ready() override {
+            auto made = nkx::sdlpp::context::create(get_renderer(), {.window = &get_window()});
+            if (!made) {
+                SDL_Log("%s", made.error().c_str());
+                quit();
+                return;
+            }
+            m_ui = std::move(*made);
+            m_ui->begin_input();
         }
-        if (app->window) {
-            SDL_DestroyWindow(app->window);
+
+        void handle_event(const sdlpp::event& e) override {
+            if (!m_ui) {
+                return;
+            }
+            if (e.type() == sdlpp::event_type::key_down && e.raw().key.key == SDLK_ESCAPE) {
+                quit();
+                return;
+            }
+            SDL_Event raw = e.raw();
+            SDL_ConvertEventToRenderCoordinates(get_renderer().get(), &raw);
+            m_ui->handle_sdl_event(raw);
         }
-        delete app;
-    }
-}
+
+        void on_update(float) override {
+            if (!m_ui) {
+                return;
+            }
+            m_ui->end_input();
+            const nkx::context_ref ctx = m_ui->ref();
+            rows_window(ctx, m_app);
+            groups_window(ctx, m_app);
+            cards_window(ctx, m_app);
+            space_window(ctx, m_app);
+            style_window(ctx, m_app);
+        }
+
+        void on_render(sdlpp::renderer& r) override {
+            if (!m_ui) {
+                return;
+            }
+            SDL_SetRenderDrawColorFloat(r.get(), m_app.background.r, m_app.background.g, m_app.background.b,
+                                        m_app.background.a);
+            SDL_RenderClear(r.get());
+            if (auto drawn = m_ui->render(); !drawn) {
+                SDL_Log("%s", drawn.error().c_str());
+            }
+            r.present();
+            m_ui->begin_input();
+        }
+
+        void on_quit() noexcept override {
+            m_ui.reset(); // before lib_sdlpp destroys the renderer
+        }
+
+    private:
+        AppState m_app;
+        std::unique_ptr<nkx::sdlpp::context> m_ui;
+};
+
+SDLPP_MAIN(layout_demo_app)
