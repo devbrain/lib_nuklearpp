@@ -1,74 +1,135 @@
-# Nuklear++ - Modern C++20 Scaffolding for Nuklear
+# Nuklear++ — a modern C++20 wrapper for Nuklear
 
-A modern C++20 library scaffolding for [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear.git) immediate-mode GUI with an optional SDL3 backend, structured and built using [neutrino-cmake](https://github.com/devbrain/neutrino-cmake.git) in the same spirit as `lib_sdlpp`.
+A C++20 wrapper for the [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear) immediate-mode GUI (pinned to
+v4.13.3), with an optional SDL3 backend, built with [neutrino-cmake](https://github.com/devbrain/neutrino-cmake).
 
-## Key Architectural Principles
+```cpp
+#include <nuklearpp/nuklearpp.hh>
 
-1. **Independent Core (`nuklearpp`)**: The core C++20 wrapper library is **completely independent of SDL3**. It has zero SDL3 headers, zero SDL3 dependencies, and can be used with any custom backend or windowing system.
-2. **Optional SDL3 Backend (`nuklearpp_sdl3`)**: When enabled via `NUKLEARPP_BUILD_SDL3_BACKEND` (default `ON`), a separate backend target `nuklearpp_sdl3` (alias `nuklearpp::sdl3`) is built, linking `nuklearpp` and `SDL3::SDL3`.
-3. **Pure FetchContent**: All third-party dependencies (`Nuklear`, `neutrino-cmake`, `SDL3`, `expected`, `failsafe`, `doctest`) are managed strictly via CMake `FetchContent`. No local prefetched or installed libraries are required.
-
-## Directory Structure
-
+void draw(nk::context_ref ctx, App& app) {
+    if (auto win = nk::window(ctx, "Settings", nk_rect(50, 50, 360, 300),
+                              nk::window_flags::title | nk::window_flags::border | nk::window_flags::movable)) {
+        nk_row(ctx, 25, nk::px(80), nk::fill, nk::px(50)) {           // label | slider fills | value
+            nk::label(ctx, "Volume");
+            nk::slider(ctx, app.volume, 0, 100, 1);
+            nk::label(ctx, {.align = nk::align::right}, nk::fixed(app.volume, 0));
+        }
+        nk_row(ctx, 25, 2) {
+            nk::checkbox(ctx, app.mute, "Mute");
+            nk::combo(ctx, app.device, app.device_names);
+        }
+        nk_row(ctx, 30, 2) {
+            if (nk::button(ctx, "Apply")) app.apply();
+            if (const auto reset = nk::button(ctx, "Reset"); reset) app.reset();
+            else if (reset.hovered) nk::tooltip(ctx, "Restore the defaults");
+        }
+    }
+}
 ```
-lib_nuklearpp/
-├── CMakeLists.txt                # Root CMake project configuration
-├── README.md                     # Project documentation
-├── cmake/
-│   ├── nuklearppConfig.cmake.in  # CMake package configuration
-│   └── nuklearpp.pc.in           # pkg-config file template
-├── include/
-│   └── nuklearpp/
-│       ├── nuklearpp.hh          # Main umbrella header (100% independent of SDL3)
-│       ├── nuklear.hh            # Clean Nuklear C inclusion with warning suppressions
-│       ├── backend/
-│       │   └── sdl3.hh           # SDL3 backend C declarations and integration
-│       └── detail/
-│           ├── compiler.hh       # Compiler detection (GCC, Clang, MSVC)
-│           ├── export.hh         # Export macros (NUKLEARPP_EXPORT)
-│           ├── expected.hh       # std::expected / tl::expected integration
-│           ├── pointer.hh        # RAII smart pointer utilities
-│           └── type_utils.hh     # Type conversion utilities
-├── src/
-│   └── nuklearpp/
-│       ├── CMakeLists.txt        # Targets: nuklearpp & optional nuklearpp_sdl3
-│       ├── nuklearpp.cc          # Core library translation unit
-│       ├── nuklear_impl.c        # Nuklear core C implementation unit (zero SDL3)
-│       └── backend/
-│           └── nuklear_sdl3_backend.c # Nuklear SDL3 renderer backend implementation
-├── test/
-│   ├── CMakeLists.txt            # Doctest unit test configuration
-│   ├── main.cc                   # Doctest runner (headless SDL dummy driver)
-│   ├── test_core.cc              # Tests for pure core nuklearpp (zero SDL3)
-│   └── test_sdl3_backend.cc      # Tests for nuklearpp_sdl3 backend target
-└── examples/
-    ├── CMakeLists.txt            # Example applications configuration
-    └── basic_sdl3/
-        └── main.cc               # Interactive SDL3 + Nuklear sample application
-```
+
+## Principles
+
+- **A wrapper, not a replacement.** `nk::context_ref` wraps an `nk_context*`; `ctx.native()` gives it back, so raw
+  `nk_*` calls mix freely with the wrapper.
+- **Scopes are RAII.** Windows, rows, groups, trees, menus, popups and combos end themselves, on every path. Each has a
+  macro form that reads like a block: `nk_row(ctx, 25, 2) { ... }`. Scopes that open conditionally (groups, trees,
+  menus, popups) use an inverted `if`, so an `else` written after the block is a compile error instead of silently
+  binding to the hidden `if`.
+- **Types instead of C idioms.** Typed flags (`nk::flags<E>`), typed widths (`nk::px`, `nk::ratio`, `nk::fill`), any
+  string type, any color type, any range; values by reference (`bool&`, `T&`, `std::string&`). Results are small
+  structs: `if (nk::button(...))` tests a click, `if (nk::slider(...))` a change, and both also report hover state and
+  the widget's bounds.
+- **Text without per-frame allocation.** Several arguments are joined like `std::cout << a << b` (numbers, `bool`,
+  `optional`, containers, wide strings as UTF-8, via [failsafe](https://github.com/devbrain/failsafe)'s formatting)
+  into a reused buffer; `nk::fixed(value, digits)` fixes float precision.
+- **Nuklear's traps handled.** E.g. groups ended twice after a close, a slider reporting "hovered" while dragged,
+  `nk_layout_ratio_from_pixel` dividing by the window's position, popups reappearing after `nk_popup_close`, column
+  charts that only work from a zero baseline. Where Nuklear can't be fixed from outside, the doc comments say so.
+- **Debug checks.** Misuse (a row overflowing, a widget outside any window, invalid ranges, ...) trips a
+  `DEBUG_ENFORCE` with a message in debug builds; the checks compile away in release builds.
+- **Nuklear is not patched** (apart from one upstream UTF-8 validation fix); behavior is chosen through Nuklear's
+  documented configuration macros.
+
+## What's wrapped
+
+| Header | Contents |
+|---|---|
+| `context.hh` | `nk::context_ref` |
+| `window.hh` | `nk::window` scope, `window_flags` |
+| `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group`, `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
+| `label.hh` | `nk::label`, `nk::label_wrap`, `nk::align`; labels return their bounds and hover state |
+| `button.hh` | `nk::button` (text, symbol, symbol + text; repeat; per-button trigger), `nk::color_button` |
+| `toggle.hh` | `nk::checkbox` (a `bool` or one bit of `nk::flags`), `nk::radio`, `nk::selectable` |
+| `value.hh` | `nk::slider`, `nk::knob`, `nk::property`, `nk::progress` |
+| `edit.hh` | `nk::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nk::text_editor` (undo/redo); flags, filters, password fields |
+| `combo.hh` | `nk::combo` (an index into any range of strings, or values such as an enum), `nk_dropdown` (any content) |
+| `tree.hh` | `nk_tree`, `nk_tree_state` (your `bool`), `nk_tree_element` (selectable title) |
+| `menu.hh` | `nk_menubar`, `nk_menu`, `nk::menu_item`, `nk::menu_close` |
+| `popup.hh` | `nk_popup` (driven by your `bool`), `nk_context_menu`, `nk::tooltip`, `nk_tooltip_panel` |
+| `chart.hh` | `nk::chart` with `nk::lines` / `nk::columns` from data or a function; reports the hovered and clicked point |
+| `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
+| `rule.hh` | `nk::rule` (a horizontal separator) |
+| `style.hh` | `nk::style(ctx)`, style items (`nk::item`), `nk_style_override` / `nk::style_scope` (temporary changes), `nk_disabled` |
+| `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
+| `backend/sdl3.hh` | The SDL3 renderer backend (separate target) |
+
+`nuklearpp.hh` includes everything except the backend.
+
+## Identity rules worth knowing
+
+Nuklear identifies stateful widgets in three ways; the doc comment of each wrapper says which applies:
+
+- **By name** (unique within the window, stable between frames): windows, groups, menus, popups, properties.
+- **By source line:** `nk_tree` / `nk_tree_element`; trees in a loop need `{.id = i}`.
+- **By order in the window:** combos, dropdowns, context menus, text fields; call them every frame in the same order.
+
+A window shows one popup at a time (menus, combos, context menus, tooltips and popups share it), and one text field
+per window has the keyboard.
 
 ## Building
 
-### Full build (with SDL3 backend)
-
 ```bash
-cd lib_nuklearpp
 cmake -B build
 cmake --build build
 ```
 
-### Core build only (without SDL3)
+Dependencies (Nuklear, SDL3, failsafe, expected, doctest, neutrino-cmake) are fetched with CMake `FetchContent`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `NUKLEARPP_BUILD_SDL3_BACKEND` | `ON` | Build the `nuklearpp_sdl3` backend target (`nuklearpp::sdl3`). The core `nuklearpp` target never depends on SDL3. |
+| `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE` | `ON` | Buttons and other clickable widgets fire on mouse release after a press over them, like most desktop toolkits. `OFF` makes them fire on press. Single buttons can still choose with `{.trigger = nk::trigger::press}`. |
+| `NEUTRINO_NUKLEARPP_BUILD_EXAMPLES` | `ON` at top level | Build the examples. |
+| `NEUTRINO_NUKLEARPP_BUILD_TESTS` | `ON` at top level | Build the tests. |
+
+## Examples
+
+- `examples/basic_sdl3` (`example_nuklear_sdl3`): a small window with labels, buttons and a slider.
+- `examples/layout_demo` (`example_nuklear_layout`): every layout tool, groups, a tiny node editor in a layout space,
+  and styling (a skin, temporary overrides, disabled widgets).
+- `examples/gallery` (`example_nuklear_gallery`): Nuklear's official overview demo (`demo/common/overview.c`)
+  ported section by section — every widget Nuklear has.
 
 ```bash
-cd lib_nuklearpp
-cmake -B build -DNUKLEARPP_BUILD_SDL3_BACKEND=OFF
-cmake --build build
+./build/bin/example_nuklear_gallery
 ```
 
-## Running Tests
+## Tests
 
 ```bash
 ctest --test-dir build --output-on-failure
-# Or directly run the test binary:
-./build/bin/nuklearpp_unittest
+./build/bin/nuklearpp_unittest            # or run the doctest binary directly
+```
+
+Most widget tests run real Nuklear frames with simulated mouse and keyboard input and check the draw commands, so they
+cover behavior (clicks, drags, typing, popups opening and closing), not just compilation.
+
+## Layout of the repository
+
+```
+include/nuklearpp/          public headers (the table above), detail/ helpers, allocator/, backend/
+src/nuklearpp/              the library and Nuklear's implementation units; backend/ for SDL3
+test/                       doctest suites, widget_frames.hh (frame and input harness)
+examples/                   basic_sdl3, layout_demo, gallery
+cmake/                      package config templates, the Nuklear UTF-8 patch
 ```

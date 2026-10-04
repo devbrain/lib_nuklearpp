@@ -4,12 +4,6 @@
 
 #pragma once
 
-//
-// Created by igor on 02/10/2026.
-//
-
-#pragma once
-
 #include <concepts>
 
 #include <nuklearpp/nuklear.hh>
