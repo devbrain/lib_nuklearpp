@@ -24,6 +24,7 @@ namespace nk {
         bool active = false;  ///< pressed: the left button went down over it and is still held
         bool entered = false; ///< the mouse moved onto it this frame
         bool left = false;    ///< the mouse moved off it this frame
+        struct nk_rect bounds{}; ///< the widget's cell, e.g. to anchor a context menu (also set when clipped)
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return changed;
@@ -37,6 +38,7 @@ namespace nk {
             bool active = false;
             bool entered = false;
             bool left = false;
+            struct nk_rect bounds{};
         };
 
         /**
@@ -68,13 +70,14 @@ namespace nk {
                 interactive && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, area, nk_true),
                 (state & NK_WIDGET_STATE_ENTERED) != 0,
                 interactive && nk_input_is_mouse_prev_hovering_rect(in, area) &&
-                !nk_input_is_mouse_hovering_rect(in, area)
+                !nk_input_is_mouse_hovering_rect(in, area),
+                cell
             };
             return std::pair{value, observed};
         }
 
         [[nodiscard]] constexpr widget_result make_result(bool changed, const widget_state& s) noexcept {
-            return widget_result{changed, s.hovered, s.active, s.entered, s.left};
+            return widget_result{changed, s.hovered, s.active, s.entered, s.left, s.bounds};
         }
     }
 }

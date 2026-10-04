@@ -19,6 +19,7 @@
 #include <nuklearpp/value.hh>
 #include <nuklearpp/tree.hh>
 #include <nuklearpp/menu.hh>
+#include <nuklearpp/popup.hh>
 
 
 

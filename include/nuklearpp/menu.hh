@@ -189,7 +189,7 @@ namespace nk {
                                                         symbol_side(position == symbol_position::first)) != 0;
                     }
                 });
-            return button_result{clicked, state.hovered, state.active, state.entered, state.left};
+            return button_result{clicked, state.hovered, state.active, state.entered, state.left, state.bounds};
         }
     }
 

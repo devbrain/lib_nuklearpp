@@ -2,10 +2,11 @@
  * @file main.cc
  * @brief Widget gallery: Nuklear's official overview demo (demo/common/overview.c, v4.13.3) ported to nuklearpp
  *
- * The sections follow overview.c. Not ported yet, because their widgets aren't wrapped yet: the About popup,
- * Widgets / Combo, Widgets / Input (text editing), Widgets / Horizontal Rule, Chart, Popup. Stand-ins: Layout /
- * Tree uses plain selectables (no symbol selectables yet); the menubar's CHART section and Layout / Notebook show
- * placeholders instead of charts.
+ * The sections follow overview.c. Not ported yet, because their widgets aren't wrapped yet: Widgets / Combo,
+ * Widgets / Input (text editing), Widgets / Horizontal Rule, Chart. Stand-ins: Layout / Tree uses plain
+ * selectables (no symbol selectables yet); the menubar's CHART section and Layout / Notebook show placeholders
+ * instead of charts; the custom tooltip's text is fixed (no text editing yet) and its anchor is picked with a 3x3
+ * grid of radios instead of a combo.
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -16,11 +17,13 @@
 
 #include <array>
 #include <climits>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace {
     enum class option { a, b, c };
@@ -34,7 +37,7 @@ namespace {
 
         // Menubar
         bool show_menu{true};
-        bool show_app_about{false}; // the About popup comes with popups
+        bool show_app_about{false};
         std::size_t menu_prog{40};
         int menu_slider{10};
         bool menu_check{true};
@@ -42,6 +45,17 @@ namespace {
         std::size_t mprog{60};
         int mslider{10};
         bool mcheck{true};
+
+        // Popup
+        std::size_t context_prog{40};
+        int context_slider{10};
+        std::array<bool, 4> context_select{};
+        struct nk_color color{255, 0, 0, 255};
+        bool popup_active{false};
+        double magic_time{0.0};
+        nk::tooltip_anchor custom_anchor{nk::tooltip_anchor::top_left};
+        struct nk_vec2 custom_offset{0, 0};
+        std::string custom_text{"you can customize this!"};
 
         // Window
         nk::flags<nk::window_flags> window_flags = nk::window_flags::title | nk::window_flags::border |
@@ -187,6 +201,17 @@ namespace {
                 nk::progress(ctx, {.editable = true}, app.mprog, 100);
                 nk::slider(ctx, app.mslider, 0, 16, 1);
                 nk::checkbox(ctx, app.mcheck, "check");
+            }
+        }
+    }
+
+    void about_popup(nk::context_ref ctx, AppState& app) {
+        const nk::popup_options options{.flags = nk::popup_flags::title | nk::popup_flags::closable};
+        nk_popup(ctx, options, app.show_app_about, "About", {20, 100, 300, 190}) {
+            nk_grid(ctx, 20, 1) {
+                nk::label(ctx, "Nuklear");
+                nk::label(ctx, "By Micha Mettke");
+                nk::label(ctx, "nuklear is licensed under the public domain License.");
             }
         }
     }
@@ -388,6 +413,123 @@ namespace {
             basic_section(ctx, app);
             inactive_section(ctx, app);
             selectable_section(ctx, app);
+        }
+    }
+
+    // =========================================================================
+    // Popup
+    // =========================================================================
+
+    /// An int property editing one byte of a color
+    void color_channel(nk::context_ref ctx, const char* name, nk_byte& channel) {
+        int value = channel;
+        if (nk::property(ctx, {.drag_speed = 1.0f}, name, value, 0, 255, 1)) {
+            channel = static_cast<nk_byte>(value);
+        }
+    }
+
+    void popup_section(nk::context_ref ctx, AppState& app) {
+        nk_tree(ctx, nk::tree_kind::tab, "Popup") {
+            // Context menu
+            struct nk_rect trigger{};
+            nk_row(ctx, 30, 1, 200.0f) {
+                trigger = nk::label(ctx, "Right click me for menu").bounds;
+            }
+            nk_context_menu(ctx, trigger, {100, 300}) {
+                nk_grid(ctx, 25, 1) {
+                    nk::checkbox(ctx, app.show_menu, "Menu");
+                    nk::progress(ctx, {.editable = true}, app.context_prog, 100);
+                    nk::slider(ctx, app.context_slider, 0, 16, 1);
+                    if (nk::menu_item(ctx, {.align = nk::align::center}, "About")) {
+                        app.show_app_about = true;
+                    }
+                    for (bool& selected : app.context_select) {
+                        nk::selectable(ctx, selected, selected ? "Unselect" : "Select");
+                    }
+                }
+            }
+
+            // Color context menu
+            nk_row(ctx, 30, nk::px(120), nk::px(50)) {
+                nk::label(ctx, "Right Click here:");
+                trigger = nk::color_button(ctx, app.color).bounds;
+            }
+            nk_context_menu(ctx, trigger, {350, 60}) {
+                nk_grid(ctx, 30, 4) {
+                    color_channel(ctx, "#r", app.color.r);
+                    color_channel(ctx, "#g", app.color.g);
+                    color_channel(ctx, "#b", app.color.b);
+                    color_channel(ctx, "#a", app.color.a);
+                }
+            }
+
+            // Popup
+            nk_row(ctx, 30, nk::px(120), nk::px(50)) {
+                nk::label(ctx, "Popup:");
+                if (nk::button(ctx, "Popup")) {
+                    app.popup_active = true;
+                }
+            }
+            nk_popup(ctx, app.popup_active, "Error", {20, 100, 220, 90}) {
+                nk_row(ctx, 25, 1) {
+                    nk::label(ctx, "A terrible error as occurred");
+                }
+                nk_row(ctx, 25, 2) {
+                    if (nk::button(ctx, "OK")) {
+                        app.popup_active = false;
+                    }
+                    if (nk::button(ctx, "Cancel")) {
+                        app.popup_active = false;
+                    }
+                }
+            }
+
+            // Tooltips
+            nk_grid(ctx, 30, 1, 400.0f) {
+                if (nk::label(ctx, "Hover for default tooltip").hovered) {
+                    nk::tooltip(ctx, "This is a default tooltip");
+                }
+                if (nk::label(ctx, "Hover for Gnome-like tooltip").hovered) {
+                    nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::bottom_center, .offset = nk_vec2(0, -15)},
+                                "Gnome bottom centers plus a -y offset");
+                }
+                if (nk::label(ctx, "Hover for a bottom left tooltip").hovered) {
+                    nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::bottom_left, .offset = nk_vec2(0, 0)},
+                                "Bottom left positioning");
+                }
+                if (nk::label(ctx, "Hover for MAGIC!").hovered) {
+                    constexpr double speed = 3.0;
+                    constexpr double radius = 50.0;
+                    const auto x = static_cast<float>(radius * std::cos(app.magic_time * speed));
+                    const auto y = static_cast<float>(radius * std::sin(app.magic_time * speed));
+                    nk::tooltip(ctx, {.anchor = nk::tooltip_anchor::middle_center, .offset = nk_vec2(x, y)}, "WOW!");
+                    app.magic_time += static_cast<double>(ctx.native()->delta_time_seconds);
+                }
+                if (nk::label(ctx, "Hover for custom tooltip (you can customize it below)").hovered) {
+                    nk::tooltip(ctx, {.anchor = app.custom_anchor, .offset = app.custom_offset}, app.custom_text);
+                }
+            }
+
+            // Custom tooltip editor: the anchor as a 3x3 grid, like the nine positions
+            nk_grid(ctx, 25, 3) {
+                using nk::tooltip_anchor;
+                const std::array<std::pair<tooltip_anchor, const char*>, 9> anchors{{
+                    {tooltip_anchor::top_left, "TOP_LEFT"}, {tooltip_anchor::top_center, "TOP_CENTER"},
+                    {tooltip_anchor::top_right, "TOP_RIGHT"}, {tooltip_anchor::middle_left, "MIDDLE_LEFT"},
+                    {tooltip_anchor::middle_center, "MIDDLE_CENTER"}, {tooltip_anchor::middle_right, "MIDDLE_RIGHT"},
+                    {tooltip_anchor::bottom_left, "BOTTOM_LEFT"}, {tooltip_anchor::bottom_center, "BOTTOM_CENTER"},
+                    {tooltip_anchor::bottom_right, "BOTTOM_RIGHT"},
+                }};
+                for (const auto& [anchor, name] : anchors) {
+                    nk::radio(ctx, app.custom_anchor, anchor, name);
+                }
+            }
+            nk_grid(ctx, 30, 2) {
+                nk::label(ctx, "custom tooltip offset");
+                nk::property(ctx, {.drag_speed = 0.5f}, "x", app.custom_offset.x, -100, 100, 5);
+                nk::label(ctx, "custom tooltip offset");
+                nk::property(ctx, {.drag_speed = 0.5f}, "y", app.custom_offset.y, -100, 100, 5);
+            }
         }
     }
 
@@ -760,10 +902,12 @@ namespace {
 
         if (auto win = nk::window(ctx, "Overview", nk_rect(10, 10, 420, 780), flags)) {
             menubar(ctx, app);
+            about_popup(ctx, app);
             window_section(ctx, app);
 
             nk::disabled disable_all(ctx, app.disable_widgets);
             widgets_section(ctx, app);
+            popup_section(ctx, app);
             layout_section(ctx, app);
             input_section(ctx);
         }

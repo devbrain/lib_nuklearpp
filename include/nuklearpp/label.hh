@@ -10,6 +10,7 @@
 #include <limits>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
@@ -102,6 +103,27 @@ namespace nk {
         detail::text_color color{}; ///< default: the style's text color
     };
 
+    /// Where a label went, and whether the mouse is over it: `if (nk::label(ctx, "Port").hovered) nk::tooltip(...)`
+    struct label_result {
+        struct nk_rect bounds{}; ///< the label's cell
+        bool hovered = false;    ///< the mouse is over the visible part of the cell
+    };
+
+    namespace detail {
+        /// Runs a text call in the next cell and reports the cell and whether the mouse is over its visible part
+        template<typename Call>
+        label_result place_label(context_ref ctx, Call&& call) {
+            const struct nk_rect cell = next_widget_bounds(ctx);
+            const struct nk_rect clip = current_panel(ctx)->clip;
+            std::forward <Call>(call)();
+            const struct nk_input* in = &ctx.native()->input;
+            return label_result{
+                cell,
+                nk_input_is_mouse_hovering_rect(in, cell) && nk_input_is_mouse_hovering_rect(in, clip)
+            };
+        }
+    }
+
     /**
      * @brief One line of text in the next cell of the row.
      *
@@ -112,19 +134,21 @@ namespace nk {
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
-    void label(context_ref ctx, const text_options& options, const Args&... args) {
+    label_result label(context_ref ctx, const text_options& options, const Args&... args) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label must be used inside a window or group");
         DEBUG_ENFORCE(detail::align_valid(options.align) && "nk::label: at most one horizontal and one vertical alignment");
         const std::string_view text = detail::to_text(args...);
-        nk_text_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
-                        detail::resolve_align(options.align), options.color.resolve(ctx.native()));
+        return detail::place_label(ctx, [&] {
+            nk_text_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
+                            detail::resolve_align(options.align), options.color.resolve(ctx.native()));
+        });
     }
 
     /// nk::label with the default options
     template<typename First, typename... Rest>
         requires (!std::same_as <std::remove_cvref_t <First>, text_options>)
-    void label(context_ref ctx, const First& first, const Rest&... rest) {
-        label(ctx, text_options{}, first, rest...);
+    label_result label(context_ref ctx, const First& first, const Rest&... rest) {
+        return label(ctx, text_options{}, first, rest...);
     }
 
     /**
@@ -136,17 +160,19 @@ namespace nk {
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
-    void label_wrap(context_ref ctx, const wrap_options& options, const Args&... args) {
+    label_result label_wrap(context_ref ctx, const wrap_options& options, const Args&... args) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label_wrap must be used inside a window or group");
         const std::string_view text = detail::to_text(args...);
-        nk_text_wrap_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
-                             options.color.resolve(ctx.native()));
+        return detail::place_label(ctx, [&] {
+            nk_text_wrap_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
+                                 options.color.resolve(ctx.native()));
+        });
     }
 
     /// nk::label_wrap with the default options
     template<typename First, typename... Rest>
         requires (!std::same_as <std::remove_cvref_t <First>, wrap_options>)
-    void label_wrap(context_ref ctx, const First& first, const Rest&... rest) {
-        label_wrap(ctx, wrap_options{}, first, rest...);
+    label_result label_wrap(context_ref ctx, const First& first, const Rest&... rest) {
+        return label_wrap(ctx, wrap_options{}, first, rest...);
     }
 }

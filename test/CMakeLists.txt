@@ -24,6 +24,7 @@ add_executable(nuklearpp_unittest
     test_value.cc
     test_tree.cc
     test_menu.cc
+    test_popup.cc
 )
 
 target_link_libraries(nuklearpp_unittest
