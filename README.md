@@ -70,10 +70,11 @@ void draw(nk::context_ref ctx, App& app) {
 | `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
 | `canvas.hh` | `nk::canvas` (shapes, text, images, clipping in local coordinates), `nk::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nk::rule` (a horizontal separator) |
+| `image.hh` | `nk::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nk::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nk::theme_colors`, `nk::color_table` / `nk::style_color`, `nk::set_style_colors` (custom themes) |
 | `style.hh` | `nk::style(ctx)`, style items (`nk::item`), `nk_style_override` / `nk::style_scope` (temporary changes), `nk_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
-| `backend/sdl3.hh` | The SDL3 renderer backend (separate target) |
+| `backend/sdl3.hh` | The SDL3 renderer backend (separate target); `nk::sdl3::texture` loads BMP/PNG files or pixels into textures and makes images, sub-images and nine-slices of them |
 
 `nuklearpp.hh` includes everything except the backend.
 
@@ -111,7 +112,8 @@ Dependencies (Nuklear, SDL3, failsafe, expected, doctest, neutrino-cmake) are fe
   and styling (a skin, temporary overrides, disabled widgets).
 - `examples/gallery` (`example_nuklear_gallery`): Nuklear's official demos ported — the overview
   (`demo/common/overview.c`, section by section: every widget Nuklear has), the canvas (`canvas.c`), the calculator
-  (`calculator.c`) and the node editor (`node_editor.c`).
+  (`calculator.c`), the node editor (`node_editor.c`), the file browser (`file_browser.c`), and the image demos of
+  `example/extended.c` (with the icons of the fetched Nuklear sources).
 
 ```bash
 ./build/bin/example_nuklear_gallery

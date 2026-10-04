@@ -74,10 +74,8 @@ namespace nk {
             DEBUG_ENFORCE(!identity.empty() && "nk::menu: the title (or menu_id) identifies the menu; it must not be empty");
         }
 
-        /// Nuklear's alignment for a symbol-and-text header or item only picks the symbol's side: "left" puts it right
-        [[nodiscard]] constexpr nk_flags symbol_side(bool symbol_first) noexcept {
-            return symbol_first ? NK_TEXT_RIGHT : NK_TEXT_LEFT;
-        }
+        template<typename Icon>
+        concept icon = is_icon_v <Icon>;
     }
 
     /**
@@ -89,6 +87,7 @@ namespace nk {
      * }
      * nk_menu(ctx, nk::symbol::triangle_down, "Tools", {150, 300}) { ... }   // symbol left of the text
      * nk_menu(ctx, nk::menu_id{"tools"}, nk::symbol::plus, {150, 300}) { ... } // only a symbol
+     * nk_menu(ctx, nk::menu_id{"files"}, icons.image(), {150, 300}) { ... }    // an image works as a symbol does
      * @endcode
      *
      * - `size` is the popup's width and its maximum height. Inside it, lay out rows as in a window: the popup is
@@ -111,21 +110,24 @@ namespace nk {
                 : menu(ctx, menu_options{}, title, size) {
             }
 
-            /// Symbol left of the title
-            template<detail::text_like Title>
-            menu(context_ref ctx, symbol sym, const Title& title, struct nk_vec2 size)
-                : scope_guard(ctx, begin_symbol_text(ctx, sym, detail::to_nk_text(title).view(), true, size)) {
+            /// Icon (symbol or image) left of the title
+            template<detail::icon Icon, detail::text_like Title>
+            menu(context_ref ctx, const Icon& icon, const Title& title, struct nk_vec2 size)
+                : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
+                                                   detail::icon_position::first, size)) {
             }
 
-            /// Symbol right of the title
-            template<detail::text_like Title>
-            menu(context_ref ctx, const Title& title, symbol sym, struct nk_vec2 size)
-                : scope_guard(ctx, begin_symbol_text(ctx, sym, detail::to_nk_text(title).view(), false, size)) {
+            /// Icon (symbol or image) right of the title
+            template<detail::text_like Title, detail::icon Icon>
+            menu(context_ref ctx, const Title& title, const Icon& icon, struct nk_vec2 size)
+                : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
+                                                   detail::icon_position::last, size)) {
             }
 
-            /// Only a symbol; `id` identifies the menu and isn't shown
-            menu(context_ref ctx, menu_id id, symbol sym, struct nk_vec2 size)
-                : scope_guard(ctx, begin_symbol(ctx, id, sym, size)) {
+            /// Only an icon; `id` identifies the menu and isn't shown
+            template<detail::icon Icon>
+            menu(context_ref ctx, menu_id id, const Icon& icon, struct nk_vec2 size)
+                : scope_guard(ctx, begin_icon(ctx, id, icon, size)) {
             }
 
         private:
@@ -138,19 +140,30 @@ namespace nk {
                                           detail::resolve_align(options.align), size) != 0;
             }
 
-            static bool begin_symbol_text(context_ref ctx, symbol sym, std::string_view title, bool symbol_first,
-                                          struct nk_vec2 size) {
+            template<typename Icon>
+            static bool begin_icon_text(context_ref ctx, const Icon& icon, std::string_view title,
+                                        detail::icon_position position, struct nk_vec2 size) {
                 detail::check_menu(ctx, size, title);
                 const auto text = detail::to_null_terminated(title);
-                return nk_menu_begin_symbol_text(ctx.native(), text.c_str(), detail::text_length(title),
-                                                 detail::symbol_side(symbol_first), static_cast <nk_symbol_type>(sym),
-                                                 size) != 0;
+                const nk_flags side = detail::icon_side(position);
+                if constexpr (detail::is_symbol_v <Icon>) {
+                    return nk_menu_begin_symbol_text(ctx.native(), text.c_str(), detail::text_length(title), side,
+                                                     static_cast <nk_symbol_type>(icon), size) != 0;
+                } else {
+                    return nk_menu_begin_image_text(ctx.native(), text.c_str(), detail::text_length(title), side, icon,
+                                                    size) != 0;
+                }
             }
 
-            static bool begin_symbol(context_ref ctx, menu_id id, symbol sym, struct nk_vec2 size) {
+            template<typename Icon>
+            static bool begin_icon(context_ref ctx, menu_id id, const Icon& icon, struct nk_vec2 size) {
                 detail::check_menu(ctx, size, id.value);
                 const auto text = detail::to_null_terminated(id.value);
-                return nk_menu_begin_symbol(ctx.native(), text.c_str(), static_cast <nk_symbol_type>(sym), size) != 0;
+                if constexpr (detail::is_symbol_v <Icon>) {
+                    return nk_menu_begin_symbol(ctx.native(), text.c_str(), static_cast <nk_symbol_type>(icon), size) != 0;
+                } else {
+                    return nk_menu_begin_image(ctx.native(), text.c_str(), icon, size) != 0;
+                }
             }
     };
 
@@ -167,26 +180,30 @@ namespace nk {
         template<typename... Args>
         [[nodiscard]] button_result menu_item(context_ref ctx, const menu_item_options& options, const Args&... args) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk::menu_item must be used inside a menu or popup");
-            constexpr symbol_position position = find_symbol <Args...>();
+            constexpr icon_position position = find_icon <Args...>();
             constexpr std::size_t count = sizeof...(Args);
             const auto all = std::forward_as_tuple(args...);
 
             const auto [clicked, state] = observe_widget(ctx, ctx.native()->style.contextual_button.touch_padding,
                 [&](nk_context* c) {
-                    if constexpr (position == symbol_position::none) {
+                    if constexpr (position == icon_position::none) {
                         DEBUG_ENFORCE(align_valid(options.align) && "nk::menu_item: at most one horizontal and one vertical alignment");
                         const std::string_view text = to_text(args...);
                         return nk_menu_item_text(c, text_data(text), text_length(text), resolve_align(options.align)) != 0;
                     } else {
-                        static_assert(count > 1, "nk::menu_item: a symbol needs text next to it");
+                        static_assert(count > 1, "nk::menu_item: an icon needs text next to it");
                         DEBUG_ENFORCE(options.align.empty() &&
-                            "nk::menu_item: the symbol's side comes from the argument order; the text is centered");
-                        const auto sym = static_cast <nk_symbol_type>(
-                            std::get <position == symbol_position::first ? 0 : count - 1>(all));
-                        constexpr std::size_t offset = position == symbol_position::first ? 1 : 0;
-                        const std::string_view text = text_slice <offset>(all, std::make_index_sequence <count - 1>{});
-                        return nk_menu_item_symbol_text(c, sym, text_data(text), text_length(text),
-                                                        symbol_side(position == symbol_position::first)) != 0;
+                            "nk::menu_item: the icon's side comes from the argument order; the text is centered");
+                        const auto& icon = std::get <icon_index <position, count>>(all);
+                        const std::string_view text =
+                            text_slice <text_offset <position>>(all, std::make_index_sequence <count - 1>{});
+                        if constexpr (is_symbol_v <decltype(icon)>) {
+                            return nk_menu_item_symbol_text(c, static_cast <nk_symbol_type>(icon), text_data(text),
+                                                            text_length(text), icon_side(position)) != 0;
+                        } else {
+                            return nk_menu_item_image_text(c, icon, text_data(text), text_length(text),
+                                                           icon_side(position)) != 0;
+                        }
                     }
                 });
             return button_result{clicked, state.hovered, state.active, state.entered, state.left, state.bounds};
@@ -196,8 +213,8 @@ namespace nk {
     /**
      * @brief An item of a menu (or context menu): fires when clicked, and closes the menu.
      *
-     * Text is joined as in nk::label; a symbol goes first (left of the text) or last (right of it), as in
-     * nk::button. Use it inside nk_menu, in a row: `nk_row(ctx, 25, 1) { if (nk::menu_item(ctx, "Open")) open(); }`
+     * Text is joined as in nk::label; an icon (symbol or image) goes first (left of the text) or last (right of it),
+     * as in nk::button. Use it inside nk_menu, in a row: `nk_row(ctx, 25, 1) { if (nk::menu_item(ctx, "Open")) open(); }`
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)

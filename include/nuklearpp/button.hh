@@ -84,27 +84,47 @@ namespace nk {
         template<typename T>
         inline constexpr bool is_symbol_v = std::same_as <std::remove_cvref_t <T>, symbol>;
 
-        /// Where a symbol sits among a button's or selectable's arguments: first (left of the text), last (right of it), none
-        enum class symbol_position {
+        template<typename T>
+        inline constexpr bool is_image_v = std::same_as <std::remove_cvref_t <T>, struct nk_image>;
+
+        /// An icon: a symbol or an image, drawn next to the text of buttons, selectables, menus and dropdowns
+        template<typename T>
+        inline constexpr bool is_icon_v = is_symbol_v <T> || is_image_v <T>;
+
+        /// Where an icon sits among a widget's arguments: first (left of the text), last (right of it), none
+        enum class icon_position {
             none,
             first,
             last
         };
 
         template<typename... Args>
-        [[nodiscard]] consteval symbol_position find_symbol() {
+        [[nodiscard]] consteval icon_position find_icon() {
             constexpr std::size_t count = sizeof...(Args);
-            constexpr std::size_t symbols = (std::size_t{0} + ... + (is_symbol_v <Args> ? 1u : 0u));
-            static_assert(symbols <= 1, "nk::button / nk::selectable: at most one symbol");
-            if constexpr (symbols == 0) {
-                return symbol_position::none;
+            constexpr std::size_t icons = (std::size_t{0} + ... + (is_icon_v <Args> ? 1u : 0u));
+            static_assert(icons <= 1, "nk: at most one icon (symbol or image) per widget");
+            if constexpr (icons == 0) {
+                return icon_position::none;
             } else {
                 using first = std::tuple_element_t <0, std::tuple <Args...>>;
                 using last = std::tuple_element_t <count - 1, std::tuple <Args...>>;
-                static_assert(is_symbol_v <first> || is_symbol_v <last>,
-                              "nk::button / nk::selectable: a symbol goes first (left of the text) or last (right of it)");
-                return is_symbol_v <first> ? symbol_position::first : symbol_position::last;
+                static_assert(is_icon_v <first> || is_icon_v <last>,
+                              "nk: an icon (symbol or image) goes first (left of the text) or last (right of it)");
+                return is_icon_v <first> ? icon_position::first : icon_position::last;
             }
+        }
+
+        /// The index of the icon among the arguments (Position must not be none)
+        template<icon_position Position, std::size_t Count>
+        inline constexpr std::size_t icon_index = Position == icon_position::first ? 0 : Count - 1;
+
+        /// The index of the first text argument next to the icon
+        template<icon_position Position>
+        inline constexpr std::size_t text_offset = Position == icon_position::first ? 1 : 0;
+
+        /// Nuklear's alignment for an icon-and-text widget only picks the icon's side: "left" puts it on the right
+        [[nodiscard]] constexpr nk_flags icon_side(icon_position position) noexcept {
+            return position == icon_position::first ? NK_TEXT_RIGHT : NK_TEXT_LEFT;
         }
 
         /// The text of the arguments [Offset, Offset + sizeof...(I))
@@ -152,11 +172,11 @@ namespace nk {
 
         template<typename... Args>
         [[nodiscard]] button_result button(context_ref ctx, const button_options& options, const Args&... args) {
-            constexpr symbol_position position = find_symbol <Args...>();
+            constexpr icon_position position = find_icon <Args...>();
             const auto all = std::forward_as_tuple(args...);
             constexpr std::size_t count = sizeof...(Args);
 
-            if constexpr (position == symbol_position::none) {
+            if constexpr (position == icon_position::none) {
                 const std::string_view text = to_text(args...);
                 return run_button(ctx, options, [&](nk_context* c) {
                     if (options.align.empty()) {
@@ -167,17 +187,27 @@ namespace nk {
                 });
             } else {
                 DEBUG_ENFORCE(options.align.empty() &&
-                    "nk::button: symbol buttons center their text; the symbol's side comes from the argument order");
-                const auto sym = static_cast <nk_symbol_type>(std::get <position == symbol_position::first ? 0 : count - 1>(all));
+                    "nk::button: icon buttons center their text; the icon's side comes from the argument order");
+                const auto& icon = std::get <icon_index <position, count>>(all);
                 if constexpr (count == 1) {
-                    return run_button(ctx, options, [&](nk_context* c) { return nk_button_symbol(c, sym); });
-                } else {
-                    constexpr std::size_t offset = position == symbol_position::first ? 1 : 0;
-                    const std::string_view text = text_slice <offset>(all, std::make_index_sequence <count - 1>{});
-                    // Nuklear's alignment only picks the symbol's side: "left" puts the symbol on the right
-                    const nk_flags side = position == symbol_position::first ? NK_TEXT_RIGHT : NK_TEXT_LEFT;
                     return run_button(ctx, options, [&](nk_context* c) {
-                        return nk_button_symbol_text(c, sym, text_data(text), text_length(text), side);
+                        if constexpr (is_symbol_v <decltype(icon)>) {
+                            return nk_button_symbol(c, static_cast <nk_symbol_type>(icon));
+                        } else {
+                            return nk_button_image(c, icon);
+                        }
+                    });
+                } else {
+                    const std::string_view text =
+                        text_slice <text_offset <position>>(all, std::make_index_sequence <count - 1>{});
+                    const nk_flags side = icon_side(position);
+                    return run_button(ctx, options, [&](nk_context* c) {
+                        if constexpr (is_symbol_v <decltype(icon)>) {
+                            return nk_button_symbol_text(c, static_cast <nk_symbol_type>(icon), text_data(text),
+                                                         text_length(text), side);
+                        } else {
+                            return nk_button_image_text(c, icon, text_data(text), text_length(text), side);
+                        }
                     });
                 }
             }
@@ -193,10 +223,11 @@ namespace nk {
      * if (nk::button(ctx, nk::symbol::plus, "Add")) { ... }         // symbol left of the text
      * if (nk::button(ctx, "Next ", nk::symbol::triangle_right)) { } // symbol right of the text
      * if (nk::button(ctx, nk::symbol::x)) { ... }                   // symbol only
+     * if (nk::button(ctx, icons.image(), "Open")) { ... }           // an image (nk_image) works as a symbol does
      * if (nk::button(ctx, {.repeat = true}, nk::symbol::plus)) ++value;
      * @endcode
      *
-     * Text arguments are joined as in nk::label. A symbol goes first or last; `align` applies to text-only
+     * Text arguments are joined as in nk::label. An icon (symbol or image) goes first or last; `align` applies to text-only
      * buttons. Fires on release by default (see nk::trigger); the result also reports hover and press state.
      */
     template<typename... Args>

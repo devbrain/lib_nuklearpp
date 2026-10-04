@@ -42,3 +42,5 @@
 #elif defined(NUKLEARPP_COMPILER_CLANG)
 # pragma clang diagnostic pop
 #endif
+
+#include <nuklearpp/backend/sdl3_texture.hh>

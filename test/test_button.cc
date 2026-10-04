@@ -150,14 +150,16 @@ TEST_SUITE("nuklearpp_button") {
         CHECK(true);
     }
 
-    TEST_CASE("a symbol's position among the arguments") {
-        using nk::detail::find_symbol;
-        using nk::detail::symbol_position;
-        static_assert(find_symbol<const char*>() == symbol_position::none);
-        static_assert(find_symbol<nk::symbol>() == symbol_position::first);
-        static_assert(find_symbol<nk::symbol, const char*>() == symbol_position::first);
-        static_assert(find_symbol<const char*, int, nk::symbol>() == symbol_position::last);
-        // a symbol in the middle, or two symbols, are compile errors
+    TEST_CASE("an icon's position among the arguments") {
+        using nk::detail::find_icon;
+        using nk::detail::icon_position;
+        static_assert(find_icon<const char*>() == icon_position::none);
+        static_assert(find_icon<nk::symbol>() == icon_position::first);
+        static_assert(find_icon<nk::symbol, const char*>() == icon_position::first);
+        static_assert(find_icon<const char*, int, nk::symbol>() == icon_position::last);
+        static_assert(find_icon<struct nk_image>() == icon_position::first);       // images are icons too
+        static_assert(find_icon<const char*, struct nk_image>() == icon_position::last);
+        // an icon in the middle, or two icons, are compile errors
         CHECK(true);
     }
 

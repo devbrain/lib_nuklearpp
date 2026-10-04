@@ -66,6 +66,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/color_picker.hh
         ${PROJECT_ROOT}/include/nuklearpp/rule.hh
         ${PROJECT_ROOT}/include/nuklearpp/theme.hh
+        ${PROJECT_ROOT}/include/nuklearpp/image.hh
         ${PROJECT_ROOT}/include/nuklearpp/edit.hh
         ${PROJECT_ROOT}/include/nuklearpp/canvas.hh
     PRIVATE
@@ -168,6 +169,7 @@ if (NUKLEARPP_BUILD_SDL3_BACKEND)
         PUBLIC
             ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3.hh
             ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3_main.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3_texture.hh
         PRIVATE
             backend/nuklear_sdl3_backend.c
     )

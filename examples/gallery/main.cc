@@ -5,6 +5,9 @@
  * - "Overview" (overview.c): the sections follow overview.c, all of them ported.
  * - "Canvas" (canvas.c): every nk::canvas shape in one nk::custom_widget.
  * - "Calculator" (calculator.c): the four-function calculator, its state in a struct instead of statics.
+ * - "Button Demo" and "Basic Demo" (example/extended.c): images in menus, buttons, combos, context menus and a
+ *   pie menu; the icons are loaded from the fetched Nuklear sources with nk::sdl3::texture.
+ * - "File Browser" (file_browser.c): std::filesystem listings, with the same icons.
  * - "Node Editor" (node_editor.c): nodes are groups placed in an nk::space, dragged by their title bar (an
  *   nk::custom_widget), linked by dragging from an output connector to an input; right-click for the menu,
  *   middle-drag to pan.
@@ -19,8 +22,9 @@
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
-#include <array>
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <climits>
 #include <cmath>
 #include <cstddef>
@@ -28,11 +32,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -150,6 +157,110 @@ namespace {
         }
     };
 
+    // Images of example/extended.c, loaded once the renderer exists
+    struct extended_media {
+        nk::sdl3::texture unchecked, checked, rocket, cloud, pen, play, pause, stop, prev, next, tools, dir, copy,
+            convert, del, edit;
+        nk::sdl3::texture home, desktop, computer, default_file, text_file, music_file, font_file, img_file,
+            movie_file; ///< file_browser.c
+        std::array<nk::sdl3::texture, 9> images;
+        std::array<nk::sdl3::texture, 6> menu;
+        std::string error; ///< why loading failed (the first file that failed), empty when all loaded
+
+        [[nodiscard]] bool ready() const { return error.empty(); }
+
+        void load(SDL_Renderer* renderer) {
+            const std::filesystem::path root = NUKLEARPP_NUKLEAR_EXAMPLE_DIR;
+            const auto file = [&](nk::sdl3::texture& texture, const std::filesystem::path& path) {
+                if (!error.empty()) {
+                    return;
+                }
+                if (auto loaded = nk::sdl3::texture::load(renderer, (root / path).string())) {
+                    texture = std::move(*loaded);
+                } else {
+                    error = loaded.error();
+                }
+            };
+            const std::pair<nk::sdl3::texture*, const char*> icons[] = {
+                {&unchecked, "unchecked"}, {&checked, "checked"}, {&rocket, "rocket"}, {&cloud, "cloud"},
+                {&pen, "pen"}, {&play, "play"}, {&pause, "pause"}, {&stop, "stop"}, {&prev, "prev"},
+                {&next, "next"}, {&tools, "tools"}, {&dir, "directory"}, {&copy, "copy"}, {&convert, "export"},
+                {&del, "delete"}, {&edit, "edit"}, {&menu[0], "home"}, {&menu[1], "phone"}, {&menu[2], "plane"},
+                {&menu[3], "wifi"}, {&menu[4], "settings"}, {&menu[5], "volume"},
+                {&home, "home"}, {&desktop, "desktop"}, {&computer, "computer"}, {&default_file, "default"},
+                {&text_file, "text"}, {&music_file, "music"}, {&font_file, "font"}, {&img_file, "img"},
+                {&movie_file, "movie"},
+            };
+            for (const auto& [texture, name] : icons) {
+                file(*texture, std::filesystem::path("icon") / (std::string(name) + ".png"));
+            }
+            for (std::size_t i = 0; i < images.size(); ++i) {
+                file(images[i], std::filesystem::path("images") / ("image" + std::to_string(i + 1) + ".png"));
+            }
+        }
+    };
+
+    // Button Demo and Basic Demo (extended.c)
+    struct extended_state {
+        int option{1};
+        std::array<bool, 3> toggles{true, false, true};
+        std::string last_action{"(none)"};
+
+        bool image_active{false};
+        std::size_t selected_image{3};
+        std::size_t selected_item{0};
+        std::size_t selected_icon{0};
+        bool check0{true};
+        bool check1{false};
+        std::size_t progress{80};
+        bool piemenu_active{false};
+        struct nk_vec2 piemenu_pos{0, 0};
+        std::optional<int> piemenu_picked;
+    };
+
+    // File Browser (file_browser.c)
+    struct file_browser_state {
+        std::filesystem::path home;
+        std::filesystem::path desktop;
+        std::filesystem::path directory;
+        std::vector<std::string> directories; ///< names in `directory`, sorted ignoring case
+        std::vector<std::string> files;
+        std::filesystem::path selected;       ///< the file clicked last
+        std::string status;
+
+        file_browser_state() {
+            const char* env = std::getenv("HOME");
+            if (env == nullptr) {
+                env = std::getenv("USERPROFILE");
+            }
+            home = env != nullptr ? std::filesystem::path(env) : std::filesystem::current_path();
+            desktop = home / "Desktop";
+            open(home);
+        }
+
+        /// Lists `path`; unreadable entries (or a directory that can't be read) are left out
+        void open(const std::filesystem::path& path) {
+            directory = path;
+            directories.clear();
+            files.clear();
+            std::error_code error;
+            std::filesystem::directory_iterator it(path, std::filesystem::directory_options::skip_permission_denied,
+                                                   error);
+            for (; !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
+                std::error_code type_error;
+                (it->is_directory(type_error) ? directories : files).push_back(it->path().filename().string());
+            }
+            status = error ? "Can't read " + path.string() + ": " + error.message() : std::string{};
+            const auto by_name = [](const std::string& a, const std::string& b) {
+                return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+                    return std::tolower(static_cast<unsigned char>(x)) < std::tolower(static_cast<unsigned char>(y));
+                });
+            };
+            std::ranges::sort(directories, by_name);
+            std::ranges::sort(files, by_name);
+        }
+    };
+
     struct AppState {
         SDL_Window* window{nullptr};
         SDL_Renderer* renderer{nullptr};
@@ -158,6 +269,12 @@ namespace {
 
         node_editor_state node_editor;
         calculator_state calculator;
+        extended_media media;
+        extended_state extended;
+        file_browser_state browser;
+        bool show_file_browser{false};
+        bool show_button_demo{false};
+        bool show_basic_demo{false};
         nk::theme theme{nk::theme::standard};
         bool show_canvas{true};
         bool show_calculator{true};
@@ -398,6 +515,9 @@ namespace {
                 nk::checkbox(ctx, app.show_canvas, "Canvas");
                 nk::checkbox(ctx, app.show_calculator, "Calculator");
                 nk::checkbox(ctx, app.show_node_editor, "Node Editor");
+                nk::checkbox(ctx, app.show_button_demo, "Button Demo");
+                nk::checkbox(ctx, app.show_basic_demo, "Basic Demo");
+                nk::checkbox(ctx, app.show_file_browser, "File Browser");
             }
             // style.c's themes, for every window (a theme rebuilds the whole style, so no overrides are active here)
             nk_row(ctx, 25, nk::px(60), nk::fill) {
@@ -1522,6 +1642,333 @@ namespace {
     }
 
     // =========================================================================
+    // Button Demo and Basic Demo (example/extended.c)
+    // =========================================================================
+
+    constexpr auto extended_flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::title |
+                                    nk::window_flags::closable;
+
+    /// extended.c's ui_header: a section title
+    void extended_header(nk::context_ref ctx, const char* title) {
+        nk_row(ctx, 20, 1) { nk::label(ctx, title); }
+    }
+
+    /// Shown instead of a demo when its images didn't load
+    [[nodiscard]] bool media_missing(nk::context_ref ctx, const extended_media& m) {
+        if (m.ready()) {
+            return false;
+        }
+        nk_row(ctx, 1) { nk::label_wrap(ctx, "The images didn't load: ", m.error); }
+        return true;
+    }
+
+    void button_demo_window(nk::context_ref ctx, AppState& app) {
+        const extended_media& m = app.media;
+        extended_state& st = app.extended;
+        if (auto win = nk::window(ctx, app.show_button_demo, "Button Demo", nk_rect(640, 270, 255, 610),
+                                  extended_flags)) {
+            if (media_missing(ctx, m)) {
+                return;
+            }
+            // A toolbar: an image menu and three image buttons
+            nk_menubar(ctx) {
+                nk_row(ctx, 40, 4, 40.0f) {
+                    nk_menu(ctx, nk::menu_id{"Music"}, m.play.image(), {110, 120}) {
+                        nk_grid(ctx, 25, 1) {
+                            const std::pair<const nk::sdl3::texture*, const char*> items[] = {
+                                {&m.play, "Play"}, {&m.stop, "Stop"}, {&m.pause, "Pause"},
+                                {&m.next, "Next"}, {&m.prev, "Prev"}};
+                            for (const auto& [icon, name] : items) {
+                                if (nk::menu_item(ctx, icon->image(), name)) {
+                                    st.last_action = name;
+                                }
+                            }
+                        }
+                    }
+                    if (nk::button(ctx, m.tools.image())) st.last_action = "Tools";
+                    if (nk::button(ctx, m.cloud.image())) st.last_action = "Cloud";
+                    if (nk::button(ctx, m.pen.image())) st.last_action = "Pen";
+                }
+            }
+
+            // extended.c's ui_widget: an indent, then the widget
+            const auto widget_row = [&](float height, auto&& widget) {
+                nk_row(ctx, height, nk::ratio(0.15f), nk::ratio(0.85f)) {
+                    nk::spacing(ctx);
+                    widget();
+                }
+            };
+
+            extended_header(ctx, "Push buttons");
+            widget_row(35, [&] { if (nk::button(ctx, "Push me")) st.last_action = "Pushed"; });
+            widget_row(35, [&] { if (nk::button(ctx, m.rocket.image(), "Styled")) st.last_action = "Rocket"; });
+
+            extended_header(ctx, "Repeater");
+            widget_row(35, [&] { if (nk::button(ctx, {.repeat = true}, "Press me")) st.last_action = "Repeating"; });
+
+            extended_header(ctx, "Toggle buttons");
+            for (bool& toggle : st.toggles) {
+                widget_row(35, [&] {
+                    if (nk::button(ctx, "Toggle", toggle ? m.checked.image() : m.unchecked.image())) {
+                        toggle = !toggle;
+                    }
+                });
+            }
+
+            extended_header(ctx, "Radio buttons");
+            for (int i = 0; i < 3; ++i) {
+                widget_row(35, [&] {
+                    // extended.c's quirk kept: the selected option shows the outline
+                    if (nk::button(ctx, "Select", st.option == i ? nk::symbol::circle_outline : nk::symbol::circle_solid)) {
+                        st.option = i;
+                    }
+                });
+            }
+
+            nk_row(ctx, 20, 1) { nk::label(ctx, "Last: ", st.last_action); }
+
+            // Right-click anywhere in the window
+            nk_context_menu(ctx, win.bounds(), nk_vec2(150, 300)) {
+                nk_grid(ctx, 30, 1) {
+                    const std::pair<const nk::sdl3::texture*, const char*> items[] = {
+                        {&m.copy, "Clone"}, {&m.del, "Delete"}, {&m.convert, "Convert"}, {&m.edit, "Edit"}};
+                    for (const auto& [icon, name] : items) {
+                        if (nk::menu_item(ctx, icon->image(), name)) {
+                            st.last_action = name;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * extended.c's pie menu: a round popup at `center` (screen coordinates) while the right button is held; the
+     * item under the mouse is picked on release. Returns the item picked this frame.
+     */
+    [[nodiscard]] std::optional<int> pie_menu(nk::context_ref ctx, const nk::window& win, bool& active,
+                                              struct nk_vec2 center, float radius,
+                                              std::span<const nk::sdl3::texture> icons) {
+        constexpr float pi = 3.141592654f;
+        // Only the round content shows: no background, border or padding
+        nk::style_scope s;
+        auto& window_style = nk::style(ctx).window;
+        s.set(window_style.fixed_background, nk::item_hide)
+         .set(window_style.popup_border_color, nk_rgba(0, 0, 0, 0))
+         .set(window_style.popup_padding, nk_vec2(0, 0))
+         .set(window_style.spacing, nk_vec2(0, 0));
+
+        const struct nk_rect content = win.content_region();
+        const struct nk_rect bounds = nk_rect(center.x - content.x - radius, center.y - content.y - radius,
+                                              2 * radius, 2 * radius);
+        std::optional<int> picked;
+        nk_popup(ctx, {.flags = nk::popup_flags::no_scrollbar}, active, "piemenu", bounds) {
+            nk_row(ctx, nk_window_get_content_region(ctx.native()).h, 1) {
+                const auto w = nk::custom_widget(ctx);
+                const nk::canvas c = w.canvas();
+                const float r = w.bounds.w / 2;
+                const struct nk_vec2 mid = nk_vec2(r, w.bounds.h / 2);
+                const struct nk_vec2 mouse = ctx.native()->input.mouse.pos;
+                const float step = 2 * pi / static_cast<float>(icons.size());
+                float angle = std::atan2(mouse.y - (w.bounds.y + mid.y), mouse.x - (w.bounds.x + mid.x));
+                if (angle < 0) {
+                    angle += 2 * pi;
+                }
+                const auto hot = std::min(static_cast<std::size_t>(angle / step), icons.size() - 1);
+
+                c.fill_circle(mid, r, nk_rgb(50, 50, 50));
+                for (std::size_t i = 0; i < icons.size(); ++i) {
+                    const float from = step * static_cast<float>(i);
+                    c.fill_arc(mid, r, from, from + step, i == hot ? nk_rgb(45, 100, 255) : nk_rgb(60, 60, 60));
+                    c.line(mid, nk_vec2(mid.x + r * std::cos(from), mid.y + r * std::sin(from)), nk_rgb(50, 50, 50));
+                    const float a = from + step / 2;
+                    const struct nk_vec2 at = nk_vec2(mid.x + r / 1.25f * std::cos(a), mid.y + r / 1.25f * std::sin(a));
+                    c.image(nk_rect(at.x - 15, at.y - 15, 30, 30), icons[i].image());
+                }
+                c.fill_circle(mid, r / 2, nk_rgb(45, 45, 45));
+                c.image(nk_rect(mid.x - r / 4, mid.y - r / 4, r / 2, r / 2), icons[hot].image());
+
+                if (!nk_input_is_mouse_down(&ctx.native()->input, NK_BUTTON_RIGHT)) {
+                    picked = static_cast<int>(hot);
+                    active = false;
+                }
+            }
+        }
+        return picked;
+    }
+
+    void basic_demo_window(nk::context_ref ctx, AppState& app) {
+        const extended_media& m = app.media;
+        extended_state& st = app.extended;
+        if (auto win = nk::window(ctx, app.show_basic_demo, "Basic Demo", nk_rect(905, 270, 275, 610),
+                                  extended_flags)) {
+            if (media_missing(ctx, m)) {
+                return;
+            }
+            const auto widget_row = [&](float height, auto&& widget) {
+                nk_row(ctx, height, nk::ratio(0.15f), nk::ratio(0.85f)) {
+                    nk::spacing(ctx);
+                    widget();
+                }
+            };
+            static constexpr std::array<const char*, 3> items{"Item 0", "item 1", "item 2"};
+
+            extended_header(ctx, "Popup & Scrollbar & Images");
+            widget_row(35, [&] { if (nk::button(ctx, m.dir.image(), "Images")) st.image_active = !st.image_active; });
+
+            extended_header(ctx, "Selected Image");
+            nk_row(ctx, 100, nk::ratio(0.15f), nk::ratio(0.50f), nk::ratio(0.35f)) {
+                nk::spacing(ctx);
+                nk::image(ctx, m.images[st.selected_image].image());
+                nk::spacing(ctx);
+            }
+
+            nk_popup(ctx, st.image_active, "Image Popup", {265, 0, 320, 220}) {
+                nk_grid(ctx, 82, 3, 82.0f) {
+                    for (std::size_t i = 0; i < m.images.size(); ++i) {
+                        if (nk::button(ctx, m.images[i].image())) {
+                            st.selected_image = i;
+                            st.image_active = false;
+                        }
+                    }
+                }
+            }
+
+            extended_header(ctx, "Combo box");
+            widget_row(40, [&] { nk::combo(ctx, {.size = {0, 200}, .item_height = 35}, st.selected_item, items); });
+            widget_row(40, [&] {
+                nk_dropdown(ctx, {0, 200}, m.images[st.selected_icon].image(), items[st.selected_icon]) {
+                    nk_grid(ctx, 35, 1) {
+                        for (std::size_t i = 0; i < items.size(); ++i) {
+                            if (nk::menu_item(ctx, m.images[i].image(), items[i])) {
+                                st.selected_icon = i;
+                            }
+                        }
+                    }
+                }
+            });
+
+            extended_header(ctx, "Checkbox");
+            widget_row(30, [&] { nk::checkbox(ctx, st.check0, "Flag 1"); });
+            widget_row(30, [&] { nk::checkbox(ctx, st.check1, "Flag 2"); });
+
+            extended_header(ctx, "Progressbar");
+            widget_row(35, [&] { nk::progress(ctx, {.editable = true}, st.progress, 100); });
+
+            nk_row(ctx, 20, 1) {
+                if (st.piemenu_picked) {
+                    nk::label(ctx, "Pie menu: item ", *st.piemenu_picked);
+                } else {
+                    nk::label(ctx, "Right-press: pie menu");
+                }
+            }
+
+            // Pie menu: opens where the right button goes down over the window
+            const struct nk_input& in = ctx.native()->input;
+            if (win.hovered() && nk_input_is_mouse_pressed(&in, NK_BUTTON_RIGHT)) {
+                st.piemenu_pos = in.mouse.pos;
+                st.piemenu_active = true;
+            }
+            if (st.piemenu_active) {
+                if (const auto picked = pie_menu(ctx, win, st.piemenu_active, st.piemenu_pos, 140, m.menu)) {
+                    st.piemenu_picked = picked;
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // File Browser (file_browser.c)
+    // =========================================================================
+
+    /// file_browser.c's file groups: the icon for a file name, by its extension
+    [[nodiscard]] const nk::sdl3::texture& file_icon(const extended_media& m, const std::string& name) {
+        std::string ext = std::filesystem::path(name).extension().string();
+        std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        static constexpr std::array<const char*, 5> text{".txt", ".c", ".cpp", ".h", ".hpp"};
+        static constexpr std::array<const char*, 3> music{".mp3", ".wav", ".ogg"};
+        static constexpr std::array<const char*, 6> image{".bmp", ".png", ".jpg", ".pcx", ".tga", ".gif"};
+        const auto in = [&ext](const auto& list) { return std::ranges::find(list, ext) != list.end(); };
+        if (in(text)) return m.text_file;
+        if (in(music)) return m.music_file;
+        if (ext == ".ttf") return m.font_file;
+        if (in(image)) return m.img_file;
+        return m.default_file; // file_browser.c defines a movie group but maps no extension to it
+    }
+
+    void file_browser_window(nk::context_ref ctx, AppState& app) {
+        const extended_media& m = app.media;
+        file_browser_state& fb = app.browser;
+        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::scalable |
+                               nk::window_flags::no_scrollbar | nk::window_flags::closable |
+                               nk::window_flags::minimizable | nk::window_flags::title;
+        if (auto win = nk::window(ctx, app.show_file_browser, "File Browser", nk_rect(640, 100, 600, 400), flags)) {
+            if (media_missing(ctx, m)) {
+                return;
+            }
+            std::optional<std::filesystem::path> go; // a directory to open, after this frame's drawing
+
+            // The path as buttons, one per directory, in the menubar
+            nk_menubar(ctx) {
+                nk_style_override(nk::style(ctx).window.spacing.x, 0.0f) {
+                    nk_grid(ctx, 25, 6) {
+                        std::filesystem::path prefix;
+                        for (const std::filesystem::path& part : fb.directory) {
+                            prefix /= part;
+                            if (nk::button(ctx, part.string())) {
+                                go = prefix;
+                            }
+                        }
+                    }
+                }
+            }
+
+            nk_row(ctx, win.content_region().h - 40, nk::ratio(0.25f), nk::fill) {
+                nk_group(ctx, "Special", nk::group_flags::no_scrollbar) {
+                    nk_grid(ctx, 40, 1) {
+                        if (nk::button(ctx, m.home.image(), "home")) go = fb.home;
+                        if (nk::button(ctx, m.desktop.image(), "desktop")) go = fb.desktop;
+                        if (nk::button(ctx, m.computer.image(), "computer")) go = fb.directory.root_path();
+                    }
+                }
+                nk_group(ctx, "Content", nk::group_flags::border) {
+                    nk_grid(ctx, 30, nk::ratio(0.08f), nk::fill) {
+                        for (const std::string& name : fb.directories) {
+                            if (nk::button(ctx, m.dir.image())) {
+                                go = fb.directory / name;
+                            }
+                            nk::label(ctx, name);
+                        }
+                        for (const std::string& name : fb.files) {
+                            if (nk::button(ctx, file_icon(m, name).image())) {
+                                fb.selected = fb.directory / name;
+                            }
+                            nk::label(ctx, name);
+                        }
+                    }
+                }
+            }
+
+            nk_row(ctx, 30, nk::ratio(0.6f), nk::ratio(0.2f), nk::ratio(0.2f)) {
+                if (!fb.status.empty()) {
+                    nk::label(ctx, fb.status);
+                } else {
+                    nk::label(ctx, fb.selected.filename().string());
+                }
+                if (nk::button(ctx, "Cancel")) {
+                    app.show_file_browser = false;
+                }
+                if (nk::button(ctx, "Open") && !fb.selected.empty()) {
+                    fb.status = "Open: " + fb.selected.string(); // file_browser.c leaves this to you
+                }
+            }
+            if (go) {
+                fb.open(*go);
+            }
+        }
+    }
+
+    // =========================================================================
     // Node Editor (node_editor.c)
     // =========================================================================
 
@@ -1710,6 +2157,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     }
 
     nk_sdl_style_set_debug_font(app->ctx);
+    app->media.load(app->renderer);
+    if (!app->media.ready()) {
+        SDL_Log("%s", app->media.error.c_str());
+    }
     nk_input_begin(app->ctx);
 
     *appstate = app.release();
@@ -1741,6 +2192,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
     overview(nk::context_ref(app->ctx), *app);
     canvas_window(nk::context_ref(app->ctx), *app);
     calculator_window(nk::context_ref(app->ctx), *app);
+    button_demo_window(nk::context_ref(app->ctx), *app);
+    basic_demo_window(nk::context_ref(app->ctx), *app);
+    file_browser_window(nk::context_ref(app->ctx), *app);
     node_editor_window(nk::context_ref(app->ctx), *app);
 
     SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g, app->background.b,
@@ -1764,6 +2218,7 @@ void SDL_AppQuit(void* appstate, SDL_AppResult result) {
             nk_input_end(app->ctx);
             nk_sdl_shutdown(app->ctx);
         }
+        app->media = extended_media{}; // the textures belong to the renderer: release them before it goes
         if (app->renderer) {
             SDL_DestroyRenderer(app->renderer);
         }

@@ -13,7 +13,7 @@
 
 #if defined(__cpp_lib_expected) && __cpp_lib_expected >= 202211L
     #include <expected>
-    namespace nuklearpp {
+    namespace nk {
         template<typename T, typename E>
         using expected = std::expected<T, E>;
 
@@ -80,4 +80,4 @@ namespace nk {
     inline constexpr const char* expected_implementation() noexcept {
         return using_std_expected ? "std::expected" : "tl::expected";
     }
-} // namespace nuklearpp
+} // namespace nk

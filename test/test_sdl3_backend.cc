@@ -6,6 +6,38 @@
 #include <doctest/doctest.h>
 #include <nuklearpp/backend/sdl3.hh>
 
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+    /// A software renderer drawing into a surface: no window or video driver needed
+    struct software_renderer {
+        SDL_Surface* target = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+        SDL_Renderer* renderer = target ? SDL_CreateSoftwareRenderer(target) : nullptr;
+
+        software_renderer() = default;
+        ~software_renderer() {
+            if (renderer) SDL_DestroyRenderer(renderer);
+            if (target) SDL_DestroySurface(target);
+        }
+        software_renderer(const software_renderer&) = delete;
+        software_renderer& operator=(const software_renderer&) = delete;
+    };
+
+    std::vector<std::uint8_t> checker(int w, int h) {
+        std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w * h * 4));
+        for (std::size_t i = 0; i < rgba.size(); i += 4) {
+            rgba[i] = 255;
+            rgba[i + 3] = 255;
+        }
+        return rgba;
+    }
+}
+
 TEST_SUITE("nuklearpp_sdl3_backend") {
     TEST_CASE("sdl3 backend lifecycle") {
         bool sdl_init_ok = SDL_Init(SDL_INIT_VIDEO);
@@ -43,5 +75,85 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
             }
             SDL_Quit();
         }
+    }
+
+    TEST_CASE("texture::from_pixels: size, and images that carry it") {
+        software_renderer sw;
+        REQUIRE(sw.renderer != nullptr);
+        const auto pixels = checker(4, 2);
+        auto made = nk::sdl3::texture::from_pixels(sw.renderer, 4, 2, pixels);
+        REQUIRE(made.has_value());
+        const nk::sdl3::texture& tex = *made;
+        CHECK(static_cast<bool>(tex));
+        CHECK(tex.width() == 4);
+        CHECK(tex.height() == 2);
+
+        const struct nk_image whole = tex.image();
+        CHECK(whole.handle.ptr == tex.native());
+        CHECK(whole.w == 4);
+        CHECK(whole.h == 2);
+        CHECK(whole.region[2] == 4);
+        CHECK(whole.region[3] == 2);
+
+        const struct nk_image part = tex.sub_image(nk_rect(1, 0, 2, 2));
+        CHECK(part.region[0] == 1);
+        CHECK(part.region[2] == 2);
+        CHECK(part.w == 4); // the texture's size, for Nuklear's texture coordinates
+
+        const struct nk_nine_slice slice = tex.nine_slice(1, 0, 1, 0);
+        CHECK(slice.img.handle.ptr == tex.native());
+        CHECK(slice.l == 1);
+        CHECK(slice.r == 1);
+    }
+
+    TEST_CASE("texture::from_pixels rejects a wrong pixel count") {
+        software_renderer sw;
+        REQUIRE(sw.renderer != nullptr);
+        const auto pixels = checker(2, 2);
+        const auto made = nk::sdl3::texture::from_pixels(sw.renderer, 4, 2, pixels);
+        REQUIRE_FALSE(made.has_value());
+        INFO(made.error());
+        CHECK(made.error().find("16 bytes") != std::string::npos);
+    }
+
+    TEST_CASE("texture::load: a BMP file, and an error naming a missing file") {
+        software_renderer sw;
+        REQUIRE(sw.renderer != nullptr);
+        const std::filesystem::path file = std::filesystem::temp_directory_path() / "nuklearpp_texture_test.bmp";
+        {
+            auto pixels = checker(5, 3);
+            SDL_Surface* surface = SDL_CreateSurfaceFrom(5, 3, SDL_PIXELFORMAT_RGBA32, pixels.data(), 5 * 4);
+            REQUIRE(surface != nullptr);
+            REQUIRE(SDL_SaveBMP(surface, file.string().c_str()));
+            SDL_DestroySurface(surface);
+        }
+        auto loaded = nk::sdl3::texture::load(sw.renderer, file.string(), {.scaling = nk::sdl3::scale_mode::nearest});
+        std::filesystem::remove(file);
+        REQUIRE(loaded.has_value());
+        CHECK(loaded->width() == 5);
+        CHECK(loaded->height() == 3);
+        SDL_ScaleMode mode = SDL_SCALEMODE_LINEAR;
+        REQUIRE(SDL_GetTextureScaleMode(loaded->native(), &mode));
+        CHECK(mode == SDL_SCALEMODE_NEAREST);
+
+        const auto missing = nk::sdl3::texture::load(sw.renderer, "no/such/image.png");
+        REQUIRE_FALSE(missing.has_value());
+        CHECK(missing.error().find("no/such/image.png") != std::string::npos);
+    }
+
+    TEST_CASE("texture: moving keeps the SDL texture (and its images) alive") {
+        software_renderer sw;
+        REQUIRE(sw.renderer != nullptr);
+        const auto pixels = checker(2, 2);
+        nk::sdl3::texture first = std::move(*nk::sdl3::texture::from_pixels(sw.renderer, 2, 2, pixels));
+        const struct nk_image img = first.image();
+        nk::sdl3::texture second = std::move(first);
+        CHECK_FALSE(static_cast<bool>(first));
+        CHECK(first.width() == 0);
+        CHECK(second.native() == img.handle.ptr);
+        nk::sdl3::texture third;
+        third = std::move(second);
+        CHECK(third.native() == img.handle.ptr);
+        CHECK(third.width() == 2);
     }
 }

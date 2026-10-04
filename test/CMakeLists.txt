@@ -31,6 +31,7 @@ add_executable(nuklearpp_unittest
     test_edit.cc
     test_canvas.cc
     test_theme.cc
+    test_image.cc
 )
 
 target_link_libraries(nuklearpp_unittest

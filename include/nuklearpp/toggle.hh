@@ -47,24 +47,24 @@ namespace nk {
         }
 
         /**
-         * The alignment of a symbol selectable's text. Nuklear puts the symbol on the right when the text is
-         * left-aligned, else on the left, and draws the text over the whole row: so the text defaults to the side
-         * away from the symbol, and must not move to the symbol's side.
+         * The alignment of an icon selectable's text. Nuklear puts the icon (symbol or image) on the right when the
+         * text is left-aligned, else on the left, and draws the text over the whole row: so the text defaults to the
+         * side away from the icon, and must not move to the icon's side.
          */
-        [[nodiscard]] inline nk_flags symbol_selectable_align(flags <nk::align> align, symbol_position position) {
+        [[nodiscard]] inline nk_flags icon_selectable_align(flags <nk::align> align, icon_position position) {
             nk_flags raw = to_nk(align);
             const nk_flags horizontal = raw & horizontal_align_mask;
-            if (position == symbol_position::first) {
+            if (position == icon_position::first) {
                 DEBUG_ENFORCE(horizontal != NK_TEXT_ALIGN_LEFT &&
-                              "nk::selectable: with the symbol first (on the left), the text can't be left-aligned: "
-                              "Nuklear would move the symbol to the right, under the text");
+                              "nk::selectable: with the icon first (on the left), the text can't be left-aligned: "
+                              "Nuklear would move the icon to the right, under the text");
                 if (horizontal == 0) {
                     raw |= NK_TEXT_ALIGN_RIGHT;
                 }
             } else {
                 DEBUG_ENFORCE((horizontal == 0 || horizontal == NK_TEXT_ALIGN_LEFT) &&
-                              "nk::selectable: with the symbol last (on the right), the text must be left-aligned: "
-                              "Nuklear would move the symbol to the left otherwise");
+                              "nk::selectable: with the icon last (on the right), the text must be left-aligned: "
+                              "Nuklear would move the icon to the left otherwise");
             }
             return resolve_align(flags <nk::align>(raw));
         }
@@ -172,8 +172,8 @@ namespace nk {
      * @brief A full-width row that is highlighted while `value` is true; clicking flips `value`.
      * Text is joined as in nk::label.
      *
-     * An nk::symbol among the arguments is drawn in the row, as with nk::button: first puts it on the left (the
-     * text then defaults to right-aligned), last on the right (the text stays left-aligned).
+     * An icon (nk::symbol or nk_image) among the arguments is drawn in the row, as with nk::button: first puts it on
+     * the left (the text then defaults to right-aligned), last on the right (the text stays left-aligned).
      * @code
      * nk::selectable(ctx, selected, nk::symbol::circle_solid, selected ? "Selected" : "Unselected");
      * @endcode
@@ -181,25 +181,28 @@ namespace nk {
     template<typename... Args>
     widget_result selectable(context_ref ctx, const selectable_options& options, bool& value, const Args&... args) {
         detail::check_toggle_options(ctx, options.align);
-        constexpr detail::symbol_position position = detail::find_symbol <Args...>();
+        constexpr detail::icon_position position = detail::find_icon <Args...>();
         nk_bool on = value ? nk_true : nk_false;
         const auto [changed, state] = detail::observe_widget(ctx, style(ctx).selectable.touch_padding,
             [&](nk_context* c) {
-                if constexpr (position == detail::symbol_position::none) {
+                if constexpr (position == detail::icon_position::none) {
                     const std::string_view label = detail::selectable_label(detail::to_text(args...));
                     return nk_selectable_text(c, detail::text_data(label), detail::text_length(label),
                                               detail::resolve_align(options.align), &on) != 0;
                 } else {
                     constexpr std::size_t count = sizeof...(Args);
                     const auto all = std::forward_as_tuple(args...);
-                    const auto sym = static_cast <nk_symbol_type>(
-                        std::get <position == detail::symbol_position::first ? 0 : count - 1>(all));
-                    constexpr std::size_t offset = position == detail::symbol_position::first ? 1 : 0;
+                    const auto& icon = std::get <detail::icon_index <position, count>>(all);
                     const std::string_view label = detail::selectable_label(
-                        detail::text_slice <offset>(all, std::make_index_sequence <count - 1>{}));
-                    return nk_selectable_symbol_text(c, sym, detail::text_data(label), detail::text_length(label),
-                                                     detail::symbol_selectable_align(options.align, position),
-                                                     &on) != 0;
+                        detail::text_slice <detail::text_offset <position>>(all, std::make_index_sequence <count - 1>{}));
+                    const nk_flags align = detail::icon_selectable_align(options.align, position);
+                    if constexpr (detail::is_symbol_v <decltype(icon)>) {
+                        return nk_selectable_symbol_text(c, static_cast <nk_symbol_type>(icon), detail::text_data(label),
+                                                         detail::text_length(label), align, &on) != 0;
+                    } else {
+                        return nk_selectable_image_text(c, icon, detail::text_data(label), detail::text_length(label),
+                                                        align, &on) != 0;
+                    }
                 }
             });
         value = on != 0;

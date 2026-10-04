@@ -214,6 +214,7 @@ namespace nk {
      * nk_dropdown(ctx, {200, 200}, app.color) { ...sliders... }    // a lone color: a color swatch
      * nk_dropdown(ctx, {200, 200}, nk::symbol::plus) { ... }       // a symbol
      * nk_dropdown(ctx, {200, 200}, nk::symbol::plus, "Add") { ... } // a symbol, then text
+     * nk_dropdown(ctx, {200, 200}, icons.image(), "Files") { ... } // an image works as a symbol does
      * @endcode
      *
      * - `size` is the popup's width (0 = the header's width) and maximum height. Inside, lay out rows as in a window;
@@ -245,21 +246,30 @@ namespace nk {
                 if constexpr (count == 1 && detail::color_like <first_type>) {
                     const auto& color = std::get <0>(std::forward_as_tuple(header...));
                     return nk_combo_begin_color(native, detail::to_nk_color(color), size) != 0;
-                } else if constexpr (detail::is_symbol_v <first_type>) {
-                    static_assert(detail::find_symbol <Args...>() == detail::symbol_position::first,
-                                  "nk::dropdown: a symbol goes first");
+                } else if constexpr (detail::is_icon_v <first_type>) {
+                    static_assert(detail::find_icon <Args...>() == detail::icon_position::first,
+                                  "nk::dropdown: an icon (symbol or image) goes first");
                     const auto all = std::forward_as_tuple(header...);
-                    const auto sym = static_cast <nk_symbol_type>(std::get <0>(all));
+                    const auto& icon = std::get <0>(all);
                     if constexpr (count == 1) {
-                        return nk_combo_begin_symbol(native, sym, size) != 0;
+                        if constexpr (detail::is_symbol_v <first_type>) {
+                            return nk_combo_begin_symbol(native, static_cast <nk_symbol_type>(icon), size) != 0;
+                        } else {
+                            return nk_combo_begin_image(native, icon, size) != 0;
+                        }
                     } else {
                         const std::string_view text = detail::text_slice <1>(all, std::make_index_sequence <count - 1>{});
-                        return nk_combo_begin_symbol_text(native, detail::text_data(text), detail::text_length(text),
-                                                          sym, size) != 0;
+                        if constexpr (detail::is_symbol_v <first_type>) {
+                            return nk_combo_begin_symbol_text(native, detail::text_data(text), detail::text_length(text),
+                                                              static_cast <nk_symbol_type>(icon), size) != 0;
+                        } else {
+                            return nk_combo_begin_image_text(native, detail::text_data(text), detail::text_length(text),
+                                                             icon, size) != 0;
+                        }
                     }
                 } else {
-                    static_assert(detail::find_symbol <Args...>() == detail::symbol_position::none,
-                                  "nk::dropdown: a symbol goes first");
+                    static_assert(detail::find_icon <Args...>() == detail::icon_position::none,
+                                  "nk::dropdown: an icon (symbol or image) goes first");
                     const std::string_view text = detail::to_text(header...);
                     return nk_combo_begin_text(native, detail::text_data(text), detail::text_length(text), size) != 0;
                 }
