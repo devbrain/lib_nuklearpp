@@ -322,6 +322,20 @@ namespace nk {
     // =========================================================================
 
     /// A cell reserved for drawing, and the mouse's interaction with it this frame. Tests as `clicked`.
+    namespace detail {
+        /// Moves the left button's press position (and, in release-trigger builds, the down position) by `offset`,
+        /// so a widget moved by `offset` still has the press inside it
+        inline void move_press(nk_context* ctx, struct nk_vec2 offset) noexcept {
+            struct nk_mouse& mouse = ctx->input.mouse;
+            mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x += offset.x;
+            mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y += offset.y;
+#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
+            mouse.down_pos.x += offset.x;
+            mouse.down_pos.y += offset.y;
+#endif
+        }
+    }
+
     struct custom_widget_result {
         struct nk_rect bounds{};  ///< the cell
         bool visible = false;     ///< false when the cell is scrolled out of view: skip drawing
@@ -339,6 +353,30 @@ namespace nk {
             return nk::canvas(context_ref(context), bounds);
         }
 
+        /**
+         * @brief Keeps hold of a widget you moved by `offset` this frame (e.g. `drag`, clamped or snapped): the
+         * press position moves with it, so the drag goes on next frame. Does nothing unless `active`.
+         *
+         * @code
+         * if (handle.active) {
+         *     const struct nk_vec2 before{b.x, b.y};
+         *     b.x = std::clamp(b.x + handle.drag.x, 0.0f, area.w - b.w);
+         *     b.y = std::clamp(b.y + handle.drag.y, 0.0f, area.h - b.h);
+         *     handle.moved_by(nk_vec2(b.x - before.x, b.y - before.y));
+         * }
+         * @endcode
+         *
+         * For a move that is always exactly `drag`, {.drag_moves = true} does this for you; don't combine the two.
+         */
+        template<detail::vector2_like Offset>
+            requires (!detail::rect_like <Offset>)
+        void moved_by(const Offset& offset) const {
+            DEBUG_ENFORCE(context != nullptr && "nk::custom_widget_result::moved_by: no widget was placed");
+            if (active) {
+                detail::move_press(context, detail::to_nk_vec2(offset));
+            }
+        }
+
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return clicked;
         }
@@ -347,7 +385,8 @@ namespace nk {
     /// Options of nk::custom_widget
     struct custom_widget_options {
         /// The widget follows the mouse while dragged (you move it by `drag` each frame): its press position moves
-        /// with it, so the drag keeps hold however far it goes, as Nuklear does for movable windows
+        /// with it, so the drag keeps hold however far it goes, as Nuklear does for movable windows. For a
+        /// constrained move (clamped, snapped), call moved_by on the result instead.
         bool drag_moves = false;
     };
 
@@ -367,7 +406,7 @@ namespace nk {
      * The interaction follows the same rules as nk::button: clicks complete on release after a press inside (or on
      * press, per the build), and a disabled or read-only window gives no input. `active` and `drag` keep tracking while
      * the button is held, even when the mouse leaves the cell; for a widget that moves with the mouse (a drag handle),
-     * use {.drag_moves = true}.
+     * use {.drag_moves = true}, or report a constrained move with moved_by.
      */
     inline custom_widget_result custom_widget(context_ref ctx, const custom_widget_options& options) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::custom_widget must be used inside a window or group");
@@ -394,13 +433,7 @@ namespace nk {
         if (widget.active) {
             widget.drag = in->mouse.delta;
             if (options.drag_moves) {
-                struct nk_mouse& mouse = native->input.mouse;
-                mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x += widget.drag.x;
-                mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y += widget.drag.y;
-#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
-                mouse.down_pos.x += widget.drag.x;
-                mouse.down_pos.y += widget.drag.y;
-#endif
+                detail::move_press(native, widget.drag);
             }
         }
         return widget;

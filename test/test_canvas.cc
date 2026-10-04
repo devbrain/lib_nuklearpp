@@ -11,6 +11,8 @@
 
 #include <array>
 #include <functional>
+#include <algorithm>
+#include <tuple>
 #include <string>
 #include <utility>
 #include <vector>
@@ -264,6 +266,53 @@ TEST_SUITE("nuklearpp_canvas") {
         const auto [lost, stopped] = run(false);
         CHECK_FALSE(lost);             // the press position was left behind: the drag dropped
         CHECK(stopped.y < 150.0f);
+    }
+
+    TEST_CASE("custom widget: moved_by keeps hold through a clamped drag") {
+        // A 60x20 widget dragged right in 30 px steps, its x clamped to [0, 60]; then dragged back
+        auto run = [](bool report) {
+            frames f;
+            float x_pos = 0;
+            nk::custom_widget_result w;
+            auto body = [&](nk::context_ref ctx) {
+                nk_space(ctx, 400) {
+                    nk_at(ctx, nk_rect(x_pos, 0, 60, 20)) {
+                        w = nk::custom_widget(ctx);
+                        if (w.active) {
+                            const float before = x_pos;
+                            x_pos = std::clamp(x_pos + w.drag.x, 0.0f, 60.0f);
+                            if (report) {
+                                w.moved_by(nk_vec2(x_pos - before, 0));
+                            }
+                        }
+                    }
+                }
+            };
+            f.run(no_input, body);
+            const int x = static_cast<int>(w.bounds.x + 50); // near the right end: a drift soon leaves the widget
+            const int y = static_cast<int>(w.bounds.y + 10);
+            f.run([=](nk_context* c) { nk_input_motion(c, x, y); nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true); }, body);
+            int mouse = x;
+            for (int step = 0; step < 4; ++step) { // 120 px right: the widget stops after 60
+                mouse += 30;
+                f.run([=](nk_context* c) { nk_input_motion(c, mouse, y); }, body);
+            }
+            const float at_edge = x_pos;
+            for (int step = 0; step < 4; ++step) { // 120 px back
+                mouse -= 30;
+                f.run([=](nk_context* c) { nk_input_motion(c, mouse, y); }, body);
+            }
+            return std::tuple{at_edge, x_pos, w.active};
+        };
+        const auto [edge, back, held] = run(true);
+        CHECK(edge == doctest::Approx(60.0f));
+        CHECK(held);
+        CHECK(back < 60.0f); // it followed the mouse back
+
+        const auto [edge_lost, stuck, lost] = run(false);
+        CHECK(edge_lost == doctest::Approx(60.0f));
+        CHECK_FALSE(lost);
+        CHECK(stuck == doctest::Approx(60.0f)); // the drag dropped at the edge
     }
 
     TEST_CASE("custom widget: a full click inside fires once") {

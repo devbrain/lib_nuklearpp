@@ -18,6 +18,7 @@
 #include <nuklearpp/style.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <memory>
@@ -59,7 +60,6 @@ namespace {
             {"Output", {245, 235, 130, 90}},
         }};
         std::array<link, 2> links{{{0, 1}, {1, 2}}};
-        int dragging{-1};
         struct nk_vec2 mouse_in_space{0, 0};
 
         // "Style"
@@ -169,7 +169,7 @@ namespace {
             heading(ctx, app, "nk::next_widget_bounds: outlined before drawing");
             nk_row(ctx, 30, 1) {
                 const struct nk_rect next = nk::next_widget_bounds(ctx);
-                nk_stroke_rect(nk_window_get_canvas(ctx), next, 3.0f, 1.5f, nk_rgb(255, 200, 90));
+                nk::canvas(ctx).stroke_rect(next, nk_rgb(255, 200, 90), {.thickness = 1.5f, .rounding = 3.0f});
                 nk::label(ctx, {.align = nk::align::center},
                           "x=", next.x, " y=", next.y, " w=", next.w, " h=", next.h);
             }
@@ -265,49 +265,32 @@ namespace {
             {
                 nk::space space(ctx, 340);
                 const struct nk_rect area = space.bounds();
-                struct nk_command_buffer* canvas = nk_window_get_canvas(ctx);
+                const nk::canvas canvas(ctx, area); // space coordinates, as the node bounds
                 const struct nk_input& in = ctx.native()->input;
-                constexpr float header = 24.0f;
-
-                // Dragging: start on a title bar, follow the mouse while the button is held
-                if (app.dragging < 0) {
-                    for (std::size_t i = 0; i < app.nodes.size(); ++i) {
-                        const struct nk_rect& b = app.nodes[i].bounds;
-                        if (nk_input_has_mouse_click_down_in_rect(&in, NK_BUTTON_LEFT,
-                                                                  space.to_screen(nk_rect(b.x, b.y, b.w, header)),
-                                                                  nk_true)) {
-                            app.dragging = static_cast<int>(i);
-                        }
-                    }
-                } else if (nk_input_is_mouse_down(&in, NK_BUTTON_LEFT)) {
-                    struct nk_rect& b = app.nodes[static_cast<std::size_t>(app.dragging)].bounds;
-                    b.x = NK_CLAMP(0.0f, b.x + in.mouse.delta.x, area.w - b.w);
-                    b.y = NK_CLAMP(0.0f, b.y + in.mouse.delta.y, area.h - b.h);
-                } else {
-                    app.dragging = -1;
-                }
+                const struct nk_style& style = nk::style(ctx);
+                const float header = style.font->height + 2 * style.window.header.padding.y +
+                                     2 * style.window.header.label_padding.y; // a group's title bar
                 app.mouse_in_space = space.to_local(in.mouse.pos);
 
                 // Background grid and links, drawn before the nodes so the nodes cover them
-                nk_fill_rect(canvas, area, 0, nk_rgb(30, 34, 40));
+                canvas.fill_rect(nk_rect(0, 0, area.w, area.h), nk_rgb(30, 34, 40));
                 for (float x = 0; x < area.w; x += 32.0f) {
-                    nk_stroke_line(canvas, area.x + x, area.y, area.x + x, area.y + area.h, 1.0f, nk_rgb(45, 50, 58));
+                    canvas.line(nk_vec2(x, 0), nk_vec2(x, area.h), nk_rgb(45, 50, 58));
                 }
                 for (float y = 0; y < area.h; y += 32.0f) {
-                    nk_stroke_line(canvas, area.x, area.y + y, area.x + area.w, area.y + y, 1.0f, nk_rgb(45, 50, 58));
+                    canvas.line(nk_vec2(0, y), nk_vec2(area.w, y), nk_rgb(45, 50, 58));
                 }
                 for (const link& l : app.links) {
-                    const struct nk_rect a = space.to_screen(app.nodes[static_cast<std::size_t>(l.from)].bounds);
-                    const struct nk_rect b = space.to_screen(app.nodes[static_cast<std::size_t>(l.to)].bounds);
-                    const float ax = a.x + a.w;
-                    const float ay = a.y + a.h / 2;
-                    const float bx = b.x;
-                    const float by = b.y + b.h / 2;
-                    nk_stroke_curve(canvas, ax, ay, ax + 60, ay, bx - 60, by, bx, by, 2.0f, nk_rgb(110, 170, 255));
+                    const struct nk_rect& a = app.nodes[static_cast<std::size_t>(l.from)].bounds;
+                    const struct nk_rect& b = app.nodes[static_cast<std::size_t>(l.to)].bounds;
+                    const struct nk_vec2 from = nk_vec2(a.x + a.w, a.y + a.h / 2);
+                    const struct nk_vec2 to = nk_vec2(b.x, b.y + b.h / 2);
+                    canvas.curve(from, nk_vec2(from.x + 60, from.y), nk_vec2(to.x - 60, to.y), to,
+                                 nk_rgb(110, 170, 255), 2.0f);
                 }
 
-                // Nodes: one group per nk_at
-                for (const node& n : app.nodes) {
+                // Nodes: one group per nk_at, and a drag handle over its title bar
+                for (node& n : app.nodes) {
                     nk_at(ctx, n.bounds) {
                         nk_group(ctx, n.name, nk::group_flags::border | nk::group_flags::title |
                                               nk::group_flags::no_scrollbar) {
@@ -318,6 +301,17 @@ namespace {
                                 (void)nk::button(ctx, "in");
                                 (void)nk::button(ctx, "out");
                             }
+                        }
+                    }
+                    nk_at(ctx, nk_rect(n.bounds.x, n.bounds.y, n.bounds.w, header)) {
+                        const auto handle = nk::custom_widget(ctx);
+                        if (handle.active) {
+                            // Kept inside the space: report the clamped move, so the handle keeps hold at the edges
+                            struct nk_rect& b = n.bounds;
+                            const struct nk_vec2 before{b.x, b.y};
+                            b.x = std::clamp(b.x + handle.drag.x, 0.0f, area.w - b.w);
+                            b.y = std::clamp(b.y + handle.drag.y, 0.0f, area.h - b.h);
+                            handle.moved_by(nk_vec2(b.x - before.x, b.y - before.y));
                         }
                     }
                 }
