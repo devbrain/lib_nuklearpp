@@ -17,7 +17,7 @@ Requirements:
 - **R4. Engines are opt-in and local.** Without an engine, everything draws as today. An engine can be applied to
   the whole context, or to one window through the existing whole-style swap.
 - **R5. Backend split.** The engine description lives in the core. Turning its pixels into a texture is a backend
-  job (SDL3 first).
+  job (the sdlpp backend first).
 
 Non-goals for the first version:
 
@@ -50,8 +50,8 @@ Non-goals for the first version:
     `nk_style_progress`, `nk_style_scrollbar` (`scrollh`, `scrollv`) and `nk_style_property`.
 
   `nk_style_from_table` (and so `nkx::set_theme`) resets every one of them to null.
-- **`ctx->userdata` is taken.** It is copied into every draw command, and our SDL3 backend
-  (`nuklear_sdl3_renderer.h`) keeps its own `nk_sdl*` there. The core can't use it.
+- **`ctx->userdata` belongs to the backend.** It is copied into every draw command. The sdlpp backend leaves it
+  null, but other backends (Nuklear's demo ones among them) keep their own state there. The core can't use it.
 
 ## 3. What an engine is
 
@@ -249,16 +249,16 @@ An engine recipe is a function `atlas build_atlas(const engine_palette&, int sca
 `void build_style(nk_style&, const engine_palette&, const engine_metrics&, image_lookup)`. Here `image_lookup` maps
 a piece name to the `nk_image` / `nk_nine_slice` of the uploaded texture.
 
-Backend (SDL3):
+Backend (sdlpp):
 
 ```cpp
-auto win311 = nkx::sdl3::load_engine(renderer, nkx::engines::windows311());   // expected<engine_instance, std::string>
+auto win311 = nkx::sdlpp::load_engine(renderer, nkx::engines::windows311());   // expected<engine_instance, std::string>
 win311->apply(ctx);                                     // the whole context
 nkx_style_override(nkx::style(ctx), win311->style()) { … }  // one window
 ```
 
 `engine_instance` owns the texture (nearest-neighbor scaling) and the `engine`. It can't be moved, because styles
-point at it. Uploading uses `nkx::sdl3::texture::from_pixels`.
+point at it. Uploading uses `nkx::sdlpp::texture::from_pixels`.
 
 ## 7. Applying engines
 
@@ -342,12 +342,12 @@ Each phase ends with a full test run in both trigger builds and is committed sep
 
 | Phase | Deliverable | Tests |
 |---|---|---|
-| **1. Pixmap** | `nkx::pixmap` (core): fill, frame, bevel, pattern, glyph; `atlas` with named pieces; `nkx::sdl3::texture::from_pixmap` | pixel tests, piece lookup |
-| **2. Engine core** | `nkx::engine`, look structs, `detail::engine_in` / `set_engine`; the invisible-call helper; **button** as the first painted widget; `engine_instance` (SDL3) with `apply` / `style` | §8 items 1–5 for button, with a recording engine |
+| **1. Pixmap** | `nkx::pixmap` (core): fill, frame, bevel, pattern, glyph; `atlas` with named pieces; `nkx::sdlpp::texture::from_pixmap` | pixel tests, piece lookup |
+| **2. Engine core** | `nkx::engine`, look structs, `detail::engine_in` / `set_engine`; the invisible-call helper; **button** as the first painted widget; `engine_instance` (sdlpp) with `apply` / `style` | §8 items 1–5 for button, with a recording engine |
 | **3. Painted widgets** | menu item, checkbox, radio, selectable, slider, progress, combo/dropdown header, menu header, tree header, label (disabled text), one at a time | §8 items 2–4 for each |
 | **4. Windows 3.11 engine** | atlas recipe, style (§9.2), painters (§9.3), palette override | atlas layout test, smoke frame with every widget |
 | **5. Gallery** | "Engines" window: one widget sample, an engine combo (None / Windows 3.11), per-window application shown beside a plain window | screenshots |
-| **6. Fonts** (separate design) | TTF/bitmap font loading in SDL3, `nkx::font_scope`, per-engine default font | own tests |
+| **6. Fonts** (separate design) | done: `nkx::sdlpp::font` (docs/design/sdlpp_backend.md) and `nkx::font_scope`; left: per-engine default font | own tests |
 | **7. Warlords** | migration per §10 | Warlords' own screens |
 | **8. More engines** | Windows 95, Mac OS (System 7 / Platinum), Amiga Workbench 3, reusing phases 1–3 | per engine: atlas + smoke + screenshots |
 

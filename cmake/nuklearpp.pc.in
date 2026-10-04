@@ -6,6 +6,5 @@ includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 Name: nuklearpp
 Description: @PROJECT_DESCRIPTION@
 Version: @PROJECT_VERSION@
-Requires: sdl3
 Libs: -L${libdir} -lnuklearpp
 Cflags: -I${includedir}

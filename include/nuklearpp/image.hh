@@ -23,7 +23,7 @@ namespace nkx {
      * nkx::image(ctx, {.tint = nk_rgba(255, 255, 255, 128)}, logo);   // half transparent
      * @endcode
      *
-     * An nk_image only names a texture of your renderer backend (for the SDL3 backend, nkx::sdl3::texture makes
+     * An nk_image only names a texture of your renderer backend (for the sdlpp backend, nkx::sdlpp::texture makes
      * them). Images are also accepted wherever a symbol is: nkx::button, nkx::selectable, nkx::menu_item, nkx_menu and
      * nkx_dropdown headers. Nuklear keeps only the handle until the frame is rendered, so the texture must outlive
      * that frame.

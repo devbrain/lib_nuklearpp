@@ -1,7 +1,7 @@
 # Nuklear++ — a modern C++20 wrapper for Nuklear
 
 A C++20 wrapper for the [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear) immediate-mode GUI (pinned to
-v4.13.3), with an optional SDL3 backend, built with [neutrino-cmake](https://github.com/devbrain/neutrino-cmake).
+v4.13.3), with an optional [lib_sdlpp](https://github.com/devbrain/lib_sdlpp) backend, built with [neutrino-cmake](https://github.com/devbrain/neutrino-cmake).
 
 ```cpp
 #include <nuklearpp/nuklearpp.hh>
@@ -83,7 +83,7 @@ void draw(nkx::context_ref ctx, App& app) {
 | `theme.hh` | `nkx::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nkx::theme_colors`, `nkx::color_table` / `nkx::style_color`, `nkx::set_style_colors` (custom themes) |
 | `style.hh` | `nkx::style(ctx)`, style items (`nkx::item`), `nkx_style_override` / `nkx::style_scope` (temporary changes), `nkx_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
-| `backend/sdl3.hh` | The SDL3 renderer backend (separate target); `nkx::sdl3::texture` loads BMP/PNG files or pixels into textures and makes images, sub-images and nine-slices of them; `nkx::sdl3::system_cursors` shows the system cursor Nuklear asks for |
+| `backend/sdlpp.hh` | The lib_sdlpp backend (separate target): `nkx::sdlpp::context` (Nuklear context, input from `sdlpp::event` or a raw `SDL_Event`, rendering through `sdlpp::renderer`); `nkx::sdlpp::font` (TTF/OTF, Windows FON/FNT, BGI and the BIOS fonts through [onyx_font](https://github.com/devbrain/onyx_font), drawn by Nuklear's own text path); `nkx::sdlpp::texture` (images, sub-images and nine-slices of loaded files or pixels); `nkx::sdlpp::system_cursors` (the system cursor Nuklear asks for) |
 
 `nuklearpp.hh` includes everything except the backend.
 
@@ -105,24 +105,28 @@ cmake -B build
 cmake --build build
 ```
 
-Dependencies (Nuklear, SDL3, failsafe, expected, doctest, neutrino-cmake) are fetched with CMake `FetchContent`.
+Dependencies (Nuklear, failsafe, expected, doctest, neutrino-cmake; lib_sdlpp, SDL3 and onyx_font for the backend) are
+fetched with CMake `FetchContent`. A lib_sdlpp checkout next to this one (`../lib_sdlpp`) is used instead of the fetch
+when present, unless `FETCHCONTENT_SOURCE_DIR_SDLPP` points elsewhere.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `NUKLEARPP_BUILD_SDL3_BACKEND` | `ON` | Build the `nuklearpp_sdl3` backend target (`nuklearpp::sdl3`). The core `nuklearpp` target never depends on SDL3. |
+| `NUKLEARPP_BUILD_SDLPP_BACKEND` | `ON` | Build the `nuklearpp_sdlpp` backend target (`nuklearpp::sdlpp`). The core `nuklearpp` target never depends on SDL. |
+| `NUKLEARPP_SDLPP_DEFAULT_FONT` | `bios8x16` | The backend's built-in font: `bios8x16`, `bios8x14`, `bios8x8`, `proggy` (Nuklear's ProggyClean) or `none` (set one with `context::set_font` before the first frame). |
 | `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE` | `ON` | Buttons and other clickable widgets fire on mouse release after a press over them, like most desktop toolkits. `OFF` makes them fire on press. Single buttons can still choose with `{.trigger = nkx::trigger::press}`. |
 | `NEUTRINO_NUKLEARPP_BUILD_EXAMPLES` | `ON` at top level | Build the examples. |
 | `NEUTRINO_NUKLEARPP_BUILD_TESTS` | `ON` at top level | Build the tests. |
 
 ## Examples
 
-- `examples/basic_sdl3` (`example_nuklear_sdl3`): a small window with labels, buttons and a slider.
+- `examples/basic` (`example_nuklear_basic`): a small window with labels, buttons and a slider.
 - `examples/layout_demo` (`example_nuklear_layout`): every layout tool, groups, a tiny node editor in a layout space,
   and styling (a skin, temporary overrides, disabled widgets).
 - `examples/gallery` (`example_nuklear_gallery`): Nuklear's official demos ported — the overview
   (`demo/common/overview.c`, section by section: every widget Nuklear has), the canvas (`canvas.c`), the calculator
   (`calculator.c`), the node editor (`node_editor.c`), the file browser (`file_browser.c`), and the image demos of
-  `example/extended.c` (with the icons of the fetched Nuklear sources).
+  `example/extended.c` (with the icons of the fetched Nuklear sources), and a Fonts window (the BIOS fonts, onyx_font's
+  test fonts and the system fonts, for one sample or the whole UI).
 
 ```bash
 ./build/bin/example_nuklear_gallery
@@ -142,8 +146,8 @@ cover behavior (clicks, drags, typing, popups opening and closing), not just com
 
 ```
 include/nuklearpp/          public headers (the table above), detail/ helpers, allocator/, backend/
-src/nuklearpp/              the library and Nuklear's implementation units; backend/ for SDL3
+src/nuklearpp/              the library and Nuklear's implementation unit; backend/ for lib_sdlpp
 test/                       doctest suites, widget_frames.hh (frame and input harness)
-examples/                   basic_sdl3, layout_demo, gallery
+examples/                   basic, layout_demo, gallery
 cmake/                      package config templates, the Nuklear UTF-8 patch
 ```

@@ -48,9 +48,6 @@ else ()
     option(NEUTRINO_NUKLEARPP_BUILD_TESTS "Build tests" OFF)
 endif ()
 
-# Backend options - nuklearpp is independent of SDL3, SDL3 backend is optional
-option(NUKLEARPP_BUILD_SDL3_BACKEND "Build Nuklear SDL3 backend" ON)
-
 # The lib_sdlpp backend (renderer, input, fonts through onyx_font)
 option(NUKLEARPP_BUILD_SDLPP_BACKEND "Build the lib_sdlpp backend" ON)
 set(NUKLEARPP_SDLPP_DEFAULT_FONT "bios8x16" CACHE STRING
@@ -104,7 +101,6 @@ if (NOT TARGET nuklear)
     target_include_directories(nuklear SYSTEM INTERFACE
         $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}>
         $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}/demo>
-        $<BUILD_INTERFACE:${nuklear_SOURCE_DIR}/demo/sdl3_renderer>
         $<INSTALL_INTERFACE:include>
     )
     add_library(nuklear::nuklear ALIAS nuklear)
@@ -152,6 +148,9 @@ if (_nuklearpp_is_top_level)
     message(STATUS "  Build tests:     ${NEUTRINO_NUKLEARPP_BUILD_TESTS}")
     message(STATUS "  Build examples:  ${NEUTRINO_NUKLEARPP_BUILD_EXAMPLES}")
     message(STATUS "  Build docs:      ${NEUTRINO_NUKLEARPP_BUILD_DOCS}")
-    message(STATUS "  SDL3 backend:    ${NUKLEARPP_BUILD_SDL3_BACKEND}")
+    message(STATUS "  sdlpp backend:   ${NUKLEARPP_BUILD_SDLPP_BACKEND}")
+    if (NUKLEARPP_BUILD_SDLPP_BACKEND)
+        message(STATUS "  Default font:    ${NUKLEARPP_SDLPP_DEFAULT_FONT}")
+    endif ()
     message(STATUS "")
 endif ()

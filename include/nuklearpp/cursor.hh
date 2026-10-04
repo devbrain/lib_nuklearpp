@@ -48,7 +48,7 @@ namespace nkx {
      * dragged, resize over a resize corner, else arrow. Ask after building the UI, before rendering.
      *
      * Nuklear records the request as a pointer to a loaded cursor, so this needs a distinct cursor loaded for each
-     * kind (nkx::load_cursor); without them every request reads as arrow. The SDL3 backend's nkx::sdl3::system_cursors
+     * kind (nkx::load_cursor); without them every request reads as arrow. The sdlpp backend's nkx::sdlpp::system_cursors
      * loads placeholders for this and sets the matching system cursor.
      */
     [[nodiscard]] inline cursor wanted_cursor(context_ref ctx) {

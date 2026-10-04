@@ -13,7 +13,7 @@ namespace nkx {
     /**
      * @brief Non-owning handle to an initialized nk_context.
      *
-     * Works with a context of any origin (stack, heap, malloc, or owned by a backend such as nk_sdl_init).
+     * Works with a context of any origin (stack, heap, malloc, or owned by a backend such as nkx::sdlpp::context).
      * Never frees anything: the owner initializes the context, keeps it alive while handles exist,
      * and calls nk_free. Copies refer to the same context, like a pointer.
      *

@@ -17,7 +17,7 @@ include(${NEUTRINO_CMAKE_DIR}/deps/expected.cmake)
 neutrino_fetch_expected()
 
 # =============================================================================
-# Core nuklearpp Target (Completely Independent of SDL3)
+# Core nuklearpp Target (independent of any renderer)
 # =============================================================================
 
 neutrino_library_type(nuklearpp _lib_type)
@@ -113,7 +113,7 @@ target_include_directories(nuklearpp
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-# Core nuklearpp links ONLY Nuklear and utility libs, ZERO SDL3
+# Core nuklearpp links ONLY Nuklear and utility libs, no renderer
 target_link_libraries(nuklearpp
     PUBLIC
         nuklear::nuklear
@@ -137,91 +137,6 @@ set_target_properties(nuklearpp PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     FOLDER "Libraries"
 )
-
-# =============================================================================
-# Optional SDL3 Backend Target
-# =============================================================================
-
-if (NUKLEARPP_BUILD_SDL3_BACKEND)
-    # SDL3 via neutrino-cmake (FetchContent only)
-    include(${NEUTRINO_CMAKE_DIR}/deps/SDL3.cmake)
-    if (NEUTRINO_NUKLEARPP_BUILD_SHARED)
-        set(_nuklearpp_had_pic FALSE)
-        if (DEFINED CMAKE_POSITION_INDEPENDENT_CODE)
-            set(_nuklearpp_had_pic TRUE)
-            set(_nuklearpp_saved_pic "${CMAKE_POSITION_INDEPENDENT_CODE}")
-        endif ()
-        set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-        neutrino_fetch_sdl3()
-        if (_nuklearpp_had_pic)
-            set(CMAKE_POSITION_INDEPENDENT_CODE "${_nuklearpp_saved_pic}")
-            unset(_nuklearpp_saved_pic)
-        else ()
-            unset(CMAKE_POSITION_INDEPENDENT_CODE)
-        endif ()
-        unset(_nuklearpp_had_pic)
-    else ()
-        neutrino_fetch_sdl3()
-    endif ()
-
-    add_library(nuklearpp_sdl3 ${_lib_type})
-    add_library(neutrino::nuklearpp_sdl3 ALIAS nuklearpp_sdl3)
-    add_library(nuklearpp::sdl3 ALIAS nuklearpp_sdl3)
-
-    target_sources(nuklearpp_sdl3
-        PUBLIC
-            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3.hh
-            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3_main.hh
-            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3_texture.hh
-            ${PROJECT_ROOT}/include/nuklearpp/backend/sdl3_cursor.hh
-        PRIVATE
-            backend/nuklear_sdl3_backend.c
-    )
-
-    if (MSVC)
-        set_source_files_properties(backend/nuklear_sdl3_backend.c PROPERTIES COMPILE_FLAGS "/W0")
-    else ()
-        set_source_files_properties(backend/nuklear_sdl3_backend.c PROPERTIES COMPILE_FLAGS "-w")
-    endif ()
-
-    target_compile_features(nuklearpp_sdl3 PUBLIC cxx_std_20)
-
-    target_include_directories(nuklearpp_sdl3
-        PUBLIC
-            $<BUILD_INTERFACE:${PROJECT_ROOT}/include>
-            $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
-            $<INSTALL_INTERFACE:include>
-        PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-
-    target_link_libraries(nuklearpp_sdl3
-        PUBLIC
-            nuklearpp
-            SDL3::SDL3
-    )
-
-    target_include_directories(nuklearpp_sdl3 SYSTEM PUBLIC
-        $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>
-    )
-
-    neutrino_target_warnings(nuklearpp_sdl3)
-
-    if (NEUTRINO_NUKLEARPP_BUILD_SHARED)
-        set_target_properties(nuklearpp_sdl3 PROPERTIES
-            CXX_VISIBILITY_PRESET hidden
-            C_VISIBILITY_PRESET hidden
-            VISIBILITY_INLINES_HIDDEN YES
-        )
-    endif ()
-
-    set_target_properties(nuklearpp_sdl3 PROPERTIES
-        VERSION ${PROJECT_VERSION}
-        SOVERSION ${PROJECT_VERSION_MAJOR}
-        POSITION_INDEPENDENT_CODE ON
-        FOLDER "Libraries"
-    )
-endif ()
 
 # =============================================================================
 # Optional lib_sdlpp Backend Target

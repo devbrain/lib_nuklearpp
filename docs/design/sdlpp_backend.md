@@ -210,11 +210,11 @@ Each phase ends with the full test suite in both trigger builds, and is committe
 | Phase | Deliverable |
 |---|---|
 | **1. Core fonts** (done) | `nkx::font_scope` / `nkx_font_scope`, `nkx::set_font`, `nkx::font_height`, with tests using a fake `nk_user_font` |
-| **1b. lib_sdlpp** | 16-bit-index raw geometry overloads and `SDL_Event` → `sdlpp::event` (§3.6), with tests in lib_sdlpp |
-| **2. Target and context** | `nuklearpp_sdlpp` target, `neutrino_fetch_sdlpp`; `nkx::sdlpp::context` (owning `nk_context`, input, clipboard, text input, render via `nk_convert` with null-texture shapes); tests on the software renderer, still using a debug or test font |
-| **3. Fonts** | `atlas_page` surface, `nkx::sdlpp::font` (load from path or bytes, `width` / `query`, uploads, fallback); pure tests plus a rendering test |
-| **4. Textures and cursors** | `nkx::sdlpp::texture`, `nkx::sdlpp::system_cursors`, ported with their tests |
-| **5. Examples** | basic, layout demo and gallery on the new backend; the gallery's Fonts window (§6); screenshots |
-| **6. Switch** | remove `nuklearpp_sdl3` and Nuklear's demo backend sources from the build; README; `NUKLEARPP_BUILD_SDL3_BACKEND` removed |
+| **1b. lib_sdlpp** (done) | 16-bit-index raw geometry overloads and `SDL_Event` → `sdlpp::event` (§3.6), with tests in lib_sdlpp |
+| **2. Target and context** (done) | `nuklearpp_sdlpp` target, `neutrino_fetch_sdlpp`; `nkx::sdlpp::context` (owning `nk_context`, input, clipboard, text input, render via `nk_convert` with null-texture shapes); tests on the software renderer, still using a debug or test font |
+| **3. Fonts** (done) | `atlas_page` surface, `nkx::sdlpp::font` (load from path or bytes, `width` / `query`, uploads, fallback); pure tests plus a rendering test |
+| **4. Textures and cursors** (done) | `nkx::sdlpp::texture`, `nkx::sdlpp::system_cursors`, ported with their tests |
+| **5. Examples** (done) | basic, layout demo and gallery on the new backend; the gallery's Fonts window (§6); screenshots |
+| **6. Switch** (done) | remove `nuklearpp_sdl3` and Nuklear's demo backend sources from the build; README; `NUKLEARPP_BUILD_SDL3_BACKEND` removed |
 
 After phase 6 the engines plan (`engines.md`) continues, with real fonts for each look.

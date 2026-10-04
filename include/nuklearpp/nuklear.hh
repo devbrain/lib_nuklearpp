@@ -34,7 +34,7 @@
 // =============================================================================
 // Nuklear Configuration Defines
 // Note: In Nuklear, configuration defines must match between the header and the
-// implementation compilation unit (backend/nuklear_sdl3_backend.c).
+// implementation compilation unit (nuklear_impl.c).
 // =============================================================================
 
 /**
@@ -105,8 +105,8 @@
  * @def NK_INCLUDE_COMMAND_USERDATA
  * @brief Adds a user-data handle/pointer to each draw command.
  *
- * Mandatory requirement for the SDL3 renderer backend (`nuklear_sdl3_renderer.h`),
- * allowing custom texture handles and user data to accompany drawing commands.
+ * Lets a renderer backend carry its own data (nk_context::userdata) with every draw command.
+ * The sdlpp backend leaves it null; it is kept so other backends can rely on it.
  */
 #ifndef NK_INCLUDE_COMMAND_USERDATA
 #define NK_INCLUDE_COMMAND_USERDATA
@@ -116,7 +116,7 @@
  * @def NK_INCLUDE_VERTEX_BUFFER_OUTPUT
  * @brief Enables vertex/index buffer output conversion via `nk_convert`.
  *
- * Mandatory requirement for hardware-accelerated backends (such as SDL3 SDL_Renderer,
+ * Mandatory requirement for hardware-accelerated backends (such as SDL_Renderer,
  * OpenGL, Vulkan, and DirectX), converting 2D drawing queues into indexed vertex arrays
  * suitable for `SDL_RenderGeometryRaw`.
  */

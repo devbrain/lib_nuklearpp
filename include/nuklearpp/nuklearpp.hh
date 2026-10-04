@@ -2,7 +2,7 @@
 
 /**
  * @file nuklearpp.hh
- * @brief Main umbrella header for nuklearpp C++20 library (independent of SDL3)
+ * @brief Main umbrella header for nuklearpp C++20 library (independent of any renderer)
  */
 
 #include <string_view>
