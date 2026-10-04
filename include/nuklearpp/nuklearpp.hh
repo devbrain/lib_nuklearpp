@@ -12,6 +12,8 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/window.hh>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/style.hh>
 
 
 

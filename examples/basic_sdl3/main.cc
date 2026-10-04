@@ -8,6 +8,8 @@
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/window.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/label.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
 #include <memory>
@@ -34,13 +36,11 @@ static bool draw_ui(nk::context_ref ctx, AppState& app) {
     // nk_end runs when `win` goes out of scope, on every path (including the early return below)
     if (auto win = nk::window (ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300), style)) {
         nk_row(ctx, 28, 1) {
-            nk_label(ctx, "Nuklear with SDL3 App Callbacks", NK_TEXT_CENTERED);
+            nk::label(ctx, {.align = nk::align::center}, "Nuklear with SDL3 App Callbacks");
         }
 
         nk_row(ctx, 24, 1) {
-            nk_labelf(ctx, NK_TEXT_LEFT, "Library Version: %.*s",
-                      static_cast<int>(nk::version().size()),
-                      nk::version().data());
+            nk::label(ctx, "Library Version: ", nk::version());
         }
 
         nk_row(ctx, 30, 2) {
@@ -53,15 +53,13 @@ static bool draw_ui(nk::context_ref ctx, AppState& app) {
         }
 
         nk_row(ctx, 24, 1) {
-            nk_labelf(ctx, NK_TEXT_LEFT, "Counter value: %d", app.counter);
+            nk::label(ctx, "Counter value: ", app.counter);
         }
 
-        // A row is one line: the slider and its value label get a row each
-        nk_row(ctx, 25, 1) {
+        // The slider fills the line; its value gets a fixed 110 px column on the right
+        nk_row(ctx, 25, nk::fill, nk::px(110)) {
             nk_slider_float(ctx, 0.0f, &app.slider_value, 100.0f, 1.0f);
-        }
-        nk_row(ctx, 25, 1) {
-            nk_labelf(ctx, NK_TEXT_LEFT, "Slider: %.1f", static_cast<double>(app.slider_value));
+            nk::label(ctx, {.align = nk::align::right}, "Slider: ", nk::fixed(app.slider_value, 1));
         }
 
         nk_row(ctx, 32, 1) {

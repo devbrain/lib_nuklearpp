@@ -43,6 +43,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/detail/expected.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/export.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/flags.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/format.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/geometry.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/pointer.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/scope_guard.hh
@@ -51,6 +52,8 @@ target_sources(nuklearpp
 
         ${PROJECT_ROOT}/include/nuklearpp/window.hh
         ${PROJECT_ROOT}/include/nuklearpp/layout.hh
+        ${PROJECT_ROOT}/include/nuklearpp/label.hh
+        ${PROJECT_ROOT}/include/nuklearpp/style.hh
     PRIVATE
         nuklearpp.cc
         nuklear_impl.c
@@ -59,6 +62,11 @@ target_sources(nuklearpp
         allocator/pmr_allocator.cc
         allocator/simple_allocator.cc
 )
+
+# The trigger macro changes struct nk_mouse, so users must see the same setting: PUBLIC
+if (NOT NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE)
+    target_compile_definitions(nuklearpp PUBLIC NUKLEARPP_BUTTON_TRIGGER_ON_PRESS)
+endif ()
 
 # Suppress warnings on third-party Nuklear C implementation
 if (MSVC)

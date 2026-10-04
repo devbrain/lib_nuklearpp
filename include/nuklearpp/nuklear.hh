@@ -124,6 +124,20 @@
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #endif
 
+/**
+ * @def NK_BUTTON_TRIGGER_ON_RELEASE
+ * @brief Buttons fire when the mouse button is released over them after a press that started over them,
+ *        so moving off before releasing cancels the click (the usual desktop behavior).
+ *
+ * It also makes Nuklear record where a press started, which lets nk::button offer press-triggered buttons
+ * per call. Turn it off with the CMake option `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE=OFF`, which defines
+ * `NUKLEARPP_BUTTON_TRIGGER_ON_PRESS` for nuklearpp and everything that uses it: the macro changes the layout
+ * of `struct nk_mouse`, so every translation unit must agree on it.
+ */
+#if !defined(NUKLEARPP_BUTTON_TRIGGER_ON_PRESS) && !defined(NK_BUTTON_TRIGGER_ON_RELEASE)
+#define NK_BUTTON_TRIGGER_ON_RELEASE
+#endif
+
 #include <nuklear.h>
 
 #if defined(NUKLEARPP_COMPILER_MSVC)

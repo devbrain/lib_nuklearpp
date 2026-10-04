@@ -1,0 +1,152 @@
+//
+// Created by igor on 04/10/2026.
+//
+
+#pragma once
+
+#include <algorithm>
+#include <bit>
+#include <concepts>
+#include <limits>
+#include <string_view>
+#include <type_traits>
+
+#include <failsafe/enforce.hh>
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/color.hh>
+#include <nuklearpp/detail/flags.hh>
+#include <nuklearpp/detail/format.hh>
+#include <nuklearpp/layout.hh>
+
+namespace nk {
+    /**
+     * @brief Text alignment inside a widget's cell: at most one horizontal and one vertical value.
+     *
+     * A missing axis defaults to left and middle, so `align::right` is right and vertically centered
+     * (Nuklear's own default for a missing vertical value is top).
+     */
+    enum class align : nk_flags {
+        left   = NK_TEXT_ALIGN_LEFT,
+        center = NK_TEXT_ALIGN_CENTERED,
+        right  = NK_TEXT_ALIGN_RIGHT,
+        top    = NK_TEXT_ALIGN_TOP,
+        middle = NK_TEXT_ALIGN_MIDDLE,
+        bottom = NK_TEXT_ALIGN_BOTTOM
+    };
+
+    NK_DECLARE_FLAGS(align);
+
+    namespace detail {
+        inline constexpr nk_flags horizontal_align_mask = NK_TEXT_ALIGN_LEFT | NK_TEXT_ALIGN_CENTERED | NK_TEXT_ALIGN_RIGHT;
+        inline constexpr nk_flags vertical_align_mask = NK_TEXT_ALIGN_TOP | NK_TEXT_ALIGN_MIDDLE | NK_TEXT_ALIGN_BOTTOM;
+
+        /// False if `a` has more than one value on an axis (e.g. left | right)
+        [[nodiscard]] constexpr bool align_valid(flags <align> a) noexcept {
+            const nk_flags raw = to_nk(a);
+            return std::popcount(raw & horizontal_align_mask) <= 1 && std::popcount(raw & vertical_align_mask) <= 1;
+        }
+
+        /// Nuklear alignment flags for `a`, with left / middle filled in for a missing axis
+        [[nodiscard]] constexpr nk_flags resolve_align(flags <align> a) noexcept {
+            nk_flags raw = to_nk(a);
+            if ((raw & horizontal_align_mask) == 0) {
+                raw |= NK_TEXT_ALIGN_LEFT;
+            }
+            if ((raw & vertical_align_mask) == 0) {
+                raw |= NK_TEXT_ALIGN_MIDDLE;
+            }
+            return raw;
+        }
+
+        /// A text color: set from any color type, or left unset to use the style's text color
+        class text_color {
+            public:
+                constexpr text_color() noexcept = default;
+
+                template<color_like Color>
+                constexpr text_color(const Color& color) noexcept // NOLINT(google-explicit-constructor): `.color = c`
+                    : m_color(to_nk_color(color)),
+                      m_set(true) {
+                }
+
+                [[nodiscard]] constexpr bool is_set() const noexcept { return m_set; }
+
+                [[nodiscard]] struct nk_color resolve(const nk_context* ctx) const noexcept {
+                    return m_set ? m_color : ctx->style.text.color;
+                }
+
+            private:
+                struct nk_color m_color{};
+                bool m_set{false};
+        };
+
+        /// Text length as Nuklear's int, and a non-null pointer even for empty text
+        [[nodiscard]] inline int text_length(std::string_view text) noexcept {
+            return static_cast <int>(std::min <std::size_t>(text.size(),
+                                                           static_cast <std::size_t>(std::numeric_limits <int>::max())));
+        }
+
+        [[nodiscard]] inline const char* text_data(std::string_view text) noexcept {
+            return text.empty() ? "" : text.data();
+        }
+    }
+
+    /// Options of nk::label: `nk::label(ctx, {.align = nk::align::right, .color = c}, ...)`
+    struct text_options {
+        flags <nk::align> align{};  ///< default: left, vertically centered
+        detail::text_color color{}; ///< default: the style's text color
+    };
+
+    /// Options of nk::label_wrap: `nk::label_wrap(ctx, {.color = c}, ...)`. Wrapped text has no alignment.
+    struct wrap_options {
+        detail::text_color color{}; ///< default: the style's text color
+    };
+
+    /**
+     * @brief One line of text in the next cell of the row.
+     *
+     * The arguments are joined without separators: `nk::label(ctx, "Volume: ", nk::fixed(v, 1), " dB")`.
+     * A single string is used as it is; anything else is formatted (numbers, bool, byte-sized integers as numbers,
+     * optional, containers, wide strings as UTF-8...) into a reused buffer, so labels don't allocate every frame.
+     * Text wider than the cell is cut at the last character that fits; use nk::label_wrap for several lines.
+     */
+    template<typename... Args>
+        requires (sizeof...(Args) > 0)
+    void label(context_ref ctx, const text_options& options, const Args&... args) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label must be used inside a window or group");
+        DEBUG_ENFORCE(detail::align_valid(options.align) && "nk::label: at most one horizontal and one vertical alignment");
+        const std::string_view text = detail::to_text(args...);
+        nk_text_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
+                        detail::resolve_align(options.align), options.color.resolve(ctx.native()));
+    }
+
+    /// nk::label with the default options
+    template<typename First, typename... Rest>
+        requires (!std::same_as <std::remove_cvref_t <First>, text_options>)
+    void label(context_ref ctx, const First& first, const Rest&... rest) {
+        label(ctx, text_options{}, first, rest...);
+    }
+
+    /**
+     * @brief Text broken into lines at spaces, in the next cell of the row.
+     *
+     * Lines start at the top-left of the cell; alignment doesn't apply. The cell's height decides how many lines
+     * show: lines that don't fit are dropped, and the row doesn't grow, so give the row an explicit height.
+     * Arguments are joined as in nk::label.
+     */
+    template<typename... Args>
+        requires (sizeof...(Args) > 0)
+    void label_wrap(context_ref ctx, const wrap_options& options, const Args&... args) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label_wrap must be used inside a window or group");
+        const std::string_view text = detail::to_text(args...);
+        nk_text_wrap_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
+                             options.color.resolve(ctx.native()));
+    }
+
+    /// nk::label_wrap with the default options
+    template<typename First, typename... Rest>
+        requires (!std::same_as <std::remove_cvref_t <First>, wrap_options>)
+    void label_wrap(context_ref ctx, const First& first, const Rest&... rest) {
+        label_wrap(ctx, wrap_options{}, first, rest...);
+    }
+}

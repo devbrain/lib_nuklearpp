@@ -51,6 +51,9 @@ endif ()
 # Backend options - nuklearpp is independent of SDL3, SDL3 backend is optional
 option(NUKLEARPP_BUILD_SDL3_BACKEND "Build Nuklear SDL3 backend" ON)
 
+# Buttons fire on release (after a press that started over them); OFF makes them fire on press
+option(NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE "Buttons fire on mouse release instead of press" ON)
+
 # =============================================================================
 # C++ Standard
 # =============================================================================
