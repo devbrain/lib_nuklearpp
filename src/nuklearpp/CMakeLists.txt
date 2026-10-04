@@ -222,3 +222,102 @@ if (NUKLEARPP_BUILD_SDL3_BACKEND)
         FOLDER "Libraries"
     )
 endif ()
+
+# =============================================================================
+# Optional lib_sdlpp Backend Target
+# =============================================================================
+
+if (NUKLEARPP_BUILD_SDLPP_BACKEND)
+    # lib_sdlpp via neutrino-cmake. The backend needs lib_sdlpp's 16-bit-index render_geometry: until that is
+    # released upstream, a sibling checkout (../lib_sdlpp) is used when present, unless the standard FetchContent
+    # override FETCHCONTENT_SOURCE_DIR_SDLPP is already set.
+    if (NOT DEFINED FETCHCONTENT_SOURCE_DIR_SDLPP AND EXISTS "${PROJECT_ROOT}/../lib_sdlpp/CMakeLists.txt")
+        get_filename_component(_nuklearpp_local_sdlpp "${PROJECT_ROOT}/../lib_sdlpp" ABSOLUTE)
+        set(FETCHCONTENT_SOURCE_DIR_SDLPP "${_nuklearpp_local_sdlpp}")
+        message(STATUS "[nuklearpp] Using the local lib_sdlpp checkout: ${_nuklearpp_local_sdlpp}")
+    endif ()
+    include(${NEUTRINO_CMAKE_DIR}/deps/sdlpp.cmake)
+    if (NEUTRINO_NUKLEARPP_BUILD_SHARED)
+        set(_nuklearpp_had_pic FALSE)
+        if (DEFINED CMAKE_POSITION_INDEPENDENT_CODE)
+            set(_nuklearpp_had_pic TRUE)
+            set(_nuklearpp_saved_pic "${CMAKE_POSITION_INDEPENDENT_CODE}")
+        endif ()
+        set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+        neutrino_fetch_sdlpp()
+        if (_nuklearpp_had_pic)
+            set(CMAKE_POSITION_INDEPENDENT_CODE "${_nuklearpp_saved_pic}")
+            unset(_nuklearpp_saved_pic)
+        else ()
+            unset(CMAKE_POSITION_INDEPENDENT_CODE)
+        endif ()
+        unset(_nuklearpp_had_pic)
+    else ()
+        neutrino_fetch_sdlpp()
+    endif ()
+
+    add_library(nuklearpp_sdlpp ${_lib_type})
+    add_library(neutrino::nuklearpp_sdlpp ALIAS nuklearpp_sdlpp)
+    add_library(nuklearpp::sdlpp ALIAS nuklearpp_sdlpp)
+
+    target_sources(nuklearpp_sdlpp
+        PUBLIC
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_context.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_font.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_texture.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_cursor.hh
+        PRIVATE
+            backend/sdlpp_context.cc
+            backend/sdlpp_font.cc
+    )
+
+    generate_export_header(nuklearpp_sdlpp
+        BASE_NAME NKX_SDLPP
+        EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/nuklearpp_sdlpp_export.h
+    )
+
+    target_compile_features(nuklearpp_sdlpp PUBLIC cxx_std_20)
+
+    target_include_directories(nuklearpp_sdlpp
+        PUBLIC
+            $<BUILD_INTERFACE:${PROJECT_ROOT}/include>
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    target_link_libraries(nuklearpp_sdlpp
+        PUBLIC
+            nuklearpp
+            neutrino::sdlpp
+    )
+
+    # The built-in default font (see docs/design/sdlpp_backend.md)
+    string(TOUPPER "${NUKLEARPP_SDLPP_DEFAULT_FONT}" _nuklearpp_default_font)
+    if (NOT _nuklearpp_default_font MATCHES "^(BIOS8X16|BIOS8X14|BIOS8X8|PROGGY|NONE)$")
+        message(FATAL_ERROR "NUKLEARPP_SDLPP_DEFAULT_FONT: unknown font '${NUKLEARPP_SDLPP_DEFAULT_FONT}'")
+    endif ()
+    target_compile_definitions(nuklearpp_sdlpp
+        PRIVATE NKX_SDLPP_DEFAULT_FONT=NKX_SDLPP_FONT_${_nuklearpp_default_font})
+    unset(_nuklearpp_default_font)
+
+    neutrino_target_warnings(nuklearpp_sdlpp)
+
+    if (NEUTRINO_NUKLEARPP_BUILD_SHARED)
+        set_target_properties(nuklearpp_sdlpp PROPERTIES
+            CXX_VISIBILITY_PRESET hidden
+            C_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN YES
+        )
+    endif ()
+
+    set_target_properties(nuklearpp_sdlpp PROPERTIES
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR}
+        POSITION_INDEPENDENT_CODE ON
+        FOLDER "Libraries"
+    )
+endif ()
+

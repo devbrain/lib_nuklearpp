@@ -1,0 +1,102 @@
+#pragma once
+
+/**
+ * @file sdlpp_context.hh
+ * @brief nkx::sdlpp::context: an owned Nuklear context drawn with lib_sdlpp's renderer, fed by SDL events
+ */
+
+#include <memory>
+#include <string>
+
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/expected.hh>
+#include <nuklearpp/nuklear.hh>
+#include <nuklearpp_sdlpp_export.h>
+
+#include <sdlpp/events/events.hh>
+#include <sdlpp/video/renderer.hh>
+#include <sdlpp/video/window.hh>
+
+namespace nkx::sdlpp {
+    class font;
+
+    /// Options of nkx::sdlpp::context::create
+    struct context_options {
+        /// The window the UI is in: events of other windows are ignored, and text input (IME) is started and
+        /// stopped on it. Null for a renderer without a window (a software renderer on a surface, tests).
+        ::sdlpp::window* window = nullptr;
+        /// Memory for the context and its buffers; default: malloc / free
+        const struct nk_allocator* allocator = nullptr;
+        bool anti_aliasing = true; ///< anti-aliased shapes and lines
+        /// UI scale: the UI is laid out in units of `scale` pixels (e.g. 2 on a HiDPI screen); mouse positions are
+        /// divided by it. Load fonts at `size * scale` and draw them scaled down for crisp text.
+        float scale = 1.0f;
+    };
+
+    /**
+     * @brief The Nuklear context of an application drawn with lib_sdlpp: owns the nk_context, converts its frame
+     * to triangles for the renderer, and turns SDL events into Nuklear input.
+     *
+     * @code
+     * auto ui = nkx::sdlpp::context::create(renderer, {.window = &window});   // expected<unique_ptr<context>, string>
+     *
+     * // every frame
+     * ui->begin_input();
+     * while (auto e = sdlpp::event_queue::poll()) ui->handle_event(*e);     // or handle_sdl_event(SDL_Event)
+     * ui->end_input();
+     * draw(ui->ref());                                                      // nkx widgets, unchanged
+     * renderer.clear(); ui->render(); renderer.present();
+     * @endcode
+     *
+     * - A built-in font is set when the context is made (chosen at build time: NUKLEARPP_SDLPP_DEFAULT_FONT).
+     * - The context can't be moved (Nuklear and the fonts keep pointers to it); it is made behind a unique_ptr.
+     *   Destroy its fonts, textures and cursors first.
+     * - ctx->userdata is left to the application.
+     */
+    class NKX_SDLPP_EXPORT context {
+        public:
+            [[nodiscard]] static expected <std::unique_ptr <context>, std::string> create(
+                ::sdlpp::renderer& renderer, const context_options& options = {});
+
+            ~context();
+            context(const context&) = delete;
+            context& operator=(const context&) = delete;
+
+            /// What all nkx widgets take
+            [[nodiscard]] context_ref ref() noexcept;
+            [[nodiscard]] struct nk_context* native() noexcept;
+            [[nodiscard]] ::sdlpp::renderer& renderer() noexcept;
+            [[nodiscard]] const context_options& options() const noexcept;
+
+            /// Starts collecting a frame's input (and measures the time since the last frame)
+            void begin_input();
+            /// Ends the frame's input: build the UI after this
+            void end_input();
+
+            /// Feeds an event from lib_sdlpp's event queue; true if the UI used it
+            bool handle_event(const ::sdlpp::event& e);
+            /// Feeds a raw SDL event, for applications that poll SDL themselves; true if the UI used it
+            bool handle_sdl_event(const SDL_Event& e);
+
+            /**
+             * @brief Draws the frame built since end_input and clears it for the next one: converts Nuklear's
+             * commands to triangles, uploads new glyphs, and draws them with the renderer (clip rect restored).
+             * Also starts or stops SDL text input as a text field gains or loses the keyboard.
+             */
+            expected <void, std::string> render();
+
+            /// The context's font (nkx::set_font); the font must outlive its use
+            void set_font(const font& f);
+
+            /// The built-in font (null when built with NUKLEARPP_SDLPP_DEFAULT_FONT=none)
+            [[nodiscard]] const struct nk_user_font* default_font() const noexcept;
+
+            struct impl;
+
+        private:
+            explicit context(std::unique_ptr <impl> state);
+            std::unique_ptr <impl> m_impl;
+
+            friend class font;
+    };
+}

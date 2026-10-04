@@ -51,6 +51,12 @@ endif ()
 # Backend options - nuklearpp is independent of SDL3, SDL3 backend is optional
 option(NUKLEARPP_BUILD_SDL3_BACKEND "Build Nuklear SDL3 backend" ON)
 
+# The lib_sdlpp backend (renderer, input, fonts through onyx_font)
+option(NUKLEARPP_BUILD_SDLPP_BACKEND "Build the lib_sdlpp backend" ON)
+set(NUKLEARPP_SDLPP_DEFAULT_FONT "bios8x16" CACHE STRING
+    "Built-in font of the sdlpp backend: bios8x16, bios8x14, bios8x8, proggy or none")
+set_property(CACHE NUKLEARPP_SDLPP_DEFAULT_FONT PROPERTY STRINGS bios8x16 bios8x14 bios8x8 proggy none)
+
 # Buttons fire on release (after a press that started over them); OFF makes them fire on press
 option(NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE "Buttons fire on mouse release instead of press" ON)
 

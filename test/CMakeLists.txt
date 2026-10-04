@@ -50,6 +50,17 @@ if (NUKLEARPP_BUILD_SDL3_BACKEND)
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_sdl3)
 endif ()
 
+if (NUKLEARPP_BUILD_SDLPP_BACKEND)
+    target_sources(nuklearpp_unittest PRIVATE test_sdlpp_backend.cc)
+    target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_sdlpp)
+    # onyx_font's test fonts (TTF, Windows FON), read where the fetch put them
+    FetchContent_GetProperties(onyx_font SOURCE_DIR _nuklearpp_onyx_font_dir)
+    if (_nuklearpp_onyx_font_dir)
+        target_compile_definitions(nuklearpp_unittest PRIVATE
+            NUKLEARPP_ONYX_FONT_TESTDATA_DIR="${_nuklearpp_onyx_font_dir}/test/testdata")
+    endif ()
+endif ()
+
 neutrino_target_warnings(nuklearpp_unittest)
 
 set_target_properties(nuklearpp_unittest PROPERTIES

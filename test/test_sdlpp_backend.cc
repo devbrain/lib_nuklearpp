@@ -1,0 +1,302 @@
+/**
+ * @file test_sdlpp_backend.cc
+ * @brief Unit tests for the lib_sdlpp backend: context, input, rendering, fonts, textures, cursors
+ *
+ * Everything runs on SDL's software renderer drawing into a surface: no window or video driver needed.
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/backend/sdlpp.hh>
+#include <nuklearpp/nuklearpp.hh>
+
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <sdlpp/video/surface.hh>
+
+namespace {
+    /// A software renderer on a W x H surface, and a backend context on it
+    struct headless {
+        std::unique_ptr <sdlpp::surface> target;
+        std::unique_ptr <sdlpp::renderer> renderer;
+        std::unique_ptr <nkx::sdlpp::context> ui;
+
+        explicit headless(int w = 400, int h = 300, nkx::sdlpp::context_options options = {}) {
+            auto surface = sdlpp::surface::create_rgb(w, h, sdlpp::pixel_format_enum::RGBA8888);
+            REQUIRE(surface.has_value());
+            target = std::make_unique <sdlpp::surface>(std::move(*surface));
+            auto made = sdlpp::renderer::create_software(target->get());
+            REQUIRE(made.has_value());
+            renderer = std::make_unique <sdlpp::renderer>(std::move(*made));
+            auto context = nkx::sdlpp::context::create(*renderer, options);
+            REQUIRE(context.has_value());
+            ui = std::move(*context);
+        }
+
+        /// The color at (x, y) after the last present
+        [[nodiscard]] nk_color pixel(int x, int y) const {
+            Uint8 r = 0, g = 0, b = 0, a = 0;
+            SDL_ReadSurfacePixel(target->get(), x, y, &r, &g, &b, &a);
+            return nk_color{r, g, b, a};
+        }
+
+        template<typename Body>
+        void frame(Body&& body) {
+            ui->begin_input();
+            ui->end_input();
+            body(ui->ref());
+            SDL_SetRenderDrawColor(renderer->get(), 0, 0, 0, 255);
+            SDL_RenderClear(renderer->get());
+            const auto drawn = ui->render();
+            CHECK(drawn.has_value());
+            SDL_RenderPresent(renderer->get());
+        }
+    };
+
+    SDL_Event event_of(SDL_EventType type) {
+        SDL_Event e;
+        std::memset(&e, 0, sizeof(e));
+        e.type = type;
+        return e;
+    }
+
+    [[nodiscard]] bool same(nk_color a, nk_color b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+
+    /// onyx_font's test fonts (fetched with it), or an empty path
+    std::filesystem::path testdata(const char* file) {
+#ifdef NUKLEARPP_ONYX_FONT_TESTDATA_DIR
+        const std::filesystem::path p = std::filesystem::path(NUKLEARPP_ONYX_FONT_TESTDATA_DIR) / file;
+        return std::filesystem::exists(p) ? p : std::filesystem::path{};
+#else
+        (void)file;
+        return {};
+#endif
+    }
+}
+
+TEST_SUITE("nuklearpp_sdlpp_backend") {
+
+    TEST_CASE("a context owns its nk_context and starts with the built-in font") {
+        headless h;
+        REQUIRE(h.ui->default_font() != nullptr);
+        CHECK(h.ui->native()->style.font == h.ui->default_font());
+        CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(16.0f)); // VGA BIOS 8x16 (the default build)
+        CHECK(h.ui->ref().native() == h.ui->native());
+        CHECK(h.ui->native()->userdata.ptr == nullptr); // left to the application
+    }
+
+    TEST_CASE("render draws shapes and text through the renderer, clipped to their window") {
+        headless h;
+        struct nk_rect label{};
+        h.frame([&](nkx::context_ref ctx) {
+            nkx_window(ctx, "W", nk_rect(10, 10, 200, 120), nkx::window_flags::border) {
+                nkx_row(ctx, 30, 1) {
+                    label = nkx::label(ctx, nk_rgb(255, 0, 0), "HELLO HELLO").bounds;
+                }
+            }
+        });
+        // The window's background is drawn where it is and nowhere else
+        CHECK(same(h.pixel(150, 100), nkx::style(h.ui->ref()).window.fixed_background.data.color));
+        CHECK(same(h.pixel(300, 250), nk_rgb(0, 0, 0)));
+        // Text: red pixels inside the label's cell, from the font's atlas
+        int red = 0;
+        for (int y = static_cast<int>(label.y); y < static_cast<int>(label.y + label.h); ++y) {
+            for (int x = static_cast<int>(label.x); x < static_cast<int>(label.x + label.w); ++x) {
+                const nk_color c = h.pixel(x, y);
+                red += (c.r > 200 && c.g < 60 && c.b < 60) ? 1 : 0;
+            }
+        }
+        CHECK(red > 50);
+    }
+
+    TEST_CASE("render restores the renderer's clip rect and clears the frame") {
+        headless h;
+        const SDL_Rect clip{5, 5, 50, 50};
+        SDL_SetRenderClipRect(h.renderer->get(), &clip);
+        h.frame([](nkx::context_ref ctx) {
+            nkx_window(ctx, "W", nk_rect(0, 0, 100, 100), nkx::window_flags::border) {}
+        });
+        SDL_Rect after{};
+        SDL_GetRenderClipRect(h.renderer->get(), &after);
+        CHECK(after.x == 5);
+        CHECK(after.w == 50);
+        // The commands were cleared: a second render with no UI draws nothing
+        CHECK(h.ui->render().has_value());
+    }
+
+    TEST_CASE("SDL events become Nuklear input; both entries agree") {
+        headless h;
+        nk_context* ctx = h.ui->native();
+        h.ui->begin_input();
+
+        SDL_Event motion = event_of(SDL_EVENT_MOUSE_MOTION);
+        motion.motion.x = 42.5f;
+        motion.motion.y = 17.0f;
+        CHECK(h.ui->handle_sdl_event(motion));
+
+        SDL_Event press = event_of(SDL_EVENT_MOUSE_BUTTON_DOWN);
+        press.button.button = SDL_BUTTON_LEFT;
+        press.button.down = true;
+        press.button.clicks = 2;
+        press.button.x = 42.5f;
+        press.button.y = 17.0f;
+        CHECK(h.ui->handle_event(sdlpp::event(press))); // through lib_sdlpp's event type
+
+        SDL_Event key = event_of(SDL_EVENT_KEY_DOWN);
+        key.key.key = SDLK_BACKSPACE;
+        key.key.down = true;
+        CHECK(h.ui->handle_sdl_event(key));
+
+        SDL_Event copy = event_of(SDL_EVENT_KEY_DOWN);
+        copy.key.key = SDLK_C;
+        copy.key.mod = SDL_KMOD_LCTRL;
+        copy.key.down = true;
+        CHECK(h.ui->handle_sdl_event(copy));
+
+        SDL_Event text = event_of(SDL_EVENT_TEXT_INPUT);
+        text.text.text = "h\xc3\xa9!"; // several characters in one event
+        CHECK(h.ui->handle_sdl_event(text));
+
+        SDL_Event wheel = event_of(SDL_EVENT_MOUSE_WHEEL);
+        wheel.wheel.y = -1.0f;
+        CHECK(h.ui->handle_sdl_event(wheel));
+
+        SDL_Event other = event_of(SDL_EVENT_JOYSTICK_ADDED);
+        CHECK_FALSE(h.ui->handle_sdl_event(other));
+        h.ui->end_input();
+
+        CHECK(ctx->input.mouse.pos.x == doctest::Approx(42.5f));
+        CHECK(ctx->input.mouse.buttons[NK_BUTTON_LEFT].down);
+        CHECK(ctx->input.mouse.buttons[NK_BUTTON_DOUBLE].down);
+        CHECK(ctx->input.keyboard.keys[NK_KEY_BACKSPACE].down);
+        CHECK(ctx->input.keyboard.keys[NK_KEY_COPY].down);
+        CHECK(std::string(ctx->input.keyboard.text, static_cast<std::size_t>(ctx->input.keyboard.text_len)) ==
+              "h\xc3\xa9!");
+        CHECK(ctx->input.mouse.scroll_delta.y == doctest::Approx(-1.0f));
+    }
+
+    TEST_CASE("the scale option divides mouse positions") {
+        headless h(400, 300, {.scale = 2.0f});
+        h.ui->begin_input();
+        SDL_Event motion = event_of(SDL_EVENT_MOUSE_MOTION);
+        motion.motion.x = 100.0f;
+        motion.motion.y = 60.0f;
+        (void)h.ui->handle_sdl_event(motion);
+        h.ui->end_input();
+        CHECK(h.ui->native()->input.mouse.pos.x == doctest::Approx(50.0f));
+        CHECK(h.ui->native()->input.mouse.pos.y == doctest::Approx(30.0f));
+    }
+
+    TEST_CASE("fonts: measured widths are the drawn advances; glyph UVs lie in the atlas") {
+        headless h;
+        auto loaded = nkx::sdlpp::font::load(*h.ui, nkx::sdlpp::bios_font::cga_8x8);
+        REQUIRE(loaded.has_value());
+        const nk_user_font& f = **loaded;
+        CHECK(f.height == doctest::Approx(8.0f));
+        CHECK((*loaded)->is_bitmap());
+
+        const char* text = "Hello, w\xc3\xb6rld";
+        const float measured = f.width(f.userdata, f.height, text, static_cast<int>(std::strlen(text)));
+        float advances = 0;
+        for (const nk_rune cp : {U'H', U'e', U'l', U'l', U'o', U',', U' ', U'w', U'ö', U'r', U'l', U'd'}) {
+            nk_user_font_glyph g{};
+            f.query(f.userdata, f.height, &g, cp, 0);
+            advances += g.xadvance;
+            CHECK(g.uv[0].x >= 0.0f);
+            CHECK(g.uv[1].x <= 1.0f);
+            CHECK(g.uv[1].y <= 1.0f);
+        }
+        CHECK(measured == doctest::Approx(advances));
+        CHECK(measured == doctest::Approx(12 * 8.0f)); // a fixed 8-pixel font
+    }
+
+    TEST_CASE("fonts: glyphs past a full atlas are drawn as the fallback") {
+        headless h;
+        auto loaded = nkx::sdlpp::font::load(*h.ui, nkx::sdlpp::bios_font::vga_8x16,
+                                             {.atlas_size = 64}); // room for a few dozen glyphs
+        REQUIRE(loaded.has_value());
+        const nk_user_font& f = **loaded;
+        nk_user_font_glyph fallback{};
+        f.query(f.userdata, f.height, &fallback, U'?', 0);
+        // Ask for more glyphs than fit: the late ones come back as '?'
+        nk_user_font_glyph last{};
+        for (nk_rune cp = 0xC0; cp < 0x180; ++cp) {
+            f.query(f.userdata, f.height, &last, cp, 0);
+        }
+        CHECK((*loaded)->overflowed_glyphs() > 0);
+        CHECK(last.uv[0].x == doctest::Approx(fallback.uv[0].x));
+        CHECK(last.uv[0].y == doctest::Approx(fallback.uv[0].y));
+    }
+
+    TEST_CASE("fonts: a font scope draws with a loaded font") {
+        headless h;
+        auto big = nkx::sdlpp::font::load(*h.ui, nkx::sdlpp::bios_font::cga_8x8);
+        REQUIRE(big.has_value());
+        float inside = 0;
+        h.frame([&](nkx::context_ref ctx) {
+            nkx_window(ctx, "W", nk_rect(0, 0, 200, 100), {}) {
+                nkx_font_scope(ctx, **big) { inside = nkx::font_height(ctx); }
+            }
+        });
+        CHECK(inside == doctest::Approx(8.0f));
+        CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(16.0f)); // back to the default
+    }
+
+    TEST_CASE("fonts: files of onyx_font's test data (TTF, Windows FON) and errors") {
+        headless h;
+        if (const auto fon = testdata("winfonts/HELVA.FON"); !fon.empty()) {
+            auto f = nkx::sdlpp::font::load(*h.ui, fon, 0);
+            REQUIRE_MESSAGE(f.has_value(), (f ? "" : f.error()));
+            CHECK((*f)->is_bitmap());
+            CHECK((*f)->height() > 4.0f);
+        }
+        if (const auto ttf = testdata("winfonts/ARIAL.TTF"); !ttf.empty()) {
+            auto f = nkx::sdlpp::font::load(*h.ui, ttf, 20);
+            REQUIRE_MESSAGE(f.has_value(), (f ? "" : f.error()));
+            CHECK_FALSE((*f)->is_bitmap());
+            CHECK((*f)->size() == doctest::Approx(20.0f));
+            const nk_user_font& u = **f;
+            CHECK(u.width(u.userdata, u.height, "Wide", 4) > u.width(u.userdata, u.height, "iiii", 4));
+        }
+        const auto missing = nkx::sdlpp::font::load(*h.ui, std::filesystem::path("no/such/font.ttf"), 12);
+        REQUIRE_FALSE(missing.has_value());
+        CHECK(missing.error().find("no/such/font.ttf") != std::string::npos);
+        const std::vector<std::uint8_t> garbage(64, 0x5A);
+        CHECK_FALSE(nkx::sdlpp::font::load(*h.ui, garbage, 12).has_value());
+    }
+
+    TEST_CASE("textures: from pixels, with images that carry the size") {
+        headless h;
+        std::vector<std::uint8_t> rgba(4 * 2 * 4, 255);
+        auto tex = nkx::sdlpp::texture::from_pixels(*h.renderer, 4, 2, rgba, {.scaling = nkx::sdlpp::scale_mode::nearest});
+        REQUIRE(tex.has_value());
+        CHECK(tex->width() == 4);
+        CHECK(tex->height() == 2);
+        const struct nk_image img = tex->image();
+        CHECK(img.handle.ptr == tex->native());
+        CHECK(img.w == 4);
+        CHECK(tex->sub_image(nk_rect(1, 0, 2, 2)).region[0] == 1);
+        CHECK(tex->nine_slice(1, 0, 1, 0).l == 1);
+        CHECK_FALSE(nkx::sdlpp::texture::from_pixels(*h.renderer, 4, 4, rgba).has_value()); // wrong byte count
+    }
+
+    TEST_CASE("system cursors load placeholders that tell requests apart, and unload them") {
+        headless h;
+        {
+            nkx::sdlpp::system_cursors cursors{h.ui->ref()};
+            for (const nk_cursor* loaded : h.ui->native()->style.cursors) {
+                CHECK(loaded != nullptr);
+            }
+            h.ui->native()->style.cursor_active = h.ui->native()->style.cursors[NK_CURSOR_MOVE];
+            CHECK(nkx::wanted_cursor(h.ui->ref()) == nkx::cursor::move);
+        }
+        for (const nk_cursor* loaded : h.ui->native()->style.cursors) {
+            CHECK(loaded == nullptr);
+        }
+        static_assert(nkx::sdlpp::system_cursors::system_kind(nkx::cursor::text) == sdlpp::system_cursor::text);
+    }
+}
