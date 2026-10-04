@@ -143,14 +143,7 @@ set_target_properties(nuklearpp PROPERTIES
 # =============================================================================
 
 if (NUKLEARPP_BUILD_SDLPP_BACKEND)
-    # lib_sdlpp via neutrino-cmake. The backend needs lib_sdlpp's 16-bit-index render_geometry: until that is
-    # released upstream, a sibling checkout (../lib_sdlpp) is used when present, unless the standard FetchContent
-    # override FETCHCONTENT_SOURCE_DIR_SDLPP is already set.
-    if (NOT DEFINED FETCHCONTENT_SOURCE_DIR_SDLPP AND EXISTS "${PROJECT_ROOT}/../lib_sdlpp/CMakeLists.txt")
-        get_filename_component(_nuklearpp_local_sdlpp "${PROJECT_ROOT}/../lib_sdlpp" ABSOLUTE)
-        set(FETCHCONTENT_SOURCE_DIR_SDLPP "${_nuklearpp_local_sdlpp}")
-        message(STATUS "[nuklearpp] Using the local lib_sdlpp checkout: ${_nuklearpp_local_sdlpp}")
-    endif ()
+    # lib_sdlpp via neutrino-cmake (FetchContent; FETCHCONTENT_SOURCE_DIR_SDLPP builds a local checkout instead)
     include(${NEUTRINO_CMAKE_DIR}/deps/sdlpp.cmake)
     if (NEUTRINO_NUKLEARPP_BUILD_SHARED)
         set(_nuklearpp_had_pic FALSE)

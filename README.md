@@ -106,8 +106,7 @@ cmake --build build
 ```
 
 Dependencies (Nuklear, failsafe, expected, doctest, neutrino-cmake; lib_sdlpp, SDL3 and onyx_font for the backend) are
-fetched with CMake `FetchContent`. A lib_sdlpp checkout next to this one (`../lib_sdlpp`) is used instead of the fetch
-when present, unless `FETCHCONTENT_SOURCE_DIR_SDLPP` points elsewhere.
+fetched with CMake `FetchContent`; `-DFETCHCONTENT_SOURCE_DIR_SDLPP=<path>` builds a local lib_sdlpp checkout instead.
 
 | Option | Default | Meaning |
 |---|---|---|

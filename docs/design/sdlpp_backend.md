@@ -151,8 +151,8 @@ Made in lib_sdlpp itself (a neutrino repository), instead of calling SDL behind 
   (wrapping `SDL_RenderGeometryRaw`), so `nk_convert`'s buffers go in as they are.
 - Constructing an `sdlpp::event` from a raw `SDL_Event`, if it doesn't exist (for `handle_sdl_event` to share the
   translation code).
-- Until these are released upstream, the build uses the local checkout through FetchContent's override
-  (`-DFETCHCONTENT_SOURCE_DIR_SDLPP=../lib_sdlpp`), documented in the README.
+- They are on lib_sdlpp's `master` (a1b7178), which neutrino-cmake fetches; `-DFETCHCONTENT_SOURCE_DIR_SDLPP=<path>`
+  still builds a local checkout instead.
 
 ### 3.7 What moves from the SDL3 backend
 
