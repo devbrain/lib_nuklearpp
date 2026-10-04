@@ -76,6 +76,19 @@ namespace nk {
             return std::pair{value, observed};
         }
 
+        /// True if a left click on `bounds` completed this frame, following the build's button trigger: on release
+        /// after a press that started inside (the default), or on the press
+        [[nodiscard]] inline bool click_fired(const nk_context* ctx, struct nk_rect bounds) {
+            const struct nk_input* in = &ctx->input;
+#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
+            return nk_input_is_mouse_released(in, NK_BUTTON_LEFT) &&
+                   nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, bounds);
+#else
+            return nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT) &&
+                   nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, bounds);
+#endif
+        }
+
         [[nodiscard]] constexpr widget_result make_result(bool changed, const widget_state& s) noexcept {
             return widget_result{changed, s.hovered, s.active, s.entered, s.left, s.bounds};
         }

@@ -20,6 +20,7 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/style.hh>
+#include <nuklearpp/widget.hh>
 
 namespace nk {
     /// How a series is drawn
@@ -162,18 +163,6 @@ namespace nk {
             return {min, max};
         }
 
-        /// True if a click on a point happened this frame, following the build's button trigger
-        [[nodiscard]] inline bool chart_click(const nk_context* ctx, struct nk_rect bounds) {
-            const struct nk_input* in = &ctx->input;
-#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
-            return nk_input_is_mouse_released(in, NK_BUTTON_LEFT) &&
-                   nk_input_has_mouse_click_in_button_rect(in, NK_BUTTON_LEFT, bounds);
-#else
-            (void)bounds;
-            return nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT);
-#endif
-        }
-
         template<typename Values>
         void push_series(nk_context* native, const chart_series <Values>& s, int slot, float min, float max,
                          chart_result& out, struct nk_rect bounds) {
@@ -185,7 +174,7 @@ namespace nk {
                     if (!out.hovered) {
                         out.hovered = point;
                     }
-                    if (!out.clicked && chart_click(native, bounds)) {
+                    if (!out.clicked && click_fired(native, bounds)) {
                         out.clicked = point;
                     }
                 }

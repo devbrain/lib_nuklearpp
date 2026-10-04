@@ -1,0 +1,413 @@
+//
+// Created by igor on 04/10/2026.
+//
+
+#pragma once
+
+#include <cstddef>
+#include <ranges>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+#include <failsafe/enforce.hh>
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/color.hh>
+#include <nuklearpp/detail/format.hh>
+#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/widget.hh>
+
+namespace nk {
+    /// Options of rectangles: `c.stroke_rect(r, blue, {.thickness = 3, .rounding = 10})`
+    struct shape_options {
+        float thickness = 1.0f; ///< outlines only
+        float rounding = 0.0f;  ///< corner radius
+    };
+
+    /// Options of nk::canvas::text
+    struct canvas_text_options {
+        const struct nk_user_font* font = nullptr; ///< default: the style's font
+        detail::text_color background{};          ///< default: transparent
+    };
+
+    namespace detail {
+        /// The x, y of any point type; for a rectangle, its top-left corner
+        template<vector2_like P>
+        [[nodiscard]] constexpr struct nk_vec2 point_of(const P& p) noexcept {
+            if constexpr (rect_like <P>) {
+                const struct nk_rect r = to_nk_rect(p);
+                return {r.x, r.y};
+            } else {
+                return to_nk_vec2(p);
+            }
+        }
+
+        /// A reused buffer of x, y pairs for polylines and polygons
+        [[nodiscard]] inline std::vector <float>& point_buffer() {
+            thread_local std::vector <float> points;
+            return points;
+        }
+
+        template<typename Range>
+        concept point_range = std::ranges::input_range <const Range> &&
+                              vector2_like <std::ranges::range_value_t <const Range>>;
+    }
+
+    /**
+     * @brief A scissor that limits the canvas's drawing to a rectangle, restoring the previous one at the end of the scope.
+     *
+     * The rectangle replaces the current clip: it can be smaller than the panel, or larger (to draw over a panel's edge).
+     */
+    class [[nodiscard]] clip_scope {
+        public:
+            clip_scope(struct nk_command_buffer* buffer, struct nk_rect clip)
+                : m_buffer(buffer),
+                  m_saved(buffer->clip) {
+                nk_push_scissor(m_buffer, clip);
+            }
+
+            ~clip_scope() {
+                nk_push_scissor(m_buffer, m_saved);
+            }
+
+            clip_scope(const clip_scope&) = delete;
+            clip_scope& operator =(const clip_scope&) = delete;
+
+        private:
+            struct nk_command_buffer* m_buffer;
+            struct nk_rect m_saved;
+    };
+
+    /**
+     * @brief Draws shapes, text and images on the current window (or the group being built, which clips them).
+     *
+     * @code
+     * nk::canvas c(ctx, origin);                 // coordinates relative to `origin`; nk::canvas(ctx): screen coordinates
+     * c.fill_rect({15, 15, 210, 210}, nk_rgb(247, 230, 154), {.rounding = 5});
+     * c.fill_circle({70, 300}, 50, nk_rgb(255, 0, 0));
+     * c.line({15, 10}, {200, 10}, nk_rgb(189, 45, 75), 2);
+     * c.text({30, 30, 150, 20}, nk_rgb(0, 0, 0), "Score: ", score);
+     * @endcode
+     *
+     * A light handle: copy it freely. Points, rectangles and colors are any geometry or color type. Drawing doesn't
+     * take a layout cell; to draw inside a cell use nk::custom_widget, or nk_space for free placement. Shapes entirely
+     * outside the clip are skipped.
+     */
+    class canvas {
+        public:
+            /// Screen coordinates
+            explicit canvas(context_ref ctx)
+                : canvas(ctx, nk_vec2(0, 0)) {
+            }
+
+            /// Coordinates relative to `origin`: a point, or a rectangle's top-left corner
+            template<detail::vector2_like Origin>
+            canvas(context_ref ctx, const Origin& origin)
+                : m_ctx(ctx),
+                  m_buffer(begin_canvas(ctx)),
+                  m_origin(detail::point_of(origin)) {
+            }
+
+            [[nodiscard]] struct nk_command_buffer* native() const noexcept { return m_buffer; }
+            [[nodiscard]] struct nk_vec2 origin() const noexcept { return m_origin; }
+
+            // ---------------------------------------------------------------- rectangles
+
+            template<detail::rect_like R, detail::color_like C>
+            void fill_rect(const R& rect, const C& color, const shape_options& options = {}) const {
+                nk_fill_rect(m_buffer, screen(rect), options.rounding, detail::to_nk_color(color));
+            }
+
+            template<detail::rect_like R, detail::color_like C>
+            void stroke_rect(const R& rect, const C& color, const shape_options& options = {}) const {
+                nk_stroke_rect(m_buffer, screen(rect), options.rounding, options.thickness, detail::to_nk_color(color));
+            }
+
+            /// A rectangle shaded between a color for each side
+            template<detail::rect_like R, detail::color_like C1, detail::color_like C2, detail::color_like C3,
+                     detail::color_like C4>
+            void fill_rect_gradient(const R& rect, const C1& left, const C2& top, const C3& right,
+                                    const C4& bottom) const {
+                nk_fill_rect_multi_color(m_buffer, screen(rect), detail::to_nk_color(left), detail::to_nk_color(top),
+                                         detail::to_nk_color(right), detail::to_nk_color(bottom));
+            }
+
+            // ---------------------------------------------------------------- circles and ellipses
+
+            template<detail::vector2_like P, detail::color_like C>
+            void fill_circle(const P& center, float radius, const C& color) const {
+                nk_fill_circle(m_buffer, circle_box(center, radius), detail::to_nk_color(color));
+            }
+
+            template<detail::vector2_like P, detail::color_like C>
+            void stroke_circle(const P& center, float radius, const C& color, float thickness = 1.0f) const {
+                nk_stroke_circle(m_buffer, circle_box(center, radius), thickness, detail::to_nk_color(color));
+            }
+
+            /// The ellipse inside `rect` (Nuklear's own form of a circle)
+            template<detail::rect_like R, detail::color_like C>
+            void fill_ellipse(const R& rect, const C& color) const {
+                nk_fill_circle(m_buffer, screen(rect), detail::to_nk_color(color));
+            }
+
+            template<detail::rect_like R, detail::color_like C>
+            void stroke_ellipse(const R& rect, const C& color, float thickness = 1.0f) const {
+                nk_stroke_circle(m_buffer, screen(rect), thickness, detail::to_nk_color(color));
+            }
+
+            /// A pie slice from angle `from` to `to`, in radians
+            template<detail::vector2_like P, detail::color_like C>
+            void fill_arc(const P& center, float radius, float from, float to, const C& color) const {
+                const struct nk_vec2 c = screen_point(center);
+                nk_fill_arc(m_buffer, c.x, c.y, radius, from, to, detail::to_nk_color(color));
+            }
+
+            template<detail::vector2_like P, detail::color_like C>
+            void stroke_arc(const P& center, float radius, float from, float to, const C& color,
+                            float thickness = 1.0f) const {
+                const struct nk_vec2 c = screen_point(center);
+                nk_stroke_arc(m_buffer, c.x, c.y, radius, from, to, thickness, detail::to_nk_color(color));
+            }
+
+            // ---------------------------------------------------------------- lines and triangles
+
+            template<detail::vector2_like A, detail::vector2_like B, detail::color_like C>
+            void line(const A& from, const B& to, const C& color, float thickness = 1.0f) const {
+                const struct nk_vec2 a = screen_point(from);
+                const struct nk_vec2 b = screen_point(to);
+                nk_stroke_line(m_buffer, a.x, a.y, b.x, b.y, thickness, detail::to_nk_color(color));
+            }
+
+            /// A Bezier curve from `from` to `to`, shaped by two control points
+            template<detail::vector2_like A, detail::vector2_like B, detail::vector2_like D, detail::vector2_like E,
+                     detail::color_like C>
+            void curve(const A& from, const B& control0, const D& control1, const E& to, const C& color,
+                       float thickness = 1.0f) const {
+                const struct nk_vec2 a = screen_point(from);
+                const struct nk_vec2 c0 = screen_point(control0);
+                const struct nk_vec2 c1 = screen_point(control1);
+                const struct nk_vec2 b = screen_point(to);
+                nk_stroke_curve(m_buffer, a.x, a.y, c0.x, c0.y, c1.x, c1.y, b.x, b.y, thickness,
+                                detail::to_nk_color(color));
+            }
+
+            template<detail::vector2_like A, detail::vector2_like B, detail::vector2_like D, detail::color_like C>
+            void fill_triangle(const A& a, const B& b, const D& c, const C& color) const {
+                const struct nk_vec2 p0 = screen_point(a);
+                const struct nk_vec2 p1 = screen_point(b);
+                const struct nk_vec2 p2 = screen_point(c);
+                nk_fill_triangle(m_buffer, p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, detail::to_nk_color(color));
+            }
+
+            template<detail::vector2_like A, detail::vector2_like B, detail::vector2_like D, detail::color_like C>
+            void stroke_triangle(const A& a, const B& b, const D& c, const C& color, float thickness = 1.0f) const {
+                const struct nk_vec2 p0 = screen_point(a);
+                const struct nk_vec2 p1 = screen_point(b);
+                const struct nk_vec2 p2 = screen_point(c);
+                nk_stroke_triangle(m_buffer, p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, thickness, detail::to_nk_color(color));
+            }
+
+            // ---------------------------------------------------------------- polylines and polygons
+
+            /// Connected lines through `points` (any range of points)
+            template<detail::point_range Points, detail::color_like C>
+            void polyline(const Points& points, const C& color, float thickness = 1.0f) const {
+                const auto& xy = flatten(points);
+                nk_stroke_polyline(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), thickness,
+                                   detail::to_nk_color(color));
+            }
+
+            /// The closed outline through `points`
+            template<detail::point_range Points, detail::color_like C>
+            void stroke_polygon(const Points& points, const C& color, float thickness = 1.0f) const {
+                const auto& xy = flatten(points);
+                nk_stroke_polygon(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), thickness,
+                                  detail::to_nk_color(color));
+            }
+
+            template<detail::point_range Points, detail::color_like C>
+            void fill_polygon(const Points& points, const C& color) const {
+                const auto& xy = flatten(points);
+                nk_fill_polygon(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), detail::to_nk_color(color));
+            }
+
+            // ---------------------------------------------------------------- text and images
+
+            /// Text in `rect`, joined as in nk::label (no wrapping; cut at the rectangle's width)
+            template<detail::rect_like R, detail::color_like C, typename... Args>
+                requires (sizeof...(Args) > 0)
+            void text(const canvas_text_options& options, const R& rect, const C& color, const Args&... args) const {
+                const struct nk_user_font* font = options.font != nullptr ? options.font : m_ctx.native()->style.font;
+                DEBUG_ENFORCE(font != nullptr && "nk::canvas::text needs a font (the style's, or options.font)");
+                const std::string_view content = detail::to_text(args...);
+                nk_draw_text(m_buffer, screen(rect), detail::text_data(content), detail::text_length(content), font,
+                             options.background.value_or(nk_rgba(0, 0, 0, 0)), detail::to_nk_color(color));
+            }
+
+            template<detail::rect_like R, detail::color_like C, typename... Args>
+                requires (sizeof...(Args) > 0)
+            void text(const R& rect, const C& color, const Args&... args) const {
+                text(canvas_text_options{}, rect, color, args...);
+            }
+
+            /// An image stretched to `rect`, tinted (white = as is)
+            template<detail::rect_like R>
+            void image(const R& rect, const struct nk_image& img, struct nk_color tint = nk_rgb(255, 255, 255)) const {
+                nk_draw_image(m_buffer, screen(rect), &img, tint);
+            }
+
+            /// A nine-slice image stretched to `rect`, tinted (white = as is)
+            template<detail::rect_like R>
+            void nine_slice(const R& rect, const struct nk_nine_slice& slice,
+                            struct nk_color tint = nk_rgb(255, 255, 255)) const {
+                nk_draw_nine_slice(m_buffer, screen(rect), &slice, tint);
+            }
+
+            // ---------------------------------------------------------------- clipping and coordinates
+
+            /// Limits drawing to `rect` until the returned scope ends
+            template<detail::rect_like R>
+            [[nodiscard]] clip_scope clip(const R& rect) const {
+                return clip_scope(m_buffer, screen(rect));
+            }
+
+            /// A rectangle in this canvas's coordinates, in screen coordinates
+            template<detail::rect_like R>
+            [[nodiscard]] struct nk_rect screen(const R& rect) const noexcept {
+                const struct nk_rect r = detail::to_nk_rect(rect);
+                return nk_rect(r.x + m_origin.x, r.y + m_origin.y, r.w, r.h);
+            }
+
+            /// A point in this canvas's coordinates, in screen coordinates
+            template<detail::vector2_like P>
+            [[nodiscard]] struct nk_vec2 screen_point(const P& point) const noexcept {
+                const struct nk_vec2 p = detail::point_of(point);
+                return nk_vec2(p.x + m_origin.x, p.y + m_origin.y);
+            }
+
+        private:
+            static struct nk_command_buffer* begin_canvas(context_ref ctx) {
+                DEBUG_ENFORCE(ctx.native()->current != nullptr && "nk::canvas must be used inside a window");
+                return nk_window_get_canvas(ctx.native());
+            }
+
+            template<detail::vector2_like P>
+            [[nodiscard]] struct nk_rect circle_box(const P& center, float radius) const noexcept {
+                const struct nk_vec2 c = screen_point(center);
+                return nk_rect(c.x - radius, c.y - radius, 2 * radius, 2 * radius);
+            }
+
+            template<typename Points>
+            [[nodiscard]] const std::vector <float>& flatten(const Points& points) const {
+                std::vector <float>& xy = detail::point_buffer();
+                xy.clear();
+                for (const auto& point : points) {
+                    const struct nk_vec2 p = screen_point(point);
+                    xy.push_back(p.x);
+                    xy.push_back(p.y);
+                }
+                DEBUG_ENFORCE(xy.size() >= 4 && "nk::canvas: a polyline or polygon needs at least two points");
+                return xy;
+            }
+
+            context_ref m_ctx;
+            struct nk_command_buffer* m_buffer;
+            struct nk_vec2 m_origin;
+    };
+
+    // =========================================================================
+    // nk::custom_widget
+    // =========================================================================
+
+    /// A cell reserved for drawing, and the mouse's interaction with it this frame. Tests as `clicked`.
+    struct custom_widget_result {
+        struct nk_rect bounds{};  ///< the cell
+        bool visible = false;     ///< false when the cell is scrolled out of view: skip drawing
+        bool hovered = false;     ///< the mouse is over the visible part of the cell
+        bool entered = false;     ///< the mouse moved onto it this frame
+        bool left = false;        ///< the mouse moved off it this frame
+        bool active = false;      ///< pressed: the left button went down over it and is still held
+        bool clicked = false;     ///< a click completed this frame (following the button trigger)
+        struct nk_vec2 drag{};    ///< the mouse movement this frame while active (e.g. for splitters, dragging)
+        nk_context* context = nullptr;
+
+        /// A canvas with its origin at the cell's top-left corner
+        [[nodiscard]] nk::canvas canvas() const {
+            DEBUG_ENFORCE(context != nullptr && "nk::custom_widget_result::canvas: no widget was placed");
+            return nk::canvas(context_ref(context), bounds);
+        }
+
+        [[nodiscard]] constexpr explicit operator bool() const noexcept {
+            return clicked;
+        }
+    };
+
+    /// Options of nk::custom_widget
+    struct custom_widget_options {
+        /// The widget follows the mouse while dragged (you move it by `drag` each frame): its press position moves
+        /// with it, so the drag keeps hold however far it goes, as Nuklear does for movable windows
+        bool drag_moves = false;
+    };
+
+    /**
+     * @brief Reserves the next cell of the row for your own drawing and reports the mouse over it.
+     *
+     * @code
+     * const auto w = nk::custom_widget(ctx);
+     * if (w.visible) {
+     *     auto c = w.canvas();
+     *     c.fill_rect({0, 0, w.bounds.w, w.bounds.h}, w.active ? dark : face);
+     *     c.text({0, 0, w.bounds.w, w.bounds.h}, black, "OK");
+     * }
+     * if (w) on_click();
+     * @endcode
+     *
+     * The interaction follows the same rules as nk::button: clicks complete on release after a press inside (or on
+     * press, per the build), and a disabled or read-only window gives no input. `active` and `drag` keep tracking while
+     * the button is held, even when the mouse leaves the cell; for a widget that moves with the mouse (a drag handle),
+     * use {.drag_moves = true}.
+     */
+    inline custom_widget_result custom_widget(context_ref ctx, const custom_widget_options& options) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::custom_widget must be used inside a window or group");
+        nk_context* native = ctx.native();
+        custom_widget_result widget;
+        widget.context = native;
+        const struct nk_rect panel_clip = detail::current_panel(ctx)->clip;
+        const nk_widget_layout_states state = nk_widget(&widget.bounds, native);
+        widget.visible = state != NK_WIDGET_INVALID;
+
+        const bool takes_input = widget.visible && state != NK_WIDGET_DISABLED &&
+                                 (native->current->layout->flags & NK_WINDOW_ROM) == 0;
+        if (!takes_input) {
+            return widget;
+        }
+        const struct nk_input* in = &native->input;
+        const bool over = nk_input_is_mouse_hovering_rect(in, widget.bounds) && nk_input_is_mouse_hovering_rect(in, panel_clip);
+        const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, widget.bounds);
+        widget.hovered = over;
+        widget.entered = over && !was_over;
+        widget.left = !over && was_over;
+        widget.active = nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, widget.bounds, nk_true) != 0;
+        widget.clicked = over && detail::click_fired(native, widget.bounds);
+        if (widget.active) {
+            widget.drag = in->mouse.delta;
+            if (options.drag_moves) {
+                struct nk_mouse& mouse = native->input.mouse;
+                mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x += widget.drag.x;
+                mouse.buttons[NK_BUTTON_LEFT].clicked_pos.y += widget.drag.y;
+#ifdef NK_BUTTON_TRIGGER_ON_RELEASE
+                mouse.down_pos.x += widget.drag.x;
+                mouse.down_pos.y += widget.drag.y;
+#endif
+            }
+        }
+        return widget;
+    }
+
+    /// nk::custom_widget with the default options
+    inline custom_widget_result custom_widget(context_ref ctx) {
+        return custom_widget(ctx, custom_widget_options{});
+    }
+}

@@ -9,6 +9,7 @@
 
 #include "widget_frames.hh"
 
+#include <string>
 #include <type_traits>
 
 using test_support::frames;
@@ -34,6 +35,10 @@ TEST_SUITE("nuklearpp_toggle") {
         static_assert(!checkbox_callable<int, const char*>);    // the value must be a bool
         static_assert(selectable_callable<bool, const char*>);  // on/off
         static_assert(selectable_callable<int, int, const char*>); // single selection
+        static_assert(selectable_callable<bool, nk::symbol, const char*>); // symbol on the left
+        static_assert(selectable_callable<bool, const char*, nk::symbol>); // symbol on the right
+        static_assert(selectable_callable<bool, nk::symbol>);              // symbol only
+        static_assert(selectable_callable<int, int, nk::symbol, const char*, int>);
         CHECK(true);
     }
 
@@ -166,5 +171,74 @@ TEST_SUITE("nuklearpp_toggle") {
         CHECK_FALSE(w.click().changed);
         CHECK(selected == 3);
         CHECK(w.f.drew("Row 3"));
+    }
+
+    TEST_CASE("a symbol first sits on the left, with the text right-aligned by default") {
+        bool selected = false;
+        auto w = make_widget([&selected](nk::context_ref ctx) {
+            return nk::selectable(ctx, selected, nk::symbol::circle_solid, selected ? "Selected" : "Unselected");
+        });
+        (void)w.idle();
+        REQUIRE(w.f.filled_circles.size() == 1);
+        const struct nk_rect symbol = w.f.filled_circles.front();
+        CHECK(symbol.x + symbol.w < w.cell.x + w.cell.w / 2);
+        REQUIRE(w.f.texts.size() == 1);
+        CHECK(w.f.texts.front().text == "Unselected");
+        CHECK(w.f.texts.front().x > w.cell.x + w.cell.w / 2); // right-aligned: clear of the symbol
+        CHECK(w.click().changed);
+        CHECK(selected);
+        (void)w.idle();
+        CHECK(w.f.drew("Selected"));
+    }
+
+    TEST_CASE("a symbol last sits on the right, with the text left-aligned") {
+        bool open = false;
+        auto w = make_widget([&open](nk::context_ref ctx) {
+            return nk::selectable(ctx, open, "Details ", 2, nk::symbol::circle_solid);
+        });
+        (void)w.idle();
+        REQUIRE(w.f.filled_circles.size() == 1);
+        CHECK(w.f.filled_circles.front().x > w.cell.x + w.cell.w / 2);
+        REQUIRE(w.f.texts.size() == 1);
+        CHECK(w.f.texts.front().text == "Details 2"); // the text arguments around the symbol are joined
+        CHECK(w.f.texts.front().x < w.cell.x + w.cell.w / 2);
+    }
+
+    TEST_CASE("a symbol first allows centered text; symbol-only rows draw no text") {
+        bool a = false;
+        auto centered = make_widget([&a](nk::context_ref ctx) {
+            return nk::selectable(ctx, {.align = nk::align::center}, a, nk::symbol::circle_solid, "Mid");
+        });
+        (void)centered.idle();
+        REQUIRE(centered.f.texts.size() == 1);
+        const float middle = centered.cell.x + centered.cell.w / 2;
+        CHECK(centered.f.texts.front().x > centered.cell.x + 40);
+        CHECK(centered.f.texts.front().x < middle);
+
+        bool b = false;
+        auto only = make_widget([&b](nk::context_ref ctx) { return nk::selectable(ctx, b, nk::symbol::circle_solid); });
+        (void)only.idle();
+        CHECK(only.f.filled_circles.size() == 1);
+        CHECK_FALSE(only.f.drew("Unselected")); // no text of its own (Nuklear needs some: a space is passed)
+        CHECK(only.click().changed);
+        CHECK(b);
+    }
+
+    TEST_CASE("an empty label doesn't trip Nuklear's assert") {
+        bool on = false;
+        const std::string empty;
+        auto w = make_widget([&](nk::context_ref ctx) { return nk::selectable(ctx, on, empty); });
+        CHECK(w.click().changed);
+        CHECK(on);
+    }
+
+    TEST_CASE("a single-selection selectable takes a symbol too") {
+        difficulty level = difficulty::easy;
+        auto w = make_widget([&level](nk::context_ref ctx) {
+            return nk::selectable(ctx, level, difficulty::hard, nk::symbol::circle_solid, "Hard");
+        });
+        CHECK(w.click().changed);
+        CHECK(level == difficulty::hard);
+        CHECK(w.f.filled_circles.size() == 1);
     }
 }

@@ -43,7 +43,7 @@ void draw(nk::context_ref ctx, App& app) {
   `optional`, containers, wide strings as UTF-8, via [failsafe](https://github.com/devbrain/failsafe)'s formatting)
   into a reused buffer; `nk::fixed(value, digits)` fixes float precision.
 - **Nuklear's traps handled.** E.g. groups ended twice after a close, a slider reporting "hovered" while dragged,
-  `nk_layout_ratio_from_pixel` dividing by the window's position, popups reappearing after `nk_popup_close`, column
+  `nk_layout_ratio_from_pixel` dividing by the window's position, popups reappearing after `nk_popup_close`, hidden windows dropped from the window list, column
   charts that only work from a zero baseline. Where Nuklear can't be fixed from outside, the doc comments say so.
 - **Debug checks.** Misuse (a row overflowing, a widget outside any window, invalid ranges, ...) trips a
   `DEBUG_ENFORCE` with a message in debug builds; the checks compile away in release builds.
@@ -55,11 +55,11 @@ void draw(nk::context_ref ctx, App& app) {
 | Header | Contents |
 |---|---|
 | `context.hh` | `nk::context_ref` |
-| `window.hh` | `nk::window` scope, `window_flags` |
+| `window.hh` | `nk::window` scope (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the current window (`bounds()`, `content_region()`, `scroll()`, ...), `nk::find_window`, `nk::set_window_bounds` / `_position` / `_size`, `nk::focus_window`, `nk::collapse_window`, `nk::wants_mouse` |
 | `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group`, `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
 | `label.hh` | `nk::label`, `nk::label_wrap`, `nk::align`; labels return their bounds and hover state |
 | `button.hh` | `nk::button` (text, symbol, symbol + text; repeat; per-button trigger), `nk::color_button` |
-| `toggle.hh` | `nk::checkbox` (a `bool` or one bit of `nk::flags`), `nk::radio`, `nk::selectable` |
+| `toggle.hh` | `nk::checkbox` (a `bool` or one bit of `nk::flags`), `nk::radio`, `nk::selectable` (on/off or single selection, optionally with a symbol) |
 | `value.hh` | `nk::slider`, `nk::knob`, `nk::property`, `nk::progress` |
 | `edit.hh` | `nk::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nk::text_editor` (undo/redo); flags, filters, password fields |
 | `combo.hh` | `nk::combo` (an index into any range of strings, or values such as an enum), `nk_dropdown` (any content) |
@@ -68,6 +68,7 @@ void draw(nk::context_ref ctx, App& app) {
 | `popup.hh` | `nk_popup` (driven by your `bool`), `nk_context_menu`, `nk::tooltip`, `nk_tooltip_panel` |
 | `chart.hh` | `nk::chart` with `nk::lines` / `nk::columns` from data or a function; reports the hovered and clicked point |
 | `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
+| `canvas.hh` | `nk::canvas` (shapes, text, images, clipping in local coordinates), `nk::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nk::rule` (a horizontal separator) |
 | `style.hh` | `nk::style(ctx)`, style items (`nk::item`), `nk_style_override` / `nk::style_scope` (temporary changes), `nk_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
@@ -107,8 +108,9 @@ Dependencies (Nuklear, SDL3, failsafe, expected, doctest, neutrino-cmake) are fe
 - `examples/basic_sdl3` (`example_nuklear_sdl3`): a small window with labels, buttons and a slider.
 - `examples/layout_demo` (`example_nuklear_layout`): every layout tool, groups, a tiny node editor in a layout space,
   and styling (a skin, temporary overrides, disabled widgets).
-- `examples/gallery` (`example_nuklear_gallery`): Nuklear's official overview demo (`demo/common/overview.c`)
-  ported section by section — every widget Nuklear has.
+- `examples/gallery` (`example_nuklear_gallery`): Nuklear's official demos ported — the overview
+  (`demo/common/overview.c`, section by section: every widget Nuklear has), the canvas (`canvas.c`), the calculator
+  (`calculator.c`) and the node editor (`node_editor.c`).
 
 ```bash
 ./build/bin/example_nuklear_gallery

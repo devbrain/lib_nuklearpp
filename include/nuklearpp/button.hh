@@ -84,7 +84,7 @@ namespace nk {
         template<typename T>
         inline constexpr bool is_symbol_v = std::same_as <std::remove_cvref_t <T>, symbol>;
 
-        /// Where a symbol sits among the button's arguments: first (left of the text), last (right of it), none
+        /// Where a symbol sits among a button's or selectable's arguments: first (left of the text), last (right of it), none
         enum class symbol_position {
             none,
             first,
@@ -95,14 +95,14 @@ namespace nk {
         [[nodiscard]] consteval symbol_position find_symbol() {
             constexpr std::size_t count = sizeof...(Args);
             constexpr std::size_t symbols = (std::size_t{0} + ... + (is_symbol_v <Args> ? 1u : 0u));
-            static_assert(symbols <= 1, "nk::button: at most one symbol");
+            static_assert(symbols <= 1, "nk::button / nk::selectable: at most one symbol");
             if constexpr (symbols == 0) {
                 return symbol_position::none;
             } else {
                 using first = std::tuple_element_t <0, std::tuple <Args...>>;
                 using last = std::tuple_element_t <count - 1, std::tuple <Args...>>;
                 static_assert(is_symbol_v <first> || is_symbol_v <last>,
-                              "nk::button: a symbol goes first (left of the text) or last (right of the text)");
+                              "nk::button / nk::selectable: a symbol goes first (left of the text) or last (right of it)");
                 return is_symbol_v <first> ? symbol_position::first : symbol_position::last;
             }
         }

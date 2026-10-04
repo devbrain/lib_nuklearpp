@@ -1,9 +1,15 @@
 /**
  * @file main.cc
- * @brief Widget gallery: Nuklear's official overview demo (demo/common/overview.c, v4.13.3) ported to nuklearpp
+ * @brief Widget gallery: Nuklear's official demos (demo/common, v4.13.3) ported to nuklearpp
  *
- * The sections follow overview.c, all of them ported. One stand-in: Layout / Tree uses plain selectables (no
- * symbol selectables yet).
+ * - "Overview" (overview.c): the sections follow overview.c, all of them ported.
+ * - "Canvas" (canvas.c): every nk::canvas shape in one nk::custom_widget.
+ * - "Calculator" (calculator.c): the four-function calculator, its state in a struct instead of statics.
+ * - "Node Editor" (node_editor.c): nodes are groups placed in an nk::space, dragged by their title bar (an
+ *   nk::custom_widget), linked by dragging from an output connector to an input; right-click for the menu,
+ *   middle-drag to pan.
+ *
+ * Canvas, Calculator and Node Editor close with their close button; Overview's Window section reopens them.
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -17,13 +23,17 @@
 #include <climits>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
     enum class option { a, b, c };
@@ -40,11 +50,116 @@ namespace {
     [[nodiscard]] float abs_sine_at(std::size_t i) { return std::abs(sine_at(i)); }
     [[nodiscard]] float abs_cosine_at(std::size_t i) { return std::abs(cosine_at(i)); }
 
+    // Node editor (node_editor.c)
+    struct node {
+        int id;
+        std::string key;  ///< the group's identity: unique, unlike the names
+        std::string name; ///< shown in the title bar
+        struct nk_rect bounds; ///< in editor coordinates (before panning)
+        struct nk_color color;
+        int inputs;
+        int outputs;
+    };
+
+    struct node_link {
+        int from_node;
+        int from_slot; ///< an output of from_node
+        int to_node;
+        int to_slot;   ///< an input of to_node
+    };
+
+    struct connector {
+        int node;
+        int slot;
+    };
+
+    struct node_editor_state {
+        std::vector<node> nodes; ///< in drawing order: the last one is on top
+        std::vector<node_link> links{{0, 0, 2, 0}, {1, 0, 2, 1}};
+        int next_id{0};
+        bool show_grid{true};
+        struct nk_vec2 panning{0, 0};
+        int dragging{-1};                ///< the node dragged by its title bar
+        std::optional<connector> linking; ///< the output a link is being dragged from
+
+        node_editor_state() {
+            add("Source", nk_rect(40, 10, 180, 220), nk_rgb(255, 0, 0), 0, 1);
+            add("Source", nk_rect(40, 260, 180, 220), nk_rgb(0, 255, 0), 0, 1);
+            add("Combine", nk_rect(400, 100, 180, 220), nk_rgb(0, 0, 255), 2, 2);
+        }
+
+        void add(const char* name, struct nk_rect bounds, struct nk_color color, int inputs, int outputs) {
+            const int id = next_id++;
+            nodes.push_back({id, "node" + std::to_string(id), name, bounds, color, inputs, outputs});
+        }
+
+        [[nodiscard]] const node* find(int id) const {
+            const auto it = std::ranges::find(nodes, id, &node::id);
+            return it == nodes.end() ? nullptr : &*it;
+        }
+    };
+
+    // Calculator (calculator.c): two operands and the pending operator
+    struct calculator_state {
+        double a{0};
+        double b{0};
+        bool editing_b{false}; ///< digits go to b (after an operator), else to a
+        bool op_pressed{false}; ///< an operator was the last key
+        char op{0};             ///< the pending operator, 0 for none
+        std::string display{"0.00"};
+
+        [[nodiscard]] double& current() { return editing_b ? b : a; }
+
+        void press(char key) {
+            if (key >= '0' && key <= '9') {
+                current() = current() * 10.0 + (key - '0');
+                op_pressed = false;
+            } else if (key == 'C') {
+                *this = calculator_state{};
+            } else if (key == '=') {
+                const char pending = op;
+                op = 0;
+                solve(pending);
+            } else { // + - * /
+                const char pending = op;
+                bool chained = false;
+                if (!op_pressed) {
+                    chained = editing_b; // a second operator applies the first one
+                    editing_b = true;
+                }
+                op = key;
+                op_pressed = true;
+                if (chained) {
+                    solve(pending);
+                }
+            }
+        }
+
+        void solve(char pending) {
+            switch (pending) {
+                case '+': a += b; break;
+                case '-': a -= b; break;
+                case '*': a *= b; break;
+                case '/': a /= b; break;
+                default: break;
+            }
+            editing_b = op_pressed;
+            b = 0;
+            op_pressed = false;
+        }
+    };
+
     struct AppState {
         SDL_Window* window{nullptr};
         SDL_Renderer* renderer{nullptr};
         struct nk_context* ctx{nullptr}; // owned by the SDL3 backend (nk_sdl_init / nk_sdl_shutdown)
         struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
+
+        node_editor_state node_editor;
+        calculator_state calculator;
+        bool show_canvas{true};
+        bool show_calculator{true};
+        bool show_node_editor{true};
 
         // Menubar
         bool show_menu{true};
@@ -274,6 +389,14 @@ namespace {
                 nk::checkbox(ctx, app.window_flags, window_flags::scale_left, "Scale Left");
                 nk::checkbox(ctx, app.disable_widgets, "Disable widgets");
             }
+            nk_row(ctx, 20, 1) {
+                nk::label(ctx, "Demo windows:");
+            }
+            nk_grid(ctx, 30, 3) {
+                nk::checkbox(ctx, app.show_canvas, "Canvas");
+                nk::checkbox(ctx, app.show_calculator, "Calculator");
+                nk::checkbox(ctx, app.show_node_editor, "Node Editor");
+            }
         }
     }
 
@@ -285,7 +408,7 @@ namespace {
         nk_tree(ctx, nk::tree_kind::node, "Text") {
             nk_grid(ctx, 20, 1) {
                 nk::label(ctx, "Label aligned left");
-                nk::label(ctx, {.align = nk::align::center}, "Label aligned centered");
+                nk::label(ctx, {.align = nk::align::center | nk::align::middle}, "Label aligned centered");
                 nk::label(ctx, {.align = nk::align::right}, "Label aligned right");
                 nk::label(ctx, {.color = nk_rgb(0, 0, 255)}, "Blue text");
                 nk::label(ctx, {.color = nk_rgb(255, 255, 0)}, "Yellow text");
@@ -440,7 +563,7 @@ namespace {
                         }
                     }
                 }
-                nk_width(ctx, nk::ratio(0.9f)) nk::label(ctx, {.align = nk::align::center}, months[month], " ", year);
+                nk_width(ctx, nk::ratio(0.9f)) nk::label(ctx, {.align = nk::align::center | nk::align::middle}, months[month], " ", year);
                 nk_width(ctx, nk::ratio(0.05f)) {
                     if (nk::button(ctx, nk::symbol::triangle_right)) {
                         if (date.tm_mon == 11) {
@@ -462,7 +585,7 @@ namespace {
 
             nk_grid(ctx, 35, 7) {
                 for (const char* name : week_days) {
-                    nk::label(ctx, {.align = nk::align::center}, name);
+                    nk::label(ctx, {.align = nk::align::center | nk::align::middle}, name);
                 }
                 if (week_day > 0) {
                     nk::spacing(ctx, week_day);
@@ -683,7 +806,7 @@ namespace {
                 nk_grid(ctx, 50, 4, 50.0f) {
                     auto& cells = app.grid_selected;
                     for (std::size_t i = 0; i < cells.size(); ++i) {
-                        if (nk::selectable(ctx, {.align = nk::align::center}, cells[i], "Z")) {
+                        if (nk::selectable(ctx, {.align = nk::align::center | nk::align::middle}, cells[i], "Z")) {
                             const std::size_t x = i % 4;
                             const std::size_t y = i / 4;
                             if (x > 0) cells[i - 1] = !cells[i - 1];
@@ -798,7 +921,7 @@ namespace {
                     nk::checkbox(ctx, app.show_menu, "Menu");
                     nk::progress(ctx, {.editable = true}, app.context_prog, 100);
                     nk::slider(ctx, app.context_slider, 0, 16, 1);
-                    if (nk::menu_item(ctx, {.align = nk::align::center}, "About")) {
+                    if (nk::menu_item(ctx, {.align = nk::align::center | nk::align::middle}, "About")) {
                         app.show_app_about = true;
                     }
                     for (bool& selected : app.context_select) {
@@ -972,7 +1095,7 @@ namespace {
                 nk_group(ctx, "Group", flags) {
                     nk_grid(ctx, 18, 1, 100.0f) {
                         for (bool& selected : app.group_selected) {
-                            nk::selectable(ctx, {.align = nk::align::center}, selected,
+                            nk::selectable(ctx, {.align = nk::align::center | nk::align::middle}, selected,
                                            selected ? "Selected" : "Unselected");
                         }
                     }
@@ -995,16 +1118,16 @@ namespace {
                         app.tree_selected[0] = node;
                         app.node_selected.fill(node);
                     }
-                    nk_grid(ctx, 18, 1, 100.0f) {
+                    nk_grid(ctx, 18, 1, 120.0f) { // overview.c: 100 px, too narrow for the debug font
                         for (bool& selected : app.node_selected) {
-                            nk::selectable(ctx, {.align = nk::align::right}, selected,
+                            nk::selectable(ctx, selected, nk::symbol::circle_solid,
                                            selected ? "Selected" : "Unselected");
                         }
                     }
                 }
-                nk_grid(ctx, 18, 1, 100.0f) {
+                nk_grid(ctx, 18, 1, 120.0f) { // overview.c: 100 px, too narrow for the debug font
                     for (std::size_t i = 1; i < app.tree_selected.size(); ++i) {
-                        nk::selectable(ctx, {.align = nk::align::right}, app.tree_selected[i],
+                        nk::selectable(ctx, app.tree_selected[i], nk::symbol::circle_solid,
                                        app.tree_selected[i] ? "Selected" : "Unselected");
                     }
                 }
@@ -1097,7 +1220,7 @@ namespace {
         auto selectables = [&ctx](auto& selected) {
             nk_grid(ctx, 18, 1, 100.0f) {
                 for (bool& s : selected) {
-                    nk::selectable(ctx, {.align = nk::align::center}, s, s ? "Selected" : "Unselected");
+                    nk::selectable(ctx, {.align = nk::align::center | nk::align::middle}, s, s ? "Selected" : "Unselected");
                 }
             }
         };
@@ -1292,6 +1415,256 @@ namespace {
             input_section(ctx);
         }
     }
+
+    // =========================================================================
+    // Canvas (canvas.c)
+    // =========================================================================
+
+    void canvas_window(nk::context_ref ctx, AppState& app) {
+        // canvas.c's canvas_begin: no padding or spacing, so one widget fills the window, on a light background
+        nk::style_scope s;
+        auto& window_style = nk::style(ctx).window;
+        s.set(window_style.spacing, nk_vec2(0, 0))
+         .set(window_style.padding, nk_vec2(0, 0))
+         .set(window_style.fixed_background, nk_rgb(250, 250, 250));
+
+        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::scalable |
+                               nk::window_flags::minimizable | nk::window_flags::closable |
+                               nk::window_flags::title | nk::window_flags::no_scrollbar;
+        if (auto win = nk::window(ctx, app.show_canvas, "Canvas", nk_rect(440, 10, 500, 550), flags)) {
+            nk_row(ctx, win.content_region().h, 1) {
+                const auto widget = nk::custom_widget(ctx);
+                if (!widget.visible) {
+                    return;
+                }
+                const nk::canvas c = widget.canvas(); // coordinates from the widget's top-left corner
+                constexpr float pi = 3.141592654f;
+
+                c.fill_rect(nk_rect(15, 15, 210, 210), nk_rgb(247, 230, 154), {.rounding = 5});
+                c.fill_rect(nk_rect(20, 20, 200, 200), nk_rgb(188, 174, 118), {.rounding = 5});
+                c.text(nk_rect(30, 30, 150, 20), nk_rgb(0, 0, 0), "Text to draw");
+                c.fill_rect(nk_rect(250, 20, 100, 100), nk_rgb(0, 0, 255));
+                c.fill_circle(nk_vec2(70, 300), 50, nk_rgb(255, 0, 0));
+                c.fill_triangle(nk_vec2(250, 250), nk_vec2(350, 250), nk_vec2(300, 350), nk_rgb(0, 255, 0));
+                c.fill_arc(nk_vec2(300, 420), 50, 0, pi * 3.0f / 4.0f, nk_rgb(255, 255, 0));
+
+                const std::array<struct nk_vec2, 6> filled{{{200, 250}, {250, 350}, {225, 350},
+                                                            {200, 300}, {175, 350}, {150, 350}}};
+                c.fill_polygon(filled, nk_rgb(0, 0, 0));
+                const std::array<struct nk_vec2, 6> outlined{{{200, 370}, {250, 470}, {225, 470},
+                                                              {200, 420}, {175, 470}, {150, 470}}};
+                c.stroke_polygon(outlined, nk_rgb(0, 0, 0), 4);
+                const std::array<struct nk_vec2, 4> zigzag{{{250, 200}, {275, 220}, {325, 170}, {350, 200}}};
+                c.polyline(zigzag, nk_rgb(255, 128, 0), 2);
+
+                c.line(nk_vec2(15, 10), nk_vec2(200, 10), nk_rgb(189, 45, 75), 2);
+                c.stroke_rect(nk_rect(370, 20, 100, 100), nk_rgb(0, 0, 255), {.thickness = 3, .rounding = 10});
+                c.curve(nk_vec2(380, 200), nk_vec2(405, 270), nk_vec2(455, 120), nk_vec2(480, 200),
+                        nk_rgb(0, 150, 220), 2);
+                c.stroke_circle(nk_vec2(70, 420), 50, nk_rgb(0, 255, 120), 5);
+                c.stroke_triangle(nk_vec2(370, 250), nk_vec2(470, 250), nk_vec2(420, 350), nk_rgb(255, 0, 143), 6);
+                c.stroke_arc(nk_vec2(420, 420), 50, 0, pi * 3.0f / 4.0f, nk_rgb(0, 255, 255), 5);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Calculator (calculator.c)
+    // =========================================================================
+
+    void calculator_window(nk::context_ref ctx, AppState& app) {
+        calculator_state& calc = app.calculator;
+        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::title |
+                               nk::window_flags::closable | nk::window_flags::no_scrollbar;
+        if (auto win = nk::window(ctx, app.show_calculator, "Calculator", nk_rect(440, 570, 180, 245), flags)) {
+            // The display shows the current operand; typing into it replaces the operand
+            nk_row(ctx, 35, 1) {
+                const auto field = nk::edit(ctx, {.flags = nk::edit_simple, .filter = nk::filter::floating},
+                                            calc.display);
+                if (field.changed) {
+                    calc.current() = std::strtod(calc.display.c_str(), nullptr);
+                }
+                if (!field.focused) {
+                    std::array<char, 64> text{};
+                    std::snprintf(text.data(), text.size(), "%.2f", calc.current());
+                    calc.display = text.data();
+                }
+            }
+
+            static constexpr std::array<std::string_view, 4> keys{"789+", "456-", "123*", "C0=/"};
+            nk_grid(ctx, 35, 4) {
+                for (const std::string_view row : keys) {
+                    for (std::size_t i = 0; i < row.size(); ++i) {
+                        if (nk::button(ctx, row.substr(i, 1))) {
+                            calc.press(row[i]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // Node Editor (node_editor.c)
+    // =========================================================================
+
+    /// A color channel as a property (nk::property works on int, float and double)
+    void channel_property(nk::context_ref ctx, const char* name, nk_byte& channel) {
+        int value = channel;
+        if (nk::property(ctx, name, value, 0, 255, 1)) {
+            channel = static_cast<nk_byte>(value);
+        }
+    }
+
+    /// Where the connectors of a node sit: evenly spread over its height, on its left (inputs) or right (outputs) edge
+    [[nodiscard]] struct nk_vec2 connector_at(struct nk_rect bounds, int count, int slot, bool output) {
+        const float step = bounds.h / static_cast<float>(count + 1);
+        return nk_vec2(output ? bounds.x + bounds.w : bounds.x, bounds.y + step * static_cast<float>(slot + 1));
+    }
+
+    /// A link's curve: leaves the output to the right, enters the input from the left
+    void draw_link(const nk::canvas& c, struct nk_vec2 from, struct nk_vec2 to) {
+        c.curve(from, nk_vec2(from.x + 50, from.y), nk_vec2(to.x - 50, to.y), to, nk_rgb(100, 100, 100));
+    }
+
+    void node_editor_window(nk::context_ref ctx, AppState& app) {
+        node_editor_state& ed = app.node_editor;
+        constexpr auto flags = nk::window_flags::border | nk::window_flags::movable | nk::window_flags::scalable |
+                               nk::window_flags::minimizable | nk::window_flags::closable |
+                               nk::window_flags::title | nk::window_flags::no_scrollbar;
+        if (auto win = nk::window(ctx, app.show_node_editor, "Node Editor", nk_rect(950, 10, 640, 550), flags)) {
+            const struct nk_input& in = ctx.native()->input;
+            const struct nk_style& style = nk::style(ctx);
+            const float header = style.font->height + 2 * style.window.header.padding.y +
+                                 2 * style.window.header.label_padding.y; // a group's title bar, as Nuklear sizes it
+            constexpr float connector_radius = 4.0f;
+            const struct nk_color connector_color = nk_rgb(100, 100, 100);
+
+            nk::space space(ctx, win.content_region().h);
+            const struct nk_rect area = space.bounds();
+            const nk::canvas c(ctx, area); // space coordinates
+            const auto view = [&](struct nk_rect r) { // editor coordinates to space coordinates
+                return nk_rect(r.x - ed.panning.x, r.y - ed.panning.y, r.w, r.h);
+            };
+
+            if (ed.show_grid) {
+                constexpr float grid = 32.0f;
+                const struct nk_color grid_color = nk_rgb(50, 50, 50);
+                const auto first = [](float pan) { const float o = std::fmod(-pan, grid); return o < 0 ? o + grid : o; };
+                for (float x = first(ed.panning.x); x < area.w; x += grid) {
+                    c.line(nk_vec2(x, 0), nk_vec2(x, area.h), grid_color);
+                }
+                for (float y = first(ed.panning.y); y < area.h; y += grid) {
+                    c.line(nk_vec2(0, y), nk_vec2(area.w, y), grid_color);
+                }
+            }
+
+            for (node& n : ed.nodes) {
+                const struct nk_rect r = view(n.bounds);
+                nk_at(ctx, r) {
+                    nk_group(ctx, n.key, n.name, nk::group_flags::border | nk::group_flags::title |
+                                                 nk::group_flags::no_scrollbar) {
+                        nk_grid(ctx, 25, 1) {
+                            (void)nk::color_button(ctx, n.color);
+                            channel_property(ctx, "#R:", n.color.r);
+                            channel_property(ctx, "#G:", n.color.g);
+                            channel_property(ctx, "#B:", n.color.b);
+                            channel_property(ctx, "#A:", n.color.a);
+                        }
+                    }
+                }
+
+                // The title bar drags the node; it keeps hold however far the node moves
+                nk_at(ctx, nk_rect(r.x, r.y, r.w, header)) {
+                    const bool dragged = ed.dragging == n.id;
+                    const auto handle = nk::custom_widget(ctx, {.drag_moves = dragged});
+                    if (dragged && handle.active) {
+                        n.bounds.x += handle.drag.x;
+                        n.bounds.y += handle.drag.y;
+                    }
+                }
+
+                // Outputs: a press starts a link
+                for (int slot = 0; slot < n.outputs; ++slot) {
+                    const struct nk_vec2 p = connector_at(r, n.outputs, slot, true);
+                    nk_at(ctx, nk_rect(p.x - connector_radius, p.y - connector_radius, 2 * connector_radius,
+                                       2 * connector_radius)) {
+                        const auto out = nk::custom_widget(ctx);
+                        c.fill_circle(p, connector_radius, connector_color);
+                        if (out.active && !ed.linking) {
+                            ed.linking = connector{n.id, slot};
+                        }
+                    }
+                    if (ed.linking && ed.linking->node == n.id && ed.linking->slot == slot) {
+                        draw_link(c, p, space.to_local(in.mouse.pos));
+                    }
+                }
+
+                // Inputs: a release over one ends the link there
+                for (int slot = 0; slot < n.inputs; ++slot) {
+                    const struct nk_vec2 p = connector_at(r, n.inputs, slot, false);
+                    nk_at(ctx, nk_rect(p.x - connector_radius, p.y - connector_radius, 2 * connector_radius,
+                                       2 * connector_radius)) {
+                        const auto input = nk::custom_widget(ctx);
+                        c.fill_circle(p, connector_radius, connector_color);
+                        if (ed.linking && ed.linking->node != n.id && input.hovered &&
+                            nk_input_is_mouse_released(&in, NK_BUTTON_LEFT)) {
+                            ed.links.push_back({ed.linking->node, ed.linking->slot, n.id, slot});
+                            ed.linking.reset();
+                        }
+                    }
+                }
+            }
+            if (ed.linking && !nk_input_is_mouse_down(&in, NK_BUTTON_LEFT)) {
+                ed.linking.reset(); // released elsewhere: no link
+            }
+
+            for (const node_link& l : ed.links) {
+                const node* from = ed.find(l.from_node);
+                const node* to = ed.find(l.to_node);
+                if (from && to) {
+                    draw_link(c, connector_at(view(from->bounds), from->outputs, l.from_slot, true),
+                              connector_at(view(to->bounds), to->inputs, l.to_slot, false));
+                }
+            }
+
+            // A press brings the topmost node under the mouse to the front, and starts dragging it on its title bar
+            if (nk_input_is_mouse_pressed(&in, NK_BUTTON_LEFT) && nk_input_is_mouse_hovering_rect(&in, area)) {
+                const struct nk_vec2 mouse = space.to_local(in.mouse.pos);
+                const auto hit = std::ranges::find_if(ed.nodes.rbegin(), ed.nodes.rend(), [&](const node& n) {
+                    return NK_INBOX(mouse.x, mouse.y, n.bounds.x - ed.panning.x, n.bounds.y - ed.panning.y,
+                                    n.bounds.w, n.bounds.h);
+                });
+                ed.dragging = -1;
+                if (hit != ed.nodes.rend()) {
+                    if (mouse.y < hit->bounds.y - ed.panning.y + header) {
+                        ed.dragging = hit->id;
+                    }
+                    std::rotate(std::prev(hit.base()), hit.base(), ed.nodes.end());
+                }
+            } else if (!nk_input_is_mouse_down(&in, NK_BUTTON_LEFT)) {
+                ed.dragging = -1;
+            }
+
+            // Middle-drag pans the view
+            if (nk_input_is_mouse_hovering_rect(&in, area) && nk_input_is_mouse_down(&in, NK_BUTTON_MIDDLE)) {
+                ed.panning.x -= in.mouse.delta.x;
+                ed.panning.y -= in.mouse.delta.y;
+            }
+
+            nk_context_menu(ctx, area, nk_vec2(100, 220)) {
+                nk_grid(ctx, 25, 1) {
+                    if (nk::menu_item(ctx, {.align = nk::align::center | nk::align::middle}, "New")) {
+                        ed.add("New", nk_rect(400 + ed.panning.x, 260 + ed.panning.y, 180, 220),
+                               nk_rgb(255, 255, 255), 1, 2);
+                    }
+                    if (nk::menu_item(ctx, {.align = nk::align::center | nk::align::middle}, ed.show_grid ? "Hide Grid" : "Show Grid")) {
+                        ed.show_grid = !ed.show_grid;
+                    }
+                }
+            }
+        }
+    }
 }
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
@@ -1307,7 +1680,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
 
     auto app = std::make_unique<AppState>();
 
-    if (!SDL_CreateWindowAndRenderer("nuklearpp gallery", 1280, 800, SDL_WINDOW_RESIZABLE, &app->window,
+    if (!SDL_CreateWindowAndRenderer("nuklearpp gallery", 1600, 900, SDL_WINDOW_RESIZABLE, &app->window,
                                      &app->renderer)) {
         SDL_Log("Failed to create window and renderer: %s", SDL_GetError());
         return SDL_APP_FAILURE;
@@ -1349,6 +1722,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
     nk_input_end(app->ctx);
 
     overview(nk::context_ref(app->ctx), *app);
+    canvas_window(nk::context_ref(app->ctx), *app);
+    calculator_window(nk::context_ref(app->ctx), *app);
+    node_editor_window(nk::context_ref(app->ctx), *app);
 
     SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g, app->background.b,
                                 app->background.a);

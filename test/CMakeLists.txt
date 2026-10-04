@@ -29,6 +29,7 @@ add_executable(nuklearpp_unittest
     test_chart.cc
     test_color_picker.cc
     test_edit.cc
+    test_canvas.cc
 )
 
 target_link_libraries(nuklearpp_unittest

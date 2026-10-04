@@ -25,6 +25,7 @@
 #include <nuklearpp/color_picker.hh>
 #include <nuklearpp/rule.hh>
 #include <nuklearpp/edit.hh>
+#include <nuklearpp/canvas.hh>
 
 
 

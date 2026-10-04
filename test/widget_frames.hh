@@ -35,6 +35,7 @@ namespace test_support {
         nk_user_font font = make_font();
         nk_context ctx{};
         std::vector<drawn_text> texts; ///< text drawn by the last frame
+        std::vector<struct nk_rect> filled_circles; ///< filled circles drawn by the last frame (e.g. symbols)
 
         frames() { nk_init_default(&ctx, &font); }
         ~frames() { nk_free(&ctx); }
@@ -53,8 +54,13 @@ namespace test_support {
             nk_end(&ctx);
 
             texts.clear();
+            filled_circles.clear();
             const struct nk_command* cmd = nullptr;
             nk_foreach(cmd, &ctx) {
+                if (cmd->type == NK_COMMAND_CIRCLE_FILLED) {
+                    const auto* c = reinterpret_cast<const struct nk_command_circle_filled*>(cmd);
+                    filled_circles.push_back(nk_rect(c->x, c->y, c->w, c->h));
+                }
                 if (cmd->type == NK_COMMAND_TEXT) {
                     const auto* t = reinterpret_cast<const struct nk_command_text*>(cmd);
                     texts.push_back({std::string(t->string, static_cast<std::size_t>(t->length)),
