@@ -290,4 +290,21 @@ TEST_SUITE("nuklearpp_edit") {
         CHECK(editor.paste("again"));
         CHECK(editor.text() == "again");
     }
+
+    TEST_CASE("a field without the keyboard still reports hover and entered") {
+        std::string text = "abc";
+        auto w = test_support::make_widget([&text](nk::context_ref ctx) { return nk::edit(ctx, text); });
+        const int x = w.x_at(0.5f);
+        const int y = w.y_mid();
+        const auto idle = w.idle();
+        CHECK_FALSE(idle.hovered);
+        CHECK_FALSE(idle.focused);
+        const auto over = w.frame([x, y](nk_context* c) { nk_input_motion(c, x, y); });
+        CHECK(over.hovered);
+        CHECK(over.entered);
+        CHECK_FALSE(over.focused);
+        const auto still = w.idle();
+        CHECK(still.hovered);
+        CHECK_FALSE(still.entered);
+    }
 }

@@ -10,6 +10,7 @@
 #include <nuklearpp/menu.hh>
 #include <nuklearpp/popup.hh>
 #include <nuklearpp/toggle.hh>
+#include <nuklearpp/tree.hh>
 
 #include "widget_frames.hh"
 
@@ -113,5 +114,29 @@ TEST_SUITE("nuklearpp_image") {
         REQUIRE(f.images.size() == 2);
         CHECK(f.drew("Left"));
         CHECK(f.drew("Right"));
+    }
+
+    TEST_CASE("tree headers draw an image before the title, in all three tree kinds") {
+        frames f;
+        bool open = true;
+        bool selected = false;
+        bool tree_open = false;
+        bool state_open = false;
+        bool element_open = false;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_tree(ctx, nk::tree_kind::tab, {.open = true}, k_icon, "Assets ", 3) { tree_open = true; }
+            nk_tree_state(ctx, nk::tree_kind::node, open, k_icon, "src") { state_open = true; }
+            nk_tree_element(ctx, nk::tree_kind::node, {.open = true}, selected, k_icon, "main.cc") { element_open = true; }
+        });
+        CHECK(f.images.size() == 3);
+        CHECK(f.drew("Assets 3")); // the text after the image is joined as usual
+        CHECK(f.drew("src"));
+        CHECK(f.drew("main.cc"));
+        CHECK(tree_open);
+        CHECK(state_open);
+        CHECK(element_open);
+        for (const auto& img : f.images) {
+            CHECK(img.id == 42);
+        }
     }
 }

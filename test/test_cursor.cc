@@ -1,0 +1,80 @@
+/**
+ * @file test_cursor.cc
+ * @brief Unit tests for nk::load_cursor, nk::wanted_cursor and nk::show_cursor
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/cursor.hh>
+#include <nuklearpp/edit.hh>
+#include <nuklearpp/layout.hh>
+
+#include "widget_frames.hh"
+
+#include <array>
+#include <string>
+
+namespace {
+    /// One frame of a movable, titled window at (0, 0, 300, 200) with a text field; returns the wanted cursor
+    template<typename Input>
+    nk::cursor frame(nk_context& ctx, Input&& input, std::string& text) {
+        nk_input_begin(&ctx);
+        input(&ctx);
+        nk_input_end(&ctx);
+        if (nk_begin(&ctx, "W", nk_rect(0, 0, 300, 200), NK_WINDOW_TITLE | NK_WINDOW_MOVABLE)) {
+            nk_layout_row_dynamic(&ctx, 30, 1);
+            (void)nk::edit(nk::context_ref(&ctx), text);
+        }
+        nk_end(&ctx);
+        const nk::cursor wanted = nk::wanted_cursor(nk::context_ref(&ctx)); // after the UI, before nk_clear
+        nk_clear(&ctx);
+        return wanted;
+    }
+
+    constexpr auto away = [](nk_context* c) { nk_input_motion(c, 250, 150); }; // empty window area
+    constexpr auto over_field = [](nk_context* c) { nk_input_motion(c, 100, 50); };
+}
+
+TEST_SUITE("nuklearpp_cursor") {
+
+    TEST_CASE("cursor mirrors nk_style_cursor") {
+        static_assert(static_cast<int>(nk::cursor::arrow) == NK_CURSOR_ARROW);
+        static_assert(static_cast<int>(nk::cursor::resize_top_right_down_left) == NK_CURSOR_RESIZE_TOP_RIGHT_DOWN_LEFT);
+        static_assert(nk::cursor_count == 7);
+        CHECK(true);
+    }
+
+    TEST_CASE("wanted_cursor tells text and move apart once cursors are loaded") {
+        nk_user_font font = test_support::make_font();
+        nk_context ctx{};
+        nk_init_default(&ctx, &font);
+        std::string text;
+
+        // Without loaded cursors every request reads as arrow
+        CHECK(frame(ctx, over_field, text) == nk::cursor::arrow);
+
+        std::array<struct nk_cursor, nk::cursor_count> images{};
+        for (std::size_t i = 0; i < images.size(); ++i) {
+            nk::load_cursor(nk::context_ref(&ctx), static_cast<nk::cursor>(i), images[i]);
+        }
+        CHECK(frame(ctx, away, text) == nk::cursor::arrow);
+        CHECK(frame(ctx, over_field, text) == nk::cursor::text); // Nuklear asks only over the focused field;
+                                                                 // the wrapper asks over any field
+
+        // Dragging the header: press on it, then move
+        (void)frame(ctx, [](nk_context* c) { nk_input_motion(c, 150, 8); nk_input_button(c, NK_BUTTON_LEFT, 150, 8, nk_true); },
+                    text);
+        CHECK(frame(ctx, [](nk_context* c) { nk_input_motion(c, 160, 12); }, text) == nk::cursor::move);
+        nk_free(&ctx);
+    }
+
+    TEST_CASE("show_cursor turns Nuklear's own cursor drawing on and off") {
+        nk_user_font font = test_support::make_font();
+        nk_context ctx{};
+        nk_init_default(&ctx, &font);
+        nk::show_cursor(nk::context_ref(&ctx), true);
+        CHECK(ctx.style.cursor_visible);
+        nk::show_cursor(nk::context_ref(&ctx), false);
+        CHECK_FALSE(ctx.style.cursor_visible);
+        nk_free(&ctx);
+    }
+}

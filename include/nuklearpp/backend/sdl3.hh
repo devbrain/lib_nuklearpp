@@ -44,3 +44,4 @@
 #endif
 
 #include <nuklearpp/backend/sdl3_texture.hh>
+#include <nuklearpp/backend/sdl3_cursor.hh>

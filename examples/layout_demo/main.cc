@@ -270,11 +270,10 @@ namespace {
                 nk::space space(ctx, 340);
                 const struct nk_rect area = space.bounds();
                 const nk::canvas canvas(ctx, area); // space coordinates, as the node bounds
-                const struct nk_input& in = ctx.native()->input;
                 const struct nk_style& style = nk::style(ctx);
                 const float header = style.font->height + 2 * style.window.header.padding.y +
                                      2 * style.window.header.label_padding.y; // a group's title bar
-                app.mouse_in_space = space.to_local(in.mouse.pos);
+                app.mouse_in_space = space.to_local(nk::input(ctx).mouse_position());
 
                 // Background grid and links, drawn before the nodes so the nodes cover them
                 canvas.fill_rect(nk_rect(0, 0, area.w, area.h), nk_rgb(30, 34, 40));

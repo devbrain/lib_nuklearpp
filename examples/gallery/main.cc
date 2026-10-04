@@ -265,6 +265,7 @@ namespace {
         SDL_Window* window{nullptr};
         SDL_Renderer* renderer{nullptr};
         struct nk_context* ctx{nullptr}; // owned by the SDL3 backend (nk_sdl_init / nk_sdl_shutdown)
+        std::unique_ptr<nk::sdl3::system_cursors> cursors; ///< I-beam, move and resize cursors where Nuklear asks
         struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
 
         node_editor_state node_editor;
@@ -276,6 +277,11 @@ namespace {
         bool show_button_demo{false};
         bool show_basic_demo{false};
         nk::theme theme{nk::theme::standard};
+
+        // Layout / List View (not in overview.c)
+        std::size_t list_view_selected{0};
+        std::pair<std::size_t, std::size_t> list_view_shown{0, 0}; ///< first row and count built last frame
+        std::string list_view_status{"Double-click or right-click a row"};
         bool show_canvas{true};
         bool show_calculator{true};
         bool show_node_editor{true};
@@ -1392,9 +1398,9 @@ namespace {
 
     /// True while the left mouse button is held over `bounds` (or was over it last frame, so a fast drag holds)
     bool dragging(nk::context_ref ctx, struct nk_rect bounds) {
-        const struct nk_input* in = &ctx.native()->input;
-        return (nk_input_is_mouse_hovering_rect(in, bounds) || nk_input_is_mouse_prev_hovering_rect(in, bounds)) &&
-               nk_input_is_mouse_down(in, NK_BUTTON_LEFT);
+        const auto in = nk::input(ctx);
+        return (in.hovering(bounds) || in.was_hovering(bounds)) &&
+               in.down(nk::mouse_button::left);
     }
 
     /// Moves `delta` from `shrink` to `grow`, keeping both at least 10 pixels
@@ -1408,8 +1414,8 @@ namespace {
         constexpr auto tile = nk::group_flags::border | nk::group_flags::no_scrollbar;
 
         nk_tree(ctx, nk::tree_kind::node, "Splitter") {
-            const float dx = ctx.native()->input.mouse.delta.x;
-            const float dy = ctx.native()->input.mouse.delta.y;
+            const float dx = nk::input(ctx).mouse_delta().x;
+            const float dy = nk::input(ctx).mouse_delta().y;
             nk_grid(ctx, 20, 1, 320.0f) {
                 nk::label(ctx, "Use slider and spinner to change tile size");
                 nk::label(ctx, "Drag the space between tiles to change tile ratio");
@@ -1481,6 +1487,36 @@ namespace {
         }
     }
 
+    /// Not in overview.c: nk::list_view over 100,000 rows, with clicks read through nk::clicked
+    void layout_list_view_section(nk::context_ref ctx, AppState& app) {
+        nk_tree(ctx, nk::tree_kind::node, "List View") {
+            constexpr std::size_t rows = 100000;
+            const nk::list_view_options options{.row_height = 18, .flags = nk::group_flags::border};
+            nk_grid(ctx, 25, 3) {
+                if (nk::button(ctx, "Top")) nk::scroll_list_view(ctx, "rows", 0, options);
+                if (nk::button(ctx, "Middle")) nk::scroll_list_view(ctx, "rows", rows / 2, options);
+                if (nk::button(ctx, "End")) nk::scroll_list_view(ctx, "rows", rows, options);
+            }
+            nk_row(ctx, 200, 1) {
+                nk::list_view view(ctx, "rows", rows, options);
+                for (std::size_t i : view) {
+                    const auto row = nk::selectable(ctx, app.list_view_selected, i, "Row ", i);
+                    if (nk::clicked(ctx, row, nk::mouse_button::double_click)) {
+                        app.list_view_status = "Opened row " + std::to_string(i);
+                    } else if (nk::clicked(ctx, row, nk::mouse_button::right)) {
+                        app.list_view_status = "Right-clicked row " + std::to_string(i);
+                    }
+                }
+                app.list_view_shown = {view.first(), view.count()};
+            }
+            nk_row(ctx, 20, 1) {
+                nk::label(ctx, "Built rows ", app.list_view_shown.first, "..",
+                          app.list_view_shown.first + app.list_view_shown.second, " of ", rows);
+            }
+            nk_row(ctx, 20, 1) { nk::label(ctx, app.list_view_status); }
+        }
+    }
+
     void layout_section(nk::context_ref ctx, AppState& app) {
         nk_tree(ctx, nk::tree_kind::tab, "Layout") {
             layout_widget_section(ctx);
@@ -1490,6 +1526,7 @@ namespace {
             layout_simple_section(ctx);
             layout_complex_section(ctx, app);
             layout_splitter_section(ctx, app);
+            layout_list_view_section(ctx, app);
         }
     }
 
@@ -1498,22 +1535,22 @@ namespace {
     // =========================================================================
 
     void input_section(nk::context_ref ctx) {
-        static constexpr std::array<const char*, NK_BUTTON_MAX> button_names{
+        static constexpr std::array<const char*, nk::mouse_button_count> button_names{
             "Left", "Middle", "Right", "Double Click", "X1", "X2"
         };
-        const struct nk_input* in = &ctx.native()->input;
+        const auto in = nk::input(ctx);
 
         nk_tree(ctx, nk::tree_kind::tab, "Input") {
             nk_row(ctx, 30, 1) { nk::label(ctx, "Mouse Buttons"); }
             nk_grid(ctx, 20, 2) {
                 for (std::size_t i = 0; i < button_names.size(); ++i) {
-                    const auto button = static_cast<enum nk_buttons>(i);
+                    const auto button = static_cast<nk::mouse_button>(i);
                     nk::label(ctx, button_names[i]);
-                    if (nk_input_is_mouse_pressed(in, button)) {
+                    if (in.pressed(button)) {
                         nk::label(ctx, "Pressed");
-                    } else if (nk_input_is_mouse_down(in, button)) {
+                    } else if (in.down(button)) {
                         nk::label(ctx, "Down");
-                    } else if (nk_input_is_mouse_released(in, button)) {
+                    } else if (in.released(button)) {
                         nk::label(ctx, "Released");
                     } else {
                         nk::label(ctx, "Up");
@@ -1523,8 +1560,8 @@ namespace {
 
             nk_row(ctx, 30, 1) { nk::label(ctx, "Mouse Wheel"); }
             nk_row(ctx, 20, 2) {
-                nk::label(ctx, "X: ", nk::fixed(in->mouse.scroll_delta.x, 2));
-                nk::label(ctx, "Y: ", nk::fixed(in->mouse.scroll_delta.y, 2));
+                nk::label(ctx, "X: ", nk::fixed(in.wheel().x, 2));
+                nk::label(ctx, "Y: ", nk::fixed(in.wheel().y, 2));
             }
         }
     }
@@ -1768,7 +1805,7 @@ namespace {
                 const nk::canvas c = w.canvas();
                 const float r = w.bounds.w / 2;
                 const struct nk_vec2 mid = nk_vec2(r, w.bounds.h / 2);
-                const struct nk_vec2 mouse = ctx.native()->input.mouse.pos;
+                const struct nk_vec2 mouse = nk::input(ctx).mouse_position();
                 const float step = 2 * pi / static_cast<float>(icons.size());
                 float angle = std::atan2(mouse.y - (w.bounds.y + mid.y), mouse.x - (w.bounds.x + mid.x));
                 if (angle < 0) {
@@ -1788,7 +1825,7 @@ namespace {
                 c.fill_circle(mid, r / 2, nk_rgb(45, 45, 45));
                 c.image(nk_rect(mid.x - r / 4, mid.y - r / 4, r / 2, r / 2), icons[hot].image());
 
-                if (!nk_input_is_mouse_down(&ctx.native()->input, NK_BUTTON_RIGHT)) {
+                if (!nk::input(ctx).down(nk::mouse_button::right)) {
                     picked = static_cast<int>(hot);
                     active = false;
                 }
@@ -1864,9 +1901,9 @@ namespace {
             }
 
             // Pie menu: opens where the right button goes down over the window
-            const struct nk_input& in = ctx.native()->input;
-            if (win.hovered() && nk_input_is_mouse_pressed(&in, NK_BUTTON_RIGHT)) {
-                st.piemenu_pos = in.mouse.pos;
+            const auto in = nk::input(ctx);
+            if (win.hovered() && in.pressed(nk::mouse_button::right)) {
+                st.piemenu_pos = in.mouse_position();
                 st.piemenu_active = true;
             }
             if (st.piemenu_active) {
@@ -1997,7 +2034,7 @@ namespace {
                                nk::window_flags::minimizable | nk::window_flags::closable |
                                nk::window_flags::title | nk::window_flags::no_scrollbar;
         if (auto win = nk::window(ctx, app.show_node_editor, "Node Editor", nk_rect(950, 10, 640, 550), flags)) {
-            const struct nk_input& in = ctx.native()->input;
+            const auto in = nk::input(ctx);
             const struct nk_style& style = nk::style(ctx);
             const float header = style.font->height + 2 * style.window.header.padding.y +
                                  2 * style.window.header.label_padding.y; // a group's title bar, as Nuklear sizes it
@@ -2060,7 +2097,7 @@ namespace {
                         }
                     }
                     if (ed.linking && ed.linking->node == n.id && ed.linking->slot == slot) {
-                        draw_link(c, p, space.to_local(in.mouse.pos));
+                        draw_link(c, p, space.to_local(in.mouse_position()));
                     }
                 }
 
@@ -2072,14 +2109,14 @@ namespace {
                         const auto input = nk::custom_widget(ctx);
                         c.fill_circle(p, connector_radius, connector_color);
                         if (ed.linking && ed.linking->node != n.id && input.hovered &&
-                            nk_input_is_mouse_released(&in, NK_BUTTON_LEFT)) {
+                            in.released(nk::mouse_button::left)) {
                             ed.links.push_back({ed.linking->node, ed.linking->slot, n.id, slot});
                             ed.linking.reset();
                         }
                     }
                 }
             }
-            if (ed.linking && !nk_input_is_mouse_down(&in, NK_BUTTON_LEFT)) {
+            if (ed.linking && !in.down(nk::mouse_button::left)) {
                 ed.linking.reset(); // released elsewhere: no link
             }
 
@@ -2093,8 +2130,8 @@ namespace {
             }
 
             // A press brings the topmost node under the mouse to the front, and starts dragging it on its title bar
-            if (nk_input_is_mouse_pressed(&in, NK_BUTTON_LEFT) && nk_input_is_mouse_hovering_rect(&in, area)) {
-                const struct nk_vec2 mouse = space.to_local(in.mouse.pos);
+            if (in.pressed(nk::mouse_button::left) && in.hovering(area)) {
+                const struct nk_vec2 mouse = space.to_local(in.mouse_position());
                 const auto hit = std::ranges::find_if(ed.nodes.rbegin(), ed.nodes.rend(), [&](const node& n) {
                     return NK_INBOX(mouse.x, mouse.y, n.bounds.x - ed.panning.x, n.bounds.y - ed.panning.y,
                                     n.bounds.w, n.bounds.h);
@@ -2106,14 +2143,14 @@ namespace {
                     }
                     std::rotate(std::prev(hit.base()), hit.base(), ed.nodes.end());
                 }
-            } else if (!nk_input_is_mouse_down(&in, NK_BUTTON_LEFT)) {
+            } else if (!in.down(nk::mouse_button::left)) {
                 ed.dragging = -1;
             }
 
             // Middle-drag pans the view
-            if (nk_input_is_mouse_hovering_rect(&in, area) && nk_input_is_mouse_down(&in, NK_BUTTON_MIDDLE)) {
-                ed.panning.x -= in.mouse.delta.x;
-                ed.panning.y -= in.mouse.delta.y;
+            if (in.hovering(area) && in.down(nk::mouse_button::middle)) {
+                ed.panning.x -= in.mouse_delta().x;
+                ed.panning.y -= in.mouse_delta().y;
             }
 
             nk_context_menu(ctx, area, nk_vec2(100, 220)) {
@@ -2157,6 +2194,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     }
 
     nk_sdl_style_set_debug_font(app->ctx);
+    app->cursors = std::make_unique<nk::sdl3::system_cursors>(nk::context_ref(app->ctx));
     app->media.load(app->renderer);
     if (!app->media.ready()) {
         SDL_Log("%s", app->media.error.c_str());
@@ -2201,6 +2239,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
                                 app->background.a);
     SDL_RenderClear(app->renderer);
 
+    app->cursors->apply(nk::context_ref(app->ctx)); // after the UI, before rendering clears the frame
     nk_sdl_render(app->ctx, NK_ANTI_ALIASING_ON);
     nk_sdl_update_TextInput(app->ctx);
 
@@ -2214,6 +2253,7 @@ void SDL_AppQuit(void* appstate, SDL_AppResult result) {
     (void)result;
     if (appstate) {
         auto* app = static_cast<AppState*>(appstate);
+        app->cursors.reset(); // unloads its placeholder cursors from the context
         if (app->ctx) {
             nk_input_end(app->ctx);
             nk_sdl_shutdown(app->ctx);

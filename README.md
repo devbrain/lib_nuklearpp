@@ -43,7 +43,7 @@ void draw(nk::context_ref ctx, App& app) {
   `optional`, containers, wide strings as UTF-8, via [failsafe](https://github.com/devbrain/failsafe)'s formatting)
   into a reused buffer; `nk::fixed(value, digits)` fixes float precision.
 - **Nuklear's traps handled.** E.g. groups ended twice after a close, a slider reporting "hovered" while dragged,
-  `nk_layout_ratio_from_pixel` dividing by the window's position, popups reappearing after `nk_popup_close`, hidden windows dropped from the window list, column
+  `nk_layout_ratio_from_pixel` dividing by the window's position, popups reappearing after `nk_popup_close`, hidden windows dropped from the window list, text fields that report hover only while focused, column
   charts that only work from a zero baseline. Where Nuklear can't be fixed from outside, the doc comments say so.
 - **Debug checks.** Misuse (a row overflowing, a widget outside any window, invalid ranges, ...) trips a
   `DEBUG_ENFORCE` with a message in debug builds; the checks compile away in release builds.
@@ -56,25 +56,27 @@ void draw(nk::context_ref ctx, App& app) {
 |---|---|
 | `context.hh` | `nk::context_ref` |
 | `window.hh` | `nk::window` scope (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the current window (`bounds()`, `content_region()`, `scroll()`, ...), `nk::find_window`, `nk::set_window_bounds` / `_position` / `_size`, `nk::focus_window`, `nk::collapse_window`, `nk::wants_mouse` |
-| `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group`, `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
+| `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group` (and `nk::group_scroll` / `nk::set_group_scroll` by name), `nk::list_view` (builds only the visible rows, `for (auto i : nk::list_view(...))`), `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
 | `label.hh` | `nk::label`, `nk::label_wrap`, `nk::align`; labels return their bounds and hover state |
 | `button.hh` | `nk::button` (text, symbol, symbol + text; repeat; per-button trigger), `nk::color_button` |
 | `toggle.hh` | `nk::checkbox` (a `bool` or one bit of `nk::flags`), `nk::radio`, `nk::selectable` (on/off or single selection, optionally with a symbol) |
 | `value.hh` | `nk::slider`, `nk::knob`, `nk::property`, `nk::progress` |
 | `edit.hh` | `nk::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nk::text_editor` (undo/redo); flags, filters, password fields |
 | `combo.hh` | `nk::combo` (an index into any range of strings, or values such as an enum), `nk_dropdown` (any content) |
-| `tree.hh` | `nk_tree`, `nk_tree_state` (your `bool`), `nk_tree_element` (selectable title) |
+| `tree.hh` | `nk_tree`, `nk_tree_state` (your `bool`), `nk_tree_element` (selectable title); an image may precede the title |
 | `menu.hh` | `nk_menubar`, `nk_menu`, `nk::menu_item`, `nk::menu_close` |
-| `popup.hh` | `nk_popup` (driven by your `bool`), `nk_context_menu`, `nk::tooltip`, `nk_tooltip_panel` |
+| `popup.hh` | `nk_popup` (driven by your `bool`, scrollable from code), `nk_context_menu`, `nk::tooltip`, `nk_tooltip_panel` |
 | `chart.hh` | `nk::chart` with `nk::lines` / `nk::columns` from data or a function; reports the hovered and clicked point |
 | `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
 | `canvas.hh` | `nk::canvas` (shapes, text, images, clipping in local coordinates), `nk::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nk::rule` (a horizontal separator) |
+| `input.hh` | `nk::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nk::wants_keyboard`, `nk::clicked` (right, middle and double clicks on a widget, from its result) |
+| `cursor.hh` | `nk::load_cursor`, `nk::show_cursor` (Nuklear-drawn cursors), `nk::wanted_cursor` (what Nuklear asks for) |
 | `image.hh` | `nk::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nk::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nk::theme_colors`, `nk::color_table` / `nk::style_color`, `nk::set_style_colors` (custom themes) |
 | `style.hh` | `nk::style(ctx)`, style items (`nk::item`), `nk_style_override` / `nk::style_scope` (temporary changes), `nk_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
-| `backend/sdl3.hh` | The SDL3 renderer backend (separate target); `nk::sdl3::texture` loads BMP/PNG files or pixels into textures and makes images, sub-images and nine-slices of them |
+| `backend/sdl3.hh` | The SDL3 renderer backend (separate target); `nk::sdl3::texture` loads BMP/PNG files or pixels into textures and makes images, sub-images and nine-slices of them; `nk::sdl3::system_cursors` shows the system cursor Nuklear asks for |
 
 `nuklearpp.hh` includes everything except the backend.
 

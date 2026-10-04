@@ -4,10 +4,13 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <limits>
+#include <ranges>
 #include <span>
 
 #include <failsafe/enforce.hh>
@@ -772,6 +775,121 @@ namespace nk {
                 return rc == 1;
             }
     };
+
+    /**
+     * @brief The scroll offset of the group named `name` in the current window (a group opened by name, without an
+     * nk_scroll of yours). Works before, inside or after the group, as long as its parent window is current.
+     */
+    template<detail::text_like Name>
+    [[nodiscard]] nk_scroll group_scroll(context_ref ctx, const Name& name) {
+        DEBUG_ENFORCE(ctx.native()->current != nullptr && "nk::group_scroll must be used inside the group's window");
+        nk_scroll offset{};
+        nk_group_get_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), &offset.x, &offset.y);
+        return offset;
+    }
+
+    /// Scrolls the group named `name` in the current window (see nk::group_scroll); takes effect when it is drawn
+    template<detail::text_like Name>
+    void set_group_scroll(context_ref ctx, const Name& name, nk_scroll offset) {
+        DEBUG_ENFORCE(ctx.native()->current != nullptr && "nk::set_group_scroll must be used inside the group's window");
+        nk_group_set_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), offset.x, offset.y);
+    }
+
+    // =========================================================================
+    // nk::list_view
+    // =========================================================================
+
+    /// Options of nk::list_view: `{.row_height = 20, .columns = 1, .flags = nk::group_flags::border}`
+    struct list_view_options {
+        float row_height = 0;       ///< every row's height (required): rows can't differ, or the view would be wrong
+        int columns = 1;            ///< cells per row: each index fills one row of this many widgets
+        nk::flags <group_flags> flags{}; ///< as for a group
+    };
+
+    namespace detail {
+        /// The distance between rows of a list view: its height plus the window's vertical spacing, as Nuklear counts
+        [[nodiscard]] inline int list_view_stride(const nk_context* ctx, const list_view_options& options) {
+            return static_cast <int>(std::lround(options.row_height)) +
+                   std::max(0, static_cast <int>(ctx->style.window.spacing.y));
+        }
+    }
+
+    /**
+     * @brief A scrolled list that builds only the rows on screen, for any number of rows: loop over it to get the
+     * visible indices.
+     *
+     * @code
+     * nk_row(ctx, 300, 1) {
+     *     for (std::size_t i : nk::list_view(ctx, "log", app.lines.size(), {.row_height = 20})) {
+     *         nk::label(ctx, app.lines[i]);        // the row layout (row_height, columns) is already set
+     *     }
+     * }
+     * @endcode
+     *
+     * - It is a group underneath: it fills the next cell of the row, `name` is its identity in the window, and
+     *   nk::group_scroll / nk::set_group_scroll work with the same name (nk::scroll_list_view scrolls to a row).
+     * - The loop gets nothing when the list is scrolled out of view or collapsed; the view ends after the loop (a
+     *   temporary in a range-for lives until the loop ends). Declared (`nk::list_view view(...)`), it also tells
+     *   first(), count() and total().
+     * - Lay out exactly one row (`columns` widgets) per index: the rows must all be `row_height` tall. The view
+     *   scrolls by whole rows. If the list shrinks while scrolled past its new end, the loop gets nothing until
+     *   the view is scrolled back (Nuklear would report a negative count).
+     */
+    class [[nodiscard]] list_view {
+        public:
+            template<detail::text_like Name>
+            list_view(context_ref ctx, const Name& name, std::size_t count, const list_view_options& options)
+                : m_total(count) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::list_view must be used inside a window or group");
+                DEBUG_ENFORCE(options.row_height > 0 && "nk::list_view: row_height is required");
+                DEBUG_ENFORCE(options.columns > 0 && "nk::list_view: columns must be positive");
+                DEBUG_ENFORCE(count <= static_cast <std::size_t>(std::numeric_limits <int>::max()) &&
+                              "nk::list_view: too many rows for Nuklear (int)");
+                const auto id = detail::to_null_terminated(name);
+                m_open = nk_list_view_begin(ctx.native(), &m_view, id.c_str(), detail::to_nk(options.flags),
+                                            static_cast <int>(std::lround(options.row_height)),
+                                            static_cast <int>(count)) != 0;
+                if (m_open) {
+                    const auto begin = static_cast <std::size_t>(std::max(m_view.begin, 0));
+                    m_first = std::min(begin, count);
+                    m_last = std::clamp(begin + static_cast <std::size_t>(std::max(m_view.count, 0)), m_first, count);
+                    nk_layout_row_dynamic(ctx.native(), static_cast <float>(std::lround(options.row_height)),
+                                          options.columns);
+                }
+            }
+
+            ~list_view() {
+                if (m_open) {
+                    nk_list_view_end(&m_view); // also ends the group: only when it opened
+                }
+            }
+
+            list_view(const list_view&) = delete;
+            list_view& operator =(const list_view&) = delete;
+
+            explicit operator bool() const noexcept { return m_open; }
+
+            [[nodiscard]] std::size_t first() const noexcept { return m_first; } ///< the first visible row
+            [[nodiscard]] std::size_t count() const noexcept { return m_last - m_first; } ///< visible rows
+            [[nodiscard]] std::size_t total() const noexcept { return m_total; }
+
+            [[nodiscard]] auto begin() const { return std::views::iota(m_first, m_last).begin(); }
+            [[nodiscard]] auto end() const { return std::views::iota(m_first, m_last).end(); }
+
+        private:
+            struct nk_list_view m_view{};
+            std::size_t m_total;
+            std::size_t m_first = 0;
+            std::size_t m_last = 0;
+            bool m_open = false;
+    };
+
+    /// Scrolls the list view `name` (in the current window) so that row `index` is the first one shown
+    template<detail::text_like Name>
+    void scroll_list_view(context_ref ctx, const Name& name, std::size_t index, const list_view_options& options) {
+        const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), options));
+        set_group_scroll(ctx, name, nk_scroll{0, static_cast <nk_uint>(index * stride)});
+    }
 }
 
 #define NUKLEARPP_CONCAT_IMPL(a, b) a##b

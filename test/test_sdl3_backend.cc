@@ -156,4 +156,31 @@ TEST_SUITE("nuklearpp_sdl3_backend") {
         CHECK(third.native() == img.handle.ptr);
         CHECK(third.width() == 2);
     }
+
+    TEST_CASE("system_cursors loads placeholders that tell requests apart, and unloads them") {
+        nk_user_font font{};
+        font.height = 12.0f;
+        font.width = [](nk_handle, float, const char*, int len) -> float { return static_cast<float>(len) * 8.0f; };
+        nk_context ctx{};
+        nk_init_default(&ctx, &font);
+        {
+            nk::sdl3::system_cursors cursors{nk::context_ref(&ctx)};
+            for (const nk_cursor* loaded : ctx.style.cursors) {
+                CHECK(loaded != nullptr);
+            }
+            ctx.style.cursor_active = ctx.style.cursors[NK_CURSOR_TEXT];
+            CHECK(nk::wanted_cursor(nk::context_ref(&ctx)) == nk::cursor::text);
+            CHECK_FALSE(ctx.style.cursor_visible); // placeholders are never drawn
+        }
+        for (const nk_cursor* loaded : ctx.style.cursors) {
+            CHECK(loaded == nullptr);
+        }
+        CHECK(ctx.style.cursor_active == nullptr);
+        nk_free(&ctx);
+
+        static_assert(nk::sdl3::system_cursors::system_kind(nk::cursor::text) == SDL_SYSTEM_CURSOR_TEXT);
+        static_assert(nk::sdl3::system_cursors::system_kind(nk::cursor::resize_top_right_down_left) ==
+                      SDL_SYSTEM_CURSOR_NESW_RESIZE);
+        static_assert(nk::sdl3::system_cursors::system_kind(nk::cursor::arrow) == SDL_SYSTEM_CURSOR_DEFAULT);
+    }
 }

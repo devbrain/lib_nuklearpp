@@ -95,6 +95,20 @@ namespace nk {
                 return m_shown;
             }
 
+            /// The scroll offset of the popup's content (the popup must be shown)
+            [[nodiscard]] nk_scroll scroll() const {
+                DEBUG_ENFORCE(m_shown && "nk::popup::scroll: the popup isn't shown");
+                nk_scroll offset{};
+                nk_popup_get_scroll(m_ctx.native(), &offset.x, &offset.y);
+                return offset;
+            }
+
+            /// Scrolls the popup's content (the popup must be shown)
+            void set_scroll(nk_scroll offset) const {
+                DEBUG_ENFORCE(m_shown && "nk::popup::set_scroll: the popup isn't shown");
+                nk_popup_set_scroll(m_ctx.native(), offset.x, offset.y);
+            }
+
         private:
             static bool begin_popup(context_ref ctx, const popup_options& options, bool& open, std::string_view title,
                                     struct nk_rect bounds) {
@@ -117,6 +131,28 @@ namespace nk {
             bool& m_open;
             bool m_shown;
     };
+
+    namespace detail {
+        inline void check_in_popup(context_ref ctx) {
+            DEBUG_ENFORCE(ctx.native()->current != nullptr && ctx.native()->current->layout != nullptr &&
+                          (static_cast<nk_flags>(ctx.native()->current->layout->type) & static_cast<nk_flags>(NK_PANEL_SET_POPUP)) != 0 &&
+                          "nk::popup_scroll / nk::set_popup_scroll must be used inside a popup");
+        }
+    }
+
+    /// The scroll offset of the popup being built, for use inside an nk_popup block (or nk::popup::scroll)
+    [[nodiscard]] inline nk_scroll popup_scroll(context_ref ctx) {
+        detail::check_in_popup(ctx);
+        nk_scroll offset{};
+        nk_popup_get_scroll(ctx.native(), &offset.x, &offset.y);
+        return offset;
+    }
+
+    /// Scrolls the popup being built, from inside an nk_popup block (or nk::popup::set_scroll)
+    inline void set_popup_scroll(context_ref ctx, nk_scroll offset) {
+        detail::check_in_popup(ctx);
+        nk_popup_set_scroll(ctx.native(), offset.x, offset.y);
+    }
 
     // =========================================================================
     // nk::context_menu

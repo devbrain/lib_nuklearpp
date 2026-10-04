@@ -26,6 +26,7 @@ namespace test_support {
     struct drawn_text {
         std::string text;
         float x;
+        float y = 0;
     };
 
     inline constexpr auto no_input = [](nk_context*) {};
@@ -76,7 +77,7 @@ namespace test_support {
                 if (cmd->type == NK_COMMAND_TEXT) {
                     const auto* t = reinterpret_cast<const struct nk_command_text*>(cmd);
                     texts.push_back({std::string(t->string, static_cast<std::size_t>(t->length)),
-                                     static_cast<float>(t->x)});
+                                     static_cast<float>(t->x), static_cast<float>(t->y)});
                 }
             }
             nk_clear(&ctx);

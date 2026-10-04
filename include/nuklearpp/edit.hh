@@ -221,7 +221,26 @@ namespace nk {
             return {};
         }
 
-        [[nodiscard]] inline edit_result make_edit_result(bool changed, nk_flags events, const widget_state& s) noexcept {
+        /**
+         * The result of a field. Nuklear checks hover only on the field that has the keyboard (and only then asks
+         * for the text cursor), so hover and entered come from the mouse here, and a hovered field asks for the
+         * text cursor (nk::wanted_cursor) as Nuklear does for the focused one.
+         */
+        [[nodiscard]] inline edit_result make_edit_result(nk_context* ctx, bool changed, nk_flags events,
+                                                          widget_state s) noexcept {
+            const struct nk_input* in = &ctx->input;
+            const struct nk_rect clip = ctx->current->layout->clip;
+            const bool takes_input = !ctx->current->widgets_disabled &&
+                                     (ctx->current->layout->flags & NK_WINDOW_ROM) == 0;
+            const bool over = takes_input && nk_input_is_mouse_hovering_rect(in, s.bounds) &&
+                              nk_input_is_mouse_hovering_rect(in, clip);
+            const bool was_over = takes_input && nk_input_is_mouse_prev_hovering_rect(in, s.bounds) &&
+                                  nk_input_is_mouse_prev_hovering_rect(in, clip);
+            s.hovered = over;
+            s.entered = over && !was_over;
+            if (over) {
+                ctx->style.cursor_active = ctx->style.cursors[NK_CURSOR_TEXT];
+            }
             return edit_result{
                 changed,
                 (events & NK_EDIT_ACTIVE) != 0,
@@ -329,7 +348,7 @@ namespace nk {
                 });
                 length = static_cast <std::size_t>(std::max(len, 0));
                 const bool changed = before.focused && std::string_view(data, length) != old;
-                return make_edit_result(changed, events, state);
+                return make_edit_result(native, changed, events, state);
             }
 
             // Password: edit a row of stars, then rebuild the real text from what changed
@@ -353,7 +372,7 @@ namespace nk {
                     length = rebuilt->size();
                 }
             }
-            return make_edit_result(changed, events, state);
+            return make_edit_result(native, changed, events, state);
         }
     }
 
@@ -468,7 +487,7 @@ namespace nk {
             return nk_edit_buffer(c, detail::to_nk(options.flags), &editor.native(), options.filter);
         });
         const bool changed = before.focused && editor.text() != old;
-        return detail::make_edit_result(changed, events, state);
+        return detail::make_edit_result(native, changed, events, state);
     }
 
     /// nk::edit of an nk::text_editor with the default options

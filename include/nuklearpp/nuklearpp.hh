@@ -26,6 +26,8 @@
 #include <nuklearpp/rule.hh>
 #include <nuklearpp/theme.hh>
 #include <nuklearpp/image.hh>
+#include <nuklearpp/input.hh>
+#include <nuklearpp/cursor.hh>
 #include <nuklearpp/edit.hh>
 #include <nuklearpp/canvas.hh>
 
