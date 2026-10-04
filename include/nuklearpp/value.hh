@@ -5,6 +5,7 @@
 #pragma once
 
 #include <concepts>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -16,19 +17,64 @@
 
 namespace nk {
     namespace detail {
-        /// Value types of sliders and knobs (Nuklear has int and float versions)
+        /// Value types of sliders, knobs and properties: any arithmetic type but bool
         template<typename T>
-        concept slider_value = std::same_as <T, int> || std::same_as <T, float>;
+        concept number_value = (std::integral <T> && !std::same_as <T, bool>) || std::floating_point <T>;
 
-        /// Value types of properties (Nuklear adds double)
+        /// Kept for compatibility: the value types of sliders and knobs
         template<typename T>
-        concept property_value = slider_value <T> || std::same_as <T, double>;
+        concept slider_value = number_value <T>;
+
+        /// Kept for compatibility: the value types of properties
+        template<typename T>
+        concept property_value = number_value <T>;
+
+        /**
+         * The type Nuklear's call works on for a `T` value: int for integers, float for floating point; with
+         * `with_double`, double for floating point types other than float (properties have a double version).
+         */
+        template<typename T, bool with_double>
+        using native_number_t = std::conditional_t <std::integral <T>, int,
+                                std::conditional_t <with_double && !std::same_as <T, float>, double, float>>;
+
+        template<typename N, typename T>
+        [[nodiscard]] constexpr N to_native_number(T v) noexcept {
+            if constexpr (std::same_as <N, T>) {
+                return v;
+            } else {
+                return static_cast <N>(v);
+            }
+        }
 
         template<typename T>
         void check_range(context_ref ctx, T min, T max, T step) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk value widgets must be used inside a window or group");
             DEBUG_ENFORCE(min <= max && "nk value widgets: min must not exceed max");
             DEBUG_ENFORCE(step > T{} && "nk value widgets: step must be positive");
+            if constexpr (std::integral <T> && !std::same_as <T, int>) {
+                DEBUG_ENFORCE(std::in_range <int>(min) && std::in_range <int>(max) && std::in_range <int>(step) &&
+                              "nk value widgets: Nuklear works on int: the range must fit in an int");
+            }
+        }
+
+        /**
+         * Runs Nuklear's call on `value` converted to `N` (the call gets a pointer to it and the converted range),
+         * and writes back only when Nuklear reports a change, so values Nuklear can't represent exactly (a double
+         * in a float slider) don't drift on frames where nothing happened.
+         */
+        template<typename N, typename T, typename Call>
+        [[nodiscard]] bool edit_number(T& value, T min, T max, T step, Call&& call) {
+            if constexpr (std::same_as <N, T>) {
+                return std::forward <Call>(call)(min, &value, max, step);
+            } else {
+                N native = to_native_number <N>(value);
+                const bool changed = std::forward <Call>(call)(to_native_number <N>(min), &native,
+                                                               to_native_number <N>(max), to_native_number <N>(step));
+                if (changed) {
+                    value = static_cast <T>(native);
+                }
+                return changed;
+            }
         }
     }
 
@@ -37,20 +83,25 @@ namespace nk {
     // =========================================================================
 
     /**
-     * @brief A horizontal slider for `value` (int or float) between `min` and `max`, moving in `step`s.
+     * @brief A horizontal slider for `value` (any number type) between `min` and `max`, moving in `step`s.
      *
      * The range takes its type from `value`, so `nk::slider(ctx, volume, 0, 100, 1)` works for a float volume.
+     * Nuklear slides an int or a float: integers must stay within int's range, and other floating point types
+     * (double) move with float precision; `value` is written only when it changes.
      */
-    template<detail::slider_value T>
+    template<detail::number_value T>
     widget_result slider(context_ref ctx, T& value, std::type_identity_t <T> min, std::type_identity_t <T> max,
                          std::type_identity_t <T> step) {
         detail::check_range(ctx, min, max, step);
+        using N = detail::native_number_t <T, false>;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
-            if constexpr (std::same_as <T, float>) {
-                return nk_slider_float(c, min, &value, max, step) != 0;
-            } else {
-                return nk_slider_int(c, min, &value, max, step) != 0;
-            }
+            return detail::edit_number <N>(value, min, max, step, [c](N lo, N* v, N hi, N st) {
+                if constexpr (std::same_as <N, float>) {
+                    return nk_slider_float(c, lo, v, hi, st) != 0;
+                } else {
+                    return nk_slider_int(c, lo, v, hi, st) != 0;
+                }
+            });
         });
         return detail::make_result(changed, state);
     }
@@ -73,26 +124,30 @@ namespace nk {
         float dead_zone = 0.0f;     ///< degrees of the dial, around `zero`, that the knob doesn't cover
     };
 
-    /// A round knob for `value` (int or float) between `min` and `max`, moving in `step`s; drag to turn it
-    template<detail::slider_value T>
+    /// A round knob for `value` (any number type, as nk::slider) between `min` and `max`, moving in `step`s; drag
+    /// to turn it
+    template<detail::number_value T>
     widget_result knob(context_ref ctx, const knob_options& options, T& value, std::type_identity_t <T> min,
                        std::type_identity_t <T> max, std::type_identity_t <T> step) {
         detail::check_range(ctx, min, max, step);
         DEBUG_ENFORCE(options.dead_zone >= 0.0f && options.dead_zone < 360.0f &&
                       "nk::knob: the dead zone must be in [0, 360) degrees");
         const auto zero = static_cast <nk_heading>(options.zero);
+        using N = detail::native_number_t <T, false>;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
-            if constexpr (std::same_as <T, float>) {
-                return nk_knob_float(c, min, &value, max, step, zero, options.dead_zone) != 0;
-            } else {
-                return nk_knob_int(c, min, &value, max, step, zero, options.dead_zone) != 0;
-            }
+            return detail::edit_number <N>(value, min, max, step, [&](N lo, N* v, N hi, N st) {
+                if constexpr (std::same_as <N, float>) {
+                    return nk_knob_float(c, lo, v, hi, st, zero, options.dead_zone) != 0;
+                } else {
+                    return nk_knob_int(c, lo, v, hi, st, zero, options.dead_zone) != 0;
+                }
+            });
         });
         return detail::make_result(changed, state);
     }
 
     /// nk::knob with the default options
-    template<detail::slider_value T>
+    template<detail::number_value T>
     widget_result knob(context_ref ctx, T& value, std::type_identity_t <T> min, std::type_identity_t <T> max,
                        std::type_identity_t <T> step) {
         return knob(ctx, knob_options{}, value, min, max, step);
@@ -108,14 +163,15 @@ namespace nk {
     };
 
     /**
-     * @brief A labeled number field for `value` (int, float or double): drag it, click its arrows, or click to type.
+     * @brief A labeled number field for `value` (any number type: int, float and double natively, other integers
+     * within int's range): drag it, click its arrows, or click to type.
      *
      * `name` is the label and also the field's identity while it is being edited, so it must be unique in the
      * window and must not change between frames (use a label next to it for changing text). Nuklear's convention:
      * a leading '#' is not shown and makes the field's identity its position among the window's '#' properties
      * instead, so "#Width" shows "Width" and may repeat; "##Width" shows no label at all.
      */
-    template<detail::property_value T, detail::text_like Name>
+    template<detail::number_value T, detail::text_like Name>
     widget_result property(context_ref ctx, const property_options& options, const Name& name, T& value,
                            std::type_identity_t <T> min, std::type_identity_t <T> max, std::type_identity_t <T> step) {
         detail::check_range(ctx, min, max, step);
@@ -126,20 +182,23 @@ namespace nk {
         if (per_pixel <= 0.0f) {
             per_pixel = static_cast <float>(step);
         }
+        using N = detail::native_number_t <T, true>;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
-            if constexpr (std::same_as <T, double>) {
-                return nk_property_double(c, text.c_str(), min, &value, max, step, per_pixel) != 0;
-            } else if constexpr (std::same_as <T, float>) {
-                return nk_property_float(c, text.c_str(), min, &value, max, step, per_pixel) != 0;
-            } else {
-                return nk_property_int(c, text.c_str(), min, &value, max, step, per_pixel) != 0;
-            }
+            return detail::edit_number <N>(value, min, max, step, [&](N lo, N* v, N hi, N st) {
+                if constexpr (std::same_as <N, double>) {
+                    return nk_property_double(c, text.c_str(), lo, v, hi, st, per_pixel) != 0;
+                } else if constexpr (std::same_as <N, float>) {
+                    return nk_property_float(c, text.c_str(), lo, v, hi, st, per_pixel) != 0;
+                } else {
+                    return nk_property_int(c, text.c_str(), lo, v, hi, st, per_pixel) != 0;
+                }
+            });
         });
         return detail::make_result(changed, state);
     }
 
     /// nk::property with the default options
-    template<detail::property_value T, detail::text_like Name>
+    template<detail::number_value T, detail::text_like Name>
     widget_result property(context_ref ctx, const Name& name, T& value, std::type_identity_t <T> min,
                            std::type_identity_t <T> max, std::type_identity_t <T> step) {
         return property(ctx, property_options{}, name, value, min, max, step);

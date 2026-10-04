@@ -97,34 +97,49 @@ namespace nk {
     }
 
     /// Options of nk::label: `nk::label(ctx, {.align = nk::align::right, .color = c}, ...)`
-    struct text_options {
+    struct label_options {
         flags <nk::align> align{};  ///< default: left, vertically centered
         detail::text_color color{}; ///< default: the style's text color
     };
 
     /// Options of nk::label_wrap: `nk::label_wrap(ctx, {.color = c}, ...)`. Wrapped text has no alignment.
-    struct wrap_options {
+    struct label_wrap_options {
         detail::text_color color{}; ///< default: the style's text color
     };
 
-    /// Where a label went, and whether the mouse is over it: `if (nk::label(ctx, "Port").hovered) nk::tooltip(...)`
-    struct label_result {
-        struct nk_rect bounds{}; ///< the label's cell
+    /**
+     * @brief The result of a widget that only shows something (labels, images): where it went, and whether the mouse
+     * is over it: `if (nk::label(ctx, "Port").hovered) nk::tooltip(...)`
+     */
+    struct display_result {
+        struct nk_rect bounds{}; ///< the widget's cell
         bool hovered = false;    ///< the mouse is over the visible part of the cell
+        bool entered = false;    ///< the mouse moved onto it this frame
+        bool left = false;       ///< the mouse moved off it this frame
     };
+
+    /// The former name of nk::display_result
+    using label_result = display_result;
+
+    namespace detail {
+        /// An alignment given alone: one nk::align or a combination
+        template<typename T>
+        concept alignment_like = std::same_as <std::remove_cvref_t <T>, nk::align> ||
+                                 std::same_as <std::remove_cvref_t <T>, flags <nk::align>>;
+    }
 
     namespace detail {
         /// Runs a text call in the next cell and reports the cell and whether the mouse is over its visible part
         template<typename Call>
-        label_result place_label(context_ref ctx, Call&& call) {
+        display_result place_label(context_ref ctx, Call&& call) {
             const struct nk_rect cell = next_widget_bounds(ctx);
             const struct nk_rect clip = current_panel(ctx)->clip;
             std::forward <Call>(call)();
             const struct nk_input* in = &ctx.native()->input;
-            return label_result{
-                cell,
-                nk_input_is_mouse_hovering_rect(in, cell) && nk_input_is_mouse_hovering_rect(in, clip)
-            };
+            const bool over = nk_input_is_mouse_hovering_rect(in, cell) && nk_input_is_mouse_hovering_rect(in, clip);
+            const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, cell) &&
+                                  nk_input_is_mouse_prev_hovering_rect(in, clip);
+            return display_result{cell, over, over && !was_over, was_over && !over};
         }
     }
 
@@ -138,7 +153,7 @@ namespace nk {
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
-    label_result label(context_ref ctx, const text_options& options, const Args&... args) {
+    display_result label(context_ref ctx, const label_options& options, const Args&... args) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label must be used inside a window or group");
         DEBUG_ENFORCE(detail::align_valid(options.align) && "nk::label: at most one horizontal and one vertical alignment");
         const std::string_view text = detail::to_text(args...);
@@ -150,9 +165,24 @@ namespace nk {
 
     /// nk::label with the default options
     template<typename First, typename... Rest>
-        requires (!std::same_as <std::remove_cvref_t <First>, text_options>)
-    label_result label(context_ref ctx, const First& first, const Rest&... rest) {
-        return label(ctx, text_options{}, first, rest...);
+        requires (!std::same_as <std::remove_cvref_t <First>, label_options>) && (!detail::alignment_like <First>) &&
+                 (!detail::color_like <First>)
+    display_result label(context_ref ctx, const First& first, const Rest&... rest) {
+        return label(ctx, label_options{}, first, rest...);
+    }
+
+    /// nk::label with only an alignment: `nk::label(ctx, nk::align::right, "Volume")`
+    template<detail::alignment_like Alignment, typename... Args>
+        requires (sizeof...(Args) > 0)
+    display_result label(context_ref ctx, const Alignment& align, const Args&... args) {
+        return label(ctx, label_options{.align = align}, args...);
+    }
+
+    /// nk::label with only a color: `nk::label(ctx, nk_rgb(255, 0, 0), "Error")`
+    template<detail::color_like Color, typename... Args>
+        requires (sizeof...(Args) > 0)
+    display_result label(context_ref ctx, const Color& color, const Args&... args) {
+        return label(ctx, label_options{.color = color}, args...);
     }
 
     /**
@@ -164,7 +194,7 @@ namespace nk {
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
-    label_result label_wrap(context_ref ctx, const wrap_options& options, const Args&... args) {
+    display_result label_wrap(context_ref ctx, const label_wrap_options& options, const Args&... args) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::label_wrap must be used inside a window or group");
         const std::string_view text = detail::to_text(args...);
         return detail::place_label(ctx, [&] {
@@ -175,8 +205,15 @@ namespace nk {
 
     /// nk::label_wrap with the default options
     template<typename First, typename... Rest>
-        requires (!std::same_as <std::remove_cvref_t <First>, wrap_options>)
-    label_result label_wrap(context_ref ctx, const First& first, const Rest&... rest) {
-        return label_wrap(ctx, wrap_options{}, first, rest...);
+        requires (!std::same_as <std::remove_cvref_t <First>, label_wrap_options>) && (!detail::color_like <First>)
+    display_result label_wrap(context_ref ctx, const First& first, const Rest&... rest) {
+        return label_wrap(ctx, label_wrap_options{}, first, rest...);
+    }
+
+    /// nk::label_wrap with only a color
+    template<detail::color_like Color, typename... Args>
+        requires (sizeof...(Args) > 0)
+    display_result label_wrap(context_ref ctx, const Color& color, const Args&... args) {
+        return label_wrap(ctx, label_wrap_options{.color = color}, args...);
     }
 }

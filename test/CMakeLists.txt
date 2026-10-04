@@ -35,6 +35,7 @@ add_executable(nuklearpp_unittest
     test_scroll.cc
     test_input.cc
     test_cursor.cc
+    test_ergonomics.cc
 )
 
 target_link_libraries(nuklearpp_unittest

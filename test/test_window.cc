@@ -493,16 +493,16 @@ TEST_SUITE("nuklearpp_window") {
                 CHECK(content.h < 200.0f);
                 CHECK(win.focused());
                 CHECK(win.hovered());
-                CHECK(win.scroll().y == doctest::Approx(0.0f));
-                win.set_scroll(nk_vec2(0, 40));
+                CHECK(win.scroll().y == 0);
+                win.set_scroll(nk_scroll{0, 40});
             });
         });
         t.frame([&](nk::context_ref ctx) {
             draw(ctx, [&](const nk::window& win) {
-                CHECK(win.scroll().y == doctest::Approx(40.0f));
-                win.set_scroll(nk_vec2(-5, -5)); // negative offsets count as 0
-                CHECK(win.scroll().x == doctest::Approx(0.0f));
-                CHECK(win.scroll().y == doctest::Approx(0.0f));
+                const nk_scroll offset = win.scroll(); // the same type as for groups and popups
+                CHECK(offset.y == 40);
+                win.set_scroll(nk_scroll{0, 0});
+                CHECK(win.scroll().y == 0);
             });
         });
     }

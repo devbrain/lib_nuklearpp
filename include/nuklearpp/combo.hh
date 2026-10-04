@@ -18,6 +18,7 @@
 #include <failsafe/enforce.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/detail/string.hh>
@@ -143,6 +144,21 @@ namespace nk {
         return combo(ctx, combo_options{}, selected, items);
     }
 
+    /// nk::combo over an index, with the items written in place: `nk::combo(ctx, opts, level, {"Low", "High"})`
+    template<std::integral Index>
+        requires (!std::same_as <Index, bool>)
+    widget_result combo(context_ref ctx, const combo_options& options, Index& selected,
+                        std::initializer_list <std::string_view> items) {
+        return combo <Index, std::initializer_list <std::string_view>>(ctx, options, selected, items);
+    }
+
+    /// nk::combo over an index, with the items written in place and the default options
+    template<std::integral Index>
+        requires (!std::same_as <Index, bool>)
+    widget_result combo(context_ref ctx, Index& selected, std::initializer_list <std::string_view> items) {
+        return combo <Index, std::initializer_list <std::string_view>>(ctx, combo_options{}, selected, items);
+    }
+
     /**
      * @brief A list of values to pick from, e.g. an enum: the header shows the text of the choice equal to
      * `selected` (nothing if none is); clicking an item sets `selected` to its value.
@@ -217,7 +233,8 @@ namespace nk {
      * nk_dropdown(ctx, {200, 200}, icons.image(), "Files") { ... } // an image works as a symbol does
      * @endcode
      *
-     * - `size` is the popup's width (0 = the header's width) and maximum height. Inside, lay out rows as in a window;
+     * - `size` is the popup's width (0 = the header's width) and maximum height. It comes before the header (unlike
+     *   nk_menu's, after the title) because the header is any number of arguments, joined like a label's. Inside, lay out rows as in a window;
      *   nk::menu_item rows close it when clicked, and nk::menu_close closes it from code.
      * - The header can change every frame: dropdowns are told apart by their order in the window (shared with
      *   nk::combo), so call them every frame in the same order. One popup per window at a time.
@@ -227,8 +244,8 @@ namespace nk {
         public:
             template<typename... Args>
                 requires (sizeof...(Args) > 0)
-            dropdown(context_ref ctx, struct nk_vec2 size, const Args&... header)
-                : scope_guard(ctx, begin_dropdown(ctx, size, header...)) {
+            dropdown(context_ref ctx, detail::any_size size, const Args&... header)
+                : scope_guard(ctx, begin_dropdown(ctx, size.value, header...)) {
             }
 
         private:
@@ -279,7 +296,7 @@ namespace nk {
 
 /**
  * @brief `nk_dropdown(ctx, {width, height}, header...) { content }`: a combo with any content (see nk::dropdown).
- * An `else` after the block is a compile error. Two nk_dropdown on one line can't be nested.
+ * An `else` after the block is a compile error.
  */
 #define nk_dropdown(...) \
-    if (::nk::dropdown NUKLEARPP_CONCAT(nk_dropdown_, __LINE__)(__VA_ARGS__); !NUKLEARPP_CONCAT(nk_dropdown_, __LINE__)) {} else
+    NUKLEARPP_SCOPE_IF_OPEN(::nk::dropdown, nk_dropdown_, __VA_ARGS__)

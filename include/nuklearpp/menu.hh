@@ -13,6 +13,7 @@
 #include <failsafe/enforce.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/detail/string.hh>
 #include <nuklearpp/label.hh>
@@ -101,33 +102,33 @@ namespace nk {
         public:
             /// Text header
             template<detail::text_like Title>
-            menu(context_ref ctx, const menu_options& options, const Title& title, struct nk_vec2 size)
-                : scope_guard(ctx, begin_text(ctx, options, detail::to_nk_text(title).view(), size)) {
+            menu(context_ref ctx, const menu_options& options, const Title& title, detail::any_size size)
+                : scope_guard(ctx, begin_text(ctx, options, detail::to_nk_text(title).view(), size.value)) {
             }
 
             template<detail::text_like Title>
-            menu(context_ref ctx, const Title& title, struct nk_vec2 size)
+            menu(context_ref ctx, const Title& title, detail::any_size size)
                 : menu(ctx, menu_options{}, title, size) {
             }
 
             /// Icon (symbol or image) left of the title
             template<detail::icon Icon, detail::text_like Title>
-            menu(context_ref ctx, const Icon& icon, const Title& title, struct nk_vec2 size)
+            menu(context_ref ctx, const Icon& icon, const Title& title, detail::any_size size)
                 : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
-                                                   detail::icon_position::first, size)) {
+                                                   detail::icon_position::first, size.value)) {
             }
 
             /// Icon (symbol or image) right of the title
             template<detail::text_like Title, detail::icon Icon>
-            menu(context_ref ctx, const Title& title, const Icon& icon, struct nk_vec2 size)
+            menu(context_ref ctx, const Title& title, const Icon& icon, detail::any_size size)
                 : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
-                                                   detail::icon_position::last, size)) {
+                                                   detail::icon_position::last, size.value)) {
             }
 
             /// Only an icon; `id` identifies the menu and isn't shown
             template<detail::icon Icon>
-            menu(context_ref ctx, menu_id id, const Icon& icon, struct nk_vec2 size)
-                : scope_guard(ctx, begin_icon(ctx, id, icon, size)) {
+            menu(context_ref ctx, menu_id id, const Icon& icon, detail::any_size size)
+                : scope_guard(ctx, begin_icon(ctx, id, icon, size.value)) {
             }
 
         private:
@@ -224,9 +225,16 @@ namespace nk {
 
     /// nk::menu_item with the default options
     template<typename First, typename... Rest>
-        requires (!std::same_as <std::remove_cvref_t <First>, menu_item_options>)
+        requires (!std::same_as <std::remove_cvref_t <First>, menu_item_options>) && (!detail::alignment_like <First>)
     [[nodiscard]] button_result menu_item(context_ref ctx, const First& first, const Rest&... rest) {
         return detail::menu_item(ctx, menu_item_options{}, first, rest...);
+    }
+
+    /// nk::menu_item with only an alignment (text-only items)
+    template<detail::alignment_like Alignment, typename... Args>
+        requires (sizeof...(Args) > 0)
+    [[nodiscard]] button_result menu_item(context_ref ctx, const Alignment& align, const Args&... args) {
+        return detail::menu_item(ctx, menu_item_options{.align = align}, args...);
     }
 
     /// Closes the open menu from inside it (e.g. after a checkbox in the menu changed); it disappears next frame
@@ -243,11 +251,11 @@ namespace nk {
  * @brief `nk_menubar(ctx) { rows }`: a menubar that ends at the closing brace (see nk::menubar).
  */
 #define nk_menubar(ctx) \
-    if (::nk::menubar NUKLEARPP_CONCAT(nk_menubar_, __LINE__)(ctx); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::menubar, nk_menubar_, ctx)
 
 /**
  * @brief `nk_menu(ctx, [options,] title, {width, height}) { content }`: a menu whose content runs while it is
- * open (see nk::menu). An `else` after the block is a compile error. Two nk_menu on one line can't be nested.
+ * open (see nk::menu). An `else` after the block is a compile error.
  */
 #define nk_menu(...) \
-    if (::nk::menu NUKLEARPP_CONCAT(nk_menu_, __LINE__)(__VA_ARGS__); !NUKLEARPP_CONCAT(nk_menu_, __LINE__)) {} else
+    NUKLEARPP_SCOPE_IF_OPEN(::nk::menu, nk_menu_, __VA_ARGS__)

@@ -28,7 +28,7 @@ namespace nk {
      * nk_dropdown headers. Nuklear keeps only the handle until the frame is rendered, so the texture must outlive
      * that frame.
      */
-    inline label_result image(context_ref ctx, const image_options& options, const struct nk_image& img) {
+    inline display_result image(context_ref ctx, const image_options& options, const struct nk_image& img) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::image must be used inside a window or group");
         return detail::place_label(ctx, [&] {
             nk_image_color(ctx.native(), img, options.tint.value_or(nk_rgb(255, 255, 255)));
@@ -36,7 +36,7 @@ namespace nk {
     }
 
     /// nk::image with the default options
-    inline label_result image(context_ref ctx, const struct nk_image& img) {
+    inline display_result image(context_ref ctx, const struct nk_image& img) {
         return image(ctx, image_options{}, img);
     }
 }

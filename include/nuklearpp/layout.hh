@@ -15,6 +15,7 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/flags.hh>
 #include <nuklearpp/detail/geometry.hh>
 #include <nuklearpp/detail/scope_guard.hh>
@@ -150,6 +151,8 @@ namespace nk {
         inline bool begin_column_list(context_ref ctx, float height, std::span <const column_width> columns) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk::row / nk::grid must be used inside a window or group");
             DEBUG_ENFORCE(height >= 0 && "nk::row / nk::grid: height must be >= 0 (0 = automatic)");
+            DEBUG_ENFORCE(!columns.empty() && columns.size() <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS &&
+                          "nk::row / nk::grid: 1 to NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS columns");
 
             const float usable = usable_row_width(ctx, static_cast <int>(columns.size()));
             float ratio_sum = 0.0f;
@@ -283,6 +286,16 @@ namespace nk {
                   m_start_y(detail::current_panel(ctx)->at_y) {
                 static_assert(sizeof...(Columns) <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS,
                               "nk::row: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
+            }
+
+            /// A column list computed at run time: `nk::row r(ctx, 25, std::span(app.column_widths));`
+            row(context_ref ctx, std::span <const column_width> columns)
+                : row(ctx, 0.0f, columns) {
+            }
+
+            row(context_ref ctx, float item_height, std::span <const column_width> columns)
+                : scope_guard(ctx, init_nk_template(ctx, item_height, columns)),
+                  m_start_y(detail::current_panel(ctx)->at_y) {
             }
 
             ~row() {
@@ -451,6 +464,15 @@ namespace nk {
                                                         })) {
                 static_assert(sizeof...(Columns) <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS,
                               "nk::grid: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
+            }
+
+            /// A column list computed at run time (see nk::row)
+            grid(context_ref ctx, std::span <const column_width> columns)
+                : grid(ctx, 0.0f, columns) {
+            }
+
+            grid(context_ref ctx, float item_height, std::span <const column_width> columns)
+                : scope_guard(ctx, detail::begin_column_list(ctx, item_height, columns)) {
             }
 
         private:
@@ -827,7 +849,7 @@ namespace nk {
      * @endcode
      *
      * - It is a group underneath: it fills the next cell of the row, `name` is its identity in the window, and
-     *   nk::group_scroll / nk::set_group_scroll work with the same name (nk::scroll_list_view scrolls to a row).
+     *   nk::group_scroll / nk::set_group_scroll work with the same name (nk::scroll_list_view_to scrolls to a row).
      * - The loop gets nothing when the list is scrolled out of view or collapsed; the view ends after the loop (a
      *   temporary in a range-for lives until the loop ends). Declared (`nk::list_view view(...)`), it also tells
      *   first(), count() and total().
@@ -867,7 +889,11 @@ namespace nk {
             list_view(const list_view&) = delete;
             list_view& operator =(const list_view&) = delete;
 
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (nk::list_view(...))` the view would end before the body runs.
+            /// Loop over it, or name it: `nk::list_view view(...)`.
+            explicit operator bool() && noexcept = delete;
+
+            explicit operator bool() const & noexcept { return m_open; }
 
             [[nodiscard]] std::size_t first() const noexcept { return m_first; } ///< the first visible row
             [[nodiscard]] std::size_t count() const noexcept { return m_last - m_first; } ///< visible rows
@@ -886,66 +912,64 @@ namespace nk {
 
     /// Scrolls the list view `name` (in the current window) so that row `index` is the first one shown
     template<detail::text_like Name>
-    void scroll_list_view(context_ref ctx, const Name& name, std::size_t index, const list_view_options& options) {
+    void scroll_list_view_to(context_ref ctx, const Name& name, std::size_t index, const list_view_options& options) {
         const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), options));
         set_group_scroll(ctx, name, nk_scroll{0, static_cast <nk_uint>(index * stride)});
     }
 }
 
-#define NUKLEARPP_CONCAT_IMPL(a, b) a##b
-#define NUKLEARPP_CONCAT(a, b) NUKLEARPP_CONCAT_IMPL(a, b)
 
 /**
  * @brief `nk_row(ctx, ...) { widgets }`: the row ends at the closing brace (also works with a single statement).
  *
- * Arguments are those of nk::row, including a column list: `nk_row(ctx, 25, nk::px(80), nk::fill) { ... }`. Two nk_row on the same source line can't be nested.
+ * Arguments are those of nk::row, including a column list: `nk_row(ctx, 25, nk::px(80), nk::fill) { ... }`.
  */
 #define nk_row(...) \
-    if (::nk::row NUKLEARPP_CONCAT(nk_row_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::row, nk_row_, __VA_ARGS__)
 
 /**
  * @brief `nk_width(ctx, value) { widgets }`: widgets inside get `value` as their width (see nk::width).
  *
  * Also works with a single statement: `nk_width(ctx, nk::px(80)) nk_label(...);`
- * Two nk_width on the same source line can't be nested.
+ *
  */
 #define nk_width(...) \
-    if (::nk::width NUKLEARPP_CONCAT(nk_width_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::width, nk_width_, __VA_ARGS__)
 
 /**
  * @brief `nk_grid(ctx, ...) { widgets }`: repeating rows that end at the closing brace (see nk::grid).
- * Arguments are those of nk::grid. Two nk_grid on the same source line can't be nested.
+ * Arguments are those of nk::grid.
  */
 #define nk_grid(...) \
-    if (::nk::grid NUKLEARPP_CONCAT(nk_grid_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::grid, nk_grid_, __VA_ARGS__)
 
 /**
  * @brief `nk_min_row_height(ctx, height) { rows }`: rows with automatic height inside are at least `height` tall
- * (see nk::min_row_height). Two nk_min_row_height on the same source line can't be nested.
+ * (see nk::min_row_height).
  */
 #define nk_min_row_height(...) \
-    if (::nk::min_row_height NUKLEARPP_CONCAT(nk_min_row_height_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::min_row_height, nk_min_row_height_, __VA_ARGS__)
 
 /**
  * @brief `nk_space(ctx, height) { nk_at(...) widget; ... }`: a layout space that ends at the closing brace
- * (see nk::space). Two nk_space on the same source line can't be nested.
+ * (see nk::space).
  */
 #define nk_space(...) \
-    if (::nk::space NUKLEARPP_CONCAT(nk_space_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::space, nk_space_, __VA_ARGS__)
 
 /**
  * @brief `nk_at(ctx, rect) widget;` or `nk_at(ctx, rect) { one widget }`: places one widget inside an nk_space
- * (see nk::at). Two nk_at on the same source line can't be nested.
+ * (see nk::at).
  */
 #define nk_at(...) \
-    if (::nk::at NUKLEARPP_CONCAT(nk_at_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::at, nk_at_, __VA_ARGS__)
 
 /**
  * @brief `nk_group(ctx, ...) { widgets }`: the body runs only if the group opened (see nk::group).
  *
  * Arguments are those of nk::group. The body sits in the else branch of a hidden `if (...; !open) {} else`,
  * so an `else` written after the block is a compile error instead of silently binding to the hidden if.
- * Two nk_group on the same source line can't be nested.
+ *
  */
 #define nk_group(...) \
-    if (::nk::group NUKLEARPP_CONCAT(nk_group_, __LINE__)(__VA_ARGS__); !NUKLEARPP_CONCAT(nk_group_, __LINE__)) {} else
+    NUKLEARPP_SCOPE_IF_OPEN(::nk::group, nk_group_, __VA_ARGS__)

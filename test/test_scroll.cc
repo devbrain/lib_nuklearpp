@@ -130,14 +130,14 @@ TEST_SUITE("nuklearpp_scroll") {
         CHECK_FALSE(f.drew("row 500"));
     }
 
-    TEST_CASE("scroll_list_view shows a row first; a declared view reports its range") {
+    TEST_CASE("scroll_list_view_to shows a row first; a declared view reports its range") {
         frames f;
         const nk::list_view_options options{.row_height = 20};
         bool jump = false;
         std::size_t first = 0, count = 0, total = 0;
         const auto body = [&](nk::context_ref ctx) {
             if (jump) {
-                nk::scroll_list_view(ctx, "big", 5000, options);
+                nk::scroll_list_view_to(ctx, "big", 5000, options);
                 jump = false;
             }
             nk_row(ctx, 200, 1) {
@@ -167,7 +167,7 @@ TEST_SUITE("nuklearpp_scroll") {
         bool to_top = false;
         const auto body = [&](nk::context_ref ctx) {
             if (to_top) {
-                nk::scroll_list_view(ctx, "list", 0, options);
+                nk::scroll_list_view_to(ctx, "list", 0, options);
             }
             nk_row(ctx, 200, 1) {
                 built = 0;
@@ -177,7 +177,7 @@ TEST_SUITE("nuklearpp_scroll") {
                 }
             }
         };
-        f.run(no_input, [&](nk::context_ref ctx) { nk::scroll_list_view(ctx, "list", 900, options); body(ctx); });
+        f.run(no_input, [&](nk::context_ref ctx) { nk::scroll_list_view_to(ctx, "list", 900, options); body(ctx); });
         f.run(no_input, body);
         CHECK(built > 0);
         rows = 5;

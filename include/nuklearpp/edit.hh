@@ -396,7 +396,14 @@ namespace nk {
      */
     inline edit_result edit(context_ref ctx, const edit_options& options, std::string& text) {
         detail::check_edit(ctx, options);
-        const std::size_t limit = options.max_length.value_or(text.size() + detail::edit_headroom);
+        // Room to type only for a field that can change this frame: it has the keyboard, is asked to take it, or
+        // may take it with this frame's press (text typed in the same frame goes in). Other fields grow by
+        // Nuklear's terminator only, instead of filling the headroom every frame.
+        const nk_context* native = ctx.native();
+        const bool may_change = options.focus || detail::focus_before(native).focused ||
+                                nk_input_is_mouse_pressed(&native->input, NK_BUTTON_LEFT);
+        const std::size_t limit = may_change ? options.max_length.value_or(text.size() + detail::edit_headroom)
+                                             : std::min(text.size(), options.max_length.value_or(text.size()));
         std::size_t length = std::min(text.size(), limit);
         if (text.capacity() < limit + 1) {
             text.reserve(limit + 1 + detail::edit_headroom); // grow in steps, not by every character typed

@@ -130,6 +130,14 @@ namespace nk {
     }
 
     /**
+     * @brief The UI uses the mouse: it is over a window, or a widget is being held (e.g. a slider dragged out of
+     * its window). Ask after building the frame's UI, and keep the mouse from your scene while it is true.
+     */
+    [[nodiscard]] inline bool wants_mouse(context_ref ctx) {
+        return nk_window_is_any_hovered(ctx.native()) != 0 || nk_item_is_any_active(ctx.native()) != 0;
+    }
+
+    /**
      * @brief The UI uses the keyboard: a text field, or a property being typed into, has it (in the focused window
      * or its popup). Keep keys from your scene while it is true; see also nk::wants_mouse.
      */
@@ -144,7 +152,7 @@ namespace nk {
     }
 
     namespace detail {
-        /// Widget results (button_result, widget_result, label_result, ...) report their cell as `bounds`
+        /// Widget results (button_result, widget_result, display_result, ...) report their cell as `bounds`
         template<typename T>
         concept has_bounds = requires(const T& t) {
             { t.bounds } -> std::convertible_to <struct nk_rect>;

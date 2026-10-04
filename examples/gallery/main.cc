@@ -486,8 +486,8 @@ namespace {
     }
 
     void about_popup(nk::context_ref ctx, AppState& app) {
-        const nk::popup_options options{.flags = nk::popup_flags::title | nk::popup_flags::closable};
-        nk_popup(ctx, options, app.show_app_about, "About", {20, 100, 300, 190}) {
+        nk_popup(ctx, app.show_app_about, "About", {20, 100, 300, 190},
+                 nk::popup_flags::title | nk::popup_flags::closable) {
             nk_grid(ctx, 20, 1) {
                 nk::label(ctx, "Nuklear");
                 nk::label(ctx, "By Micha Mettke");
@@ -836,7 +836,7 @@ namespace {
                                                        40.0f, 12.0f, 8.0f, 22.0f, 28.0f, 5.0f};
                     nk_row(ctx, 150, 1) {
                         if (const auto r = nk::chart(ctx, nk::columns(values, {.min = 0, .max = 50}))) {
-                            app.chart_selection = r.clicked->value;
+                            app.chart_selection = r.clicked_point->value;
                             nk::menu_close(ctx);
                         }
                     }
@@ -992,11 +992,11 @@ namespace {
             // line chart
             nk_row(ctx, 100, 1) {
                 const auto r = nk::chart(ctx, options, nk::lines(32, cosine_at, unit));
-                if (r.hovered) {
-                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered->value, 2));
+                if (r.hovered_point) {
+                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered_point->value, 2));
                 }
                 if (r) {
-                    app.line_index = r.clicked->index;
+                    app.line_index = r.clicked_point->index;
                 }
             }
             if (app.line_index) {
@@ -1008,11 +1008,11 @@ namespace {
             // column chart
             nk_row(ctx, 100, 1) {
                 const auto r = nk::chart(ctx, options, nk::columns(32, abs_sine_at, {.min = 0, .max = 1}));
-                if (r.hovered) {
-                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered->value, 2));
+                if (r.hovered_point) {
+                    nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered_point->value, 2));
                 }
                 if (r) {
-                    app.column_index = r.clicked->index;
+                    app.column_index = r.clicked_point->index;
                 }
             }
             if (app.column_index) {
@@ -1493,9 +1493,9 @@ namespace {
             constexpr std::size_t rows = 100000;
             const nk::list_view_options options{.row_height = 18, .flags = nk::group_flags::border};
             nk_grid(ctx, 25, 3) {
-                if (nk::button(ctx, "Top")) nk::scroll_list_view(ctx, "rows", 0, options);
-                if (nk::button(ctx, "Middle")) nk::scroll_list_view(ctx, "rows", rows / 2, options);
-                if (nk::button(ctx, "End")) nk::scroll_list_view(ctx, "rows", rows, options);
+                if (nk::button(ctx, "Top")) nk::scroll_list_view_to(ctx, "rows", 0, options);
+                if (nk::button(ctx, "Middle")) nk::scroll_list_view_to(ctx, "rows", rows / 2, options);
+                if (nk::button(ctx, "End")) nk::scroll_list_view_to(ctx, "rows", rows, options);
             }
             nk_row(ctx, 200, 1) {
                 nk::list_view view(ctx, "rows", rows, options);
@@ -1799,7 +1799,7 @@ namespace {
         const struct nk_rect bounds = nk_rect(center.x - content.x - radius, center.y - content.y - radius,
                                               2 * radius, 2 * radius);
         std::optional<int> picked;
-        nk_popup(ctx, {.flags = nk::popup_flags::no_scrollbar}, active, "piemenu", bounds) {
+        nk_popup(ctx, active, "piemenu", bounds, nk::popup_flags::no_scrollbar) {
             nk_row(ctx, nk_window_get_content_region(ctx.native()).h, 1) {
                 const auto w = nk::custom_widget(ctx);
                 const nk::canvas c = w.canvas();
@@ -2009,14 +2009,6 @@ namespace {
     // Node Editor (node_editor.c)
     // =========================================================================
 
-    /// A color channel as a property (nk::property works on int, float and double)
-    void channel_property(nk::context_ref ctx, const char* name, nk_byte& channel) {
-        int value = channel;
-        if (nk::property(ctx, name, value, 0, 255, 1)) {
-            channel = static_cast<nk_byte>(value);
-        }
-    }
-
     /// Where the connectors of a node sit: evenly spread over its height, on its left (inputs) or right (outputs) edge
     [[nodiscard]] struct nk_vec2 connector_at(struct nk_rect bounds, int count, int slot, bool output) {
         const float step = bounds.h / static_cast<float>(count + 1);
@@ -2067,10 +2059,10 @@ namespace {
                                                  nk::group_flags::no_scrollbar) {
                         nk_grid(ctx, 25, 1) {
                             (void)nk::color_button(ctx, n.color);
-                            channel_property(ctx, "#R:", n.color.r);
-                            channel_property(ctx, "#G:", n.color.g);
-                            channel_property(ctx, "#B:", n.color.b);
-                            channel_property(ctx, "#A:", n.color.a);
+                            nk::property(ctx, "#R:", n.color.r, 0, 255, 1);
+                            nk::property(ctx, "#G:", n.color.g, 0, 255, 1);
+                            nk::property(ctx, "#B:", n.color.b, 0, 255, 1);
+                            nk::property(ctx, "#A:", n.color.a, 0, 255, 1);
                         }
                     }
                 }

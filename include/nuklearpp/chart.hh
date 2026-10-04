@@ -117,12 +117,12 @@ namespace nk {
 
     /// What happened to a chart this frame. Tests as "a point was clicked".
     struct chart_result {
-        std::optional <chart_point> hovered{}; ///< the point under the mouse
-        std::optional <chart_point> clicked{}; ///< the point clicked this frame (following the button trigger)
+        std::optional <chart_point> hovered_point{}; ///< the point under the mouse
+        std::optional <chart_point> clicked_point{}; ///< the point clicked this frame (following the button trigger)
         struct nk_rect bounds{};               ///< the chart's cell
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
-            return clicked.has_value();
+            return clicked_point.has_value();
         }
     };
 
@@ -171,11 +171,11 @@ namespace nk {
                 const nk_flags flags = nk_chart_push_slot(native, std::clamp(value, min, max), slot);
                 if ((flags & NK_CHART_HOVERING) != 0) {
                     const chart_point point{static_cast <std::size_t>(slot), i, value};
-                    if (!out.hovered) {
-                        out.hovered = point;
+                    if (!out.hovered_point) {
+                        out.hovered_point = point;
                     }
-                    if (!out.clicked && click_fired(native, bounds)) {
-                        out.clicked = point;
+                    if (!out.clicked_point && click_fired(native, bounds)) {
+                        out.clicked_point = point;
                     }
                 }
             }
@@ -188,8 +188,8 @@ namespace nk {
      * @code
      * const auto r = nk::chart(ctx, nk::columns(values),
      *                               nk::lines(32, [](std::size_t i) { return std::cos(0.2 * i); }, {.min = -1, .max = 1}));
-     * if (r.hovered) nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered->value, 2));
-     * if (r) app.selected = r.clicked->index;
+     * if (r.hovered_point) nk::tooltip(ctx, "Value: ", nk::fixed(r.hovered_point->value, 2));
+     * if (r) app.selected = r.clicked_point->index;
      * @endcode
      *
      * - Each series has its own number of points (the x step) and scale (min/max, from the data unless given).

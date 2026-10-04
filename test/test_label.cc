@@ -185,7 +185,7 @@ TEST_SUITE("nuklearpp_label") {
         const auto texts = draw([](nk::context_ref ctx) {
             nk_row(ctx, 60, 1) { nk::label(ctx, "left"); }
             nk_row(ctx, 60, 1) { nk::label(ctx, {.align = nk::align::right}, "right"); }
-            const nk::text_options centered{.align = nk::align::center};
+            const nk::label_options centered{.align = nk::align::center};
             nk_row(ctx, 60, 1) { nk::label(ctx, centered, "center"); } // a named options variable
             nk_row(ctx, 60, 2) {
                 nk::label(ctx, "middle");                       // the default vertical alignment

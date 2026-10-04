@@ -12,6 +12,7 @@
 #include <nuklearpp/detail/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/scope_guard.hh>
+#include <nuklearpp/input.hh> // nk::wants_mouse lived here; it is in input.hh now
 
 namespace nk {
     /**
@@ -95,33 +96,33 @@ namespace nk {
     class [[nodiscard]] window : public detail::scope_guard<detail::end_rule::always, detail::end_window> {
         public:
             /// The title doubles as the window's name; changing it creates a different window
-            template<detail::text_like Title, detail::rect_like Rect>
-            window(context_ref ctx, const Title& title, const Rect& bounds, flags<window_flags> wflags = {})
+            template<detail::text_like Title>
+            window(context_ref ctx, const Title& title, detail::any_rect bounds, flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, nullptr, detail::to_null_terminated(title).c_str(), nullptr,
-                                         detail::to_nk(bounds), wflags)) {
+                                         bounds.value, wflags)) {
             }
 
             /// Separate stable name and displayed title, so the title can change every frame
-            template<detail::text_like Name, detail::text_like Title, detail::rect_like Rect>
-            window(context_ref ctx, const Name& name, const Title& title, const Rect& bounds,
+            template<detail::text_like Name, detail::text_like Title>
+            window(context_ref ctx, const Name& name, const Title& title, detail::any_rect bounds,
                    flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, nullptr, detail::to_null_terminated(name).c_str(),
-                                         detail::to_null_terminated(title).c_str(), detail::to_nk(bounds), wflags)) {
+                                         detail::to_null_terminated(title).c_str(), bounds.value, wflags)) {
             }
 
             /// Shown while `open` is true; the close button (window_flags::closable) sets it to false
-            template<detail::text_like Title, detail::rect_like Rect>
-            window(context_ref ctx, bool& open, const Title& title, const Rect& bounds, flags<window_flags> wflags = {})
+            template<detail::text_like Title>
+            window(context_ref ctx, bool& open, const Title& title, detail::any_rect bounds, flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, &open, detail::to_null_terminated(title).c_str(), nullptr,
-                                         detail::to_nk(bounds), wflags)) {
+                                         bounds.value, wflags)) {
             }
 
             /// `open`, with a separate stable name and displayed title
-            template<detail::text_like Name, detail::text_like Title, detail::rect_like Rect>
-            window(context_ref ctx, bool& open, const Name& name, const Title& title, const Rect& bounds,
+            template<detail::text_like Name, detail::text_like Title>
+            window(context_ref ctx, bool& open, const Name& name, const Title& title, detail::any_rect bounds,
                    flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, &open, detail::to_null_terminated(name).c_str(),
-                                         detail::to_null_terminated(title).c_str(), detail::to_nk(bounds), wflags)) {
+                                         detail::to_null_terminated(title).c_str(), bounds.value, wflags)) {
             }
 
             /// The whole window (header included) in screen coordinates
@@ -148,22 +149,18 @@ namespace nk {
                 return nk_window_is_hovered(context()) != 0;
             }
 
-            /// The scroll offset of the window's content, in pixels
-            [[nodiscard]] struct nk_vec2 scroll() const {
+            /// The scroll offset of the window's content, in pixels (as for groups and popups)
+            [[nodiscard]] nk_scroll scroll() const {
                 check_open();
-                nk_uint x = 0;
-                nk_uint y = 0;
-                nk_window_get_scroll(context(), &x, &y);
-                return nk_vec2(static_cast<float>(x), static_cast<float>(y));
+                nk_scroll offset{};
+                nk_window_get_scroll(context(), &offset.x, &offset.y);
+                return offset;
             }
 
-            /// Scrolls the content; negative offsets count as 0, offsets past the end are clamped by Nuklear
-            template<detail::vector2_like Offset>
-            void set_scroll(const Offset& offset) const {
+            /// Scrolls the content; offsets past the end are clamped by Nuklear
+            void set_scroll(nk_scroll offset) const {
                 check_open();
-                const struct nk_vec2 o = detail::to_nk(offset);
-                nk_window_set_scroll(context(), o.x > 0 ? static_cast<nk_uint>(o.x) : 0u,
-                                     o.y > 0 ? static_cast<nk_uint>(o.y) : 0u);
+                nk_window_set_scroll(context(), offset.x, offset.y);
             }
 
         private:
@@ -250,28 +247,26 @@ namespace nk {
      *
      * Only movable or scalable windows keep it: the others take the bounds given to nk::window every frame.
      */
-    template<detail::text_like Name, detail::rect_like Rect>
-    bool set_window_bounds(context_ref ctx, const Name& name, const Rect& bounds) {
+    template<detail::text_like Name>
+    bool set_window_bounds(context_ref ctx, const Name& name, detail::any_rect bounds) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
-            nk_window_set_bounds(native, n, detail::to_nk(bounds));
+            nk_window_set_bounds(native, n, bounds.value);
         });
     }
 
     /// Moves a window by name (see nk::set_window_bounds)
-    template<detail::text_like Name, detail::vector2_like Position>
-        requires (!detail::rect_like<Position>)
-    bool set_window_position(context_ref ctx, const Name& name, const Position& position) {
+    template<detail::text_like Name>
+    bool set_window_position(context_ref ctx, const Name& name, detail::any_point position) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
-            nk_window_set_position(native, n, detail::to_nk(position));
+            nk_window_set_position(native, n, position.value);
         });
     }
 
     /// Resizes a window by name (see nk::set_window_bounds)
-    template<detail::text_like Name, detail::vector2_like Size>
-        requires (!detail::rect_like<Size>)
-    bool set_window_size(context_ref ctx, const Name& name, const Size& size) {
+    template<detail::text_like Name>
+    bool set_window_size(context_ref ctx, const Name& name, detail::any_size size) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
-            nk_window_set_size(native, n, detail::to_nk(size));
+            nk_window_set_size(native, n, size.value);
         });
     }
 
@@ -291,11 +286,4 @@ namespace nk {
         });
     }
 
-    /**
-     * @brief The UI uses the mouse: it is over a window, or a widget is being held (e.g. a slider dragged out of
-     * its window). Ask after building the frame's UI, and keep the mouse from your scene while it is true.
-     */
-    [[nodiscard]] inline bool wants_mouse(context_ref ctx) {
-        return nk_window_is_any_hovered(ctx.native()) != 0 || nk_item_is_any_active(ctx.native()) != 0;
-    }
 }

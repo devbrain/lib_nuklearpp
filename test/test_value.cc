@@ -26,9 +26,39 @@ TEST_SUITE("nuklearpp_value") {
     TEST_CASE("value types and ranges") {
         static_assert(slider_callable<float, int>);      // the range takes the value's type
         static_assert(slider_callable<int, int>);
-        static_assert(!slider_callable<double, double>); // Nuklear sliders are int or float
-        static_assert(!slider_callable<unsigned, unsigned>);
+        static_assert(slider_callable<double, double>);        // any number type: converted for Nuklear
+        static_assert(slider_callable<unsigned, unsigned>);
+        static_assert(slider_callable<std::uint8_t, int>);
+        static_assert(!slider_callable<bool, bool>);           // not a number
         CHECK(true);
+    }
+
+    TEST_CASE("other number types: a double slider, a byte property, an unsigned knob") {
+        double ratio = 0.5;
+        auto slider = make_widget([&ratio](nk::context_ref ctx) { return nk::slider(ctx, ratio, 0.0, 1.0, 0.01); });
+        (void)slider.press(0.5f);
+        const auto dragged = slider.frame([&slider](nk_context* c) { nk_input_motion(c, slider.x_at(0.95f), slider.y_mid()); });
+        (void)slider.release(0.95f);
+        CHECK(dragged.changed);
+        CHECK(ratio > 0.8);
+        CHECK(ratio <= 1.0);
+
+        std::uint8_t red = 250;
+        auto prop = make_widget([&red](nk::context_ref ctx) { return nk::property(ctx, "#R", red, 0, 255, 10); });
+        CHECK(prop.click(0.98f).changed);
+        CHECK(red == 255); // clamped to the range, within the byte
+
+        unsigned turns = 3;
+        auto knob = make_widget([&turns](nk::context_ref ctx) { return nk::knob(ctx, turns, 0u, 10u, 1u); });
+        CHECK_FALSE(knob.idle().changed);
+        CHECK(turns == 3);
+    }
+
+    TEST_CASE("a value Nuklear can't represent exactly isn't rewritten when nothing changed") {
+        double precise = 0.1234567890123;           // not a float
+        auto w = make_widget([&precise](nk::context_ref ctx) { return nk::slider(ctx, precise, 0.0, 1.0, 0.1); });
+        CHECK_FALSE(w.idle().changed);
+        CHECK(precise == 0.1234567890123);         // exactly the same double
     }
 
     // =========================================================================

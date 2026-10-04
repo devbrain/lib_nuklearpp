@@ -5,12 +5,15 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/button.hh>
+#include <nuklearpp/combo.hh>
 #include <nuklearpp/menu.hh>
 #include <nuklearpp/popup.hh>
+#include <nuklearpp/window.hh>
 
 #include "widget_frames.hh"
 
 #include <string>
+#include <type_traits>
 
 using test_support::frames;
 using test_support::no_input;
@@ -52,7 +55,7 @@ TEST_SUITE("nuklearpp_popup") {
         frames f;
         struct nk_rect expected{};
         nk::button_result button;
-        nk::label_result label;
+        nk::display_result label;
         auto body = [&](nk::context_ref ctx) {
             nk_row(ctx, 30, 2) {
                 expected = nk::next_widget_bounds(ctx);
@@ -284,5 +287,49 @@ TEST_SUITE("nuklearpp_popup") {
         });
         CHECK(content);
         CHECK(f.drew("inside the tooltip"));
+    }
+
+    TEST_CASE("geometry arguments take any rect or size type, or braces; popup flags may come last") {
+        struct my_rect { int x, y, width, height; };
+        struct my_size { int width, height; };
+        static_assert(std::is_constructible_v<nk::popup, nk::context_ref, bool&, const char*, my_rect>);
+        static_assert(std::is_constructible_v<nk::popup, nk::context_ref, bool&, const char*, my_rect,
+                                              nk::popup_flags>);
+        static_assert(std::is_constructible_v<nk::context_menu, nk::context_ref, my_rect, my_size>);
+        static_assert(std::is_constructible_v<nk::menu, nk::context_ref, const char*, my_size>);
+        static_assert(std::is_constructible_v<nk::dropdown, nk::context_ref, my_size, const char*>);
+        static_assert(!std::is_constructible_v<nk::menu, nk::context_ref, const char*, my_rect>); // a rect isn't a size
+
+        frames f;
+        bool open = true;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_popup(ctx, open, "Titled", my_rect{20, 100, 200, 100}, nk::popup_flags::title) {
+                nk_row(ctx, 20, 1) { nk::label(ctx, "inside"); }
+            }
+        });
+        CHECK(f.drew("Titled")); // the title flag, given last
+        CHECK(f.drew("inside"));
+
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_row(ctx, 25, 2) {
+                nk_menu(ctx, "Menu", my_size{120, 200}) {}
+                nk_dropdown(ctx, {120, 200}, "Pick") {}
+            }
+            nk_context_menu(ctx, {0, 0, 100, 100}, my_size{150, 100}) {}
+        });
+        CHECK(f.drew("Menu"));
+        CHECK(f.drew("Pick"));
+        CHECK(nk::set_window_size(nk::context_ref(&f.ctx), "Widgets", {300, 500}));    // braces for a size
+        CHECK(nk::set_window_position(nk::context_ref(&f.ctx), "Widgets", {0, 0})); // and for a point
+
+        // What each parameter kind accepts
+        static_assert(std::is_convertible_v<my_rect, nk::detail::any_rect>);
+        static_assert(!std::is_convertible_v<my_size, nk::detail::any_rect>);
+        static_assert(std::is_convertible_v<my_size, nk::detail::any_size>);
+        static_assert(std::is_convertible_v<struct nk_vec2, nk::detail::any_size>);
+        static_assert(!std::is_convertible_v<my_rect, nk::detail::any_size>);
+        static_assert(std::is_convertible_v<struct nk_vec2, nk::detail::any_point>);
+        static_assert(!std::is_convertible_v<my_rect, nk::detail::any_point>);
+        static_assert(!std::is_convertible_v<my_size, nk::detail::any_point>); // a size isn't a position
     }
 }

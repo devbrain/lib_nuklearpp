@@ -238,9 +238,24 @@ namespace nk {
 
     /// nk::button with the default options
     template<typename First, typename... Rest>
-        requires (!std::same_as <std::remove_cvref_t <First>, button_options>)
+        requires (!std::same_as <std::remove_cvref_t <First>, button_options>) &&
+                 (!std::same_as <std::remove_cvref_t <First>, nk::trigger>) && (!detail::alignment_like <First>)
     [[nodiscard]] button_result button(context_ref ctx, const First& first, const Rest&... rest) {
         return detail::button(ctx, button_options{}, first, rest...);
+    }
+
+    /// nk::button with only a trigger: `nk::button(ctx, nk::trigger::press, "Fire")`
+    template<std::same_as <nk::trigger> Trigger, typename... Args>
+        requires (sizeof...(Args) > 0)
+    [[nodiscard]] button_result button(context_ref ctx, Trigger when, const Args&... args) {
+        return detail::button(ctx, button_options{.trigger = when}, args...);
+    }
+
+    /// nk::button with only an alignment (text-only buttons): `nk::button(ctx, nk::align::left, "Details")`
+    template<detail::alignment_like Alignment, typename... Args>
+        requires (sizeof...(Args) > 0)
+    [[nodiscard]] button_result button(context_ref ctx, const Alignment& align, const Args&... args) {
+        return detail::button(ctx, button_options{.align = align}, args...);
     }
 
     /// A button filled with `color` (any color type), e.g. a swatch that opens a color picker

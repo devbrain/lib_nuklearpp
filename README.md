@@ -34,9 +34,10 @@ void draw(nk::context_ref ctx, App& app) {
 - **Scopes are RAII.** Windows, rows, groups, trees, menus, popups and combos end themselves, on every path. Each has a
   macro form that reads like a block: `nk_row(ctx, 25, 2) { ... }`. Scopes that open conditionally (groups, trees,
   menus, popups) use an inverted `if`, so an `else` written after the block is a compile error instead of silently
-  binding to the hidden `if`.
+  binding to the hidden `if`. The macros nest freely, even on one source line.
 - **Types instead of C idioms.** Typed flags (`nk::flags<E>`), typed widths (`nk::px`, `nk::ratio`, `nk::fill`), any
-  string type, any color type, any range; values by reference (`bool&`, `T&`, `std::string&`). Results are small
+  string type, any color type, any range; any rect, size or point type (or `{x, y, w, h}` in place) wherever a
+  rectangle, size or position is taken; values by reference (`bool&`, `T&`, `std::string&`). Results are small
   structs: `if (nk::button(...))` tests a click, `if (nk::slider(...))` a change, and both also report hover state and
   the widget's bounds.
 - **Text without per-frame allocation.** Several arguments are joined like `std::cout << a << b` (numbers, `bool`,
@@ -55,22 +56,22 @@ void draw(nk::context_ref ctx, App& app) {
 | Header | Contents |
 |---|---|
 | `context.hh` | `nk::context_ref` |
-| `window.hh` | `nk::window` scope (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the current window (`bounds()`, `content_region()`, `scroll()`, ...), `nk::find_window`, `nk::set_window_bounds` / `_position` / `_size`, `nk::focus_window`, `nk::collapse_window`, `nk::wants_mouse` |
-| `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group` (and `nk::group_scroll` / `nk::set_group_scroll` by name), `nk::list_view` (builds only the visible rows, `for (auto i : nk::list_view(...))`), `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
+| `window.hh` | `nk::window` scope (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the current window (`bounds()`, `content_region()`, `scroll()`, ...), `nk::find_window`, `nk::set_window_bounds` / `_position` / `_size`, `nk::focus_window`, `nk::collapse_window` |
+| `layout.hh` | `nk_row` (a column count, fixed widths, or a column list such as `nk::px(80), nk::fill, nk::ratio(.25f)`, also computed at run time as a `std::span`), `nk_width` (per-widget widths), `nk_grid` (repeating rows), `nk_group` (and `nk::group_scroll` / `nk::set_group_scroll` by name), `nk::list_view` (builds only the visible rows, `for (auto i : nk::list_view(...))`), `nk_space` / `nk_at` (absolute placement), `nk::spacing`, `nk_min_row_height`, `nk::next_widget_bounds` |
 | `label.hh` | `nk::label`, `nk::label_wrap`, `nk::align`; labels return their bounds and hover state |
 | `button.hh` | `nk::button` (text, symbol, symbol + text; repeat; per-button trigger), `nk::color_button` |
 | `toggle.hh` | `nk::checkbox` (a `bool` or one bit of `nk::flags`), `nk::radio`, `nk::selectable` (on/off or single selection, optionally with a symbol) |
-| `value.hh` | `nk::slider`, `nk::knob`, `nk::property`, `nk::progress` |
+| `value.hh` | `nk::slider`, `nk::knob`, `nk::property` (any number type), `nk::progress` |
 | `edit.hh` | `nk::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nk::text_editor` (undo/redo); flags, filters, password fields |
-| `combo.hh` | `nk::combo` (an index into any range of strings, or values such as an enum), `nk_dropdown` (any content) |
-| `tree.hh` | `nk_tree`, `nk_tree_state` (your `bool`), `nk_tree_element` (selectable title); an image may precede the title |
+| `combo.hh` | `nk::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum), `nk_dropdown` (any content) |
+| `tree.hh` | `nk_tree`, `nk_tree_state` (your `bool`), `nk_tree_element` (selectable title), also declared without the macro (`if (auto t = nk::tree(ctx, kind, "Title"))`); an image may precede the title |
 | `menu.hh` | `nk_menubar`, `nk_menu`, `nk::menu_item`, `nk::menu_close` |
 | `popup.hh` | `nk_popup` (driven by your `bool`, scrollable from code), `nk_context_menu`, `nk::tooltip`, `nk_tooltip_panel` |
 | `chart.hh` | `nk::chart` with `nk::lines` / `nk::columns` from data or a function; reports the hovered and clicked point |
 | `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
 | `canvas.hh` | `nk::canvas` (shapes, text, images, clipping in local coordinates), `nk::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nk::rule` (a horizontal separator) |
-| `input.hh` | `nk::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nk::wants_keyboard`, `nk::clicked` (right, middle and double clicks on a widget, from its result) |
+| `input.hh` | `nk::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nk::wants_mouse` / `nk::wants_keyboard`, `nk::clicked` (right, middle and double clicks on a widget, from its result) |
 | `cursor.hh` | `nk::load_cursor`, `nk::show_cursor` (Nuklear-drawn cursors), `nk::wanted_cursor` (what Nuklear asks for) |
 | `image.hh` | `nk::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nk::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nk::theme_colors`, `nk::color_table` / `nk::style_color`, `nk::set_style_colors` (custom themes) |

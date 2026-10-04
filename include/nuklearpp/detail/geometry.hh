@@ -248,4 +248,54 @@ namespace nk::detail {
     [[nodiscard]] constexpr struct nk_vec2i to_nk_size_i(const T& d) noexcept {
         return to_nk_i(d);
     }
+
+    /**
+     * @brief A rectangle parameter: any rect_like value, or `{x, y, w, h}` written in place (a template parameter
+     * couldn't be deduced from braces). Used where an API takes one rectangle, e.g. popup bounds.
+     */
+    struct any_rect {
+        struct nk_rect value;
+
+        constexpr any_rect(float x, float y, float w, float h) noexcept // NOLINT(google-explicit-constructor)
+            : value{x, y, w, h} {
+        }
+
+        template<rect_like R>
+        constexpr any_rect(const R& r) noexcept // NOLINT(google-explicit-constructor)
+            : value(to_nk_rect(r)) {
+        }
+    };
+
+    /**
+     * @brief A size parameter: any dimension2_like value ({x, y} or {width, height} types), or `{w, h}` written in
+     * place. Used where an API takes one size, e.g. a menu's popup size.
+     */
+    struct any_size {
+        struct nk_vec2 value;
+
+        constexpr any_size(float w, float h) noexcept // NOLINT(google-explicit-constructor)
+            : value{w, h} {
+        }
+
+        template<dimension2_like S>
+        constexpr any_size(const S& s) noexcept // NOLINT(google-explicit-constructor)
+            : value(to_nk_size(s)) {
+        }
+    };
+
+    /// A point parameter: any vector2_like value that isn't a rectangle, or `{x, y}` written in place
+    struct any_point {
+        struct nk_vec2 value;
+
+        constexpr any_point(float x, float y) noexcept // NOLINT(google-explicit-constructor)
+            : value{x, y} {
+        }
+
+        template<vector2_like P>
+            requires (!rect_like <P>)
+        constexpr any_point(const P& p) noexcept // NOLINT(google-explicit-constructor)
+            : value(to_nk_vec2(p)) {
+        }
+    };
 }
+

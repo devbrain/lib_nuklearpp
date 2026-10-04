@@ -12,6 +12,7 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/color.hh>
 
 namespace nk {
@@ -239,21 +240,17 @@ namespace nk {
     };
 }
 
-#ifndef NUKLEARPP_CONCAT
-#define NUKLEARPP_CONCAT_IMPL(a, b) a##b
-#define NUKLEARPP_CONCAT(a, b) NUKLEARPP_CONCAT_IMPL(a, b)
-#endif
 
 /**
  * @brief `nk_style_override(field, value) { widgets }`: the field has `value` inside the block (see nk::style_override).
- * Two nk_style_override on the same source line can't be nested.
+ *
  */
 #define nk_style_override(...) \
-    if (::nk::style_override NUKLEARPP_CONCAT(nk_style_override_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::style_override, nk_style_override_, __VA_ARGS__)
 
 /**
  * @brief `nk_disabled(ctx) { widgets }` or `nk_disabled(ctx, condition) { widgets }`: widgets inside are dimmed
- * and ignore input (see nk::disabled). Two nk_disabled on the same source line can't be nested.
+ * and ignore input (see nk::disabled).
  */
 #define nk_disabled(...) \
-    if (::nk::disabled NUKLEARPP_CONCAT(nk_disabled_, __LINE__)(__VA_ARGS__); false) {} else
+    NUKLEARPP_SCOPE_ALWAYS(::nk::disabled, nk_disabled_, __VA_ARGS__)

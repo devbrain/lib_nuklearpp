@@ -4,8 +4,9 @@
 
 #pragma once
 
-#include <cassert>
+#include <type_traits>
 
+#include <failsafe/enforce.hh>
 #include <nuklearpp/nuklear.hh>
 
 namespace nk {
@@ -23,10 +24,20 @@ namespace nk {
             /// @param ctx Initialized context; must be non-null and outlive this handle
             constexpr explicit context_ref(nk_context* ctx) noexcept
                 : m_ctx(ctx) {
-                assert(ctx != nullptr);
+                if (!std::is_constant_evaluated()) { // DEBUG_ENFORCE isn't usable in constant expressions
+                    DEBUG_ENFORCE(ctx != nullptr && "nk::context_ref: null context");
+                }
+            }
+
+            /// From a context object (on the stack, a member, ...)
+            constexpr explicit context_ref(nk_context& ctx) noexcept
+                : m_ctx(&ctx) {
             }
 
             [[nodiscard]] constexpr nk_context* native() const noexcept { return m_ctx; }
+
+            /// Nuklear's fields, as through the pointer: `ctx->style`, `ctx->input`
+            [[nodiscard]] constexpr nk_context* operator->() const noexcept { return m_ctx; }
             constexpr operator nk_context*() const noexcept { return m_ctx; }
 
             friend constexpr bool operator==(context_ref, context_ref) noexcept = default;

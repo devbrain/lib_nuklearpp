@@ -96,11 +96,11 @@ TEST_SUITE("nuklearpp_chart") {
         const struct nk_vec2 c2 = column_center(f.ctx, r.bounds, 2, 4);
 
         f.run(mouse_at(c2), body);
-        REQUIRE(r.hovered);
-        CHECK(r.hovered->series == 0);
-        CHECK(r.hovered->index == 2);
-        CHECK(r.hovered->value == doctest::Approx(1.0f));
-        CHECK_FALSE(r.clicked);
+        REQUIRE(r.hovered_point);
+        CHECK(r.hovered_point->series == 0);
+        CHECK(r.hovered_point->index == 2);
+        CHECK(r.hovered_point->value == doctest::Approx(1.0f));
+        CHECK_FALSE(r.clicked_point);
 
         f.run([&](nk_context* c) {
             nk_input_motion(c, static_cast<int>(c2.x), static_cast<int>(c2.y));
@@ -112,14 +112,14 @@ TEST_SUITE("nuklearpp_chart") {
         }, body);
         const auto released = r;
 #ifdef NK_BUTTON_TRIGGER_ON_RELEASE
-        CHECK_FALSE(pressed.clicked);
-        REQUIRE(released.clicked);
-        CHECK(released.clicked->index == 2);
+        CHECK_FALSE(pressed.clicked_point);
+        REQUIRE(released.clicked_point);
+        CHECK(released.clicked_point->index == 2);
         CHECK(static_cast<bool>(released));
 #else
-        REQUIRE(pressed.clicked);
-        CHECK(pressed.clicked->index == 2);
-        CHECK_FALSE(released.clicked);
+        REQUIRE(pressed.clicked_point);
+        CHECK(pressed.clicked_point->index == 2);
+        CHECK_FALSE(released.clicked_point);
 #endif
     }
 
@@ -139,15 +139,15 @@ TEST_SUITE("nuklearpp_chart") {
         // point 1: x at one step, y at half height
         const struct nk_rect a = chart_area(f.ctx, from_range.bounds);
         f.run(mouse_at(nk_vec2(a.x + a.w / 4, a.y + a.h / 2)), body);
-        REQUIRE(from_range.hovered);
-        CHECK(from_range.hovered->index == 1);
-        CHECK(from_range.hovered->value == doctest::Approx(0.5f));
-        CHECK_FALSE(from_function.hovered);
+        REQUIRE(from_range.hovered_point);
+        CHECK(from_range.hovered_point->index == 1);
+        CHECK(from_range.hovered_point->value == doctest::Approx(0.5f));
+        CHECK_FALSE(from_function.hovered_point);
 
         const struct nk_rect b = chart_area(f.ctx, from_function.bounds);
         f.run(mouse_at(nk_vec2(b.x + b.w / 4, b.y + b.h / 2)), body);
-        REQUIRE(from_function.hovered);
-        CHECK(from_function.hovered->index == 1);
+        REQUIRE(from_function.hovered_point);
+        CHECK(from_function.hovered_point->index == 1);
     }
 
     TEST_CASE("several series: the hover names its series") {
@@ -161,9 +161,9 @@ TEST_SUITE("nuklearpp_chart") {
         };
         f.run(no_input, body);
         f.run(mouse_at(column_center(f.ctx, r.bounds, 3, 4)), body);
-        REQUIRE(r.hovered);
-        CHECK(r.hovered->series == 1);
-        CHECK(r.hovered->index == 3);
+        REQUIRE(r.hovered_point);
+        CHECK(r.hovered_point->series == 1);
+        CHECK(r.hovered_point->index == 3);
     }
 
     TEST_CASE("the scale comes from the data; columns grow from 0, and a flat series still draws") {

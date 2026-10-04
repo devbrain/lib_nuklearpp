@@ -10,6 +10,7 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/flags.hh>
 #include <nuklearpp/detail/geometry.hh>
 #include <nuklearpp/detail/scope_guard.hh>
@@ -62,15 +63,17 @@ namespace nk {
     class [[nodiscard]] popup {
         public:
             template<detail::text_like Title>
-            popup(context_ref ctx, const popup_options& options, bool& open, const Title& title, struct nk_rect bounds)
+            popup(context_ref ctx, const popup_options& options, bool& open, const Title& title, detail::any_rect bounds)
                 : m_ctx(ctx),
                   m_open(open),
-                  m_shown(begin_popup(ctx, options, open, detail::to_nk_text(title).view(), bounds)) {
+                  m_shown(begin_popup(ctx, options, open, detail::to_nk_text(title).view(), bounds.value)) {
             }
 
+            /// Flags last, as for nk::window: `nk_popup(ctx, open, "About", rect, nk::popup_flags::title)`
             template<detail::text_like Title>
-            popup(context_ref ctx, bool& open, const Title& title, struct nk_rect bounds)
-                : popup(ctx, popup_options{}, open, title, bounds) {
+            popup(context_ref ctx, bool& open, const Title& title, detail::any_rect bounds,
+                  flags <popup_flags> pflags = {})
+                : popup(ctx, popup_options{.flags = pflags}, open, title, bounds) {
             }
 
             ~popup() {
@@ -174,8 +177,8 @@ namespace nk {
      */
     class [[nodiscard]] context_menu : public detail::scope_guard <detail::end_rule::if_open, nk_contextual_end> {
         public:
-            context_menu(context_ref ctx, struct nk_rect trigger, struct nk_vec2 size)
-                : scope_guard(ctx, begin_menu(ctx, trigger, size)) {
+            context_menu(context_ref ctx, detail::any_rect trigger, detail::any_size size)
+                : scope_guard(ctx, begin_menu(ctx, trigger.value, size.value)) {
             }
 
         private:
@@ -279,18 +282,16 @@ namespace nk {
  * (see nk::popup). An `else` after the block is a compile error.
  */
 #define nk_popup(...) \
-    if (::nk::popup NUKLEARPP_CONCAT(nk_popup_, __LINE__)(__VA_ARGS__); !NUKLEARPP_CONCAT(nk_popup_, __LINE__)) {} else
+    NUKLEARPP_SCOPE_IF_OPEN(::nk::popup, nk_popup_, __VA_ARGS__)
 
 /**
  * @brief `nk_context_menu(ctx, trigger, {w, h}) { rows of nk::menu_item }`: a right-click menu (see nk::context_menu).
  */
 #define nk_context_menu(...) \
-    if (::nk::context_menu NUKLEARPP_CONCAT(nk_context_menu_, __LINE__)(__VA_ARGS__); \
-        !NUKLEARPP_CONCAT(nk_context_menu_, __LINE__)) {} else
+    NUKLEARPP_SCOPE_IF_OPEN(::nk::context_menu, nk_context_menu_, __VA_ARGS__)
 
 /**
  * @brief `nk_tooltip_panel(ctx, [options,] width) { rows }`: a tooltip with any content (see nk::tooltip_panel).
  */
 #define nk_tooltip_panel(...) \
-    if (::nk::tooltip_panel NUKLEARPP_CONCAT(nk_tooltip_panel_, __LINE__)(__VA_ARGS__); \
-        !NUKLEARPP_CONCAT(nk_tooltip_panel_, __LINE__)) {} else
+    NUKLEARPP_SCOPE_IF_OPEN(::nk::tooltip_panel, nk_tooltip_panel_, __VA_ARGS__)

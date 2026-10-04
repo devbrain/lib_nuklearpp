@@ -37,7 +37,7 @@ TEST_SUITE("nuklearpp_image") {
     TEST_CASE("nk::image fills its cell, white by default or tinted") {
         frames f;
         struct nk_rect cell{};
-        nk::label_result plain;
+        nk::display_result plain;
         f.run(no_input, [&](nk::context_ref ctx) {
             nk_row(ctx, 40, 2) {
                 cell = nk::next_widget_bounds(ctx);

@@ -47,7 +47,7 @@ namespace {
 TEST_SUITE("nuklearpp_input") {
 
     TEST_CASE("clicked takes a widget result or a rect") {
-        static_assert(nk::detail::has_bounds<nk::label_result>);
+        static_assert(nk::detail::has_bounds<nk::display_result>);
         static_assert(nk::detail::has_bounds<nk::widget_result>);
         static_assert(!nk::detail::has_bounds<int>);
         CHECK(true);
