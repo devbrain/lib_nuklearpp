@@ -2,10 +2,9 @@
  * @file main.cc
  * @brief Widget gallery: Nuklear's official overview demo (demo/common/overview.c, v4.13.3) ported to nuklearpp
  *
- * The sections follow overview.c. Not ported yet, because their widgets aren't wrapped yet: Widgets / Input
- * (text editing), Widgets / Horizontal Rule. Stand-ins: Layout / Tree uses plain selectables (no symbol
- * selectables yet); the complex color combo has no color picker yet; the custom tooltip's text is fixed (no text
- * editing yet).
+ * The sections follow overview.c. Not ported yet, because text editing isn't wrapped yet: Widgets / Input.
+ * Stand-ins: Layout / Tree uses plain selectables (no symbol selectables yet); the custom tooltip's text is fixed
+ * (no text editing yet).
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -495,8 +494,11 @@ namespace {
                     }
                 }
 
-                // a color edited as RGB or HSV (the original also shows a color picker here)
+                // a color edited with a color picker, as RGB or as HSV
                 nk_dropdown(ctx, {200, 400}, app.combo_color2) {
+                    nk_row(ctx, 120, 1) {
+                        nk::color_picker(ctx, app.combo_color2);
+                    }
                     nk_row(ctx, 25, 2) {
                         nk::radio(ctx, app.combo_color_mode, color_mode::rgb, "RGB");
                         nk::radio(ctx, app.combo_color_mode, color_mode::hsv, "HSV");
@@ -586,6 +588,21 @@ namespace {
         }
     }
 
+    void rule_section(nk::context_ref ctx) {
+        nk_tree(ctx, nk::tree_kind::node, "Horizontal Rule") {
+            nk_row(ctx, 12, 1) {
+                nk::label(ctx, "Use this to subdivide spaces visually");
+            }
+            nk_row(ctx, 4, 1) {
+                nk::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
+            }
+            nk_row(ctx, 75, 1) {
+                nk::label_wrap(ctx, "Best used in 'Card'-like layouts, with a bigger title font on top. Takes on the "
+                                    "size of the previous layout definition. Rounding optional.");
+            }
+        }
+    }
+
     void inactive_section(nk::context_ref ctx, AppState& app) {
         nk_tree(ctx, nk::tree_kind::node, "Inactive") {
             nk_row(ctx, 30, 1) {
@@ -638,6 +655,7 @@ namespace {
             inactive_section(ctx, app);
             selectable_section(ctx, app);
             combo_section(ctx, app);
+            rule_section(ctx);
         }
     }
 
@@ -800,6 +818,9 @@ namespace {
             }
 
             // Custom tooltip editor
+            nk_row(ctx, 1, 1) {
+                nk::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
+            }
             nk_row(ctx, 30, 1) {
                 using nk::tooltip_anchor;
                 nk::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.custom_anchor, {

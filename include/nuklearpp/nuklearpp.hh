@@ -22,6 +22,8 @@
 #include <nuklearpp/popup.hh>
 #include <nuklearpp/combo.hh>
 #include <nuklearpp/chart.hh>
+#include <nuklearpp/color_picker.hh>
+#include <nuklearpp/rule.hh>
 
 
 

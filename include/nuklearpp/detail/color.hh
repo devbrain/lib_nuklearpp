@@ -276,4 +276,56 @@ namespace nk::detail {
         return to_nk_f(c);
     }
 
+    // =========================================================================
+    // Writing back: from nk_colorf into a color type with writable channel members
+    // =========================================================================
+
+    /**
+     * @brief Color types whose channels are assignable data members (r, g, b[, a] or red, green, blue[, alpha]),
+     *        so a widget can write an edited color back; types with only getter methods can't be written.
+     */
+    template<typename T>
+    concept writable_color = color_members_like<T> && !std::is_const_v<T> &&
+        (requires(T& t) { t.r = t.r; t.g = t.g; t.b = t.b; } ||
+         requires(T& t) { t.red = t.red; t.green = t.green; t.blue = t.blue; });
+
+    /// One channel from 0.0..1.0: floating channels keep the value, integer channels get 0..255
+    template<typename Channel>
+    constexpr void assign_channel(Channel& channel, float value) noexcept {
+        if constexpr (std::is_floating_point_v<Channel>) {
+            if constexpr (std::is_same_v<Channel, float>) {
+                channel = value;
+            } else {
+                channel = static_cast<Channel>(value);
+            }
+        } else {
+            const nk_byte byte = color_channel_to_byte(value);
+            if constexpr (std::is_same_v<Channel, nk_byte>) {
+                channel = byte;
+            } else {
+                channel = static_cast<Channel>(byte);
+            }
+        }
+    }
+
+    /// Writes `f` into `c`; the alpha channel only if `c` has one
+    template<writable_color T>
+    constexpr void assign_color(T& c, const struct nk_colorf& f) noexcept {
+        if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
+            assign_channel(c.r, f.r);
+            assign_channel(c.g, f.g);
+            assign_channel(c.b, f.b);
+            if constexpr (color_rgba_members_like<T>) {
+                assign_channel(c.a, f.a);
+            }
+        } else {
+            assign_channel(c.red, f.r);
+            assign_channel(c.green, f.g);
+            assign_channel(c.blue, f.b);
+            if constexpr (color_full_rgba_members_like<T>) {
+                assign_channel(c.alpha, f.a);
+            }
+        }
+    }
+
 } // namespace nk::detail
