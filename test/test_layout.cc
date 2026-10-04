@@ -1,0 +1,974 @@
+/**
+ * @file test_layout.cc
+ * @brief Unit tests for nk::row, nk::width, nk::group, nk::spacing, nk::next_widget_bounds, nk::min_row_height,
+ *        nk::space, nk::at and their macros
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/layout.hh>
+
+#include <string>
+#include <type_traits>
+#include <vector>
+
+namespace {
+    nk_user_font make_font() {
+        nk_user_font font{};
+        font.height = 12.0f;
+        font.width = [](nk_handle, float, const char*, int len) -> float {
+            return static_cast<float>(len) * 8.0f;
+        };
+        return font;
+    }
+
+    // Headless context with one open window for the duration of the test
+    struct test_window {
+        nk_user_font font = make_font();
+        nk_context ctx{};
+
+        test_window() {
+            nk_init_default(&ctx, &font);
+            nk_input_begin(&ctx);
+            nk_input_end(&ctx);
+            nk_begin(&ctx, "Layout", nk_rect(0, 0, 408, 600), 0);
+        }
+
+        ~test_window() {
+            nk_end(&ctx);
+            nk_free(&ctx);
+        }
+
+        test_window(const test_window&) = delete;
+        test_window& operator=(const test_window&) = delete;
+
+        [[nodiscard]] nk::context_ref ref() noexcept { return nk::context_ref(&ctx); }
+
+        // Places a placeholder widget and returns its bounds
+        [[nodiscard]] struct nk_rect widget() {
+            struct nk_rect bounds{};
+            nk_widget(&bounds, &ctx);
+            return bounds;
+        }
+
+        [[nodiscard]] std::vector<struct nk_rect> widgets(int count) {
+            std::vector<struct nk_rect> result;
+            for (int i = 0; i < count; ++i) {
+                result.push_back(widget());
+            }
+            return result;
+        }
+    };
+
+    void check_same(const std::vector<struct nk_rect>& actual, const std::vector<struct nk_rect>& expected) {
+        REQUIRE(actual.size() == expected.size());
+        for (std::size_t i = 0; i < actual.size(); ++i) {
+            CAPTURE(i);
+            CHECK(actual[i].w == doctest::Approx(expected[i].w).epsilon(0.01));
+            CHECK(actual[i].h == doctest::Approx(expected[i].h));
+        }
+    }
+
+    template<typename T>
+    concept testable_as_rvalue = requires { static_cast<bool>(std::declval<T>()); };
+}
+
+TEST_SUITE("nuklearpp_layout") {
+
+    // =========================================================================
+    // Compile-time properties
+    // =========================================================================
+
+    TEST_CASE("row and width are neither copyable nor movable") {
+        static_assert(!std::is_copy_constructible_v<nk::row>);
+        static_assert(!std::is_move_constructible_v<nk::row>);
+        static_assert(!std::is_copy_assignable_v<nk::row>);
+        static_assert(!std::is_copy_constructible_v<nk::width>);
+        static_assert(!std::is_move_constructible_v<nk::width>);
+        static_assert(!std::is_copy_assignable_v<nk::width>);
+        static_assert(!testable_as_rvalue<nk::row>);
+        CHECK(true);
+    }
+
+    // =========================================================================
+    // nk::row geometry
+    // =========================================================================
+
+    TEST_CASE("dynamic row matches nk_layout_row_dynamic") {
+        test_window t;
+        nk_layout_row_dynamic(&t.ctx, 30, 3);
+        const auto expected = t.widgets(3);
+
+        std::vector<struct nk_rect> actual;
+        {
+            nk::row row(t.ref(), 30, 3);
+            actual = t.widgets(3);
+        }
+        check_same(actual, expected);
+        CHECK(actual[0].y > expected[0].y); // its own line below the reference row
+    }
+
+    TEST_CASE("static row matches nk_layout_row_static") {
+        test_window t;
+        nk_layout_row_static(&t.ctx, 30, 80, 3);
+        const auto expected = t.widgets(3);
+
+        std::vector<struct nk_rect> actual;
+        {
+            nk::row row(t.ref(), 30, 3, 80.0f);
+            actual = t.widgets(3);
+        }
+        check_same(actual, expected);
+        CHECK(actual[0].w == doctest::Approx(80.0f));
+    }
+
+    TEST_CASE("automatic height matches nk_layout_row_dynamic with height 0") {
+        test_window t;
+        nk_layout_row_dynamic(&t.ctx, 0, 2);
+        const auto expected = t.widgets(2);
+
+        std::vector<struct nk_rect> two_args;
+        std::vector<struct nk_rect> zero_height;
+        {
+            nk::row row(t.ref(), 2);
+            two_args = t.widgets(2);
+        }
+        {
+            nk::row row(t.ref(), 0, 2);
+            zero_height = t.widgets(2);
+        }
+        check_same(two_args, expected);
+        check_same(zero_height, expected);
+    }
+
+    TEST_CASE("fractional heights are used as given") {
+        test_window t;
+        const float height = t.font.height * 1.5f;
+        nk::row row(t.ref(), height, 2);
+        CHECK(t.widget().h == doctest::Approx(height));
+    }
+
+    TEST_CASE("the row really ends: a widget after it, without a new layout, gets zero width") {
+        test_window t;
+        {
+            nk::row row(t.ref(), 30, 2);
+            (void)t.widgets(2);
+        }
+        CHECK(t.widget().w == doctest::Approx(0.0f));
+    }
+
+    // =========================================================================
+    // nk::width
+    // =========================================================================
+
+    TEST_CASE("width overrides the row width and restores it") {
+        test_window t;
+        nk::row row(t.ref(), 30, 4);
+        const auto before = t.widget();
+        float inside = 0.0f;
+        {
+            nk::width w(t.ref(), nk::ratio(0.125f));
+            inside = t.widget().w;
+        }
+        const auto after = t.widget();
+
+        CHECK(inside == doctest::Approx(before.w / 2.0f).epsilon(0.05));
+        CHECK(after.w == doctest::Approx(before.w));
+    }
+
+    TEST_CASE("width blocks nest") {
+        test_window t;
+        nk::row row(t.ref(), 30, 3, 80.0f);
+        float outer = 0.0f;
+        float inner = 0.0f;
+        float outer_again = 0.0f;
+        {
+            nk::width o(t.ref(), nk::px(120.0f));
+            outer = t.widget().w;
+            {
+                nk::width i(t.ref(), nk::px(40.0f));
+                inner = t.widget().w;
+            }
+            outer_again = t.widget().w;
+        }
+        CHECK(outer == doctest::Approx(120.0f));
+        CHECK(inner == doctest::Approx(40.0f));
+        CHECK(outer_again == doctest::Approx(120.0f));
+    }
+
+    TEST_CASE("fill takes the rest of a dynamic row") {
+        test_window t;
+        nk::row row(t.ref(), 30, 2);
+        float first = 0.0f;
+        float rest = 0.0f;
+        {
+            nk::width w(t.ref(), nk::ratio(0.3f));
+            first = t.widget().w;
+        }
+        {
+            nk::width w(t.ref(), nk::fill);
+            rest = t.widget().w;
+        }
+        CHECK(rest == doctest::Approx(first * 0.7f / 0.3f).epsilon(0.02));
+    }
+
+    TEST_CASE("a width within rounding of the remaining space still applies") {
+        test_window t;
+        // 10 columns of 0.1: after nine widgets `filled` is 0.900000095f, so 0.9 + 0.1 rounds to
+        // 1.00000012f, and Nuklear alone would silently ignore a push of 0.1 for the last column
+        nk_layout_row_begin(&t.ctx, NK_DYNAMIC, 30, 10);
+        nk_layout_row_push(&t.ctx, 0.1f);
+        const float tenth = t.widget().w;
+        (void)t.widgets(8);
+        REQUIRE(nk::detail::current_panel(&t.ctx)->row.filled + 0.1f > 1.0f);
+
+        nk_layout_row_push(&t.ctx, 0.05f); // a different active width, so an ignored push would show
+        float last = 0.0f;
+        {
+            nk::width w(t.ref(), nk::ratio(0.1f));
+            last = t.widget().w;
+        }
+        CHECK(last == doctest::Approx(tenth).epsilon(0.05)); // not the 0.05 that ignoring would leave
+        nk_layout_row_end(&t.ctx);
+    }
+
+    // =========================================================================
+    // Width units
+    // =========================================================================
+
+    TEST_CASE("width units") {
+        static_assert(nk::px(80).kind == nk::column_width::unit::px);
+        static_assert(nk::px(80).value == 80.0f);
+        static_assert(nk::ratio(0.25f).kind == nk::column_width::unit::ratio);
+        static_assert(static_cast<nk::column_width>(nk::fill).kind == nk::column_width::unit::fill);
+        static_assert(static_cast<nk::column_width>(nk::fill).value == 0.0f);
+        static_assert(nk::fill(40).value == 40.0f);
+
+        // a bare number is no longer a width: its meaning depended on the row
+        static_assert(!std::is_constructible_v<nk::width, nk::context_ref, float>);
+        static_assert(std::is_constructible_v<nk::width, nk::context_ref, nk::column_width>);
+        static_assert(std::is_constructible_v<nk::width, nk::context_ref, nk::fill_width>);
+
+        static_assert(std::is_constructible_v<nk::row, nk::context_ref, float, int>);
+        static_assert(std::is_constructible_v<nk::row, nk::context_ref, float, nk::column_width, nk::fill_width>);
+        static_assert(std::is_constructible_v<nk::row, nk::context_ref, nk::column_width>);
+        static_assert(!std::is_constructible_v<nk::row, nk::context_ref, float, int, nk::column_width>);
+        CHECK(true);
+    }
+
+    TEST_CASE("usable_row_width matches Nuklear's equal columns") {
+        test_window t;
+        nk::row row(t.ref(), 30, 2);
+        CHECK(t.widget().w == doctest::Approx(nk::detail::usable_row_width(&t.ctx, 2) / 2.0f).epsilon(0.01));
+        (void)t.widget();
+    }
+
+    TEST_CASE("px in a row with shared columns") {
+        test_window t;
+        nk::row row(t.ref(), 30, 2);
+        float w = 0.0f;
+        {
+            nk::width w100(t.ref(), nk::px(100));
+            w = t.widget().w;
+        }
+        (void)t.widget();
+        CHECK(w == doctest::Approx(100.0f).epsilon(0.01));
+    }
+
+    TEST_CASE("px wider than the rest of a row with shared columns takes the rest") {
+        test_window t;
+        nk::row row(t.ref(), 30, 2);
+        float first = 0.0f;
+        float second = 0.0f;
+        {
+            nk::width w(t.ref(), nk::ratio(0.5f));
+            first = t.widget().w;
+        }
+        {
+            nk::width w(t.ref(), nk::px(10000));
+            second = t.widget().w;
+        }
+        CHECK(second == doctest::Approx(first).epsilon(0.02));
+    }
+
+    TEST_CASE("ratio and fill in a row of fixed-width columns") {
+        test_window t;
+        const float usable = [&] {
+            nk::row probe(t.ref(), 30, 2, 80.0f);
+            return nk::detail::usable_row_width(&t.ctx, 2);
+        }();
+        float half = 0.0f;
+        float rest = 0.0f;
+        {
+            nk::row row(t.ref(), 30, 2, 80.0f);
+            {
+                nk::width w(t.ref(), nk::ratio(0.5f));
+                half = t.widget().w;
+            }
+        }
+        {
+            nk::row row(t.ref(), 30, 2, 80.0f);
+            (void)t.widget();
+            nk::width w(t.ref(), nk::fill);
+            rest = t.widget().w;
+        }
+        CHECK(half == doctest::Approx(usable / 2.0f));
+        CHECK(rest == doctest::Approx(usable - 80.0f));
+    }
+
+    // =========================================================================
+    // Column lists
+    // =========================================================================
+
+    TEST_CASE("a column list matches Nuklear's template row") {
+        test_window t;
+        nk_layout_row_template_begin(&t.ctx, 30);
+        nk_layout_row_template_push_static(&t.ctx, 80);
+        nk_layout_row_template_push_dynamic(&t.ctx);
+        nk_layout_row_template_push_static(&t.ctx, 50);
+        nk_layout_row_template_end(&t.ctx);
+        const auto expected = t.widgets(3);
+
+        std::vector<struct nk_rect> actual;
+        float usable = 0.0f;
+        {
+            nk::row row(t.ref(), 30, nk::px(80), nk::fill, nk::px(50));
+            usable = nk::detail::usable_row_width(&t.ctx, 3);
+            actual = t.widgets(3);
+        }
+        check_same(actual, expected);
+        CHECK(actual[0].w == doctest::Approx(80.0f));
+        CHECK(actual[1].w == doctest::Approx(usable - 130.0f).epsilon(0.01));
+        CHECK(actual[2].w == doctest::Approx(50.0f).epsilon(0.02));
+    }
+
+    TEST_CASE("fill columns share the rest equally") {
+        test_window t;
+        nk::row row(t.ref(), 30, nk::px(60), nk::fill, nk::fill);
+        const auto w = t.widgets(3);
+        CHECK(w[1].w == doctest::Approx(w[2].w).epsilon(0.01));
+    }
+
+    TEST_CASE("fill(min) follows Nuklear's variable columns") {
+        test_window t;
+        // the equal share of 408 - 80 is about 160: below the 300 minimum, so fill(300) gets exactly 300
+        // and the plain fill gets what is left
+        nk_layout_row_template_begin(&t.ctx, 30);
+        nk_layout_row_template_push_static(&t.ctx, 80);
+        nk_layout_row_template_push_dynamic(&t.ctx);
+        nk_layout_row_template_push_variable(&t.ctx, 300);
+        nk_layout_row_template_end(&t.ctx);
+        const auto expected = t.widgets(3);
+
+        std::vector<struct nk_rect> actual;
+        {
+            nk::row row(t.ref(), 30, nk::px(80), nk::fill, nk::fill(300));
+            actual = t.widgets(3);
+        }
+        check_same(actual, expected);
+        CHECK(actual[2].w == doctest::Approx(300.0f).epsilon(0.01));
+        CHECK(actual[1].w < actual[2].w);
+    }
+
+    TEST_CASE("ratio columns are a fraction of the usable width") {
+        test_window t;
+        nk::row row(t.ref(), 30, nk::ratio(0.25f), nk::fill);
+        const float usable = nk::detail::usable_row_width(&t.ctx, 2);
+        const auto w = t.widgets(2);
+        CHECK(w[0].w == doctest::Approx(usable * 0.25f).epsilon(0.01));
+        CHECK(w[1].w == doctest::Approx(usable * 0.75f).epsilon(0.01));
+    }
+
+    TEST_CASE("a column list without a height uses the automatic height") {
+        test_window t;
+        float automatic = 0.0f;
+        float listed = 0.0f;
+        {
+            nk::row row(t.ref(), 2);
+            automatic = t.widget().h;
+            (void)t.widget();
+        }
+        {
+            nk::row row(t.ref(), nk::px(80), nk::fill);
+            listed = t.widget().h;
+            (void)t.widget();
+        }
+        CHECK(listed == doctest::Approx(automatic));
+    }
+
+    TEST_CASE("a column-list row really ends, and nk::width doesn't apply in it") {
+        test_window t;
+        {
+            nk::row row(t.ref(), 30, nk::px(80), nk::fill);
+            CHECK_FALSE(nk::detail::in_builder_row(&t.ctx)); // nk::width would trip its check
+            (void)t.widgets(2);
+        }
+        CHECK(t.widget().w == doctest::Approx(0.0f));
+    }
+
+    TEST_CASE("row_overflowed detects a column-list row wrapping to a new line") {
+        test_window t;
+        nk_layout_row_template_begin(&t.ctx, 30);
+        nk_layout_row_template_push_static(&t.ctx, 80);
+        nk_layout_row_template_push_dynamic(&t.ctx);
+        nk_layout_row_template_end(&t.ctx);
+        const float start_y = nk::detail::current_panel(&t.ctx)->at_y;
+        (void)t.widgets(2);
+        CHECK_FALSE(nk::detail::row_overflowed(&t.ctx, start_y));
+        (void)t.widget(); // templates repeat: a third widget starts a new line
+        CHECK(nk::detail::row_overflowed(&t.ctx, start_y));
+    }
+
+    TEST_CASE("nk_row with a column list, and a group in a column") {
+        test_window t;
+        float label = 0.0f;
+        float inner = 0.0f;
+        nk_row(t.ref(), 100, nk::px(120), nk::fill) {
+            nk_group(t.ref(), "column") {
+                nk_row(t.ref(), 20, 1) {
+                    inner = t.widget().w;
+                }
+            }
+            label = t.widget().w;
+        }
+        CHECK(inner > 0.0f);
+        CHECK(inner < 120.0f);
+        CHECK(label > 120.0f);
+        CHECK(t.widget().w == doctest::Approx(0.0f)); // ended
+    }
+
+    // =========================================================================
+    // nk::spacing
+    // =========================================================================
+
+    TEST_CASE("spacing skips cells of a row") {
+        test_window t;
+        nk_layout_row_dynamic(&t.ctx, 30, 3);
+        const auto expected = t.widgets(3);
+
+        struct nk_rect first{};
+        struct nk_rect last{};
+        nk_row(t.ref(), 30, 3) {
+            first = t.widget();
+            nk::spacing(t.ref());
+            last = t.widget();
+        }
+        CHECK(first.x == doctest::Approx(expected[0].x));
+        CHECK(last.x == doctest::Approx(expected[2].x));
+
+        struct nk_rect after_two{};
+        nk_row(t.ref(), 30, 3) {
+            nk::spacing(t.ref(), 2);
+            after_two = t.widget();
+        }
+        CHECK(after_two.x == doctest::Approx(expected[2].x));
+    }
+
+    TEST_CASE("spacing takes a column of a column list") {
+        test_window t;
+        const float gap = t.ctx.style.window.spacing.x;
+        struct nk_rect first{};
+        struct nk_rect last{};
+        nk_row(t.ref(), 30, nk::px(80), nk::px(20), nk::fill) {
+            first = t.widget();
+            nk::spacing(t.ref());
+            last = t.widget();
+        }
+        CHECK(last.x == doctest::Approx(first.x + 100.0f + 2.0f * gap).epsilon(0.01));
+    }
+
+    // =========================================================================
+    // nk::next_widget_bounds
+    // =========================================================================
+
+    TEST_CASE("next_widget_bounds equals the bounds the widget then gets") {
+        test_window t;
+        auto check_next = [&t](int count) {
+            for (int i = 0; i < count; ++i) {
+                CAPTURE(i);
+                const struct nk_rect next = nk::next_widget_bounds(t.ref());
+                const struct nk_rect actual = t.widget();
+                CHECK(next.x == actual.x);
+                CHECK(next.y == actual.y);
+                CHECK(next.w == actual.w);
+                CHECK(next.h == actual.h);
+            }
+        };
+        SUBCASE("shared columns") {
+            nk_row(t.ref(), 30, 3) { check_next(3); }
+        }
+        SUBCASE("fixed-width columns") {
+            nk_row(t.ref(), 30, 3, 80.0f) { check_next(3); }
+        }
+        SUBCASE("column list") {
+            nk_row(t.ref(), 30, nk::px(80), nk::fill, nk::px(50)) { check_next(3); }
+        }
+        SUBCASE("inside nk::width") {
+            nk_row(t.ref(), 30, 3) {
+                nk_width(t.ref(), nk::ratio(0.5f)) check_next(1);
+                nk_width(t.ref(), nk::fill) check_next(1);
+            }
+        }
+    }
+
+    // =========================================================================
+    // nk::min_row_height
+    // =========================================================================
+
+    TEST_CASE("min_row_height raises rows with automatic height, then restores the previous minimum") {
+        test_window t;
+        auto automatic_height = [&t] {
+            float h = 0.0f;
+            nk_row(t.ref(), 1) { h = t.widget().h; }
+            return h;
+        };
+        const float before = automatic_height();
+        REQUIRE(before < 40.0f);
+
+        float inside = 0.0f;
+        float explicit_height = 0.0f;
+        float column_list = 0.0f;
+        float nested = 0.0f;
+        float after_nested = 0.0f;
+        float in_group = 0.0f;
+        nk_min_row_height(t.ref(), 40) {
+            inside = automatic_height();
+            nk_row(t.ref(), 30, 1) { explicit_height = t.widget().h; }
+            nk_row(t.ref(), nk::fill) { column_list = t.widget().h; }
+            nk_min_row_height(t.ref(), 60) {
+                nested = automatic_height();
+            }
+            after_nested = automatic_height();
+            nk_row(t.ref(), 100, 1) {
+                nk_group(t.ref(), "group") {
+                    in_group = automatic_height();
+                }
+            }
+        }
+        const float after = automatic_height();
+
+        CHECK(inside == doctest::Approx(40.0f));
+        CHECK(explicit_height == doctest::Approx(30.0f)); // explicit heights ignore the minimum
+        CHECK(column_list == doctest::Approx(40.0f));
+        CHECK(nested == doctest::Approx(60.0f));
+        CHECK(after_nested == doctest::Approx(40.0f));    // the inner block restored 40, not the default
+        CHECK(in_group == doctest::Approx(before));       // groups start with the default
+        CHECK(after == doctest::Approx(before));
+    }
+
+    TEST_CASE("min_row_height is neither copyable nor movable") {
+        static_assert(!std::is_copy_constructible_v<nk::min_row_height>);
+        static_assert(!std::is_move_constructible_v<nk::min_row_height>);
+        static_assert(!std::is_copy_assignable_v<nk::min_row_height>);
+        CHECK(true);
+    }
+
+    // =========================================================================
+    // nk::space and nk::at
+    // =========================================================================
+
+    TEST_CASE("space and at: compile-time properties") {
+        static_assert(!std::is_copy_constructible_v<nk::space>);
+        static_assert(!std::is_move_constructible_v<nk::space>);
+        static_assert(!std::is_copy_constructible_v<nk::at>);
+        static_assert(!std::is_move_constructible_v<nk::at>);
+        static_assert(std::is_constructible_v<nk::at, nk::context_ref, struct nk_rect>);
+        static_assert(!std::is_constructible_v<nk::at, nk::context_ref, struct nk_vec2>);
+        static_assert(!testable_as_rvalue<nk::space>);
+        CHECK(true);
+    }
+
+    TEST_CASE("nk::at places a widget relative to the space's top-left corner") {
+        test_window t;
+        nk_row(t.ref(), 50, 1) { (void)t.widget(); }
+
+        nk::space s(t.ref(), 200);
+        const struct nk_rect b = s.bounds();
+        struct nk_rect placed{};
+        {
+            nk::at a(t.ref(), nk_rect(10, 20, 100, 30));
+            placed = t.widget();
+        }
+        CHECK(b.y > 50.0f); // below the row, not the panel's top as nk_layout_space_bounds reports
+        CHECK(b.h == doctest::Approx(200.0f));
+        CHECK(b.w == doctest::Approx(nk::detail::current_panel(&t.ctx)->bounds.w));
+        CHECK(placed.x == doctest::Approx(b.x + 10.0f));
+        CHECK(placed.y == doctest::Approx(b.y + 20.0f));
+        CHECK(placed.w == doctest::Approx(100.0f));
+        CHECK(placed.h == doctest::Approx(30.0f));
+    }
+
+    TEST_CASE("a widget placed without nk::at gets zero size") {
+        test_window t;
+        struct nk_rect without{};
+        struct nk_rect after_space{};
+        {
+            nk::space s(t.ref(), 100);
+            nk_at(t.ref(), nk_rect(0, 0, 50, 20)) (void)t.widget();
+            without = t.widget();
+        }
+        after_space = t.widget();
+        CHECK(without.w == doctest::Approx(0.0f));
+        CHECK(without.h == doctest::Approx(0.0f));
+        CHECK(after_space.w == doctest::Approx(0.0f)); // the space really ends
+    }
+
+    TEST_CASE("a space has no widget limit, and the next row starts below its height") {
+        test_window t;
+        struct nk_rect b{};
+        std::vector<struct nk_rect> placed;
+        {
+            nk::space s(t.ref(), 120);
+            b = s.bounds();
+            for (int i = 0; i < 20; ++i) {
+                nk_at(t.ref(), nk_rect(static_cast<float>(i) * 10.0f, 5, 8, 8)) placed.push_back(t.widget());
+            }
+        }
+        struct nk_rect after{};
+        nk_row(t.ref(), 30, 1) { after = t.widget(); }
+
+        for (const auto& r : placed) {
+            CHECK(r.y == doctest::Approx(b.y + 5.0f)); // no second space below the first
+        }
+        CHECK(after.y == doctest::Approx(b.y + 120.0f + t.ctx.style.window.spacing.y));
+    }
+
+    TEST_CASE("space coordinate conversions") {
+        test_window t;
+        nk_row(t.ref(), 40, 1) { (void)t.widget(); }
+        nk::space s(t.ref(), 150);
+        const struct nk_rect b = s.bounds();
+
+        const struct nk_vec2 screen = s.to_screen(nk_vec2(15, 25));
+        CHECK(screen.x == doctest::Approx(b.x + 15.0f));
+        CHECK(screen.y == doctest::Approx(b.y + 25.0f));
+        const struct nk_vec2 back = s.to_local(screen);
+        CHECK(back.x == doctest::Approx(15.0f));
+        CHECK(back.y == doctest::Approx(25.0f));
+
+        // agrees with Nuklear's own converter
+        const struct nk_vec2 nuklear = nk_layout_space_to_screen(&t.ctx, nk_vec2(15, 25));
+        CHECK(screen.x == doctest::Approx(nuklear.x));
+        CHECK(screen.y == doctest::Approx(nuklear.y));
+
+        const struct nk_rect local = nk_rect(5, 6, 70, 20);
+        struct nk_rect placed{};
+        nk_at(t.ref(), local) placed = t.widget();
+        const struct nk_rect expected = s.to_screen(local);
+        CHECK(placed.x == doctest::Approx(expected.x));
+        CHECK(placed.y == doctest::Approx(expected.y));
+        CHECK(placed.w == doctest::Approx(expected.w));
+        const struct nk_rect round_trip = s.to_local(expected);
+        CHECK(round_trip.x == doctest::Approx(local.x));
+        CHECK(round_trip.y == doctest::Approx(local.y));
+    }
+
+    TEST_CASE("a group placed with nk::at, and conversions inside it") {
+        test_window t;
+        nk::space s(t.ref(), 200);
+        const struct nk_vec2 outside = s.to_screen(nk_vec2(1, 2));
+        struct nk_vec2 inside{};
+        struct nk_rect inner{};
+        bool in_space_inside_group = true;
+        nk_at(t.ref(), nk_rect(40, 30, 150, 120)) {
+            nk_group(t.ref(), "node", nk::group_flags::border) {
+                in_space_inside_group = nk::detail::in_space(&t.ctx);
+                inside = s.to_screen(nk_vec2(1, 2));
+                nk_row(t.ref(), 20, 1) { inner = t.widget(); }
+            }
+        }
+        const struct nk_rect node = s.to_screen(nk_rect(40, 30, 150, 120));
+        CHECK_FALSE(in_space_inside_group); // the group has its own layout
+        CHECK(inside.x == doctest::Approx(outside.x));
+        CHECK(inside.y == doctest::Approx(outside.y));
+        CHECK(inner.x >= node.x);
+        CHECK(inner.y >= node.y);
+        CHECK(inner.x + inner.w <= node.x + node.w);
+        CHECK(inner.y + inner.h <= node.y + node.h);
+    }
+
+    TEST_CASE("in_space") {
+        test_window t;
+        CHECK_FALSE(nk::detail::in_space(&t.ctx));
+        nk_row(t.ref(), 30, 1) {
+            CHECK_FALSE(nk::detail::in_space(&t.ctx));
+            (void)t.widget();
+        }
+        nk_space(t.ref(), 50) {
+            CHECK(nk::detail::in_space(&t.ctx));
+        }
+    }
+
+    // =========================================================================
+    // Runtime check predicates
+    // =========================================================================
+
+    TEST_CASE("current_panel / in_builder_row") {
+        nk_user_font font = make_font();
+        nk_context ctx{};
+        REQUIRE(nk_init_default(&ctx, &font));
+
+        CHECK(nk::detail::current_panel(nullptr) == nullptr);
+        CHECK(nk::detail::current_panel(&ctx) == nullptr); // no window open
+        CHECK_FALSE(nk::detail::in_builder_row(&ctx));
+
+        nk_input_begin(&ctx);
+        nk_input_end(&ctx);
+        nk_begin(&ctx, "Predicates", nk_rect(0, 0, 200, 200), 0);
+        CHECK(nk::detail::current_panel(&ctx) != nullptr);
+        CHECK_FALSE(nk::detail::in_builder_row(&ctx)); // window, but no row
+
+        nk_layout_row_dynamic(&ctx, 30, 2);
+        CHECK_FALSE(nk::detail::in_builder_row(&ctx)); // one-shot rows don't count
+        {
+            nk::row row(nk::context_ref(&ctx), 30, 2);
+            CHECK(nk::detail::in_builder_row(&ctx));
+        }
+        {
+            nk::row row(nk::context_ref(&ctx), 30, 2, 50.0f);
+            CHECK(nk::detail::in_builder_row(&ctx));
+        }
+
+        nk_end(&ctx);
+        nk_free(&ctx);
+    }
+
+    TEST_CASE("width_fits") {
+        test_window t;
+        nk::row row(t.ref(), 30, 2);
+        CHECK(nk::detail::width_fits(&t.ctx, 0.7f));
+        CHECK(nk::detail::width_fits(&t.ctx, 1.0f));
+        CHECK(nk::detail::width_fits(&t.ctx, 0.0f));
+        CHECK(nk::detail::width_fits(&t.ctx, -1.0f));
+
+        {
+            nk::width w(t.ref(), nk::ratio(0.7f));
+            (void)t.widget();
+        }
+        CHECK(nk::detail::width_fits(&t.ctx, 0.3f));
+        CHECK_FALSE(nk::detail::width_fits(&t.ctx, 0.5f)); // 0.7 + 0.5 > 1
+        CHECK(nk::detail::width_fits(&t.ctx, 0.0f));       // "the rest" always fits
+    }
+
+    TEST_CASE("width_fits ignores static rows") {
+        test_window t;
+        nk::row row(t.ref(), 30, 2, 80.0f);
+        (void)t.widget();
+        CHECK(nk::detail::width_fits(&t.ctx, 10000.0f));
+    }
+
+    TEST_CASE("row_overflowed detects a static row wrapping to a new line") {
+        test_window t;
+        nk_layout_row_static(&t.ctx, 30, 80, 2); // same geometry as a 2-column static row
+        const float start_y = nk::detail::current_panel(&t.ctx)->at_y;
+        (void)t.widgets(2);
+        CHECK_FALSE(nk::detail::row_overflowed(&t.ctx, start_y));
+        (void)t.widget(); // third widget in a 2-column row: wraps
+        CHECK(nk::detail::row_overflowed(&t.ctx, start_y));
+    }
+
+    TEST_CASE("row_overflowed detects an overfilled dynamic row") {
+        test_window t;
+        nk_layout_row_begin(&t.ctx, NK_DYNAMIC, 30, 2);
+        const float start_y = nk::detail::current_panel(&t.ctx)->at_y;
+        nk_layout_row_push(&t.ctx, 0.5f);
+        (void)t.widgets(2);
+        CHECK_FALSE(nk::detail::row_overflowed(&t.ctx, start_y));
+        (void)t.widget(); // three halves
+        CHECK(nk::detail::row_overflowed(&t.ctx, start_y));
+        nk_layout_row_end(&t.ctx);
+    }
+
+    // =========================================================================
+    // Macros
+    // =========================================================================
+
+    TEST_CASE("nk_row block: runs once and ends at the closing brace") {
+        test_window t;
+        int runs = 0;
+        nk_row(t.ref(), 30, 2) {
+            ++runs;
+            CHECK(nk::detail::in_builder_row(&t.ctx));
+            (void)t.widgets(2);
+        }
+        CHECK(runs == 1);
+        CHECK(t.widget().w == doctest::Approx(0.0f)); // ended
+    }
+
+    TEST_CASE("nk_row and nk_width with a single statement") {
+        test_window t;
+        float half = 0.0f;
+        float quarter = 0.0f;
+        nk_row(t.ref(), 30, 3) {                          // 3 widgets: 1/2 + 1/4 + 1/4
+            nk_width(t.ref(), nk::ratio(0.5f)) half = t.widget().w;
+            nk_width(t.ref(), nk::ratio(0.25f)) quarter = t.widget().w;
+            nk_width(t.ref(), nk::ratio(0.25f)) (void)t.widget();
+        }
+        CHECK(half == doctest::Approx(2.0f * quarter).epsilon(0.03));
+    }
+
+    TEST_CASE("nk_width block restores the width at the closing brace") {
+        test_window t;
+        float before = 0.0f;
+        float after = 0.0f;
+        nk_row(t.ref(), 30, 4) {
+            before = t.widget().w;
+            nk_width(t.ref(), nk::ratio(0.125f)) {
+                (void)t.widget();
+                (void)t.widget();
+            }
+            after = t.widget().w;
+        }
+        CHECK(after == doctest::Approx(before));
+    }
+
+    TEST_CASE("macros don't capture break / continue / return") {
+        test_window t;
+        int visited = 0;
+        for (int i = 0; i < 5; ++i) {
+            nk_row(t.ref(), 30, 1) {
+                (void)t.widget();
+                ++visited;
+                if (i == 1) {
+                    break; // must leave the for loop, not just the row
+                }
+            }
+        }
+        CHECK(visited == 2);
+
+        auto early = [&]() -> int {
+            nk_row(t.ref(), 30, 1) {
+                nk_width(t.ref(), nk::ratio(0.5f)) {
+                    (void)t.widget();
+                    return 42;
+                }
+            }
+            return 0;
+        };
+        CHECK(early() == 42);
+        CHECK(t.widget().w == doctest::Approx(0.0f)); // the early return still ended the row
+    }
+
+    TEST_CASE("an else after nk_row binds to the user's if") {
+        test_window t;
+        bool took_else = false;
+        const bool show = false;
+        if (show)
+            nk_row(t.ref(), 30, 1) {
+                (void)t.widget();
+            }
+        else
+            took_else = true;
+        CHECK(took_else);
+    }
+
+    // =========================================================================
+    // nk::group
+    // =========================================================================
+
+    TEST_CASE("group constructors") {
+        static_assert(!std::is_copy_constructible_v<nk::group>);
+        static_assert(!std::is_move_constructible_v<nk::group>);
+        // name and title may be different string types
+        static_assert(std::is_constructible_v<nk::group, nk::context_ref, const char (&)[3], const char (&)[6]>);
+        static_assert(std::is_constructible_v<nk::group, nk::context_ref, const char (&)[3], std::string&>);
+        static_assert(std::is_constructible_v<nk::group, nk::context_ref, const char (&)[3], nk::group_flags>);
+        static_assert(std::is_constructible_v<nk::group, nk::context_ref, nk_scroll&, const char (&)[2]>);
+        static_assert(std::is_constructible_v<nk::group, nk::context_ref, nk_scroll&>);
+        // Nuklear keeps pointers to the scroll offsets until the group ends
+        static_assert(!std::is_constructible_v<nk::group, nk::context_ref, nk_scroll&&, const char (&)[2]>);
+        static_assert(!std::is_constructible_v<nk::group, nk::context_ref, nk_scroll&&>);
+        static_assert(!testable_as_rvalue<nk::group>);
+    }
+
+    TEST_CASE("rows nest through groups") {
+        test_window t;
+        float inner_width = 0.0f;
+        struct nk_rect after{};
+        nk_row(t.ref(), 120, 2) {
+            nk_group(t.ref(), "group") {
+                nk_row(t.ref(), 20, 1) {
+                    inner_width = t.widget().w;
+                }
+            }
+            after = t.widget();
+        }
+        CHECK(inner_width > 0.0f);
+        // the group ended: the parent row continues with its second cell
+        CHECK(after.x > 150.0f);
+        CHECK(after.w > 0.0f);
+        CHECK(t.ctx.current->layout->parent == nullptr);
+    }
+
+    TEST_CASE("all group forms open and end") {
+        test_window t;
+        nk_scroll scroll{};
+        const std::string title = "Title";
+        int bodies = 0;
+        nk_row(t.ref(), 100, 4) {
+            nk_group(t.ref(), "plain", nk::group_flags::border) { ++bodies; }
+            nk_group(t.ref(), "titled", title, nk::group_flags::title) { ++bodies; }
+            nk_group(t.ref(), scroll, "Scrolled", nk::group_flags::title) { ++bodies; }
+            nk_group(t.ref(), scroll) { ++bodies; }
+        }
+        CHECK(bodies == 4);
+        CHECK(t.ctx.current->layout->parent == nullptr);
+    }
+
+    TEST_CASE("a clipped group skips its body but still takes its cell") {
+        test_window t;
+        nk_row(t.ref(), 700, 1) {
+            (void)t.widget();    // pushes the next row below the window
+        }
+        bool body_ran = false;
+        struct nk_rect after{};
+        nk_row(t.ref(), 100, 2) {
+            nk_group(t.ref(), "hidden") {
+                body_ran = true;
+            }
+            after = t.widget();
+        }
+        CHECK_FALSE(body_ran);
+        CHECK(after.x > 150.0f);    // second cell: the group took the first one
+    }
+
+    TEST_CASE("a scrolled group starts at the caller's scroll position and keeps it") {
+        // y of the group's first widget, with the group scrolled to `offset`
+        auto first_widget_y = [](nk_uint offset) {
+            test_window t;
+            nk_scroll scroll{0, offset};
+            float y = 0.0f;
+            nk_row(t.ref(), 100, 1) {
+                nk_group(t.ref(), scroll) {
+                    for (int i = 0; i < 20; ++i) {
+                        nk_row(t.ref(), 20, 1) {
+                            const float wy = t.widget().y;
+                            if (i == 0) {
+                                y = wy;
+                            }
+                        }
+                    }
+                }
+            }
+            CHECK(scroll.y == offset);
+            return y;
+        };
+        CHECK(first_widget_y(0) - first_widget_y(40) == doctest::Approx(40.0f));
+    }
+
+    TEST_CASE("nk_group body is skipped as a block, and break / return pass through") {
+        test_window t;
+        int after_loop = 0;
+        nk_row(t.ref(), 100, 2) {    // groups for i = 0 and i = 1
+            for (int i = 0; i < 3; ++i) {
+                nk_group(t.ref(), "loop") {
+                    if (i == 1) {
+                        break;
+                    }
+                }
+                ++after_loop;
+            }
+        }
+        CHECK(after_loop == 1);
+        CHECK(t.ctx.current->layout->parent == nullptr);
+    }
+}

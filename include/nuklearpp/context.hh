@@ -1,0 +1,37 @@
+//
+// Created by igor on 01/10/2026.
+//
+
+#pragma once
+
+#include <cassert>
+
+#include <nuklearpp/nuklear.hh>
+
+namespace nk {
+    /**
+     * @brief Non-owning handle to an initialized nk_context.
+     *
+     * Works with a context of any origin (stack, heap, malloc, or owned by a backend such as nk_sdl_init).
+     * Never frees anything: the owner initializes the context, keeps it alive while handles exist,
+     * and calls nk_free. Copies refer to the same context, like a pointer.
+     *
+     * Converts implicitly to nk_context*, so raw Nuklear calls keep working while the API is wrapped gradually.
+     */
+    class context_ref {
+        public:
+            /// @param ctx Initialized context; must be non-null and outlive this handle
+            constexpr explicit context_ref(nk_context* ctx) noexcept
+                : m_ctx(ctx) {
+                assert(ctx != nullptr);
+            }
+
+            [[nodiscard]] constexpr nk_context* native() const noexcept { return m_ctx; }
+            constexpr operator nk_context*() const noexcept { return m_ctx; }
+
+            friend constexpr bool operator==(context_ref, context_ref) noexcept = default;
+
+        private:
+            nk_context* m_ctx;
+    };
+}

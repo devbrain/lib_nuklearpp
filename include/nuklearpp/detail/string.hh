@@ -1,0 +1,243 @@
+//
+// Created by igor on 01/10/2026.
+//
+
+#pragma once
+
+#include <concepts>
+#include <type_traits>
+#include <string_view>
+#include <string>
+#include <algorithm>
+#include <limits>
+#include <utility>
+#include <nuklearpp/nuklear.hh>
+
+namespace nk::detail {
+
+    // =========================================================================
+    // String Concepts
+    // =========================================================================
+
+    /**
+     * @brief Types implicitly convertible to std::string_view (std::string, std::string_view, const char*, literals)
+     */
+    template<typename T>
+    concept string_like = std::convertible_to<T, std::string_view>;
+
+    /**
+     * @brief Custom string-like types providing .data() and .size() (e.g. std::span<const char>)
+     */
+    template<typename T>
+    concept string_custom_like = (!string_like<T>) && requires(const T& t) {
+        { t.data() } -> std::convertible_to<const char*>;
+        { t.size() } -> std::convertible_to<std::size_t>;
+    };
+
+    /**
+     * @brief Any string or text-view type
+     */
+    template<typename T>
+    concept text_like = string_like<T> || string_custom_like<T>;
+
+    /**
+     * @brief Types guaranteed to be null-terminated C-strings (const char*, char arrays, std::string)
+     */
+    template<typename T>
+    concept c_string_like = (std::is_pointer_v<std::decay_t<T>> &&
+                            std::is_same_v<std::remove_cv_t<std::remove_pointer_t<std::decay_t<T>>>, char>) ||
+                           requires(const T& t) {
+                               { t.c_str() } -> std::convertible_to<const char*>;
+                           };
+
+    // =========================================================================
+    // string_span (Lightweight (const char* data, int length) for Nuklear C API)
+    // =========================================================================
+
+    /**
+     * @brief Non-owning string slice with integer length matching Nuklear's C API signatures
+     */
+    struct string_span {
+        const char* data{nullptr};
+        int length{0};
+
+        [[nodiscard]] constexpr bool empty() const noexcept { return length <= 0; }
+
+        [[nodiscard]] constexpr std::string_view view() const noexcept {
+            return (data && length > 0)
+                ? std::string_view(data, static_cast<std::size_t>(length))
+                : std::string_view{};
+        }
+
+        [[nodiscard]] constexpr operator std::string_view() const noexcept {
+            return view();
+        }
+    };
+
+    // =========================================================================
+    // String Converters
+    // =========================================================================
+
+    /**
+     * @brief Convert any text-like type to a Nuklear string_span (data + integer length)
+     */
+    template<text_like T>
+    [[nodiscard]] constexpr string_span to_nk(const T& s) noexcept {
+        if constexpr (std::is_pointer_v<std::decay_t<T>>) {
+            const char* ptr = s;
+            if (!ptr) return string_span{ nullptr, 0 };
+            std::size_t sz = std::char_traits<char>::length(ptr);
+            int len = static_cast<int>(std::min<std::size_t>(sz, static_cast<std::size_t>(std::numeric_limits<int>::max())));
+            return string_span{ ptr, len };
+        } else if constexpr (string_like<T>) {
+            std::string_view sv = s;
+            int len = static_cast<int>(std::min<std::size_t>(sv.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
+            return string_span{ sv.data(), len };
+        } else {
+            int len = static_cast<int>(std::min<std::size_t>(static_cast<std::size_t>(s.size()), static_cast<std::size_t>(std::numeric_limits<int>::max())));
+            return string_span{ s.data(), len };
+        }
+    }
+
+    /**
+     * @brief Explicit alias for converting text to string_span
+     */
+    template<text_like T>
+    [[nodiscard]] constexpr string_span to_nk_text(const T& s) noexcept {
+        return to_nk(s);
+    }
+
+    /**
+     * @brief Extract raw null-terminated pointer from any guaranteed c_string_like type
+     */
+    template<c_string_like T>
+    [[nodiscard]] constexpr const char* to_c_str(const T& s) noexcept {
+        if constexpr (std::is_pointer_v<std::decay_t<T>> || std::is_array_v<std::remove_reference_t<T>>) {
+            return s;
+        } else {
+            return s.c_str();
+        }
+    }
+
+    // =========================================================================
+    // null_terminated_string (RAII null-terminator for string_view when needed)
+    // =========================================================================
+
+    /**
+     * @brief Wrapper providing a guaranteed null-terminated C string.
+     *
+     * - c_string_like sources are borrowed (no copy, no allocation); they must outlive the wrapper.
+     * - std::string_view sources are copied: up to inline_capacity characters into an internal buffer
+     *   (no allocation, suitable for per-frame titles and names), longer ones onto the heap.
+     *
+     * Copies and moves are independent of the source object. Embedded '\0' characters truncate c_str().
+     */
+    class null_terminated_string {
+    public:
+        /// Longest string_view stored without allocating (excludes the terminator)
+        static constexpr std::size_t inline_capacity = 127;
+
+        constexpr null_terminated_string() noexcept = default;
+
+        template<c_string_like T>
+        constexpr null_terminated_string(const T& s) noexcept
+            : ptr_(to_c_str(s)) {}
+
+        constexpr explicit null_terminated_string(std::string_view sv) {
+            if (sv.size() <= inline_capacity) {
+                std::char_traits<char>::copy(inline_, sv.data(), sv.size());
+                inline_[sv.size()] = '\0';
+                storage_ = storage::inline_buffer;
+            } else {
+                heap_.assign(sv.data(), sv.size());
+                storage_ = storage::heap;
+            }
+        }
+
+        [[nodiscard]] constexpr const char* c_str() const noexcept {
+            // Resolved on access so copies/moves never point into another object's storage
+            switch (storage_) {
+                case storage::inline_buffer:
+                    return inline_;
+                case storage::heap:
+                    return heap_.c_str();
+                case storage::borrowed:
+                    break;
+            }
+            return ptr_ ? ptr_ : "";
+        }
+
+        [[nodiscard]] constexpr operator const char*() const noexcept {
+            return c_str();
+        }
+
+    private:
+        enum class storage : unsigned char { borrowed, inline_buffer, heap };
+
+        const char* ptr_{nullptr};
+        std::string heap_{};
+        storage storage_{storage::borrowed};
+        char inline_[inline_capacity + 1]{};
+    };
+
+    /**
+     * @brief Ensure any text-like type is null-terminated
+     */
+    template<text_like T>
+    [[nodiscard]] inline null_terminated_string to_null_terminated(const T& s) {
+        if constexpr (c_string_like<T>) {
+            return null_terminated_string(s);
+        } else {
+            std::string_view sv = to_nk(s);
+            return null_terminated_string(sv);
+        }
+    }
+
+    // =========================================================================
+    // UTF-8 Helpers wrapping Nuklear's native UTF routines
+    // =========================================================================
+
+    struct utf8_encoded {
+        char data[5]{0, 0, 0, 0, 0};
+        int length{0};
+
+        [[nodiscard]] constexpr std::string_view view() const noexcept {
+            return (length > 0)
+                ? std::string_view(data, static_cast<std::size_t>(length))
+                : std::string_view{};
+        }
+        [[nodiscard]] constexpr const char* c_str() const noexcept { return data; }
+    };
+
+    /**
+     * @brief Count Unicode runes/glyphs in a UTF-8 string
+     */
+    [[nodiscard]] inline int utf8_rune_count(std::string_view sv) noexcept {
+        if (sv.empty()) return 0; // data() may be null; Nuklear asserts on null input
+        int len = static_cast<int>(std::min<std::size_t>(sv.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
+        return nk_utf_len(sv.data(), len);
+    }
+
+    /**
+     * @brief Decode the first Unicode rune from a UTF-8 string
+     * @return std::pair<rune, bytes_consumed>
+     */
+    [[nodiscard]] inline std::pair<nk_rune, int> utf8_decode(std::string_view sv) noexcept {
+        nk_rune rune = 0;
+        if (sv.empty()) return { rune, 0 }; // data() may be null; Nuklear asserts on null input
+        int len = static_cast<int>(std::min<std::size_t>(sv.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
+        int bytes = nk_utf_decode(sv.data(), &rune, len);
+        return { rune, bytes };
+    }
+
+    /**
+     * @brief Encode a Unicode rune into a UTF-8 character buffer
+     */
+    [[nodiscard]] inline utf8_encoded utf8_encode(nk_rune rune) noexcept {
+        utf8_encoded enc{};
+        enc.length = nk_utf_encode(rune, enc.data, 4);
+        enc.data[enc.length] = '\0';
+        return enc;
+    }
+
+} // namespace nk::detail

@@ -51,7 +51,7 @@
         #pragma clang diagnostic pop
     #endif
 
-    namespace nuklearpp {
+    namespace nk {
         template<typename T, typename E>
         using expected = tl::expected<T, E>;
 
@@ -67,7 +67,7 @@
     }
 #endif
 
-namespace nuklearpp {
+namespace nk {
     using error_type = std::string;
     using result = expected<void, error_type>;
 

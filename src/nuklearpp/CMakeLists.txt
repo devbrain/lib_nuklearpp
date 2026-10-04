@@ -31,15 +31,33 @@ target_sources(nuklearpp
     PUBLIC
         ${PROJECT_ROOT}/include/nuklearpp/nuklearpp.hh
         ${PROJECT_ROOT}/include/nuklearpp/nuklear.hh
+        ${PROJECT_ROOT}/include/nuklearpp/context.hh
+
+        ${PROJECT_ROOT}/include/nuklearpp/allocator/generic_allocator.hh
         ${PROJECT_ROOT}/include/nuklearpp/allocator/pmr_allocator.hh
+        ${PROJECT_ROOT}/include/nuklearpp/allocator/simple_allocator.hh
+
+
+        ${PROJECT_ROOT}/include/nuklearpp/detail/color.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/compiler.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/expected.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/export.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/flags.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/geometry.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/pointer.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/scope_guard.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/string.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/type_utils.hh
+
+        ${PROJECT_ROOT}/include/nuklearpp/window.hh
+        ${PROJECT_ROOT}/include/nuklearpp/layout.hh
     PRIVATE
         nuklearpp.cc
         nuklear_impl.c
+
+        allocator/generic_allocator.cc
+        allocator/pmr_allocator.cc
+        allocator/simple_allocator.cc
 )
 
 # Suppress warnings on third-party Nuklear C implementation

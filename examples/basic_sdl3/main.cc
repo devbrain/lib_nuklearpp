@@ -7,6 +7,7 @@
 #include <nuklearpp/backend/sdl3_main.hh>
 
 #include <nuklearpp/nuklearpp.hh>
+#include <nuklearpp/window.hh>
 #include <nuklearpp/backend/sdl3.hh>
 
 #include <memory>
@@ -14,11 +15,63 @@
 struct AppState {
     SDL_Window* window{nullptr};
     SDL_Renderer* renderer{nullptr};
-    struct nk_context* ctx{nullptr};
+    struct nk_context* ctx{nullptr}; // owned by the SDL3 backend (nk_sdl_init / nk_sdl_shutdown)
     struct nk_colorf background{0.10f, 0.18f, 0.24f, 1.0f};
     int counter{0};
     float slider_value{50.0f};
 };
+
+/**
+ * @brief Builds the GUI for one frame
+ * @return true if the user asked to exit
+ */
+static bool draw_ui(nk::context_ref ctx, AppState& app) {
+    using nk::window_flags;
+
+    constexpr auto style = window_flags::border | window_flags::movable | window_flags::scalable |
+                           window_flags::minimizable | window_flags::title;
+
+    // nk_end runs when `win` goes out of scope, on every path (including the early return below)
+    if (auto win = nk::window (ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300), style)) {
+        nk_row(ctx, 28, 1) {
+            nk_label(ctx, "Nuklear with SDL3 App Callbacks", NK_TEXT_CENTERED);
+        }
+
+        nk_row(ctx, 24, 1) {
+            nk_labelf(ctx, NK_TEXT_LEFT, "Library Version: %.*s",
+                      static_cast<int>(nk::version().size()),
+                      nk::version().data());
+        }
+
+        nk_row(ctx, 30, 2) {
+            if (nk_button_label(ctx, "Increment")) {
+                app.counter++;
+            }
+            if (nk_button_label(ctx, "Reset")) {
+                app.counter = 0;
+            }
+        }
+
+        nk_row(ctx, 24, 1) {
+            nk_labelf(ctx, NK_TEXT_LEFT, "Counter value: %d", app.counter);
+        }
+
+        // A row is one line: the slider and its value label get a row each
+        nk_row(ctx, 25, 1) {
+            nk_slider_float(ctx, 0.0f, &app.slider_value, 100.0f, 1.0f);
+        }
+        nk_row(ctx, 25, 1) {
+            nk_labelf(ctx, NK_TEXT_LEFT, "Slider: %.1f", static_cast<double>(app.slider_value));
+        }
+
+        nk_row(ctx, 32, 1) {
+            if (nk_button_label(ctx, "Exit Application")) {
+                return true; // ends the row and the window on the way out
+            }
+        }
+    }
+    return false;
+}
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argc;
@@ -76,40 +129,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
     nk_input_end(app->ctx);
 
-    // Build Nuklear GUI
-    if (nk_begin(app->ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300),
-                 NK_WINDOW_BORDER | NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE |
-                 NK_WINDOW_MINIMIZABLE | NK_WINDOW_TITLE)) {
-        nk_layout_row_dynamic(app->ctx, 28, 1);
-        nk_label(app->ctx, "Nuklear with SDL3 App Callbacks", NK_TEXT_CENTERED);
-
-        nk_layout_row_dynamic(app->ctx, 24, 1);
-        nk_labelf(app->ctx, NK_TEXT_LEFT, "Library Version: %.*s",
-                  static_cast<int>(nk::version().size()),
-                  nk::version().data());
-
-        nk_layout_row_dynamic(app->ctx, 30, 2);
-        if (nk_button_label(app->ctx, "Increment")) {
-            app->counter++;
-        }
-        if (nk_button_label(app->ctx, "Reset")) {
-            app->counter = 0;
-        }
-
-        nk_layout_row_dynamic(app->ctx, 24, 1);
-        nk_labelf(app->ctx, NK_TEXT_LEFT, "Counter value: %d", app->counter);
-
-        nk_layout_row_dynamic(app->ctx, 25, 1);
-        nk_slider_float(app->ctx, 0.0f, &app->slider_value, 100.0f, 1.0f);
-        nk_labelf(app->ctx, NK_TEXT_LEFT, "Slider: %.1f", static_cast<double>(app->slider_value));
-
-        nk_layout_row_dynamic(app->ctx, 32, 1);
-        if (nk_button_label(app->ctx, "Exit Application")) {
-            nk_end(app->ctx);
-            return SDL_APP_SUCCESS;
-        }
+    if (draw_ui(nk::context_ref(app->ctx), *app)) {
+        return SDL_APP_SUCCESS;
     }
-    nk_end(app->ctx);
 
     // Render frame
     SDL_SetRenderDrawColorFloat(app->renderer, app->background.r, app->background.g,

@@ -9,6 +9,14 @@ neutrino_fetch_doctest()
 add_executable(nuklearpp_unittest
     main.cc
     test_core.cc
+    test_conversions_geometry.cc
+    test_conversions_color.cc
+    test_conversions_string.cc
+    test_flags.cc
+    test_context.cc
+    test_window.cc
+    test_scope_guard.cc
+    test_layout.cc
 )
 
 target_link_libraries(nuklearpp_unittest

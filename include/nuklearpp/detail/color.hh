@@ -1,0 +1,279 @@
+//
+// Created by igor on 01/10/2026.
+//
+
+#pragma once
+
+#include <concepts>
+#include <type_traits>
+#include <limits>
+#include <nuklearpp/nuklear.hh>
+#include <nuklearpp/detail/type_utils.hh>
+
+namespace nk::detail {
+
+    // =========================================================================
+    // Color Concepts
+    // =========================================================================
+
+    template<typename T>
+    concept color_rgba_members_like = requires(const T& t) {
+        { t.r } -> std::convertible_to<float>;
+        { t.g } -> std::convertible_to<float>;
+        { t.b } -> std::convertible_to<float>;
+        { t.a } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_rgb_members_like = requires(const T& t) {
+        { t.r } -> std::convertible_to<float>;
+        { t.g } -> std::convertible_to<float>;
+        { t.b } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_full_rgba_members_like = requires(const T& t) {
+        { t.red } -> std::convertible_to<float>;
+        { t.green } -> std::convertible_to<float>;
+        { t.blue } -> std::convertible_to<float>;
+        { t.alpha } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_full_rgb_members_like = requires(const T& t) {
+        { t.red } -> std::convertible_to<float>;
+        { t.green } -> std::convertible_to<float>;
+        { t.blue } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_rgba_methods_like = requires(const T& t) {
+        { t.r() } -> std::convertible_to<float>;
+        { t.g() } -> std::convertible_to<float>;
+        { t.b() } -> std::convertible_to<float>;
+        { t.a() } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_rgb_methods_like = requires(const T& t) {
+        { t.r() } -> std::convertible_to<float>;
+        { t.g() } -> std::convertible_to<float>;
+        { t.b() } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_full_rgba_methods_like = requires(const T& t) {
+        { t.red() } -> std::convertible_to<float>;
+        { t.green() } -> std::convertible_to<float>;
+        { t.blue() } -> std::convertible_to<float>;
+        { t.alpha() } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_full_rgb_methods_like = requires(const T& t) {
+        { t.red() } -> std::convertible_to<float>;
+        { t.green() } -> std::convertible_to<float>;
+        { t.blue() } -> std::convertible_to<float>;
+    };
+
+    template<typename T>
+    concept color_members_like = color_rgba_members_like<T> ||
+                                color_full_rgba_members_like<T> ||
+                                color_rgb_members_like<T> ||
+                                color_full_rgb_members_like<T>;
+
+    template<typename T>
+    concept color_methods_like = color_rgba_methods_like<T> ||
+                                color_full_rgba_methods_like<T> ||
+                                color_rgb_methods_like<T> ||
+                                color_full_rgb_methods_like<T>;
+
+    template<typename T>
+    concept color_like = color_members_like<T> || color_methods_like<T>;
+
+    // =========================================================================
+    // Component Extraction Helpers
+    // =========================================================================
+
+    template<color_like T>
+    inline constexpr bool color_has_alpha_v =
+        color_rgba_members_like<T> ||
+        color_full_rgba_members_like<T> ||
+        color_rgba_methods_like<T> ||
+        color_full_rgba_methods_like<T>;
+
+    template<color_like T>
+    [[nodiscard]] constexpr decltype(auto) get_color_r(const T& c) noexcept {
+        if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
+            return c.r;
+        } else if constexpr (color_full_rgba_members_like<T> || color_full_rgb_members_like<T>) {
+            return c.red;
+        } else if constexpr (color_rgba_methods_like<T> || color_rgb_methods_like<T>) {
+            return c.r();
+        } else {
+            return c.red();
+        }
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr decltype(auto) get_color_g(const T& c) noexcept {
+        if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
+            return c.g;
+        } else if constexpr (color_full_rgba_members_like<T> || color_full_rgb_members_like<T>) {
+            return c.green;
+        } else if constexpr (color_rgba_methods_like<T> || color_rgb_methods_like<T>) {
+            return c.g();
+        } else {
+            return c.green();
+        }
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr decltype(auto) get_color_b(const T& c) noexcept {
+        if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
+            return c.b;
+        } else if constexpr (color_full_rgba_members_like<T> || color_full_rgb_members_like<T>) {
+            return c.blue;
+        } else if constexpr (color_rgba_methods_like<T> || color_rgb_methods_like<T>) {
+            return c.b();
+        } else {
+            return c.blue();
+        }
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr auto get_color_a(const T& c) noexcept {
+        if constexpr (color_rgba_members_like<T>) {
+            return c.a;
+        } else if constexpr (color_full_rgba_members_like<T>) {
+            return c.alpha;
+        } else if constexpr (color_rgba_methods_like<T>) {
+            return c.a();
+        } else if constexpr (color_full_rgba_methods_like<T>) {
+            return c.alpha();
+        } else {
+            using channel_t = std::remove_cvref_t<decltype(get_color_r(c))>;
+            if constexpr (std::is_floating_point_v<channel_t>) {
+                return static_cast<channel_t>(1.0);
+            } else {
+                return static_cast<channel_t>(255);
+            }
+        }
+    }
+
+    /**
+     * @brief Convert a single channel to a byte.
+     *        Floating channels are normalized (0.0..1.0 -> 0..255, rounded, NaN -> 0);
+     *        integer channels are clamped to 0..255.
+     */
+    template<typename T>
+    [[nodiscard]] constexpr nk_byte color_channel_to_byte(T v) noexcept {
+        if constexpr (std::is_floating_point_v<T>) {
+            const float scaled = cast_to<float>(v) * 255.0f + 0.5f;
+            if (!(scaled > 0.0f)) return 0; // also catches NaN
+            if (scaled >= 255.0f) return 255;
+            return static_cast<nk_byte>(scaled);
+        } else if constexpr (std::is_same_v<T, nk_byte>) {
+            return v;
+        } else {
+            if constexpr (std::is_signed_v<T>) {
+                if (v < 0) return 0;
+            }
+            if constexpr (std::numeric_limits<T>::max() > 255) {
+                if (v > static_cast<T>(255)) return 255;
+            }
+            return static_cast<nk_byte>(v);
+        }
+    }
+
+    // =========================================================================
+    // Converters: to_nk (nk_color: byte) & to_nk_f (nk_colorf: float)
+    // =========================================================================
+
+    /**
+     * @brief Convert any color-like type to Nuklear's byte struct nk_color (0..255)
+     */
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_color to_nk(const T& c) noexcept {
+        if constexpr (std::is_same_v<std::remove_cvref_t<T>, struct nk_color>) {
+            return c;
+        } else {
+            struct nk_color res{};
+            res.r = color_channel_to_byte(get_color_r(c));
+            res.g = color_channel_to_byte(get_color_g(c));
+            res.b = color_channel_to_byte(get_color_b(c));
+            if constexpr (color_has_alpha_v<T>) {
+                res.a = color_channel_to_byte(get_color_a(c));
+            } else {
+                res.a = 255;
+            }
+            return res;
+        }
+    }
+
+    /**
+     * @brief Convert any color-like type to Nuklear's float struct nk_colorf (0.0f..1.0f)
+     */
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_colorf to_nk_f(const T& c) noexcept {
+        if constexpr (std::is_same_v<std::remove_cvref_t<T>, struct nk_colorf>) {
+            return c;
+        } else {
+            using channel_t = std::remove_cvref_t<decltype(get_color_r(c))>;
+            constexpr bool is_float = std::is_floating_point_v<channel_t>;
+
+            struct nk_colorf res{};
+            if constexpr (is_float) {
+                res.r = cast_to<float>(get_color_r(c));
+                res.g = cast_to<float>(get_color_g(c));
+                res.b = cast_to<float>(get_color_b(c));
+                if constexpr (color_has_alpha_v<T>) {
+                    res.a = cast_to<float>(get_color_a(c));
+                } else {
+                    res.a = 1.0f;
+                }
+            } else {
+                // Integer channels are clamped to 0..255 first, matching to_nk
+                res.r = static_cast<float>(color_channel_to_byte(get_color_r(c))) / 255.0f;
+                res.g = static_cast<float>(color_channel_to_byte(get_color_g(c))) / 255.0f;
+                res.b = static_cast<float>(color_channel_to_byte(get_color_b(c))) / 255.0f;
+                if constexpr (color_has_alpha_v<T>) {
+                    res.a = static_cast<float>(color_channel_to_byte(get_color_a(c))) / 255.0f;
+                } else {
+                    res.a = 1.0f;
+                }
+            }
+            return res;
+        }
+    }
+
+    // =========================================================================
+    // Explicit Named Aliases
+    // =========================================================================
+
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_color to_nk_color(const T& c) noexcept {
+        return to_nk(c);
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_color to_nk_i(const T& c) noexcept {
+        return to_nk(c);
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_color to_nk_color_i(const T& c) noexcept {
+        return to_nk(c);
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_colorf to_nk_colorf(const T& c) noexcept {
+        return to_nk_f(c);
+    }
+
+    template<color_like T>
+    [[nodiscard]] constexpr struct nk_colorf to_nk_color_f(const T& c) noexcept {
+        return to_nk_f(c);
+    }
+
+} // namespace nk::detail

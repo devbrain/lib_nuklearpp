@@ -42,8 +42,10 @@ neutrino_define_library_options(nuklearpp)
 neutrino_is_top_level(_nuklearpp_is_top_level)
 if (_nuklearpp_is_top_level)
     option(NEUTRINO_NUKLEARPP_BUILD_EXAMPLES "Build example applications" ON)
+    option(NEUTRINO_NUKLEARPP_BUILD_TESTS "Build tests" ON)
 else ()
     option(NEUTRINO_NUKLEARPP_BUILD_EXAMPLES "Build example applications" OFF)
+    option(NEUTRINO_NUKLEARPP_BUILD_TESTS "Build tests" OFF)
 endif ()
 
 # Backend options - nuklearpp is independent of SDL3, SDL3 backend is optional
@@ -82,8 +84,9 @@ endif ()
 FetchContent_Declare(
     nuklear
     GIT_REPOSITORY https://github.com/Immediate-Mode-UI/Nuklear.git
-    GIT_TAG master
+    GIT_TAG v4.13.3
     GIT_SHALLOW TRUE
+    PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_nuklear_utf.cmake
 )
 FetchContent_MakeAvailable(nuklear)
 

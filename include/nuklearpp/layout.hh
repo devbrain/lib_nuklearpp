@@ -1,0 +1,716 @@
+//
+// Created by igor on 03/10/2026.
+//
+
+#pragma once
+
+#include <array>
+#include <concepts>
+#include <cstddef>
+#include <limits>
+#include <span>
+
+#include <failsafe/enforce.hh>
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/flags.hh>
+#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/detail/scope_guard.hh>
+#include <nuklearpp/detail/string.hh>
+
+namespace nk {
+    namespace detail {
+        // =====================================================================
+        // Runtime layout checks. They read Nuklear's public panel state
+        // (ctx->current->layout) and are kept as predicates so they can be tested
+        // without triggering the asserts that use them.
+        // =====================================================================
+
+        /// Tolerance for float rounding when summing dynamic row ratios
+        inline constexpr float ratio_epsilon = 1e-4f;
+
+        /// Layout state of the panel being built (window, group, popup...), or nullptr outside any panel
+        [[nodiscard]] inline const nk_panel* current_panel(const nk_context* ctx) noexcept {
+            return (ctx != nullptr && ctx->current != nullptr) ? ctx->current->layout : nullptr;
+        }
+
+        /// True inside an nk::row with a column count (Nuklear's begin/push/end row), where nk::width applies
+        [[nodiscard]] inline bool in_builder_row(const nk_context* ctx) noexcept {
+            const nk_panel* panel = current_panel(ctx);
+            return panel != nullptr &&
+                   (panel->row.type == NK_LAYOUT_DYNAMIC_ROW || panel->row.type == NK_LAYOUT_STATIC_ROW);
+        }
+
+        /// False if pushing `value` into the current dynamic row would exceed the row (beyond rounding).
+        /// Values <= 0 mean "the rest of the row" and always fit; static rows have no such limit.
+        [[nodiscard]] inline bool width_fits(const nk_context* ctx, float value) noexcept {
+            const nk_panel* panel = current_panel(ctx);
+            if (panel == nullptr || panel->row.type != NK_LAYOUT_DYNAMIC_ROW || value <= 0.0f) {
+                return true;
+            }
+            return value + panel->row.filled <= 1.0f + ratio_epsilon;
+        }
+
+        /// True if the widgets placed since the row started at `start_y` no longer fit on one line:
+        /// a static row wrapped to a new line, or a dynamic row's widths add up to more than the row
+        [[nodiscard]] inline bool row_overflowed(const nk_context* ctx, float start_y) noexcept {
+            const nk_panel* panel = current_panel(ctx);
+            if (panel == nullptr) {
+                return false;
+            }
+            const bool wrapped = panel->at_y > start_y || panel->at_y < start_y;
+            const bool overfilled = panel->row.type == NK_LAYOUT_DYNAMIC_ROW &&
+                                    panel->row.filled > 1.0f + ratio_epsilon;
+            return wrapped || overfilled;
+        }
+
+        /// Width the current panel gives the widgets of a row with `columns` columns: the panel width minus the
+        /// spacing between columns. Mirrors Nuklear's nk_layout_row_calculate_usable_space, which isn't public API.
+        [[nodiscard]] inline float usable_row_width(const nk_context* ctx, int columns) noexcept {
+            const nk_panel* panel = current_panel(ctx);
+            if (panel == nullptr) {
+                return 0.0f;
+            }
+            const int gaps = columns > 1 ? columns - 1 : 0;
+            return panel->bounds.w - static_cast <float>(gaps) * ctx->style.window.spacing.x;
+        }
+
+        /// True inside an nk::space (Nuklear's layout space in pixel mode), where nk::at applies
+        [[nodiscard]] inline bool in_space(const nk_context* ctx) noexcept {
+            const nk_panel* panel = current_panel(ctx);
+            return panel != nullptr && panel->row.type == NK_LAYOUT_STATIC_FREE;
+        }
+
+        /// Ends the current row. Begin/push rows end with nk_layout_row_end. Template rows have no end in Nuklear
+        /// and would keep repeating, so their column widths are zeroed instead: as after nk_layout_row_end,
+        /// widgets placed without a new layout call get zero width.
+        inline void end_row(nk_context* ctx) {
+            nk_panel* panel = (ctx != nullptr && ctx->current != nullptr) ? ctx->current->layout : nullptr;
+            if (panel != nullptr && panel->row.type == NK_LAYOUT_TEMPLATE) {
+                for (int i = 0; i < panel->row.columns; ++i) {
+                    panel->row.templates[i] = 0.0f;
+                }
+            } else {
+                nk_layout_row_end(ctx);
+            }
+        }
+    }
+
+    /**
+     * @brief A width for nk::row column lists and nk::width blocks.
+     *
+     * - nk::px(w)       w pixels
+     * - nk::ratio(r)    the fraction r (0 < r <= 1) of the row's usable width
+     * - nk::fill        the space that is left. In a column list, fill columns share it equally;
+     *                   in nk::width, the widget takes the rest of the row.
+     * - nk::fill(min)   column lists only: fill, but at least `min` pixels (min > 1). Nuklear's rule: when the
+     *                   equal share is less than the largest minimum, every fill(min) column gets exactly its
+     *                   minimum and plain fill columns share what is left, possibly nothing.
+     */
+    struct column_width {
+        enum class unit : unsigned char {
+            px,
+            ratio,
+            fill
+        };
+
+        unit kind;
+        float value; ///< pixels for px, the fraction for ratio, the minimum in pixels for fill (0 = none)
+    };
+
+    [[nodiscard]] constexpr column_width px(float pixels) noexcept {
+        return {column_width::unit::px, pixels};
+    }
+
+    [[nodiscard]] constexpr column_width ratio(float fraction) noexcept {
+        return {column_width::unit::ratio, fraction};
+    }
+
+    /// Type of nk::fill: a width by itself (`nk::fill`), or called with a minimum (`nk::fill(80)`)
+    struct fill_width {
+        constexpr operator column_width() const noexcept {
+            return {column_width::unit::fill, 0.0f};
+        }
+
+        [[nodiscard]] constexpr column_width operator()(float min_pixels) const noexcept {
+            return {column_width::unit::fill, min_pixels};
+        }
+    };
+
+    inline constexpr fill_width fill{};
+
+    namespace detail {
+        template<typename T>
+        concept column_width_like = std::convertible_to <const T&, column_width>;
+    }
+
+    /**
+     * @brief One line of widgets: the row's layout starts on construction and ends on destruction.
+     *
+     * - row(ctx, columns)                      equal columns that share the row, automatic height
+     * - row(ctx, height, columns)              equal columns that share the row; height 0 = automatic
+     * - row(ctx, height, columns, item_width)  equal columns of item_width pixels
+     * - row(ctx, column...)                    one column per nk::px / nk::ratio / nk::fill, automatic height
+     * - row(ctx, height, column...)            one column per nk::px / nk::ratio / nk::fill
+     *
+     * The column list is for rows that mix widths, like a fill column between fixed ones:
+     * @code
+     * nk_row(ctx, 25, nk::px(80), nk::fill, nk::px(50)) { label; slider; value; }
+     * @endcode
+     * It sets every column's width, so nk::width can't be used in it; in rows with a column count,
+     * nk::width changes the width of the widgets inside it.
+     *
+     * A row never wraps: place as many widgets as it has columns (Nuklear also sizes the gaps between columns
+     * from that count). Widgets placed after the row ends, without a new layout call, get zero width.
+     * Rows don't nest inside one panel; nest them through groups.
+     */
+    class [[nodiscard]] row : public detail::scope_guard <detail::end_rule::always, detail::end_row> {
+        public:
+            row(context_ref ctx, int num_columns)
+                : scope_guard(ctx,
+                              init_nk_dynamic(ctx, 0, num_columns)
+                  ),
+                  m_start_y(detail::current_panel(ctx)->at_y) {
+            }
+
+            row(context_ref ctx, float item_height, int num_columns)
+                : scope_guard(ctx,
+                              init_nk_dynamic(ctx, item_height, num_columns)
+                  ),
+                  m_start_y(detail::current_panel(ctx)->at_y) {
+            }
+
+            row(context_ref ctx, float item_height, int num_columns, float item_width)
+                : scope_guard(ctx,
+                              init_nk_static(ctx, item_height, num_columns, item_width)
+                  ),
+                  m_start_y(detail::current_panel(ctx)->at_y) {
+            }
+
+            template<detail::column_width_like... Columns>
+                requires (sizeof...(Columns) > 0)
+            row(context_ref ctx, const Columns&... columns)
+                : row(ctx, 0.0f, columns...) {
+            }
+
+            template<detail::column_width_like... Columns>
+                requires (sizeof...(Columns) > 0)
+            row(context_ref ctx, float item_height, const Columns&... columns)
+                : scope_guard(ctx,
+                              init_nk_template(ctx,
+                                               item_height,
+                                               std::array <column_width, sizeof...(Columns)>{
+                                                   static_cast <column_width>(columns)...
+                                               })
+                  ),
+                  m_start_y(detail::current_panel(ctx)->at_y) {
+                static_assert(sizeof...(Columns) <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS,
+                              "nk::row: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
+            }
+
+            ~row() {
+                DEBUG_ENFORCE(!detail::row_overflowed(context(), m_start_y) &&
+                    "nk::row: more widgets (or wider ones) than fit in one row; check the columns and nk::width values");
+            }
+
+        private:
+            static bool init_nk_dynamic(context_ref ctx, float height, int columns) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::row must be used inside a window or group");
+                DEBUG_ENFORCE(columns > 0 && "nk::row: columns must be positive");
+                DEBUG_ENFORCE(height >= 0 && "nk::row: height must be >= 0 (0 = automatic)");
+                nk_layout_row_begin(ctx.native(), NK_DYNAMIC, height, columns);
+                nk_layout_row_push(ctx.native(), 1.0f / static_cast <float>(columns));
+                return true;
+            }
+
+            static bool init_nk_static(context_ref ctx, float height, int columns, float item_width) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::row must be used inside a window or group");
+                DEBUG_ENFORCE(columns > 0 && "nk::row: columns must be positive");
+                DEBUG_ENFORCE(height > 0 && "nk::row: height of a static row must be positive");
+                DEBUG_ENFORCE(item_width > 0 && "nk::row: item_width must be positive");
+                nk_layout_row_begin(ctx.native(), NK_STATIC, height, columns);
+                nk_layout_row_push(ctx.native(), item_width);
+                return true;
+            }
+
+            /// Column lists become a Nuklear template row: px is a static column, fill a dynamic one, fill(min)
+            /// a variable one, and ratio a static column of that fraction of the usable width
+            static bool init_nk_template(context_ref ctx, float height, std::span <const column_width> columns) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::row must be used inside a window or group");
+                DEBUG_ENFORCE(height >= 0 && "nk::row: height must be >= 0 (0 = automatic)");
+
+                const float usable = detail::usable_row_width(ctx, static_cast <int>(columns.size()));
+                float ratio_sum = 0.0f;
+                nk_layout_row_template_begin(ctx.native(), height);
+                for (const column_width& column : columns) {
+                    switch (column.kind) {
+                        case column_width::unit::px:
+                            DEBUG_ENFORCE(column.value > 0 && "nk::row: nk::px widths must be positive");
+                            nk_layout_row_template_push_static(ctx.native(), column.value);
+                            break;
+                        case column_width::unit::ratio:
+                            DEBUG_ENFORCE(column.value > 0 && column.value <= 1 && "nk::row: nk::ratio must be in (0, 1]");
+                            ratio_sum += column.value;
+                            nk_layout_row_template_push_static(ctx.native(), usable > 0.0f ? column.value * usable : 0.0f);
+                            break;
+                        case column_width::unit::fill:
+                            DEBUG_ENFORCE(column.value >= 0 && "nk::row: nk::fill minimum must not be negative");
+                            DEBUG_ENFORCE((column.value <= 0 || column.value > 1) &&
+                                "nk::row: nk::fill minimum must be > 1 pixel (Nuklear treats smaller ones as plain fill)");
+                            if (column.value > 0) {
+                                nk_layout_row_template_push_variable(ctx.native(), column.value);
+                            } else {
+                                nk_layout_row_template_push_dynamic(ctx.native());
+                            }
+                            break;
+                    }
+                }
+                DEBUG_ENFORCE(ratio_sum <= 1.0f + detail::ratio_epsilon && "nk::row: nk::ratio columns add up to more than 1");
+                nk_layout_row_template_end(ctx.native());
+                return true;
+            }
+
+            float m_start_y;
+    };
+
+    /**
+     * @brief Width block: gives the widgets placed inside it a different width, then restores the previous one.
+     *
+     * Only valid inside an nk::row with a column count (a column list already sets every width).
+     * `value` is nk::px, nk::ratio of the row's usable width, or nk::fill for the rest of the row.
+     * A px width wider than the rest of a row with shared columns takes the rest; that can happen when the panel
+     * is narrow, so it isn't treated as an error. Blocks nest; each restores the width that was active before it.
+     */
+    class [[nodiscard]] width {
+        public:
+            width(context_ref ctx, column_width value)
+                : m_ctx(ctx),
+                  m_saved_width(begin_width(ctx, value)) {
+            }
+
+            ~width() {
+                nk_layout_row_push(m_ctx.native(), m_saved_width);
+            }
+
+            width(const width&) = delete;
+            width& operator =(const width&) = delete;
+
+        private:
+            /// Validates, pushes `value` and returns the width to restore
+            static float begin_width(context_ref ctx, column_width value) {
+                DEBUG_ENFORCE(detail::in_builder_row(ctx) &&
+                    "nk::width must be used inside an nk::row with a column count (a column list already sets every width)");
+                DEBUG_ENFORCE(!(value.kind == column_width::unit::fill && value.value > 0) &&
+                    "nk::width: nk::fill(min) is only for nk::row column lists; use nk::fill");
+
+                const nk_panel* panel = detail::current_panel(ctx);
+                const float saved = panel->row.item_width;
+                nk_layout_row_push(ctx.native(), panel->row.type == NK_LAYOUT_DYNAMIC_ROW
+                                                     ? to_dynamic_row(ctx, value)
+                                                     : to_static_row(ctx, value));
+                return saved;
+            }
+
+            /// The ratio to push in a dynamic row; 0 means the rest of the row
+            static float to_dynamic_row(context_ref ctx, column_width value) {
+                const nk_panel* panel = detail::current_panel(ctx);
+                float pushed = 0.0f;
+                switch (value.kind) {
+                    case column_width::unit::ratio:
+                        DEBUG_ENFORCE(value.value > 0 && value.value <= 1 && "nk::width: nk::ratio must be in (0, 1]");
+                        DEBUG_ENFORCE(detail::width_fits(ctx, value.value) &&
+                            "nk::width: the value does not fit in the rest of the row");
+                        pushed = value.value;
+                        break;
+                    case column_width::unit::px: {
+                        DEBUG_ENFORCE(value.value > 0 && "nk::width: nk::px widths must be positive");
+                        const float usable = detail::usable_row_width(ctx, panel->row.columns);
+                        pushed = usable > 0.0f ? value.value / usable : 0.0f;
+                        break;
+                    }
+                    case column_width::unit::fill:
+                        break;
+                }
+                // Nuklear silently ignores a push that exceeds the row, with no rounding tolerance;
+                // a value within rounding of the remaining space (or a px value wider than it) takes the rest
+                if (pushed > 0.0f && pushed + panel->row.filled > 1.0f) {
+                    pushed = 0.0f;
+                }
+                return pushed;
+            }
+
+            /// The pixel width to push in a static row
+            static float to_static_row(context_ref ctx, column_width value) {
+                const nk_panel* panel = detail::current_panel(ctx);
+                const float usable = detail::usable_row_width(ctx, panel->row.columns);
+                switch (value.kind) {
+                    case column_width::unit::px:
+                        DEBUG_ENFORCE(value.value > 0 && "nk::width: nk::px widths must be positive");
+                        return value.value;
+                    case column_width::unit::ratio:
+                        DEBUG_ENFORCE(value.value > 0 && value.value <= 1 && "nk::width: nk::ratio must be in (0, 1]");
+                        return usable > 0.0f ? value.value * usable : 0.0f;
+                    case column_width::unit::fill:
+                        return usable > panel->row.item_offset ? usable - panel->row.item_offset : 0.0f;
+                }
+                return 0.0f;
+            }
+
+            context_ref m_ctx;
+            float m_saved_width;
+    };
+
+    /**
+     * @brief Leaves `cells` cells of the current row empty.
+     *
+     * A skipped cell is an invisible widget: it takes the next column (or the current nk::width) and counts
+     * toward the row's columns. Right-aligning: `nk_row(ctx, 25, nk::fill, nk::px(80)) { nk::spacing(ctx); button; }`;
+     * a 20 px gap: `nk_width(ctx, nk::px(20)) nk::spacing(ctx);`
+     */
+    inline void spacing(context_ref ctx, int cells = 1) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::spacing must be used inside a window or group");
+        DEBUG_ENFORCE(cells > 0 && "nk::spacing: cells must be positive");
+        // nk_spacer takes exactly one cell; nk_spacing has its own wrap-around logic, which one-line rows don't need
+        for (int i = 0; i < cells; ++i) {
+            nk_spacer(ctx.native());
+        }
+    }
+
+    /**
+     * @brief The bounds the next widget will get, without taking its cell (nk_widget_bounds).
+     *
+     * Rounded down to whole pixels, as Nuklear does when it places the widget, so the result equals the widget's
+     * bounds exactly (nk_widget_bounds alone returns the unrounded value). Useful for custom drawing or placing
+     * a popup next to the widget.
+     */
+    [[nodiscard]] inline struct nk_rect next_widget_bounds(context_ref ctx) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::next_widget_bounds must be used inside a window or group");
+        const struct nk_rect bounds = nk_widget_bounds(ctx.native());
+        const auto whole = [](float v) { return static_cast <float>(static_cast <int>(v)); };
+        return nk_rect(whole(bounds.x), whole(bounds.y), whole(bounds.w), whole(bounds.h));
+    }
+
+    /**
+     * @brief Minimum row height block: rows with automatic height that start inside it are at least `height` tall.
+     *
+     * Rows with an explicit height ignore it. At the end the previous minimum is restored (Nuklear's own reset
+     * goes back to the font-based default instead). It applies to the current panel only; a group opened inside
+     * starts with the default. Nuklear itself resets the minimum when a tree node is pushed and when the font
+     * changes, so rows after those, inside the block, get the default.
+     */
+    class [[nodiscard]] min_row_height {
+        public:
+            min_row_height(context_ref ctx, float height)
+                : m_ctx(ctx),
+                  m_saved_height(begin_min_height(ctx, height)) {
+            }
+
+            ~min_row_height() {
+                nk_layout_set_min_row_height(m_ctx.native(), m_saved_height);
+            }
+
+            min_row_height(const min_row_height&) = delete;
+            min_row_height& operator =(const min_row_height&) = delete;
+
+        private:
+            /// Validates, sets `height` and returns the minimum to restore
+            static float begin_min_height(context_ref ctx, float height) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::min_row_height must be used inside a window or group");
+                DEBUG_ENFORCE(height > 0 && "nk::min_row_height: height must be positive");
+                const float saved = detail::current_panel(ctx)->row.min_height;
+                nk_layout_set_min_row_height(ctx.native(), height);
+                return saved;
+            }
+
+            context_ref m_ctx;
+            float m_saved_height;
+    };
+
+    /**
+     * @brief Layout space: one line of the panel, as wide as the panel and `height` pixels tall, where each
+     * widget is placed at its own rectangle with nk::at.
+     *
+     * @code
+     * nk_space(ctx, 200) {
+     *     nk_at(ctx, nk_rect(10, 10, 100, 30)) nk_button_label(ctx, "A");
+     *     nk_at(ctx, node.bounds) { nk_group(ctx, node.name, nk::group_flags::border) { ... } }
+     * }
+     * @endcode
+     *
+     * - Widgets may overlap. They are drawn in call order (later ones on top), and each one gets the input
+     *   in its own bounds, so a click where two overlap reaches both.
+     * - `height` only decides how far the parent moves down: widgets below it overlap the following rows.
+     *   Widgets beyond the right edge widen the panel's content, so a horizontal scrollbar appears.
+     * - Rows don't nest inside a space (one panel has one layout); nest them through a group placed with nk::at.
+     *
+     * To use bounds() or the coordinate conversions, declare the scope instead of using the macro:
+     * `nk::space s(ctx, 200);`. They stay valid inside groups nested in the space.
+     */
+    class [[nodiscard]] space : public detail::scope_guard <detail::end_rule::always, nk_layout_space_end> {
+        public:
+            space(context_ref ctx, float height)
+                : scope_guard(ctx,
+                              init_nk_space(ctx, height)
+                  ),
+                  m_origin(nk_layout_space_to_screen(ctx.native(), nk_vec2(0.0f, 0.0f))),
+                  m_width(detail::current_panel(ctx)->bounds.w),
+                  m_height(height) {
+            }
+
+            /// The space in screen coordinates (Nuklear's nk_layout_space_bounds reports the panel's top instead
+            /// of the space's, and adds the row spacing to the height)
+            [[nodiscard]] struct nk_rect bounds() const noexcept {
+                return nk_rect(m_origin.x, m_origin.y, m_width, m_height);
+            }
+
+            /// Space coordinates (origin at the space's top-left corner) to screen coordinates
+            template<detail::vector2_like Point>
+                requires (!detail::rect_like <Point>)
+            [[nodiscard]] struct nk_vec2 to_screen(const Point& local) const noexcept {
+                const struct nk_vec2 p = detail::to_nk_vec2(local);
+                return nk_vec2(p.x + m_origin.x, p.y + m_origin.y);
+            }
+
+            template<detail::rect_like Rect>
+            [[nodiscard]] struct nk_rect to_screen(const Rect& local) const noexcept {
+                const struct nk_rect r = detail::to_nk_rect(local);
+                return nk_rect(r.x + m_origin.x, r.y + m_origin.y, r.w, r.h);
+            }
+
+            /// Screen coordinates (e.g. the mouse position) to space coordinates
+            template<detail::vector2_like Point>
+                requires (!detail::rect_like <Point>)
+            [[nodiscard]] struct nk_vec2 to_local(const Point& screen) const noexcept {
+                const struct nk_vec2 p = detail::to_nk_vec2(screen);
+                return nk_vec2(p.x - m_origin.x, p.y - m_origin.y);
+            }
+
+            template<detail::rect_like Rect>
+            [[nodiscard]] struct nk_rect to_local(const Rect& screen) const noexcept {
+                const struct nk_rect r = detail::to_nk_rect(screen);
+                return nk_rect(r.x - m_origin.x, r.y - m_origin.y, r.w, r.h);
+            }
+
+        private:
+            /// Always pixel mode (ratio mode measures heights including the row spacing, and doesn't grow the
+            /// scrollable area) with no widget limit (Nuklear starts a second space below the first one after
+            /// `widget_count` widgets)
+            static bool init_nk_space(context_ref ctx, float height) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::space must be used inside a window or group");
+                DEBUG_ENFORCE(height > 0 && "nk::space: height must be positive");
+                nk_layout_space_begin(ctx.native(), NK_STATIC, height, std::numeric_limits <int>::max());
+                return true;
+            }
+
+            struct nk_vec2 m_origin;
+            float m_width;
+            float m_height;
+    };
+
+    /**
+     * @brief Placement of one widget inside an nk::space: `rect` is in pixels, relative to the space's top-left
+     * corner.
+     *
+     * Nuklear keeps a placement for every following widget; nk::at ends it at the end of the block, so a widget
+     * placed without nk::at gets zero size instead of silently landing on top of the previous one. A group counts
+     * as one widget, so `nk_at(ctx, r) { nk_group(...) { ... } }` places a whole panel.
+     */
+    class [[nodiscard]] at {
+        public:
+            template<detail::rect_like Rect>
+            at(context_ref ctx, const Rect& rect)
+                : m_ctx(ctx),
+                  m_start_index(begin_at(ctx, detail::to_nk_rect(rect))) {
+            }
+
+            ~at() {
+                DEBUG_ENFORCE(detail::current_panel(m_ctx)->row.index - m_start_index <= 1 &&
+                    "nk::at places one widget; give each widget its own nk::at (or put them in a group)");
+                nk_layout_space_push(m_ctx.native(), nk_rect(0.0f, 0.0f, 0.0f, 0.0f));
+            }
+
+            at(const at&) = delete;
+            at& operator =(const at&) = delete;
+
+        private:
+            /// Validates, pushes `rect` and returns the widget count so far, to check that one widget used it
+            static int begin_at(context_ref ctx, struct nk_rect rect) {
+                DEBUG_ENFORCE(detail::in_space(ctx) && "nk::at must be used inside nk::space");
+                DEBUG_ENFORCE(rect.w >= 0 && rect.h >= 0 && "nk::at: width and height must not be negative");
+                nk_layout_space_push(ctx.native(), rect);
+                return detail::current_panel(ctx)->row.index;
+            }
+
+            context_ref m_ctx;
+            int m_start_index;
+    };
+
+    /**
+     * @brief Group flags: the subset of Nuklear's nk_panel_flags that is meaningful for a group.
+     *
+     * Omitted on purpose:
+     * - movable, scalable, background, scale_left: a group's bounds come from its cell in the parent row.
+     *   movable also disables the skip-when-clipped check, so the group would be built even when off-screen.
+     * - closable, minimizable: a group's flags are rebuilt from the arguments every frame, so a click
+     *   would only last one frame.
+     */
+    enum class group_flags : nk_flags {
+        border = NK_WINDOW_BORDER, ///< Draws a border around the group
+        title = NK_WINDOW_TITLE, ///< Shows the title in a header
+        no_scrollbar = NK_WINDOW_NO_SCROLLBAR, ///< Removes the scrollbar
+        scroll_auto_hide = NK_WINDOW_SCROLL_AUTO_HIDE, ///< Hides the scrollbar after a period of inactivity
+        no_input = NK_WINDOW_NO_INPUT ///< Ignores input (mouse, keyboard) for the group
+    };
+
+    NK_DECLARE_FLAGS(group_flags);
+
+    /**
+     * @brief Group scope: a panel inside the current panel, the only way to nest layouts.
+     *
+     * nk_group_*begin on construction; nk_group_end on destruction, only if the group opened. Use it through
+     * the nk_group macro, or test the scope before adding widgets:
+     * @code
+     * nk_row(ctx, 200, 2) {
+     *     nk_group(ctx, "sidebar", nk::group_flags::border) { ... }
+     *     nk_group(ctx, log_scroll) { ... }
+     * }
+     * @endcode
+     *
+     * - A group is one widget of the parent row: it takes the row's next cell and gets that cell's size.
+     *   The cell is taken even when the group is scrolled or clipped out of view and its body is skipped.
+     * - Its height is the row's height, so put it in a row with an explicit height: in an automatic-height
+     *   row it is one text line tall.
+     * - Inside, the group has its own rows, scrollbar and clipping. Window queries still describe the
+     *   enclosing window, and a read-only window makes its groups read-only.
+     * - Plain and titled groups keep their scroll position in the enclosing window, keyed by `name`: the
+     *   name must be stable across frames and unique within the whole window, nested groups included.
+     *   The titled form separates that name from a displayed title that may change every frame.
+     * - Scrolled groups keep their scroll position in the caller's nk_scroll instead: Nuklear reads it at
+     *   begin and writes it back while the group is open, so it must persist across frames (member,
+     *   static...). Setting it between frames scrolls the group. The title is display-only, shown with
+     *   group_flags::title, and needs not be unique.
+     */
+    class [[nodiscard]] group : public detail::scope_guard <detail::end_rule::if_open, nk_group_end> {
+        public:
+            /// Plain group: `name` identifies its scroll state within the window
+            template<detail::text_like Name>
+            group(context_ref ctx, const Name& name, flags <group_flags> gflags = {})
+                : scope_guard(ctx,
+                              begin_plain(ctx,
+                                          detail::to_null_terminated(name).c_str(),
+                                          gflags)) {
+            }
+
+            /// Titled group: stable `name` for the scroll state, `title` shown with group_flags::title
+            template<detail::text_like Name, detail::text_like Title>
+            group(context_ref ctx, const Name& name, const Title& title, flags <group_flags> gflags = {})
+                : scope_guard(ctx,
+                              begin_titled(ctx,
+                                           detail::to_null_terminated(name).c_str(),
+                                           detail::to_null_terminated(title).c_str(),
+                                           gflags)) {
+            }
+
+            /// Scrolled group: the scroll position lives in `scroll`, which must persist across frames
+            template<detail::text_like Title>
+            group(context_ref ctx, nk_scroll& scroll, const Title& title, flags <group_flags> gflags = {})
+                : scope_guard(ctx,
+                              begin_scrolled(ctx,
+                                             scroll,
+                                             detail::to_null_terminated(title).c_str(),
+                                             gflags)) {
+            }
+
+            /// Nuklear keeps pointers to the offsets until the group ends; a temporary would dangle
+            template<detail::text_like Title>
+            group(context_ref ctx, nk_scroll&& scroll, const Title& title, flags <group_flags> gflags = {}) = delete;
+
+            /// Scrolled group without a header; group_flags::title is not allowed (it would draw an empty one)
+            group(context_ref ctx, nk_scroll& scroll, flags <group_flags> gflags = {})
+                : scope_guard(ctx,
+                              begin_untitled(ctx, scroll, gflags)) {
+            }
+
+            group(context_ref ctx, nk_scroll&& scroll, flags <group_flags> gflags = {}) = delete;
+
+        private:
+            static bool begin_plain(context_ref ctx, const char* name, flags <group_flags> gflags) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::group must be used inside a window or group");
+                DEBUG_ENFORCE(*name != '\0' && "nk::group: name must not be empty (it identifies the group's scroll state)");
+                return is_open(nk_group_begin(ctx.native(), name, detail::to_nk(gflags)));
+            }
+
+            static bool begin_titled(context_ref ctx, const char* name, const char* title, flags <group_flags> gflags) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::group must be used inside a window or group");
+                DEBUG_ENFORCE(*name != '\0' && "nk::group: name must not be empty (it identifies the group's scroll state)");
+                return is_open(nk_group_begin_titled(ctx.native(), name, title, detail::to_nk(gflags)));
+            }
+
+            static bool begin_scrolled(context_ref ctx, nk_scroll& scroll, const char* title,
+                                       flags <group_flags> gflags) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::group must be used inside a window or group");
+                return is_open(nk_group_scrolled_begin(ctx.native(), &scroll, title, detail::to_nk(gflags)));
+            }
+
+            static bool begin_untitled(context_ref ctx, nk_scroll& scroll, flags <group_flags> gflags) {
+                DEBUG_ENFORCE(!gflags.has(group_flags::title) &&
+                              "nk::group: group_flags::title needs a title; use group(ctx, scroll, title, flags)");
+                return begin_scrolled(ctx, scroll, "", gflags);
+            }
+
+            /// Only 1 means open: 0 = clipped, NK_WINDOW_CLOSED / NK_WINDOW_MINIMIZED = already ended by Nuklear
+            static bool is_open(nk_bool rc) noexcept {
+                return rc == 1;
+            }
+    };
+}
+
+#define NUKLEARPP_CONCAT_IMPL(a, b) a##b
+#define NUKLEARPP_CONCAT(a, b) NUKLEARPP_CONCAT_IMPL(a, b)
+
+/**
+ * @brief `nk_row(ctx, ...) { widgets }`: the row ends at the closing brace (also works with a single statement).
+ *
+ * Arguments are those of nk::row, including a column list: `nk_row(ctx, 25, nk::px(80), nk::fill) { ... }`. Two nk_row on the same source line can't be nested.
+ */
+#define nk_row(...) \
+    if (::nk::row NUKLEARPP_CONCAT(nk_row_, __LINE__)(__VA_ARGS__); false) {} else
+
+/**
+ * @brief `nk_width(ctx, value) { widgets }`: widgets inside get `value` as their width (see nk::width).
+ *
+ * Also works with a single statement: `nk_width(ctx, nk::px(80)) nk_label(...);`
+ * Two nk_width on the same source line can't be nested.
+ */
+#define nk_width(...) \
+    if (::nk::width NUKLEARPP_CONCAT(nk_width_, __LINE__)(__VA_ARGS__); false) {} else
+
+/**
+ * @brief `nk_min_row_height(ctx, height) { rows }`: rows with automatic height inside are at least `height` tall
+ * (see nk::min_row_height). Two nk_min_row_height on the same source line can't be nested.
+ */
+#define nk_min_row_height(...) \
+    if (::nk::min_row_height NUKLEARPP_CONCAT(nk_min_row_height_, __LINE__)(__VA_ARGS__); false) {} else
+
+/**
+ * @brief `nk_space(ctx, height) { nk_at(...) widget; ... }`: a layout space that ends at the closing brace
+ * (see nk::space). Two nk_space on the same source line can't be nested.
+ */
+#define nk_space(...) \
+    if (::nk::space NUKLEARPP_CONCAT(nk_space_, __LINE__)(__VA_ARGS__); false) {} else
+
+/**
+ * @brief `nk_at(ctx, rect) widget;` or `nk_at(ctx, rect) { one widget }`: places one widget inside an nk_space
+ * (see nk::at). Two nk_at on the same source line can't be nested.
+ */
+#define nk_at(...) \
+    if (::nk::at NUKLEARPP_CONCAT(nk_at_, __LINE__)(__VA_ARGS__); false) {} else
+
+/**
+ * @brief `nk_group(ctx, ...) { widgets }`: the body runs only if the group opened (see nk::group).
+ *
+ * Arguments are those of nk::group. The body sits in the else branch of a hidden `if (...; !open) {} else`,
+ * so an `else` written after the block is a compile error instead of silently binding to the hidden if.
+ * Two nk_group on the same source line can't be nested.
+ */
+#define nk_group(...) \
+    if (::nk::group NUKLEARPP_CONCAT(nk_group_, __LINE__)(__VA_ARGS__); !NUKLEARPP_CONCAT(nk_group_, __LINE__)) {} else
