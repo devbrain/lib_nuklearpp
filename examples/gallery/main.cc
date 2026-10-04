@@ -9,6 +9,7 @@
  *   nk::custom_widget), linked by dragging from an output connector to an input; right-click for the menu,
  *   middle-drag to pan.
  *
+ * Overview's Window section also picks one of style.c's themes (nk::set_theme) for all windows.
  * Canvas, Calculator and Node Editor close with their close button; Overview's Window section reopens them.
  */
 
@@ -157,6 +158,7 @@ namespace {
 
         node_editor_state node_editor;
         calculator_state calculator;
+        nk::theme theme{nk::theme::standard};
         bool show_canvas{true};
         bool show_calculator{true};
         bool show_node_editor{true};
@@ -396,6 +398,21 @@ namespace {
                 nk::checkbox(ctx, app.show_canvas, "Canvas");
                 nk::checkbox(ctx, app.show_calculator, "Calculator");
                 nk::checkbox(ctx, app.show_node_editor, "Node Editor");
+            }
+            // style.c's themes, for every window (a theme rebuilds the whole style, so no overrides are active here)
+            nk_row(ctx, 25, nk::px(60), nk::fill) {
+                nk::label(ctx, "Theme:");
+                using nk::theme;
+                if (nk::combo(ctx, {.size = {200, 300}}, app.theme, {
+                        {theme::standard, "Standard"}, {theme::white, "White"}, {theme::red, "Red"},
+                        {theme::blue, "Blue"}, {theme::dark, "Dark"}, {theme::dracula, "Dracula"},
+                        {theme::catppuccin_latte, "Catppuccin Latte"},
+                        {theme::catppuccin_frappe, "Catppuccin Frappe"},
+                        {theme::catppuccin_macchiato, "Catppuccin Macchiato"},
+                        {theme::catppuccin_mocha, "Catppuccin Mocha"},
+                    })) {
+                    nk::set_theme(ctx, app.theme);
+                }
             }
         }
     }

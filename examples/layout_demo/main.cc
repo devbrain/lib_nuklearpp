@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -35,6 +36,8 @@ namespace {
         int from;
         int to;
     };
+
+    enum class skin { none, retro, standard };
 
     struct AppState {
         SDL_Window* window{nullptr};
@@ -64,6 +67,7 @@ namespace {
 
         // "Style"
         bool can_save{true};
+        skin skin_request{skin::none}; ///< a skin button was clicked: applied at the start of the next frame
         struct nk_color accent{255, 200, 90, 255}; ///< heading color, chosen to suit the skin
     };
 
@@ -401,6 +405,21 @@ namespace {
     }
 
     void style_window(nk::context_ref ctx, AppState& app) {
+        // A skin rewrites the style, so it is applied here, before any temporary change: a style_scope active
+        // while the skin changes would restore its saved (old skin) values over the new one
+        switch (std::exchange(app.skin_request, skin::none)) {
+            case skin::retro:
+                apply_retro_skin(ctx);
+                app.accent = nk_rgb(0x00, 0x00, 0x80);
+                break;
+            case skin::standard:
+                nk::set_theme(ctx, nk::theme::standard);
+                app.accent = nk_rgb(255, 200, 90);
+                break;
+            case skin::none:
+                break;
+        }
+
         // The border is drawn when the window ends, so this override must outlive the window scope:
         // declared first, it is destroyed (restored) last
         nk::style_scope frame;
@@ -411,12 +430,10 @@ namespace {
             heading(ctx, app, "Skin: written once, lasts until changed");
             nk_row(ctx, 25, 2) {
                 if (nk::button(ctx, "Retro skin")) {
-                    apply_retro_skin(ctx);
-                    app.accent = nk_rgb(0x00, 0x00, 0x80);
+                    app.skin_request = skin::retro; // applied next frame, outside the style_scope above
                 }
                 if (nk::button(ctx, "Default skin")) {
-                    nk_style_default(ctx.native());
-                    app.accent = nk_rgb(255, 200, 90);
+                    app.skin_request = skin::standard;
                 }
             }
 

@@ -70,6 +70,7 @@ void draw(nk::context_ref ctx, App& app) {
 | `color_picker.hh` | `nk::color_picker` for any color type with writable channels |
 | `canvas.hh` | `nk::canvas` (shapes, text, images, clipping in local coordinates), `nk::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nk::rule` (a horizontal separator) |
+| `theme.hh` | `nk::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nk::theme_colors`, `nk::color_table` / `nk::style_color`, `nk::set_style_colors` (custom themes) |
 | `style.hh` | `nk::style(ctx)`, style items (`nk::item`), `nk_style_override` / `nk::style_scope` (temporary changes), `nk_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
 | `backend/sdl3.hh` | The SDL3 renderer backend (separate target) |
