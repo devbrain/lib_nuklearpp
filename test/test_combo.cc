@@ -1,0 +1,203 @@
+/**
+ * @file test_combo.cc
+ * @brief Unit tests for nk::combo and nk::dropdown
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/combo.hh>
+#include <nuklearpp/menu.hh>
+
+#include "widget_frames.hh"
+
+#include <array>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+using test_support::frames;
+using test_support::no_input;
+
+namespace {
+    enum class mode { fast, safe, slow };
+
+    template<typename Body>
+    void click(frames& f, struct nk_rect r, Body&& body) {
+        const int x = static_cast<int>(r.x + r.w / 2);
+        const int y = static_cast<int>(r.y + r.h / 2);
+        f.run([=](nk_context* c) {
+            nk_input_motion(c, x, y);
+            nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true);
+        }, body);
+        f.run([=](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false); }, body);
+    }
+
+    /// The bounds of the n-th item of an open list combo: items fill rows below the header, inside the popup
+    struct nk_rect item_bounds(const nk_context& ctx, struct nk_rect header, int n) {
+        const float item = nk::detail::automatic_row_height(&ctx);
+        const float spacing = ctx.style.window.spacing.y;
+        const struct nk_vec2 padding = ctx.style.window.combo_padding;
+        const float top = header.y + header.h + padding.y;
+        return nk_rect(header.x + padding.x + 4, top + static_cast<float>(n) * (item + spacing) + 2,
+                       header.w - 2 * padding.x - 8, item - 4);
+    }
+
+    bool filled_with(nk_context& ctx, struct nk_color color) {
+        const struct nk_command* cmd = nullptr;
+        nk_foreach(cmd, &ctx) {
+            if (cmd->type == NK_COMMAND_RECT_FILLED) {
+                const auto c = reinterpret_cast<const struct nk_command_rect_filled*>(cmd)->color;
+                if (c.r == color.r && c.g == color.g && c.b == color.b && c.a == color.a) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}
+
+TEST_SUITE("nuklearpp_combo") {
+
+    TEST_CASE("a combo shows the selected item; clicking another item selects it") {
+        static constexpr std::array weapons{"Fist", "Pistol", "Shotgun", "Plasma", "BFG"};
+        frames f;
+        int selected = 1;
+        struct nk_rect header{};
+        nk::widget_result result;
+        auto body = [&](nk::context_ref ctx) {
+            nk_row(ctx, 25, 1, 200.0f) {
+                result = nk::combo(ctx, selected, weapons);
+                header = result.bounds;
+            }
+        };
+        f.run(no_input, body);
+        CHECK(f.drew("Pistol"));
+        CHECK_FALSE(f.drew("Shotgun")); // closed: only the header
+
+        click(f, header, body);
+        f.run(no_input, body);
+        CHECK(f.drew("Shotgun"));        // open: the items
+
+        click(f, item_bounds(f.ctx, header, 3), body);
+        CHECK(result.changed);
+        CHECK(selected == 3);
+        f.run(no_input, body);
+        CHECK(f.drew("Plasma"));
+        CHECK_FALSE(f.drew("Shotgun"));  // closed again
+    }
+
+    TEST_CASE("a combo takes any range of strings and any index type") {
+        std::vector<std::string> names{"alpha", "beta"};
+        std::size_t index = 1;
+        frames f;
+        f.run(no_input, [&](nk::context_ref ctx) {
+            nk_row(ctx, 25, 1) { nk::combo(ctx, {.size = {150, 100}, .item_height = 20}, index, names); }
+        });
+        CHECK(f.drew("beta"));
+    }
+
+    TEST_CASE("a combo over values selects by value") {
+        frames f;
+        mode m = mode::safe;
+        struct nk_rect header{};
+        nk::widget_result result;
+        auto body = [&](nk::context_ref ctx) {
+            nk_row(ctx, 25, 1, 200.0f) {
+                result = nk::combo(ctx, m, {{mode::fast, "Fast"}, {mode::safe, "Safe"}, {mode::slow, "Slow"}});
+                header = result.bounds;
+            }
+        };
+        f.run(no_input, body);
+        CHECK(f.drew("Safe"));
+        click(f, header, body);
+        f.run(no_input, body);
+        click(f, item_bounds(f.ctx, header, 0), body);
+        CHECK(result.changed);
+        CHECK(m == mode::fast);
+
+        // clicking the selected value again is not a change
+        click(f, header, body);
+        f.run(no_input, body);
+        click(f, item_bounds(f.ctx, header, 0), body);
+        CHECK_FALSE(result.changed);
+    }
+
+    TEST_CASE("dropdown headers: joined text, a color, a symbol") {
+        frames f;
+        const struct nk_color swatch{12, 34, 56, 255};
+        nk_input_begin(&f.ctx);
+        nk_input_end(&f.ctx);
+        if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
+            const nk::context_ref ctx(&f.ctx);
+            nk_grid(ctx, 25, 1) {
+                nk_dropdown(ctx, {200, 200}, "Total: ", 42) {}
+                nk_dropdown(ctx, {200, 200}, swatch) {}
+                nk_dropdown(ctx, {200, 200}, nk::symbol::plus, "Add") {}
+            }
+        }
+        nk_end(&f.ctx);
+        CHECK(filled_with(f.ctx, swatch));
+        nk_clear(&f.ctx);
+
+        f.run(no_input, [](nk::context_ref ctx) {
+            nk_grid(ctx, 25, 1) {
+                nk_dropdown(ctx, {200, 200}, "Total: ", 42) {}
+                nk_dropdown(ctx, {200, 200}, nk::symbol::plus, "Add") {}
+            }
+        });
+        CHECK(f.drew("Total: 42"));
+        CHECK(f.drew("Add"));
+        CHECK(f.drew("+"));
+    }
+
+    TEST_CASE("a dropdown's content runs while open; menu_close closes it") {
+        frames f;
+        struct nk_rect header{};
+        bool open = false;
+        bool close_now = false;
+        auto body = [&](nk::context_ref ctx) {
+            open = false;
+            nk_row(ctx, 25, 1, 200.0f) {
+                header = nk::next_widget_bounds(ctx);
+                nk_dropdown(ctx, {200, 200}, "Pick") {
+                    open = true;
+                    nk_row(ctx, 25, 1) { nk::label(ctx, "inside"); }
+                    if (close_now) {
+                        nk::menu_close(ctx);
+                    }
+                }
+            }
+        };
+        f.run(no_input, body);
+        CHECK_FALSE(open);
+        click(f, header, body);
+        f.run(no_input, body);
+        CHECK(open);
+        CHECK(f.drew("inside"));
+
+        close_now = true;
+        f.run(no_input, body);
+        close_now = false;
+        f.run(no_input, body);
+        CHECK_FALSE(open);
+    }
+
+    TEST_CASE("combos are told apart by order: opening the second leaves the first closed") {
+        frames f;
+        struct nk_rect second{};
+        bool first_open = false;
+        bool second_open = false;
+        auto body = [&](nk::context_ref ctx) {
+            first_open = second_open = false;
+            nk_grid(ctx, 25, 1, 200.0f) {
+                nk_dropdown(ctx, {200, 100}, "First") { first_open = true; }
+                second = nk::next_widget_bounds(ctx);
+                nk_dropdown(ctx, {200, 100}, "Second") { second_open = true; }
+            }
+        };
+        f.run(no_input, body);
+        click(f, second, body);
+        f.run(no_input, body);
+        CHECK_FALSE(first_open);
+        CHECK(second_open);
+    }
+}

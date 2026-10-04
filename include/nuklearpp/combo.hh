@@ -1,0 +1,275 @@
+//
+// Created by igor on 04/10/2026.
+//
+
+#pragma once
+
+#include <concepts>
+#include <cstddef>
+#include <initializer_list>
+#include <iterator>
+#include <optional>
+#include <ranges>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+#include <failsafe/enforce.hh>
+#include <nuklearpp/button.hh>
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/color.hh>
+#include <nuklearpp/detail/scope_guard.hh>
+#include <nuklearpp/detail/string.hh>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/widget.hh>
+
+namespace nk {
+    // =========================================================================
+    // nk::combo: a list to pick from
+    // =========================================================================
+
+    /// Options of nk::combo
+    struct combo_options {
+        struct nk_vec2 size{}; ///< the popup: 0 width = the header's width, 0 height = fit the items
+        float item_height = 0; ///< 0 = the automatic row height
+    };
+
+    /// One entry of a value list: `nk::combo(ctx, mode, {{mode::fast, "Fast"}, {mode::safe, "Safe"}})`
+    template<typename T>
+    struct combo_choice {
+        T value;
+        std::string_view text;
+    };
+
+    namespace detail {
+        template<typename Range>
+        concept text_range = std::ranges::random_access_range <const Range> && std::ranges::sized_range <const Range> &&
+                             text_like <std::ranges::range_value_t <const Range>>;
+
+        template<typename Range, typename T>
+        concept choice_range = std::ranges::random_access_range <const Range> &&
+                               std::ranges::sized_range <const Range> &&
+                               std::same_as <std::ranges::range_value_t <const Range>, combo_choice <T>>;
+
+        /// The automatic row height inside a combo popup (Nuklear's minimum row height)
+        [[nodiscard]] inline float automatic_row_height(const nk_context* ctx) noexcept {
+            return ctx->style.font->height + 2 * ctx->style.text.padding.y +
+                   2 * ctx->style.window.min_row_height_padding;
+        }
+
+        /**
+         * @brief A list combo: a header showing `header`, and a popup with `count` items from `text_at(i)`.
+         * Returns the header's state and the item clicked this frame, if any.
+         */
+        template<typename TextAt>
+        [[nodiscard]] std::pair <widget_result, std::optional <std::size_t>>
+        combo_list(context_ref ctx, const combo_options& options, std::string_view header, std::size_t count,
+                   TextAt&& text_at) {
+            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk::combo must be used inside a window or group");
+            DEBUG_ENFORCE(options.item_height >= 0 && "nk::combo: item_height must not be negative");
+            nk_context* native = ctx.native();
+            const struct nk_vec2 spacing = native->style.window.spacing;
+            const struct nk_vec2 padding = native->style.window.combo_padding;
+            const float item = options.item_height > 0 ? options.item_height : automatic_row_height(native);
+
+            struct nk_vec2 size = options.size;
+            if (size.x <= 0) {
+                size.x = next_widget_bounds(ctx).w;
+            }
+            if (size.y <= 0) {
+                const auto items = static_cast <float>(count);
+                size.y = items * (item + spacing.y) + 2 * spacing.y + 2 * padding.y;
+            }
+
+            std::optional <std::size_t> picked;
+            const auto [unused, state] = observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
+                if (nk_combo_begin_text(c, text_data(header), text_length(header), size)) {
+                    const nk_flags header_state = c->last_widget_state; // the items below overwrite it
+                    nk_layout_row_dynamic(c, options.item_height, 1);
+                    for (std::size_t i = 0; i < count; ++i) {
+                        const std::string_view text = text_at(i);
+                        if (nk_combo_item_text(c, text_data(text), text_length(text), NK_TEXT_LEFT)) {
+                            picked = i;
+                        }
+                    }
+                    nk_combo_end(c);
+                    c->last_widget_state = header_state;
+                }
+                return 0;
+            });
+            (void)unused;
+            return {make_result(false, state), picked};
+        }
+    }
+
+    /**
+     * @brief A list to pick from: the header shows `items[selected]`; clicking an item selects its index.
+     *
+     * @code
+     * static constexpr std::array weapons{"Fist", "Pistol", "Shotgun", "Plasma", "BFG"};
+     * nk::combo(ctx, app.weapon, weapons);
+     * @endcode
+     *
+     * `items` is any random-access range of strings; `selected` any integer, within the range. `changed` is true
+     * when the selection moved. Combos are told apart by their order in the window: call them every frame in
+     * the same order. A window shows one popup at a time (menus, popups, tooltips included).
+     */
+    template<std::integral Index, detail::text_range Range>
+        requires (!std::same_as <Index, bool>)
+    widget_result combo(context_ref ctx, const combo_options& options, Index& selected, const Range& items) {
+        const auto count = static_cast <std::size_t>(std::ranges::size(items));
+        DEBUG_ENFORCE((count == 0 || (std::cmp_greater_equal(selected, 0) && std::cmp_less(selected, count))) &&
+                      "nk::combo: selected is not an index into items");
+        const auto first = std::ranges::begin(items);
+        auto text_at = [&first](std::size_t i) {
+            return detail::to_nk_text(first[static_cast <std::ranges::range_difference_t <const Range>>(i)]).view();
+        };
+        const std::string_view header = count == 0 ? std::string_view{} : text_at(static_cast <std::size_t>(selected));
+
+        auto [list, picked] = detail::combo_list(ctx, options, header, count, text_at);
+        if (picked && std::cmp_not_equal(*picked, selected)) {
+            selected = static_cast <Index>(*picked);
+            list.changed = true;
+        }
+        return list;
+    }
+
+    /// nk::combo over an index, with the default options
+    template<std::integral Index, detail::text_range Range>
+        requires (!std::same_as <Index, bool>)
+    widget_result combo(context_ref ctx, Index& selected, const Range& items) {
+        return combo(ctx, combo_options{}, selected, items);
+    }
+
+    /**
+     * @brief A list of values to pick from, e.g. an enum: the header shows the text of the choice equal to
+     * `selected` (nothing if none is); clicking an item sets `selected` to its value.
+     *
+     * @code
+     * nk::combo(ctx, app.anchor, {{nk::tooltip_anchor::top_left, "TOP_LEFT"},
+     *                             {nk::tooltip_anchor::top_center, "TOP_CENTER"}});
+     * @endcode
+     */
+    template<typename T, detail::choice_range <T> Range>
+        requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
+    widget_result combo(context_ref ctx, const combo_options& options, T& selected, const Range& choices) {
+        const auto count = static_cast <std::size_t>(std::ranges::size(choices));
+        const auto first = std::ranges::begin(choices);
+        auto choice_at = [&first](std::size_t i) -> const combo_choice <T>& {
+            return first[static_cast <std::ranges::range_difference_t <const Range>>(i)];
+        };
+        std::string_view header;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (choice_at(i).value == selected) {
+                header = choice_at(i).text;
+                break;
+            }
+        }
+
+        auto [list, picked] = detail::combo_list(ctx, options, header, count,
+                                                 [&](std::size_t i) { return choice_at(i).text; });
+        if (picked && !(choice_at(*picked).value == selected)) {
+            selected = choice_at(*picked).value;
+            list.changed = true;
+        }
+        return list;
+    }
+
+    /// nk::combo over values, written in place: `nk::combo(ctx, opts, mode, {{mode::a, "A"}, {mode::b, "B"}})`
+    template<typename T>
+        requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
+    widget_result combo(context_ref ctx, const combo_options& options, T& selected,
+                        std::type_identity_t <std::initializer_list <combo_choice <T>>> choices) {
+        return combo <T, std::initializer_list <combo_choice <T>>>(ctx, options, selected, choices);
+    }
+
+    /// nk::combo over values, with the default options
+    template<typename T, detail::choice_range <T> Range>
+        requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
+    widget_result combo(context_ref ctx, T& selected, const Range& choices) {
+        return combo(ctx, combo_options{}, selected, choices);
+    }
+
+    /// nk::combo over values written in place, with the default options
+    template<typename T>
+        requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
+    widget_result combo(context_ref ctx, T& selected,
+                        std::type_identity_t <std::initializer_list <combo_choice <T>>> choices) {
+        return combo <T, std::initializer_list <combo_choice <T>>>(ctx, combo_options{}, selected, choices);
+    }
+
+    // =========================================================================
+    // nk::dropdown: a header with any content in its popup
+    // =========================================================================
+
+    /**
+     * @brief A combo with any content: a header in the next cell showing a value, and a popup to change it.
+     *
+     * @code
+     * nk_dropdown(ctx, {200, 200}, "Total: ", a + b) {            // text, joined as in nk::label
+     *     nk_grid(ctx, 30, 1) { nk::progress(ctx, {.editable = true}, a, 100); ... }
+     * }
+     * nk_dropdown(ctx, {200, 200}, app.color) { ...sliders... }    // a lone color: a color swatch
+     * nk_dropdown(ctx, {200, 200}, nk::symbol::plus) { ... }       // a symbol
+     * nk_dropdown(ctx, {200, 200}, nk::symbol::plus, "Add") { ... } // a symbol, then text
+     * @endcode
+     *
+     * - `size` is the popup's width (0 = the header's width) and maximum height. Inside, lay out rows as in a window;
+     *   nk::menu_item rows close it when clicked, and nk::menu_close closes it from code.
+     * - The header can change every frame: dropdowns are told apart by their order in the window (shared with
+     *   nk::combo), so call them every frame in the same order. One popup per window at a time.
+     * - The content runs only while it is open.
+     */
+    class [[nodiscard]] dropdown : public detail::scope_guard <detail::end_rule::if_open, nk_combo_end> {
+        public:
+            template<typename... Args>
+                requires (sizeof...(Args) > 0)
+            dropdown(context_ref ctx, struct nk_vec2 size, const Args&... header)
+                : scope_guard(ctx, begin_dropdown(ctx, size, header...)) {
+            }
+
+        private:
+            template<typename... Args>
+            static bool begin_dropdown(context_ref ctx, struct nk_vec2 size, const Args&... header) {
+                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nk::dropdown must be used inside a window or group");
+                DEBUG_ENFORCE(size.y > 0 && "nk::dropdown: the popup height must be positive");
+                if (size.x <= 0) {
+                    size.x = next_widget_bounds(ctx).w;
+                }
+                nk_context* native = ctx.native();
+                constexpr std::size_t count = sizeof...(Args);
+                using first_type = std::remove_cvref_t <std::tuple_element_t <0, std::tuple <Args...>>>;
+
+                if constexpr (count == 1 && detail::color_like <first_type>) {
+                    const auto& color = std::get <0>(std::forward_as_tuple(header...));
+                    return nk_combo_begin_color(native, detail::to_nk_color(color), size) != 0;
+                } else if constexpr (detail::is_symbol_v <first_type>) {
+                    static_assert(detail::find_symbol <Args...>() == detail::symbol_position::first,
+                                  "nk::dropdown: a symbol goes first");
+                    const auto all = std::forward_as_tuple(header...);
+                    const auto sym = static_cast <nk_symbol_type>(std::get <0>(all));
+                    if constexpr (count == 1) {
+                        return nk_combo_begin_symbol(native, sym, size) != 0;
+                    } else {
+                        const std::string_view text = detail::text_slice <1>(all, std::make_index_sequence <count - 1>{});
+                        return nk_combo_begin_symbol_text(native, detail::text_data(text), detail::text_length(text),
+                                                          sym, size) != 0;
+                    }
+                } else {
+                    static_assert(detail::find_symbol <Args...>() == detail::symbol_position::none,
+                                  "nk::dropdown: a symbol goes first");
+                    const std::string_view text = detail::to_text(header...);
+                    return nk_combo_begin_text(native, detail::text_data(text), detail::text_length(text), size) != 0;
+                }
+            }
+    };
+}
+
+/**
+ * @brief `nk_dropdown(ctx, {width, height}, header...) { content }`: a combo with any content (see nk::dropdown).
+ * An `else` after the block is a compile error. Two nk_dropdown on one line can't be nested.
+ */
+#define nk_dropdown(...) \
+    if (::nk::dropdown NUKLEARPP_CONCAT(nk_dropdown_, __LINE__)(__VA_ARGS__); !NUKLEARPP_CONCAT(nk_dropdown_, __LINE__)) {} else

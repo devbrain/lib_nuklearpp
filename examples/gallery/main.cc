@@ -2,11 +2,11 @@
  * @file main.cc
  * @brief Widget gallery: Nuklear's official overview demo (demo/common/overview.c, v4.13.3) ported to nuklearpp
  *
- * The sections follow overview.c. Not ported yet, because their widgets aren't wrapped yet: Widgets / Combo,
- * Widgets / Input (text editing), Widgets / Horizontal Rule, Chart. Stand-ins: Layout / Tree uses plain
- * selectables (no symbol selectables yet); the menubar's CHART section and Layout / Notebook show placeholders
- * instead of charts; the custom tooltip's text is fixed (no text editing yet) and its anchor is picked with a 3x3
- * grid of radios instead of a combo.
+ * The sections follow overview.c. Not ported yet, because their widgets aren't wrapped yet: Widgets / Input
+ * (text editing), Widgets / Horizontal Rule, Chart. Stand-ins: Layout / Tree uses plain selectables (no symbol
+ * selectables yet); the menubar's CHART section, the chart combo and Layout / Notebook show placeholders instead
+ * of charts; the complex color combo has no color picker yet; the custom tooltip's text is fixed (no text editing
+ * yet).
  */
 
 #define SDL_MAIN_USE_CALLBACKS 1
@@ -16,10 +16,12 @@
 #include <nuklearpp/backend/sdl3.hh>
 
 #include <array>
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <ctime>
 #include <initializer_list>
 #include <memory>
 #include <string>
@@ -28,6 +30,9 @@
 namespace {
     enum class option { a, b, c };
     enum class menu_section { none, file, edit, view, chart };
+    enum class color_mode { rgb, hsv };
+
+    constexpr std::array<const char*, 5> weapons{"Fist", "Pistol", "Shotgun", "Plasma", "BFG"};
 
     struct AppState {
         SDL_Window* window{nullptr};
@@ -86,6 +91,20 @@ namespace {
         int range_int_value{2048};
         int range_int_max{4096};
         int range_int_value_hidden{2048};
+
+        // Widgets / Combo
+        int current_weapon{0};
+        struct nk_color combo_color{130, 50, 50, 255};
+        struct nk_colorf combo_color2{0.509f, 0.705f, 0.2f, 1.0f};
+        color_mode combo_color_mode{color_mode::rgb};
+        std::size_t prog_a{20}, prog_b{40}, prog_c{10}, prog_d{90};
+        std::array<bool, 5> check_values{};
+        std::array<float, 3> position{};
+        float chart_selection{8.0f};
+        bool time_selected{false};
+        bool date_selected{false};
+        std::tm sel_time{};
+        std::tm sel_date{};
 
         // Widgets / Inactive
         bool inactive{true};
@@ -362,6 +381,191 @@ namespace {
         }
     }
 
+    /// A slider editing one byte of a color, after its label
+    void color_slider(nk::context_ref ctx, const char* label, nk_byte& channel) {
+        nk::label(ctx, label);
+        int value = channel;
+        if (nk::slider(ctx, value, 0, 255, 5)) {
+            channel = static_cast<nk_byte>(value);
+        }
+    }
+
+    void date_picker(nk::context_ref ctx, AppState& app) {
+        static constexpr std::array<const char*, 12> months{"January", "February", "March", "April", "May", "June",
+                                                            "July", "August", "September", "October", "November",
+                                                            "December"};
+        static constexpr std::array<const char*, 7> week_days{"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+        static constexpr std::array<int, 12> month_days{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+
+        std::tm& date = app.sel_date;
+        const std::string header = zero_padded(date.tm_mday, 2) + "-" + zero_padded(date.tm_mon + 1, 2) + "-" +
+                                   std::to_string(date.tm_year + 1900);
+        nk_dropdown(ctx, {350, 400}, header) {
+            app.date_selected = true;
+            const int year = date.tm_year + 1900;
+            const bool leap_year = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+            const auto month = static_cast<std::size_t>(date.tm_mon);
+            const int days = month_days[month] + ((month == 1 && leap_year) ? 1 : 0);
+
+            // Header: month and year between two arrows
+            nk_row(ctx, 20, 3) {
+                nk_width(ctx, nk::ratio(0.05f)) {
+                    if (nk::button(ctx, nk::symbol::triangle_left)) {
+                        if (date.tm_mon == 0) {
+                            date.tm_mon = 11;
+                            date.tm_year = std::max(0, date.tm_year - 1);
+                        } else {
+                            --date.tm_mon;
+                        }
+                    }
+                }
+                nk_width(ctx, nk::ratio(0.9f)) nk::label(ctx, {.align = nk::align::center}, months[month], " ", year);
+                nk_width(ctx, nk::ratio(0.05f)) {
+                    if (nk::button(ctx, nk::symbol::triangle_right)) {
+                        if (date.tm_mon == 11) {
+                            date.tm_mon = 0;
+                            ++date.tm_year;
+                        } else {
+                            ++date.tm_mon;
+                        }
+                    }
+                }
+            }
+
+            // The weekday of the 1st (good old formula)
+            const int year_n = date.tm_mon < 2 ? year - 1 : year;
+            const int y = year_n % 100;
+            const int c = year_n / 100;
+            const int m = static_cast<int>(2.6 * static_cast<double>(((date.tm_mon + 10) % 12) + 1) - 0.2);
+            const int week_day = (((1 + m + y + y / 4 + c / 4 - 2 * c) % 7) + 7) % 7;
+
+            nk_grid(ctx, 35, 7) {
+                for (const char* name : week_days) {
+                    nk::label(ctx, {.align = nk::align::center}, name);
+                }
+                if (week_day > 0) {
+                    nk::spacing(ctx, week_day);
+                }
+                for (int day = 1; day <= days; ++day) {
+                    if (nk::button(ctx, day)) {
+                        date.tm_mday = day;
+                        nk::menu_close(ctx);
+                    }
+                }
+            }
+        }
+    }
+
+    void combo_section(nk::context_ref ctx, AppState& app) {
+        nk_tree(ctx, nk::tree_kind::node, "Combo") {
+            // Combos here are not only lists: a header shows a value, and a popup holds whatever changes it
+            if (!app.time_selected || !app.date_selected) {
+                // keep time and date current until the user picks one
+                const std::time_t now = std::time(nullptr);
+                const std::tm* local = std::localtime(&now);
+                if (!app.time_selected) app.sel_time = *local;
+                if (!app.date_selected) app.sel_date = *local;
+            }
+
+            nk_grid(ctx, 25, 1, 200.0f) {
+                nk::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.current_weapon, weapons);
+
+                // a color edited with sliders
+                nk_dropdown(ctx, {200, 200}, app.combo_color) {
+                    nk_grid(ctx, 30, nk::ratio(0.15f), nk::ratio(0.85f)) {
+                        color_slider(ctx, "R:", app.combo_color.r);
+                        color_slider(ctx, "G:", app.combo_color.g);
+                        color_slider(ctx, "B:", app.combo_color.b);
+                        color_slider(ctx, "A:", app.combo_color.a);
+                    }
+                }
+
+                // a color edited as RGB or HSV (the original also shows a color picker here)
+                nk_dropdown(ctx, {200, 400}, app.combo_color2) {
+                    nk_row(ctx, 25, 2) {
+                        nk::radio(ctx, app.combo_color_mode, color_mode::rgb, "RGB");
+                        nk::radio(ctx, app.combo_color_mode, color_mode::hsv, "HSV");
+                    }
+                    nk_grid(ctx, 25, 1) {
+                        struct nk_colorf& color = app.combo_color2;
+                        if (app.combo_color_mode == color_mode::rgb) {
+                            const nk::property_options fine{.drag_speed = 0.005f};
+                            nk::property(ctx, fine, "#R:", color.r, 0, 1, 0.01f);
+                            nk::property(ctx, fine, "#G:", color.g, 0, 1, 0.01f);
+                            nk::property(ctx, fine, "#B:", color.b, 0, 1, 0.01f);
+                            nk::property(ctx, fine, "#A:", color.a, 0, 1, 0.01f);
+                        } else {
+                            std::array<float, 4> hsva{};
+                            nk_colorf_hsva_fv(hsva.data(), color);
+                            const nk::property_options coarse{.drag_speed = 0.05f};
+                            nk::property(ctx, coarse, "#H:", hsva[0], 0, 1, 0.01f);
+                            nk::property(ctx, coarse, "#S:", hsva[1], 0, 1, 0.01f);
+                            nk::property(ctx, coarse, "#V:", hsva[2], 0, 1, 0.01f);
+                            nk::property(ctx, coarse, "#A:", hsva[3], 0, 1, 0.01f);
+                            color = nk_hsva_colorfv(hsva.data());
+                        }
+                    }
+                }
+
+                // progress bars, with their total in the header
+                nk_dropdown(ctx, {200, 200}, app.prog_a + app.prog_b + app.prog_c + app.prog_d) {
+                    nk_grid(ctx, 30, 1) {
+                        for (std::size_t* p : {&app.prog_a, &app.prog_b, &app.prog_c, &app.prog_d}) {
+                            nk::progress(ctx, {.editable = true}, *p, 100);
+                        }
+                    }
+                }
+
+                // checkboxes, with the number checked in the header
+                std::size_t checked = 0;
+                for (const bool value : app.check_values) {
+                    checked += value ? 1 : 0;
+                }
+                nk_dropdown(ctx, {200, 200}, checked) {
+                    nk_grid(ctx, 30, 1) {
+                        for (std::size_t i = 0; i < 4; ++i) {
+                            nk::checkbox(ctx, app.check_values[i], weapons[i]);
+                        }
+                    }
+                }
+
+                // a position, shown as text
+                nk_dropdown(ctx, {200, 200}, nk::fixed(app.position[0], 2), ", ", nk::fixed(app.position[1], 2), ", ",
+                            nk::fixed(app.position[2], 2)) {
+                    nk_grid(ctx, 25, 1) {
+                        const nk::property_options half{.drag_speed = 0.5f};
+                        nk::property(ctx, half, "#X:", app.position[0], -1024, 1024, 1);
+                        nk::property(ctx, half, "#Y:", app.position[1], -1024, 1024, 1);
+                        nk::property(ctx, half, "#Z:", app.position[2], -1024, 1024, 1);
+                    }
+                }
+
+                // a value picked from a chart
+                nk_dropdown(ctx, {200, 250}, nk::fixed(app.chart_selection, 1)) {
+                    nk_row(ctx, 150, 1) {
+                        nk::label_wrap(ctx, "A column chart to click a value from: shown here once charts are wrapped");
+                    }
+                }
+
+                // time
+                std::tm& time = app.sel_time;
+                nk_dropdown(ctx, {200, 250}, zero_padded(time.tm_hour, 2), ":", zero_padded(time.tm_min, 2), ":",
+                            zero_padded(time.tm_sec, 2)) {
+                    app.time_selected = true;
+                    nk_grid(ctx, 25, 1) {
+                        const nk::property_options one{.drag_speed = 1.0f};
+                        nk::property(ctx, one, "#S:", time.tm_sec, 0, 60, 1);
+                        nk::property(ctx, one, "#M:", time.tm_min, 0, 60, 1);
+                        nk::property(ctx, one, "#H:", time.tm_hour, 0, 23, 1);
+                    }
+                }
+
+                // date: a calendar
+                date_picker(ctx, app);
+            }
+        }
+    }
+
     void inactive_section(nk::context_ref ctx, AppState& app) {
         nk_tree(ctx, nk::tree_kind::node, "Inactive") {
             nk_row(ctx, 30, 1) {
@@ -413,6 +617,7 @@ namespace {
             basic_section(ctx, app);
             inactive_section(ctx, app);
             selectable_section(ctx, app);
+            combo_section(ctx, app);
         }
     }
 
@@ -510,19 +715,16 @@ namespace {
                 }
             }
 
-            // Custom tooltip editor: the anchor as a 3x3 grid, like the nine positions
-            nk_grid(ctx, 25, 3) {
+            // Custom tooltip editor
+            nk_row(ctx, 30, 1) {
                 using nk::tooltip_anchor;
-                const std::array<std::pair<tooltip_anchor, const char*>, 9> anchors{{
+                nk::combo(ctx, {.size = {200, 200}, .item_height = 25}, app.custom_anchor, {
                     {tooltip_anchor::top_left, "TOP_LEFT"}, {tooltip_anchor::top_center, "TOP_CENTER"},
                     {tooltip_anchor::top_right, "TOP_RIGHT"}, {tooltip_anchor::middle_left, "MIDDLE_LEFT"},
                     {tooltip_anchor::middle_center, "MIDDLE_CENTER"}, {tooltip_anchor::middle_right, "MIDDLE_RIGHT"},
                     {tooltip_anchor::bottom_left, "BOTTOM_LEFT"}, {tooltip_anchor::bottom_center, "BOTTOM_CENTER"},
                     {tooltip_anchor::bottom_right, "BOTTOM_RIGHT"},
-                }};
-                for (const auto& [anchor, name] : anchors) {
-                    nk::radio(ctx, app.custom_anchor, anchor, name);
-                }
+                });
             }
             nk_grid(ctx, 30, 2) {
                 nk::label(ctx, "custom tooltip offset");

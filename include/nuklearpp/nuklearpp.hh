@@ -20,6 +20,7 @@
 #include <nuklearpp/tree.hh>
 #include <nuklearpp/menu.hh>
 #include <nuklearpp/popup.hh>
+#include <nuklearpp/combo.hh>
 
 
 
