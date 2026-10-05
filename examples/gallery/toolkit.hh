@@ -49,5 +49,6 @@ namespace gallery {
             int m_kind{0};
             nkx::ui::tree_state m_tree;
             float m_spacing{1.0f};
+            bool m_opening{false};
     };
 }

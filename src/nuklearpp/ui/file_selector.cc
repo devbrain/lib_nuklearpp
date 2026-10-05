@@ -1,0 +1,276 @@
+/**
+ * @file file_selector.cc
+ * @brief The file selector
+ */
+
+#include <nuklearpp/ui/file_selector.hh>
+
+#include <nuklearpp/label.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/ui/dialog.hh>
+#include <nuklearpp/ui/keyboard.hh>
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <ctime>
+#include <system_error>
+
+namespace nkx::ui {
+    namespace {
+        [[nodiscard]] char lower(char c) {
+            return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+
+        /// '*' any run, '?' one character, ignoring case
+        [[nodiscard]] bool wildcard(std::string_view p, std::string_view s) {
+            if (p.empty()) {
+                return s.empty();
+            }
+            if (p[0] == '*') {
+                for (std::size_t i = 0; i <= s.size(); ++i) {
+                    if (wildcard(p.substr(1), s.substr(i))) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            return !s.empty() && (p[0] == '?' || lower(p[0]) == lower(s[0])) && wildcard(p.substr(1), s.substr(1));
+        }
+
+        [[nodiscard]] std::string size_text(std::uintmax_t bytes) {
+            if (bytes < 1024) {
+                return std::to_string(bytes) + " B";
+            }
+            if (bytes < 1024 * 1024) {
+                return std::to_string((bytes + 512) / 1024) + " KB";
+            }
+            return std::to_string((bytes + 512 * 1024) / (1024 * 1024)) + " MB";
+        }
+
+        [[nodiscard]] std::pair<std::string, long long> time_of(const std::filesystem::directory_entry& e) {
+            std::error_code ec;
+            const auto ft = e.last_write_time(ec);
+            if (ec) {
+                return {"", 0};
+            }
+            const auto sys = std::chrono::file_clock::to_sys(ft);
+            const std::time_t t = std::chrono::system_clock::to_time_t(
+                std::chrono::time_point_cast<std::chrono::system_clock::duration>(sys));
+            std::tm tm{};
+            localtime_r(&t, &tm);
+            char buf[32];
+            std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
+            return {buf, static_cast<long long>(t)};
+        }
+
+        /// `dir` is `root` or under it
+        [[nodiscard]] bool within(const std::filesystem::path& dir, const std::optional<std::filesystem::path>& root) {
+            if (!root) {
+                return true;
+            }
+            const std::filesystem::path r = root->lexically_normal();
+            const std::filesystem::path rel = dir.lexically_normal().lexically_relative(r);
+            return !rel.empty() && *rel.begin() != "..";
+        }
+
+        void read(file_selector_state& s, const file_selector_options& o) {
+            s.entries.clear();
+            const std::string patterns = !s.pattern.empty() ? s.pattern
+                                         : o.filters.empty() ? std::string("*")
+                                                          : o.filters[static_cast<std::size_t>(
+                                                                std::clamp(s.filter, 0, static_cast<int>(o.filters.size()) - 1))]
+                                                                .patterns;
+            std::error_code ec;
+            for (const auto& e : std::filesystem::directory_iterator(
+                     s.directory, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                std::error_code ignored;
+                const bool dir = e.is_directory(ignored);
+                const std::string name = e.path().filename().string();
+                if (!dir && (o.directories_only || !matches_patterns(patterns, name))) {
+                    continue;
+                }
+                const auto [modified, time] = time_of(e);
+                s.entries.push_back({.name = name, .directory = dir,
+                                     .size = dir ? 0 : e.file_size(ignored), .modified = modified, .time = time});
+            }
+            s.sorted_column = -2; // sort them again
+            s.stale = false;
+            s.list.selection.clear();
+            s.list.focus_row = -1;
+        }
+
+        void sort(file_selector_state& s) {
+            const int column = std::max(0, s.list.sort_column);
+            const bool up = s.list.sort_ascending;
+            std::ranges::stable_sort(s.entries, [&](const file_selector_state::entry& a, const file_selector_state::entry& b) {
+                if (a.directory != b.directory) {
+                    return a.directory; // directories first, whatever the order
+                }
+                const auto by = [&](const auto& x, const auto& y) { return up ? x < y : y < x; };
+                switch (column) {
+                    case 1: return a.size != b.size ? by(a.size, b.size) : a.name < b.name;
+                    case 2: return a.time != b.time ? by(a.time, b.time) : a.name < b.name;
+                    default: {
+                        std::string x = a.name, y = b.name;
+                        std::ranges::transform(x, x.begin(), lower);
+                        std::ranges::transform(y, y.begin(), lower);
+                        return by(x, y);
+                    }
+                }
+            });
+            s.sorted_column = s.list.sort_column;
+            s.sorted_ascending = s.list.sort_ascending;
+        }
+
+        void enter(file_selector_state& s, const std::filesystem::path& dir) {
+            s.directory = dir.lexically_normal();
+            s.stale = true;
+        }
+    }
+
+    bool matches_patterns(std::string_view patterns, std::string_view file) {
+        std::size_t from = 0;
+        while (from <= patterns.size()) {
+            const std::size_t semi = patterns.find(';', from);
+            std::string_view p = patterns.substr(from, semi == std::string_view::npos ? std::string_view::npos
+                                                                                       : semi - from);
+            while (!p.empty() && p.front() == ' ') {
+                p.remove_prefix(1);
+            }
+            if (p == "*.*" || p == "*") {
+                return true;
+            }
+            if (!p.empty() && wildcard(p, file)) {
+                return true;
+            }
+            if (semi == std::string_view::npos) {
+                break;
+            }
+            from = semi + 1;
+        }
+        return false;
+    }
+
+    file_selector_state& file_selector_state_of(context& ui, std::string_view name) {
+        return ui.keep<file_selector_state>("##nkx.files." + std::string(name));
+    }
+
+    std::optional<std::filesystem::path> file_selector(context& ui, std::string_view name, bool& open,
+                                                       const file_selector_options& o) {
+        if (!open) {
+            return std::nullopt;
+        }
+        file_selector_state& s = file_selector_state_of(ui, name);
+        if (s.directory.empty()) {
+            std::error_code ec;
+            enter(s, o.start ? *o.start : o.root ? *o.root : std::filesystem::current_path(ec));
+        }
+        if (!within(s.directory, o.root)) {
+            enter(s, *o.root);
+        }
+        if (s.stale) {
+            read(s, o);
+        }
+        if (s.sorted_column != s.list.sort_column || s.sorted_ascending != s.list.sort_ascending) {
+            sort(s);
+        }
+
+        std::optional<std::filesystem::path> chosen;
+        const std::string window = "##nkx.files." + std::string(name);
+        nk_context* ctx = ui.native();
+        const bool opening = nk_window_find(ctx, window.c_str()) == nullptr;
+        nkx_ui_dialog(ui, open, window, {.size = o.size, .title = o.title}) {
+            if (opening) {
+                set_focus(ui, focus_id(window + ".name")); // it starts in the name field, as Windows' do
+            }
+            // The path bar: Up, and where it is
+            const bool at_root = o.root && s.directory.lexically_normal() == o.root->lexically_normal();
+            const float ratios[2] = {0.18f, 0.82f};
+            nk_layout_row(ctx, NK_DYNAMIC, 28, 2, ratios);
+            if (button(ui, "&Up", {.is_default = false, .disabled = at_root || !s.directory.has_parent_path() ||
+                                                                 s.directory == s.directory.root_path(),
+                                   .tab_stop = false, .identity = {}})) { // a toolbar's: Tab passes it
+                enter(s, s.directory.parent_path());
+            }
+            nkx::label(ui, s.directory.string());
+
+            // The directory: a sortable list, directories first
+            const float below = 3 * (28 + ctx->style.window.spacing.y) + ctx->style.window.padding.y;
+            nkx_ui_list(ui, s.list, window + ".list", static_cast<int>(s.entries.size()),
+                        {.height = std::max(60.0f, remaining_height(ui) - below), .row_height = 0,
+                         .columns = {{"Name", 0}, {"Size", 80}, {"Modified", 130}}, .multi = false}) {
+                for (const int i : visible_rows(ui)) {
+                    const auto& e = s.entries[static_cast<std::size_t>(i)];
+                    const std::string label = e.directory ? "[" + e.name + "]" : e.name;
+                    const std::string size = e.directory ? std::string() : size_text(e.size);
+                    const list_row_result r = list_row(ui, i, {label, size, e.modified});
+                    if (r.clicked && !e.directory) {
+                        s.name = e.name; // a file clicked: its name in the field
+                    }
+                }
+            }
+            if (s.list.activated >= 0 && s.list.activated < static_cast<int>(s.entries.size())) {
+                const auto& e = s.entries[static_cast<std::size_t>(s.list.activated)];
+                if (e.directory) {
+                    enter(s, s.directory / e.name);
+                } else {
+                    chosen = s.directory / e.name;
+                }
+            }
+
+            // The name, the file type
+            const float name_ratios[2] = {0.18f, 0.82f};
+            nk_layout_row(ctx, NK_DYNAMIC, 28, 2, name_ratios);
+            label(ui, o.directories_only ? "&Folder:" : "&Name:");
+            (void)edit(ui, window + ".name", s.name);
+            if (!o.filters.empty()) {
+                std::vector<std::string> labels;
+                for (const file_filter& f : o.filters) {
+                    labels.push_back(f.label);
+                }
+                nk_layout_row(ctx, NK_DYNAMIC, 28, 2, name_ratios);
+                label(ui, "&Type:");
+                if (combo_box(ui, window + ".type", labels, s.filter)) {
+                    s.pattern.clear();
+                    s.stale = true;
+                }
+            }
+
+            switch (dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+                case 0: {
+                    const std::string typed = s.name;
+                    if (typed.find_first_of("*?") != std::string::npos) {
+                        // A pattern: the files it matches, until another type is chosen
+                        s.pattern = typed;
+                        s.name.clear();
+                        s.stale = true;
+                        break;
+                    }
+                    const std::filesystem::path target = typed.empty() ? s.directory : s.directory / typed;
+                    std::error_code ec;
+                    if (!typed.empty() && std::filesystem::is_directory(target, ec) && !o.directories_only) {
+                        if (within(target, o.root)) {
+                            enter(s, target); // a directory named: into it
+                        }
+                        s.name.clear();
+                    } else if (o.directories_only) {
+                        if (std::filesystem::is_directory(target, ec) && within(target, o.root)) {
+                            chosen = target.lexically_normal();
+                        }
+                    } else if (!typed.empty() && within(target.lexically_normal().parent_path(), o.root) &&
+                               (!o.must_exist || std::filesystem::exists(target, ec))) {
+                        chosen = target.lexically_normal(); // a file in the root, as typed ("../x" can't leave it)
+                    }
+                    break;
+                }
+                case 1: open = false; break;
+                default: break;
+            }
+        }
+        if (chosen) {
+            open = false;
+        }
+        return chosen;
+    }
+}

@@ -1,8 +1,9 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved. Phases 0 to 5 done (§12): the context, state and theme; the popup layer, consumed input, menus,
+Status: approved. Phases 0 to 6 done (§12): the context, state and theme; the popup layer, consumed input, menus,
 application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes;
-toolbars, tabs, splitters, list views, status bars; the keyboard. Phase 5, framed windows (§7.2), is done.
+toolbars, tabs, splitters, list views, status bars; the keyboard. Phase 5, framed windows (§7.2), and phase 6, the tree view, property grid and file selector (§7.3 to
+§7.5), are done.
 
 ## 1. Goal
 
@@ -660,6 +661,30 @@ nkx_ui_property_grid(ui, "props") {                 // or (ui, my_grid_state, "p
   them. Nuklear's default style leaves `combo.symbol_normal` transparent, so the default combo box draws its arrow
   in the label color.
 
+### 7.5 File selector (phase 6)
+
+```cpp
+if (const auto path = nkx::ui::file_selector(ui, "open", opening,
+                                             {.title = "Open",
+                                              .filters = {{"Images", "*.png;*.jpg"}, {"All files", "*"}},
+                                              .root = assets_dir})) {
+    load(*path);                                     // OK; Cancel and Escape set `opening` to false
+}
+```
+
+- **A modal dialog** built from the toolkit's parts: a path bar with Up, a sortable list view of the directory
+  (Name, Size, Modified; directories first, as "[name]"), a name field, a file type drop-down, OK and Cancel.
+- **Moving around:** double-clicking a directory enters it and a file chooses it. OK takes the name: a pattern
+  ("*.txt") filters until another type is chosen, a directory enters it, a file is the result.
+- **Variants:** `directories_only` makes it a folder picker (OK chooses the directory shown). `must_exist = false`
+  is for Save. `root` keeps it inside a directory, for the directories shown and the names typed alike. It reads
+  directories only, never writes.
+- **State.** Its state is pinned under its name (`file_selector_state_of`), so it reopens where it was.
+- **Focus.** It opens with the focus in the name field, as Windows' do. Up is not a Tab stop (a toolbar's
+  button), so Enter is OK.
+- **On the way:** a tool button's tooltip no longer shows through a window above it, such as the dialog it
+  opened.
+
 ## 8. The keyboard (phase 4)
 
 **Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also
@@ -811,7 +836,7 @@ Order, each step leaving the game working:
 | 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
 | 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
 | 5 (done) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
-| 6 | tree view (§7.3, done), property grid (§7.4, done), file selector |
+| 6 (done) | tree view (§7.3), property grid (§7.4), file selector (§7.5) |
 
 Each phase updates the gallery with the new widgets.
 

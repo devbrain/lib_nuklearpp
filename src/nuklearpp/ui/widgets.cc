@@ -5,6 +5,7 @@
  */
 
 #include <nuklearpp/ui/widgets.hh>
+#include <nuklearpp/ui/window.hh>
 
 #include <nuklearpp/input.hh>
 #include <nuklearpp/ui/keyboard.hh>
@@ -302,7 +303,13 @@ namespace nkx::ui {
                 nk_style_pop_style_item(ctx);
                 nk_style_pop_style_item(ctx);
             }
-            if (!options.tooltip.empty() && nkx::input(ui).hovering(nk_layout_space_rect_to_screen(ctx, slot))) {
+            // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened)
+            const struct nk_window* root = ctx->current;
+            while (root != nullptr && root->parent != nullptr) {
+                root = root->parent;
+            }
+            if (!options.tooltip.empty() && nkx::input(ui).hovering(nk_layout_space_rect_to_screen(ctx, slot)) &&
+                root != nullptr && !covered(ui, root->name_string, nkx::input(ui).mouse_position())) {
                 const std::string tip(options.tooltip);
                 nk_tooltip(ctx, tip.c_str());
             }

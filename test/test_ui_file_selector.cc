@@ -1,0 +1,144 @@
+/**
+ * @file test_ui_file_selector.cc
+ * @brief Unit tests for the toolkit's file selector: listing, filtering, directories, choosing
+ */
+
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+
+#include "ui_frames.hh"
+
+using namespace ui_test;
+namespace fs = std::filesystem;
+
+namespace {
+    /// a.txt, b.png, sub/c.txt in a fresh directory
+    struct sandbox {
+        fs::path root;
+        sandbox() {
+            root = fs::temp_directory_path() /
+                   ("nkx_file_selector_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            fs::create_directories(root / "sub");
+            std::ofstream(root / "a.txt") << "a";
+            std::ofstream(root / "b.png") << "b";
+            std::ofstream(root / "sub" / "c.txt") << "c";
+        }
+        ~sandbox() {
+            std::error_code ec;
+            fs::remove_all(root, ec);
+        }
+    };
+
+    void double_click(menu_frames& f, struct nk_vec2 p, auto& body) {
+        f.run(at(p), body);
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(p.x), static_cast<int>(p.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(p.x), static_cast<int>(p.y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(p.x), static_cast<int>(p.y), nk_true);
+        }, body);
+        f.run([&](nk_context* c) {
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(p.x), static_cast<int>(p.y), nk_false);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(p.x), static_cast<int>(p.y), nk_false);
+        }, body);
+    }
+}
+
+TEST_SUITE("ui::file_selector") {
+    TEST_CASE("patterns") {
+        CHECK(nkx::ui::matches_patterns("*.png;*.jpg", "Photo.JPG"));
+        CHECK_FALSE(nkx::ui::matches_patterns("*.png;*.jpg", "notes.txt"));
+        CHECK(nkx::ui::matches_patterns("*.*", "README"));
+        CHECK(nkx::ui::matches_patterns("note?.txt", "notes.txt"));
+    }
+
+    TEST_CASE("it lists the directory filtered, directories first; enters one and comes back up; chooses a file") {
+        sandbox box;
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 800, 600));
+        bool open = true;
+        std::optional<fs::path> chosen;
+        auto body = [&](nkx::ui::context& ui) {
+            if (auto p = nkx::ui::file_selector(ui, "test", open,
+                                                {.title = "Open", .filters = {{"Text", "*.txt"}, {"All", "*"}},
+                                                 .start = box.root, .root = box.root})) {
+                chosen = p;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("[sub]").has_value());
+        CHECK(f.where("a.txt").has_value());
+        CHECK_FALSE(f.where("b.png").has_value());
+
+        double_click(f, *f.where("[sub]"), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("c.txt").has_value());
+        CHECK_FALSE(f.where("a.txt").has_value());
+
+        const auto up = f.where("Up");
+        REQUIRE(up.has_value());
+        f.run(at(*up), body);
+        f.run(press_at(*up), body);
+        f.run(release_at(*up), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("a.txt").has_value());
+        // At the root: Up does nothing
+        f.run(at(*up), body);
+        f.run(press_at(*up), body);
+        f.run(release_at(*up), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("a.txt").has_value());
+
+        double_click(f, *f.where("a.txt"), body);
+        REQUIRE(chosen.has_value());
+        CHECK(chosen->filename() == "a.txt");
+        CHECK_FALSE(open);
+    }
+
+    TEST_CASE("a pattern typed and OK lists its files; a folder picker chooses the directory shown") {
+        sandbox box;
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 800, 600));
+        bool open = true;
+        auto body = [&](nkx::ui::context& ui) {
+            (void)nkx::ui::file_selector(ui, "typed", open, {.title = "Open", .filters = {{"Text", "*.txt"}},
+                                                              .start = box.root, .root = box.root});
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::file_selector_state_of(*f.ui, "typed").name = "*.png";
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("b.png").has_value());
+        CHECK_FALSE(f.where("a.txt").has_value());
+        // A name outside the root isn't chosen
+        nkx::ui::file_selector_state_of(*f.ui, "typed").name = "../outside.txt";
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(move(0, 0), body);
+        CHECK(open);
+
+        bool pick = true;
+        std::optional<fs::path> folder;
+        auto picker = [&](nkx::ui::context& ui) {
+            if (auto p = nkx::ui::file_selector(ui, "folder", pick, {.title = "Folder", .directories_only = true,
+                                                                     .start = box.root / "sub", .root = box.root})) {
+                folder = p;
+            }
+        };
+        f.run(move(0, 0), picker);
+        f.run(move(0, 0), picker);
+        CHECK_FALSE(f.where("c.txt").has_value()); // directories only
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(move(0, 0), picker);
+        REQUIRE(folder.has_value());
+        CHECK(folder->filename() == "sub");
+    }
+}

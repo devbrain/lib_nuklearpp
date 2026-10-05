@@ -13,12 +13,12 @@ namespace gallery {
                                nkx::window_flags::closable | nkx::window_flags::scalable;
         // Shortcuts work while the menus are closed (a closed menu's items aren't built)
         if (nkx::ui::shortcut(ui, "Ctrl+N")) m_last = "New (Ctrl+N)";
-        if (nkx::ui::shortcut(ui, "Ctrl+O")) m_last = "Open (Ctrl+O)";
+        if (nkx::ui::shortcut(ui, "Ctrl+O")) m_opening = true;
         nkx_window(ui, open, "Toolkit", nk_rect(660, 440, 560, 440), flags) {
             nkx_ui_menubar(ui) {
                 nkx_ui_menu(ui, "&File") {
                     if (nkx::ui::menu_item(ui, "&New\tCtrl+N")) m_last = "New";
-                    if (nkx::ui::menu_item(ui, "&Open...\tCtrl+O")) m_last = "Open";
+                    if (nkx::ui::menu_item(ui, "&Open...\tCtrl+O")) m_opening = true;
                     nkx_ui_submenu(ui, "Open &Recent") {
                         if (nkx::ui::menu_item(ui, "&1 notes.txt")) m_last = "notes.txt";
                         if (nkx::ui::menu_item(ui, "&2 todo.md")) m_last = "todo.md";
@@ -46,7 +46,7 @@ namespace gallery {
             }
             nkx_ui_toolbar(ui) {
                 if (nkx::ui::tool_button(ui, "New", {.tooltip = "A new file"})) m_last = "New (toolbar)";
-                if (nkx::ui::tool_button(ui, "Open", {.tooltip = "Open a file"})) m_last = "Open (toolbar)";
+                if (nkx::ui::tool_button(ui, "Open", {.tooltip = "Open a file"})) m_opening = true;
                 if (nkx::ui::tool_button(ui, "Save", {.grayed = true})) m_last = "Save (toolbar)";
                 nkx::ui::tool_separator(ui);
                 if (nkx::ui::tool_button(ui, "Wrap", {.checked = m_wrap, .tooltip = "Word wrap"})) m_wrap = !m_wrap;
@@ -207,6 +207,14 @@ namespace gallery {
                 m_last = *a == nkx::ui::answer::yes ? "Yes" : *a == nkx::ui::answer::no ? "No" : "Cancel";
                 m_asking = false;
             }
+        }
+        // The toolkit's file selector: it reopens where it was last
+        if (const auto path = nkx::ui::file_selector(ui, "toolkit.open", m_opening,
+                                                     {.title = "Open",
+                                                      .filters = {{"Text files", "*.txt;*.md"},
+                                                                  {"Images", "*.png;*.jpg;*.bmp"},
+                                                                  {"All files", "*"}}})) {
+            m_last = "Opened " + path->filename().string();
         }
         nkx_ui_dialog(ui, m_dialog, "Rename", {.size = {320, 190}}) {
             // Focusable controls: the dialog starts on the field; Tab moves on, Alt+N comes back
