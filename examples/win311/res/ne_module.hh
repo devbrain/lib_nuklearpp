@@ -71,8 +71,14 @@ namespace win311::res {
             /// The menu resource `id`, as its top-level items
             [[nodiscard]] nkx::expected<std::vector<menu_item>, std::string> menu(std::uint16_t id) const;
 
+            /// The menu resource named `name` (CALC.EXE's "SM")
+            [[nodiscard]] nkx::expected<std::vector<menu_item>, std::string> menu(const std::string& name) const;
+
             /// The dialog resource `id`
             [[nodiscard]] nkx::expected<dialog_template, std::string> dialog(std::uint16_t id) const;
+
+            /// The dialog resource named `name` (CALC.EXE's "SC" and "SB")
+            [[nodiscard]] nkx::expected<dialog_template, std::string> dialog(const std::string& name) const;
 
             /// The string `id` of the string tables, or nullopt
             [[nodiscard]] std::optional<std::string> string(std::uint16_t id) const;

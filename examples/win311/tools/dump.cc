@@ -6,6 +6,8 @@
  * Usage: win311_dump [WINDOWS directory] [--strings MODULE]   (default directory: $NKX_WIN311_DIR)
  *        --strings prints only the string table of MODULE (e.g. MAIN.CPL)
  *        --menus MODULE prints only the menus of MODULE (e.g. USER.EXE: the system menus)
+ *        --menu MODULE NAME prints only the menu named NAME of MODULE (e.g. CALC.EXE SM)
+ *        --dialog MODULE NAME prints only the dialog NAME (a name or a number) of MODULE (e.g. CALC.EXE SC)
  *        --glyphs FACE POINTS TEXT prints each character's spacing in the font Windows picks for FACE
  *        --bitmap ID... prints display driver bitmaps as text (# black, o dark gray, . light gray, space white)
  */
@@ -56,12 +58,12 @@ namespace {
         return "?";
     }
 
-    void print_dialogs(const ne_module& m, const char* module_name) {
-        for (const std::uint16_t id : m.ids(resource_kind::dialog)) {
-            const auto d = m.dialog(id);
+    void print_dialog(const nkx::expected<win311::res::dialog_template, std::string>& d, const char* module_name,
+                      const std::string& id) {
+        {
             if (!d) {
                 std::cout << module_name << " dialog " << id << ": " << d.error() << "\n";
-                continue;
+                return;
             }
             std::cout << module_name << " dialog " << id << " \"" << d->caption << "\" " << d->width << "x"
                       << d->height << " du, font " << (d->font_name.empty() ? "System" : d->font_name) << " "
@@ -74,12 +76,22 @@ namespace {
             }
         }
     }
+
+    void print_dialogs(const ne_module& m, const char* module_name) {
+        for (const std::uint16_t id : m.ids(resource_kind::dialog)) {
+            print_dialog(m.dialog(id), module_name, std::to_string(id));
+        }
+    }
 }
 
 int main(int argc, char** argv) {
     const char* dir = std::getenv("NKX_WIN311_DIR");
     const char* strings_of = nullptr;
     const char* menus_of = nullptr;
+    const char* dialog_of = nullptr;
+    const char* menu_of = nullptr;
+    std::string menu_name;
+    std::string dialog_name;
     const char* glyph_face = nullptr;
     int glyph_points = 0;
     std::string glyph_text;
@@ -95,6 +107,12 @@ int main(int argc, char** argv) {
             glyph_face = argv[++i];
             glyph_points = std::atoi(argv[++i]);
             glyph_text = argv[++i];
+        } else if (std::string(argv[i]) == "--menu" && i + 2 < argc) {
+            menu_of = argv[++i];
+            menu_name = argv[++i];
+        } else if (std::string(argv[i]) == "--dialog" && i + 2 < argc) {
+            dialog_of = argv[++i];
+            dialog_name = argv[++i];
         } else if (std::string(argv[i]) == "--menus" && i + 1 < argc) {
             menus_of = argv[++i];
         } else if (std::string(argv[i]) == "--strings" && i + 1 < argc) {
@@ -111,6 +129,32 @@ int main(int argc, char** argv) {
     if (!inst) {
         std::cerr << inst.error() << "\n";
         return 1;
+    }
+    if (menu_of != nullptr) {
+        const auto m = inst->module(menu_of);
+        if (!m) {
+            std::cerr << m.error() << "\n";
+            return 1;
+        }
+        if (const auto menu = m->menu(menu_name)) {
+            std::cout << "== " << menu_of << " menu " << menu_name << "\n";
+            print_menu(*menu, 1);
+        } else {
+            std::cerr << menu.error() << "\n";
+            return 1;
+        }
+        return 0;
+    }
+    if (dialog_of != nullptr) {
+        const auto m = inst->module(dialog_of);
+        if (!m) {
+            std::cerr << m.error() << "\n";
+            return 1;
+        }
+        const bool numeric = std::isdigit(static_cast<unsigned char>(dialog_name[0])) != 0;
+        print_dialog(numeric ? m->dialog(static_cast<std::uint16_t>(std::atoi(dialog_name.c_str()))) : m->dialog(dialog_name),
+                     dialog_of, dialog_name);
+        return 0;
     }
     if (menus_of != nullptr) {
         const auto m = inst->module(menus_of);

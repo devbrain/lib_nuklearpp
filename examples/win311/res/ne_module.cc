@@ -137,51 +137,73 @@ namespace win311::res {
         return out;
     }
 
+    namespace {
+        [[nodiscard]] nkx::expected<std::vector<menu_item>, std::string> read_menu(
+            const libexe::resource_collection& found, libexe::windows_resource_format format, const std::string& what) {
+            if (found.empty()) {
+                return nkx::make_unexpected("no menu " + what);
+            }
+            const auto parsed = libexe::menu_parser::parse(found[0].data(), format);
+            if (!parsed) {
+                return nkx::make_unexpected("can't read menu " + what);
+            }
+            return convert(parsed->items);
+        }
+
+        [[nodiscard]] nkx::expected<dialog_template, std::string> read_dialog(const libexe::resource_collection& found,
+                                                                            const std::string& what) {
+            if (found.empty()) {
+                return nkx::make_unexpected("no dialog " + what);
+            }
+            const auto parsed = found[0].as_dialog();
+            if (!parsed) {
+                return nkx::make_unexpected("can't read dialog " + what);
+            }
+            dialog_template d;
+            d.caption = ansi_to_utf8(parsed->caption);
+            d.x = parsed->x;
+            d.y = parsed->y;
+            d.width = parsed->width;
+            d.height = parsed->height;
+            d.style = parsed->style;
+            d.font_name = parsed->font_name;
+            d.point_size = parsed->point_size;
+            for (const auto& c : parsed->controls) {
+                dialog_control control;
+                control.kind = kind_of(c);
+                control.class_name = c.get_class_name().value_or("");
+                control.id = c.id;
+                control.x = c.x;
+                control.y = c.y;
+                control.width = c.width;
+                control.height = c.height;
+                control.style = c.style;
+                control.text = ansi_to_utf8(c.get_text_string().value_or(""));
+                control.text_id = c.get_text_id();
+                d.controls.push_back(std::move(control));
+            }
+            return d;
+        }
+    }
+
     nkx::expected<std::vector<menu_item>, std::string> ne_module::menu(std::uint16_t id) const {
-        const auto found = m_impl->resources->resources_by_type(libexe::resource_type::RT_MENU).filter_by_id(id);
-        if (found.empty()) {
-            return nkx::make_unexpected("no menu " + std::to_string(id));
-        }
-        const auto parsed = libexe::menu_parser::parse(found[0].data(), m_impl->resources->format());
-        if (!parsed) {
-            return nkx::make_unexpected("can't read menu " + std::to_string(id));
-        }
-        return convert(parsed->items);
+        return read_menu(m_impl->resources->resources_by_type(libexe::resource_type::RT_MENU).filter_by_id(id),
+                         m_impl->resources->format(), std::to_string(id));
+    }
+
+    nkx::expected<std::vector<menu_item>, std::string> ne_module::menu(const std::string& name) const {
+        return read_menu(m_impl->resources->resources_by_type(libexe::resource_type::RT_MENU).filter_by_name(name),
+                         m_impl->resources->format(), name);
     }
 
     nkx::expected<dialog_template, std::string> ne_module::dialog(std::uint16_t id) const {
-        const auto found = m_impl->resources->resources_by_type(libexe::resource_type::RT_DIALOG).filter_by_id(id);
-        if (found.empty()) {
-            return nkx::make_unexpected("no dialog " + std::to_string(id));
-        }
-        const auto parsed = found[0].as_dialog();
-        if (!parsed) {
-            return nkx::make_unexpected("can't read dialog " + std::to_string(id));
-        }
-        dialog_template d;
-        d.caption = ansi_to_utf8(parsed->caption);
-        d.x = parsed->x;
-        d.y = parsed->y;
-        d.width = parsed->width;
-        d.height = parsed->height;
-        d.style = parsed->style;
-        d.font_name = parsed->font_name;
-        d.point_size = parsed->point_size;
-        for (const auto& c : parsed->controls) {
-            dialog_control control;
-            control.kind = kind_of(c);
-            control.class_name = c.get_class_name().value_or("");
-            control.id = c.id;
-            control.x = c.x;
-            control.y = c.y;
-            control.width = c.width;
-            control.height = c.height;
-            control.style = c.style;
-            control.text = ansi_to_utf8(c.get_text_string().value_or(""));
-            control.text_id = c.get_text_id();
-            d.controls.push_back(std::move(control));
-        }
-        return d;
+        return read_dialog(m_impl->resources->resources_by_type(libexe::resource_type::RT_DIALOG).filter_by_id(id),
+                           std::to_string(id));
+    }
+
+    nkx::expected<dialog_template, std::string> ne_module::dialog(const std::string& name) const {
+        return read_dialog(m_impl->resources->resources_by_type(libexe::resource_type::RT_DIALOG).filter_by_name(name),
+                           name);
     }
 
     std::optional<std::string> ne_module::string(std::uint16_t id) const {
