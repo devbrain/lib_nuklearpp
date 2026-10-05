@@ -80,11 +80,16 @@ namespace nkx {
             [[nodiscard]] bool down(mouse_button button) const noexcept {
                 return nk_input_is_mouse_down(m_in, native(button)) != 0;
             }
+            /// The button went down this frame, even if it also came back up (a tap shorter than a frame, which
+            /// Nuklear's nk_input_is_mouse_pressed misses)
             [[nodiscard]] bool pressed(mouse_button button) const noexcept {
-                return nk_input_is_mouse_pressed(m_in, native(button)) != 0;
+                const struct nk_mouse_button& b = m_in->mouse.buttons[native(button)];
+                return b.clicked != 0 && (b.down || b.clicked >= 2);
             }
+            /// The button came up this frame, even if it also went back down
             [[nodiscard]] bool released(mouse_button button) const noexcept {
-                return nk_input_is_mouse_released(m_in, native(button)) != 0;
+                const struct nk_mouse_button& b = m_in->mouse.buttons[native(button)];
+                return b.clicked != 0 && (!b.down || b.clicked >= 2);
             }
 
             /// The mouse is inside `rect` (screen coordinates), whatever is drawn there

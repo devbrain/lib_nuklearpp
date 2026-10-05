@@ -161,6 +161,18 @@ TEST_SUITE("nuklearpp_input") {
         CHECK(released);
         CHECK_FALSE(down);
         CHECK(wheel.y == doctest::Approx(0)); // the wheel is per frame
+
+        // A tap within one frame (a touchpad's) is both a press and a release
+        f.run([](nk_context* c) {
+            nk_input_button(c, NK_BUTTON_RIGHT, 30, 25, nk_true);
+            nk_input_button(c, NK_BUTTON_RIGHT, 30, 25, nk_false);
+        }, body);
+        CHECK(pressed);
+        CHECK(released);
+        CHECK_FALSE(down);
+        f.run([](nk_context*) {}, body);
+        CHECK_FALSE(pressed);
+        CHECK_FALSE(released);
     }
 
     TEST_CASE("input view: keys and typed text") {
