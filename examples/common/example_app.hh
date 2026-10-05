@@ -29,7 +29,8 @@
  * NKX_EXAMPLE_INPUT plays mouse input first, as real events through the backend, one action a frame; steps are
  * separated by ';', coordinates are UI units:
  *   move X Y | down | up | rdown | rup | click X Y | dclick X Y | tap X Y (pressed and released in one frame) |
- *   wheel DX DY (notches; DY up is positive) | wait N (frames) | shot FILE.bmp
+ *   wheel DX DY (notches; DY up is positive) | key KEYS (to the toolkit: Tab, Alt, Alt+F, Shift+Tab, Enter, Esc,
+ *   Space, Up, Down, Left, Right, F1..F12, a letter) | wait N (frames) | shot FILE.bmp
  * The screenshot is then taken NKX_EXAMPLE_SCREENSHOT_FRAME frames after the script ends.
  */
 
@@ -40,6 +41,7 @@
 #include <nuklearpp/ui/ui.hh>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -118,9 +120,90 @@ namespace examples {
                     }
                     return;
                 }
+                if (m_toolkit && (e.type() == sdlpp::event_type::key_down || e.type() == sdlpp::event_type::key_up)) {
+                    to_toolkit(e.raw().key);
+                }
                 SDL_Event raw = e.raw();
                 SDL_ConvertEventToRenderCoordinates(get_renderer().get(), &raw);
                 m_ui->handle_sdl_event(raw);
+            }
+
+            /// A script's `key` step: modifiers joined by '+' to a key ("Alt" alone is Alt pressed and released)
+            void play_key(const std::string& keys) {
+                using nkx::ui::key;
+                nkx::ui::modifiers mods;
+                std::string rest = keys;
+                std::string last;
+                while (!rest.empty()) {
+                    const std::size_t plus = rest.find('+');
+                    last = rest.substr(0, plus);
+                    rest = plus == std::string::npos ? std::string{} : rest.substr(plus + 1);
+                    if (!rest.empty()) {
+                        if (last == "Ctrl") mods.ctrl = true;
+                        if (last == "Shift") mods.shift = true;
+                        if (last == "Alt") mods.alt = true;
+                    }
+                }
+                key k = key::none;
+                char ch = 0;
+                if (last == "Alt") k = key::alt;
+                else if (last == "Tab") k = key::tab;
+                else if (last == "Enter") k = key::enter;
+                else if (last == "Esc") k = key::escape;
+                else if (last == "Del") k = key::del;
+                else if (last == "Space") k = key::space;
+                else if (last == "Up") k = key::up;
+                else if (last == "Down") k = key::down;
+                else if (last == "Left") k = key::left;
+                else if (last == "Right") k = key::right;
+                else if (last.size() >= 2 && last[0] == 'F') k = static_cast<key>(static_cast<int>(key::f1) + std::atoi(last.c_str() + 1) - 1);
+                else if (last.size() == 1) {
+                    k = key::character;
+                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(last[0])));
+                }
+                if (k != key::none && m_toolkit) {
+                    m_toolkit->key_event(k, true, mods, ch);
+                    m_toolkit->key_event(k, false, mods, ch);
+                }
+            }
+
+            /// The toolkit's keys (Nuklear's list has no Alt, Space, letters or function keys)
+            void to_toolkit(const SDL_KeyboardEvent& k) {
+                using nkx::ui::key;
+                const nkx::ui::modifiers mods{.shift = (k.mod & SDL_KMOD_SHIFT) != 0, .ctrl = (k.mod & SDL_KMOD_CTRL) != 0,
+                                              .alt = (k.mod & SDL_KMOD_ALT) != 0};
+                key which = key::none;
+                char ch = 0;
+                switch (k.key) {
+                    case SDLK_TAB: which = key::tab; break;
+                    case SDLK_RETURN: case SDLK_KP_ENTER: which = key::enter; break;
+                    case SDLK_SPACE: which = key::space; break;
+                    case SDLK_BACKSPACE: which = key::backspace; break;
+                    case SDLK_DELETE: which = key::del; break;
+                    case SDLK_INSERT: which = key::insert; break;
+                    case SDLK_UP: which = key::up; break;
+                    case SDLK_DOWN: which = key::down; break;
+                    case SDLK_LEFT: which = key::left; break;
+                    case SDLK_RIGHT: which = key::right; break;
+                    case SDLK_HOME: which = key::home; break;
+                    case SDLK_END: which = key::end; break;
+                    case SDLK_PAGEUP: which = key::page_up; break;
+                    case SDLK_PAGEDOWN: which = key::page_down; break;
+                    case SDLK_LSHIFT: case SDLK_RSHIFT: which = key::shift; break;
+                    case SDLK_LCTRL: case SDLK_RCTRL: which = key::ctrl; break;
+                    case SDLK_LALT: case SDLK_RALT: which = key::alt; break;
+                    default:
+                        if (k.key >= SDLK_F1 && k.key <= SDLK_F12) {
+                            which = static_cast<key>(static_cast<int>(key::f1) + static_cast<int>(k.key - SDLK_F1));
+                        } else if ((k.key >= SDLK_A && k.key <= SDLK_Z) || (k.key >= SDLK_0 && k.key <= SDLK_9)) {
+                            which = key::character;
+                            ch = static_cast<char>(std::toupper(static_cast<int>(k.key)));
+                        }
+                        break;
+                }
+                if (which != key::none) {
+                    m_toolkit->key_event(which, k.down, mods, ch);
+                }
             }
 
             void on_update(float) final {
@@ -281,6 +364,11 @@ namespace examples {
                         send_mouse(SDL_EVENT_MOUSE_MOTION, 0, 0);
                         send_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 1);
                         send_mouse(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, 1);
+                        return;
+                    } else if (verb == "key") {
+                        std::string keys;
+                        step >> keys;
+                        play_key(keys);
                         return;
                     } else if (verb == "wheel") {
                         float dx = 0, dy = 0;

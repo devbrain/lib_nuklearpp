@@ -11,6 +11,9 @@ namespace gallery {
     void toolkit_window::draw(nkx::ui::context& ui, bool& open) {
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::title |
                                nkx::window_flags::closable | nkx::window_flags::scalable;
+        // Shortcuts work while the menus are closed (a closed menu's items aren't built)
+        if (nkx::ui::shortcut(ui, "Ctrl+N")) m_last = "New (Ctrl+N)";
+        if (nkx::ui::shortcut(ui, "Ctrl+O")) m_last = "Open (Ctrl+O)";
         nkx_window(ui, open, "Toolkit", nk_rect(660, 440, 560, 440), flags) {
             nkx_ui_menubar(ui) {
                 nkx_ui_menu(ui, "&File") {
@@ -158,13 +161,14 @@ namespace gallery {
             }
         }
         nkx_ui_dialog(ui, m_dialog, "Rename", {.size = {320, 150}}) {
+            // Focusable controls: the dialog starts on the field; Tab moves on, Alt+N comes back
             nkx_row(ui, 20, 1) {
-                nkx::label(ui, "New name:");
+                nkx::ui::label(ui, "&New name:");
             }
             nkx_row(ui, 28, 1) {
-                (void)nkx::edit(ui, m_edited);
+                (void)nkx::ui::edit(ui, "name", m_edited);
             }
-            switch (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+            switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
                 case 0:
                     m_name = m_edited;
                     m_last = "Renamed to " + m_name;
