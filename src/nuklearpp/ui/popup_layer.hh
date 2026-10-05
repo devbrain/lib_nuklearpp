@@ -69,6 +69,33 @@ namespace nkx::ui {
             void end_bar() { m_bar.reset(); }
             [[nodiscard]] std::optional<bar_state>& bar() noexcept { return m_bar; }
 
+            // ------------------------------------------------------------------------------------- modals, keys
+
+            /// Records a modal window shown this frame (in the order shown: the last is on top)
+            void add_modal(std::uint64_t id, struct nk_rect bounds) { m_modals.push_back({id, bounds}); }
+            void push_modal(std::uint64_t id) { m_modal_building.push_back(id); }
+            void pop_modal() {
+                if (!m_modal_building.empty()) {
+                    m_modal_building.pop_back();
+                }
+            }
+            /// The modal being built, or 0
+            [[nodiscard]] std::uint64_t current_modal() const noexcept {
+                return m_modal_building.empty() ? 0 : m_modal_building.back();
+            }
+            /// The modal on top as the frame began (the one that gets input), or 0
+            [[nodiscard]] std::uint64_t top_modal() const noexcept {
+                return m_prev_modals.empty() ? 0 : m_prev_modals.back().id;
+            }
+            /// True once, in the frame Escape went to modal `id` (it then closes, or a dialog cancels)
+            [[nodiscard]] bool escaped(std::uint64_t id) const noexcept { return id != 0 && m_escaped_modal == id; }
+
+            void key_escape() noexcept { m_escape_pending = true; }
+            /// Something Escape closes is open: a menu, an application popup, a modal
+            [[nodiscard]] bool wants_escape() const noexcept {
+                return !m_chain.empty() || !m_popups.empty() || !m_modals.empty();
+            }
+
             // ------------------------------------------------------------------------------- application popups
 
             void open_popup(std::uint64_t id, struct nk_rect anchor);
@@ -138,6 +165,10 @@ namespace nkx::ui {
             void draw(context& ui, const menu_painter& painter, const menu_metrics& m);
             void mask(nk_context* ctx);
             void unmask(nk_context* ctx);
+            void hide_mouse(nk_context* ctx);
+            /// The mouse may reach the windows under it: no modal, or over the top modal or a popup above it
+            [[nodiscard]] bool allowed(struct nk_vec2 p) const;
+            void take_escape();
 
             // The record: last frame's (tracked against) and this frame's
             std::vector<title_rec> m_titles, m_prev_titles;
@@ -167,9 +198,22 @@ namespace nkx::ui {
             // Application popups, in the order opened
             std::vector<app_popup> m_popups;
 
+            // Modals: this frame's and last frame's (input goes to the top one), being built
+            struct modal_rec {
+                std::uint64_t id{0};
+                struct nk_rect bounds{};
+            };
+            std::vector<modal_rec> m_modals, m_prev_modals;
+            std::vector<std::uint64_t> m_modal_building;
+            bool m_escape_pending{false};
+            std::uint64_t m_escaped_modal{0};
+
             // Consumed input
             bool m_pending{false};          ///< a consumed press whose release hasn't come
             bool m_masked{false};
             std::array<nk_bool, NK_BUTTON_MAX> m_saved_down{};
+            bool m_hidden{false};
+            struct nk_vec2 m_saved_pos{};
+            struct nk_vec2 m_saved_prev{};
     };
 }

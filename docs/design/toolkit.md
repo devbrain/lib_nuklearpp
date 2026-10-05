@@ -1,7 +1,7 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved. Phases 0 and 1 done (§12): the context, state and theme; the popup layer, consumed input, menus,
-application popups, the default painter, and the Windows 3.11 playground on them.
+Status: approved. Phases 0 to 2 done (§12): the context, state and theme; the popup layer, consumed input, menus,
+application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes.
 
 ## 1. Goal
 
@@ -271,19 +271,56 @@ must leave room for that.
 
 Context menus are the same tracker with no bar: `nkx_ui_context_menu(ui, trigger_rect) { items }`.
 
-### 5.3 Modality and message boxes
+### 5.3 Modality, dialogs and message boxes
 
-`nkx_ui_modal(ui, "Delete") { ... }` puts its window on the modal stack while its scope runs each frame. Input below
-is blocked (§3.3) and the window is centered on its owner when it first opens.
+```cpp
+nkx_ui_modal(ui, open, "Delete", {.size = {320, 140}}) { ...widgets... }   // Esc or its close button: open = false
 
-**The modal stack owns read-only flags and focus.** It is the only code that makes windows read-only and forces
-focus, and it knows the popup layer: a popup opened from a modal stays live and on top. An application with a
-modal manager of its own (one that makes unknown windows read-only and forces focus every frame) would freeze the
-toolkit's popups. So such an application adopts the toolkit's modals and popups together, or keeps its manager and
-opens no toolkit popups from its modals. A manager can be kept as a thin adapter over the stack (§10).
+nkx_ui_dialog(ui, open, "Properties", {.size = {360, 220}}) {
+    ...widgets...
+    switch (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+        case 0: apply(); open = false; break;
+        case 1: open = false; break;
+    }
+}
 
-`nkx::ui::message_box(ui, id, text, {.title, .icon, .buttons})` returns `std::optional<nkx::ui::answer>`: empty while open,
-the button once pressed. It's a modal with a painter-drawn layout (icon, wrapped text, a centered button row).
+if (asking) {
+    if (auto a = nkx::ui::message_box(ui, "delete", "Delete the group \"Main\"?",
+                                      {.title = "Delete", .symbol = nkx::ui::icon::warning,
+                                       .choice = nkx::ui::buttons::yes_no})) {
+        if (*a == nkx::ui::answer::yes) remove_main();
+        asking = false;
+    }
+}
+```
+
+Modals, dialogs and message boxes belong at the frame's top level (debug-asserted). The modals shown in a frame
+form the stack, in the order shown; the last is on top. A modal is centered in the viewport when it first opens,
+then stays where it is moved, and it is focused every frame, so it stays above the windows and has the keyboard.
+
+**Blocking is masking, not read-only flags.** Nuklear sets and clears `NK_WINDOW_ROM` itself (for windows under
+others), so a second owner of that flag fights it; Warlords' `modal_layer` does, which is what freezes popups
+there. The toolkit uses no read-only flags. At `begin_frame`, under a modal, the mouse may reach only the top
+modal (its last rectangle) and the toolkit popups above it (menus, application popups). Anywhere else, clicks are
+swallowed whole, the wheel is zeroed and the mouse position is hidden for the frame (no hover below); `end_frame`
+restores it. One mechanism serves menus, popups and modals.
+
+**Escape.** Nuklear has no Escape key. The backend or the application reports it, `ui.key_escape()`, and the
+next frame closes the innermost thing open: a menu, else the last application popup, else the top modal. A
+dialog takes it as its cancel button (`dialog_buttons`), and a message box as Cancel, else No, else a lone OK.
+`ui.wants_escape()` tells an application that quits on Escape whether to (`examples::app` asks first). Enter is
+Nuklear's `NK_KEY_ENTER`: it presses a dialog's default button, a message box's first, in the top modal only.
+
+**Message boxes** lay out an icon on the left, the text wrapped at a maximum width (`nkx::ui::wrap_text`) beside it
+and a centered row of buttons, the window sized to fit. Text and buttons are core widgets, so engines restyle
+them. A `message_box_painter` gives the metrics (icon size, margins, text width, buttons) and draws the icon; the
+default draws vector icons in the theme's info, warning and error colors. No dimming layer: Windows 3.1 doesn't
+dim, and an application that wants it draws a window under its modal.
+
+**An application with its own modal manager** (one that makes unknown windows read-only and forces focus every
+frame) would freeze the toolkit's popups. It adopts the toolkit's modals and popups together, or keeps its manager
+and opens no toolkit popups from its modals; a manager can stay as a thin adapter that renders its content in
+`nkx_ui_modal` (§10).
 
 ## 6. Painters and engines
 
@@ -408,7 +445,7 @@ toolkit by hand, some of it on Nuklear's internals.
 | Warlords today | Becomes | Notes |
 |---|---|---|
 | `strategic_menu_bar.hh`: Nuklear's menubar plus writes to `ctx->current->popup.*` for hover-follow and one-click switching | `nkx_ui_menubar` / `nkx_ui_menu` | the tracker does this properly; the Windows 3.11 painter comes from the playground |
-| `modal_layer`: render lambdas on a stack, a dimming window, read-only flags, forced focus | the modal stack (§5.3), with `modal_layer` as a thin adapter at first | the two can't both own read-only flags and focus |
+| `modal_layer`: render lambdas on a stack, a dimming window, read-only flags, forced focus | the modal stack (§5.3), with `modal_layer` as a thin adapter at first: its lambdas render inside `nkx_ui_modal`, its read-only flags and focus forcing go | the toolkit blocks by masking input, not by read-only flags |
 | `confirm`, `error` dialogs, message geometry | `nkx::ui::message_box` | |
 | `dialog_frame()`, `footer_buttons.hh` | dialogs and their button row | `wizard_buttons.hh` stays, a small helper on top |
 | `tab_strip.hh` (caller-owned `tab_strip_state`) | tabs | the caller-owned form (§4.1) keeps its state as is |
@@ -458,7 +495,7 @@ Order, each step leaving the game working:
 |---|---|
 | 0 (done) | core: `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, so applications with their own configuration (Warlords, §10) can share nuklearpp's Nuklear; `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; the toolkit theme and its derivation; `examples::app` integration; tests |
 | 1 (done) | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; application popups; the playground switched to them through a Windows 3.11 painter; the gallery's Toolkit window |
-| 2 | the modal stack, message boxes, dialogs (Enter / Esc) |
+| 2 (done) | the modal stack, message boxes, dialogs (Enter / Esc); the gallery's Toolkit window shows them |
 | 3 | tabs, list view, splitter (promoted from the gallery), toolbar, status bar |
 | 4 | keyboard focus design, then focus |
 | 5 | tree view, property grid, file selector |

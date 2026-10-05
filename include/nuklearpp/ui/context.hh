@@ -25,6 +25,7 @@
 
 namespace nkx::ui {
     class menu_painter;
+    class message_box_painter;
     class popup_layer;
 
     /// How long a widget's state is kept (docs/design/toolkit.md §4.3)
@@ -133,6 +134,21 @@ namespace nkx::ui {
             void set_menu_painter(const menu_painter* painter) noexcept { m_menu_painter = painter; }
             [[nodiscard]] const menu_painter& current_menu_painter() const noexcept;
 
+            /// The message box painter (null: the default)
+            void set_message_box_painter(const message_box_painter* painter) noexcept { m_message_box_painter = painter; }
+            [[nodiscard]] const message_box_painter& current_message_box_painter() const noexcept;
+
+            // ---------------------------------------------------------------------------------------------- keys
+
+            /**
+             * An Escape press, from the backend or the application (Nuklear has no Escape key). The next frame
+             * closes the innermost thing open: a menu, else the last application popup, else the top modal (a
+             * dialog takes it as its cancel button).
+             */
+            void key_escape() noexcept;
+            /// Something Escape would close is open (an application that quits on Escape asks first)
+            [[nodiscard]] bool wants_escape() const noexcept;
+
             /// The popup layer (internal: the toolkit's widgets use it)
             [[nodiscard]] popup_layer& layer() noexcept { return *m_layer; }
             [[nodiscard]] const popup_layer& layer() const noexcept { return *m_layer; }
@@ -198,6 +214,7 @@ namespace nkx::ui {
             std::vector<theme> m_themes; ///< [0]: the application's; then one per open override scope
             struct nk_rect m_viewport{0, 0, 1.0e6f, 1.0e6f};
             const menu_painter* m_menu_painter{nullptr};
+            const message_box_painter* m_message_box_painter{nullptr};
             std::unique_ptr<popup_layer> m_layer;
     };
 

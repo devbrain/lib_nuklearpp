@@ -87,16 +87,32 @@ namespace nkx::ui {
         m_chosen_path = 0;
         m_chosen_item = 0;
         m_double_clicked = 0;
+        m_prev_modals.swap(m_modals);
+        m_modals.clear();
+        m_modal_building.clear();
+        m_escaped_modal = 0;
+        take_escape();
 
         const bool any_down = down(ctx, NK_BUTTON_LEFT) || down(ctx, NK_BUTTON_RIGHT) || down(ctx, NK_BUTTON_MIDDLE);
         const bool was_pending = m_pending;
         const bool was_active = !m_chain.empty();
-        track(ui);
+        // Under a modal, the mouse reaches only the top modal and the popups above it
+        const bool blocked = !allowed(ctx->input.mouse.pos);
+        if (blocked) {
+            if (pressed(ctx, NK_BUTTON_LEFT) || pressed(ctx, NK_BUTTON_RIGHT) || pressed(ctx, NK_BUTTON_MIDDLE)) {
+                m_pending = true;
+            }
+            if (!m_chain.empty()) {
+                track(ui); // a press outside closes the open menu
+            }
+        } else {
+            track(ui);
+        }
         if (!m_chain.empty()) {
             m_pending = m_pending || any_down;
         }
         // A consumed press is swallowed until its release
-        const bool consume = was_active || !m_chain.empty() || m_pending || was_pending;
+        const bool consume = was_active || !m_chain.empty() || m_pending || was_pending || blocked;
         if (!any_down) {
             m_pending = false;
         }
@@ -105,6 +121,34 @@ namespace nkx::ui {
         if (consume) {
             mask(ctx);
         }
+        if (blocked) {
+            hide_mouse(ctx);
+        }
+    }
+
+    void popup_layer::take_escape() {
+        // Escape closes the innermost thing open: a menu, else the last application popup, else the top modal
+        if (!m_escape_pending) {
+            return;
+        }
+        m_escape_pending = false;
+        if (!m_chain.empty()) {
+            close();
+        } else if (!m_popups.empty()) {
+            m_popups.pop_back();
+        } else if (!m_prev_modals.empty()) {
+            m_escaped_modal = m_prev_modals.back().id;
+        }
+    }
+
+    bool popup_layer::allowed(struct nk_vec2 p) const {
+        if (m_prev_modals.empty()) {
+            return true;
+        }
+        if (inside(m_prev_modals.back().bounds, p) || in_any_popup(p)) {
+            return true;
+        }
+        return std::ranges::any_of(m_popups, [&](const app_popup& a) { return inside(a.bounds, p); });
     }
 
     void popup_layer::end_frame(context& ui) {
@@ -547,7 +591,24 @@ namespace nkx::ui {
         m_masked = true;
     }
 
+    void popup_layer::hide_mouse(nk_context* ctx) {
+        // Windows under a modal don't see the mouse at all: no hover, no wheel
+        struct nk_mouse& m = ctx->input.mouse;
+        m_saved_pos = m.pos;
+        m_saved_prev = m.prev;
+        m.pos = nk_vec2(-1.0e6f, -1.0e6f);
+        m.prev = m.pos;
+        m.delta = nk_vec2(0, 0);
+        m.scroll_delta = nk_vec2(0, 0);
+        m_hidden = true;
+    }
+
     void popup_layer::unmask(nk_context* ctx) {
+        if (m_hidden) {
+            ctx->input.mouse.pos = m_saved_pos;
+            ctx->input.mouse.prev = m_saved_prev;
+            m_hidden = false;
+        }
         if (!m_masked) {
             return;
         }

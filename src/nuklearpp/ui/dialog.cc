@@ -1,0 +1,364 @@
+/**
+ * @file dialog.cc
+ * @brief Modal windows, dialogs, message boxes
+ */
+
+#include <nuklearpp/ui/dialog.hh>
+
+#include "popup_layer.hh"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace nkx::ui {
+    namespace {
+        [[nodiscard]] float width_of(const struct nk_user_font* font, std::string_view s) {
+            if (font == nullptr || s.empty()) {
+                return 0;
+            }
+            return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
+        }
+
+        [[nodiscard]] float button_height(const nk_context* ctx, float wanted) {
+            if (wanted > 0) {
+                return wanted;
+            }
+            const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
+            return fh + 2 * ctx->style.button.padding.y + 8;
+        }
+
+        [[nodiscard]] float button_width(const nk_context* ctx, std::initializer_list<std::string_view> labels,
+                                         float at_least) {
+            float w = at_least;
+            for (const std::string_view l : labels) {
+                w = std::max(w, width_of(ctx->style.font, l) + 2 * ctx->style.button.padding.x + 16);
+            }
+            return w;
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------------- modals
+
+    modal::modal(context& ui, bool& open, std::string_view name, const modal_options& options)
+        : m_ui(ui) {
+        begin(open, name, options, false);
+    }
+
+    modal::modal(dialog_tag, context& ui, bool& open, std::string_view name, const modal_options& options)
+        : m_ui(ui) {
+        begin(open, name, options, true);
+    }
+
+    void modal::begin(bool& open, std::string_view name, const modal_options& options, bool dialog) {
+        nk_context* ctx = m_ui.native();
+        DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_modal and nkx_ui_dialog belong at the frame's top level");
+        if (ctx->current != nullptr || !open) {
+            return;
+        }
+        popup_layer& layer = m_ui.layer();
+        const std::uint64_t id = popup_layer::hash(name);
+        if (!dialog && layer.escaped(id)) {
+            open = false; // Escape closes a modal; a dialog takes it as its cancel button (dialog_buttons)
+            return;
+        }
+        const std::string window(name);
+        const std::string title(options.title.empty() ? name : options.title);
+        struct nk_rect r = nk_rect(0, 0, options.size.x, options.size.y);
+        if (nk_window_find(ctx, window.c_str()) == nullptr) {
+            // Centered when it first opens; afterwards where it was moved
+            const struct nk_rect vp = m_ui.viewport();
+            const bool known = vp.w < 1.0e5f && vp.h < 1.0e5f;
+            r.x = known ? vp.x + std::max(0.0f, (vp.w - r.w) / 2) : 40;
+            r.y = known ? vp.y + std::max(0.0f, (vp.h - r.h) / 2) : 40;
+        }
+        nk_window_set_focus(ctx, window.c_str());
+        nk_flags flags = NK_WINDOW_TITLE | NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR;
+        if (options.movable) {
+            flags |= NK_WINDOW_MOVABLE;
+        }
+        if (options.closable) {
+            flags |= NK_WINDOW_CLOSABLE;
+        }
+        m_begun = true;
+        m_shown = nk_begin_titled(ctx, window.c_str(), title.c_str(), r, flags) != 0;
+        if (ctx->current->layout != nullptr && (ctx->current->layout->flags & NK_WINDOW_HIDDEN) != 0) {
+            open = false; // its close button
+            m_shown = false;
+        }
+        layer.add_modal(id, ctx->current->bounds);
+        layer.push_modal(id);
+    }
+
+    modal::~modal() {
+        if (m_begun) {
+            m_ui.layer().pop_modal();
+            nk_end(m_ui.native());
+        }
+    }
+
+    int dialog_buttons(context& ui, std::initializer_list<std::string_view> labels,
+                       const dialog_buttons_options& options) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::dialog_buttons belongs inside nkx_ui_dialog");
+        if (ctx->current == nullptr || labels.size() == 0) {
+            return -1;
+        }
+        popup_layer& layer = ui.layer();
+        const float bh = button_height(ctx, options.button_height);
+        const float bw = button_width(ctx, labels, std::max(80.0f, options.button_width));
+        const float spacing = ctx->style.window.spacing.x;
+        const float n = static_cast<float>(labels.size());
+        const float total = n * bw + (n - 1) * spacing;
+        const float lead = std::max(0.0f, (nk_window_get_content_region(ctx).w - total) / 2);
+
+        int result = -1;
+        nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
+        int i = 0;
+        for (const std::string_view label : labels) {
+            nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
+            if (nk_button_text(ctx, label.data(), static_cast<int>(label.size())) != 0) {
+                result = i;
+            }
+            ++i;
+        }
+        nk_layout_space_end(ctx);
+
+        const std::uint64_t me = layer.current_modal();
+        if (result < 0 && options.default_index >= 0 && me != 0 && me == layer.top_modal() &&
+            nk_input_is_key_pressed(&ctx->input, NK_KEY_ENTER) != 0) {
+            result = options.default_index;
+        }
+        if (result < 0 && options.cancel_index >= 0 && layer.escaped(me)) {
+            result = options.cancel_index;
+        }
+        return result;
+    }
+
+    // ---------------------------------------------------------------------------------------------- message boxes
+
+    std::vector<std::string_view> wrap_text(const struct nk_user_font* font, std::string_view text, float max_width) {
+        std::vector<std::string_view> lines;
+        std::size_t start = 0;
+        while (start <= text.size()) {
+            const std::size_t nl = text.find('\n', start);
+            const std::string_view paragraph = text.substr(start, nl == std::string_view::npos ? std::string_view::npos
+                                                                                               : nl - start);
+            // Greedy: as many words as fit
+            std::size_t from = 0;
+            while (true) {
+                std::size_t end = from;
+                std::size_t fit = from;
+                while (end < paragraph.size()) {
+                    std::size_t next = paragraph.find(' ', end + 1);
+                    if (next == std::string_view::npos) {
+                        next = paragraph.size();
+                    }
+                    if (fit > from && width_of(font, paragraph.substr(from, next - from)) > max_width) {
+                        break;
+                    }
+                    fit = next;
+                    end = next;
+                }
+                if (fit == from) {
+                    fit = paragraph.size(); // nothing fits: one long line
+                }
+                lines.push_back(paragraph.substr(from, fit - from));
+                from = fit;
+                while (from < paragraph.size() && paragraph[from] == ' ') {
+                    ++from;
+                }
+                if (from >= paragraph.size()) {
+                    break;
+                }
+            }
+            if (nl == std::string_view::npos) {
+                break;
+            }
+            start = nl + 1;
+        }
+        return lines;
+    }
+
+    std::optional<answer> message_box(context& ui, std::string_view id, std::string_view text,
+                                      const message_box_options& options) {
+        nk_context* ctx = ui.native();
+        const struct nk_user_font* font = ctx->style.font;
+        const message_box_painter& painter = ui.current_message_box_painter();
+        const resolved_theme theme = ui.current_theme();
+        const message_box_metrics m = painter.metrics(theme, font);
+
+        struct choice {
+            std::string_view label;
+            answer value;
+        };
+        std::vector<choice> choices;
+        switch (options.choice) {
+            case buttons::ok: choices = {{"OK", answer::ok}}; break;
+            case buttons::ok_cancel: choices = {{"OK", answer::ok}, {"Cancel", answer::cancel}}; break;
+            case buttons::yes_no: choices = {{"Yes", answer::yes}, {"No", answer::no}}; break;
+            case buttons::yes_no_cancel:
+                choices = {{"Yes", answer::yes}, {"No", answer::no}, {"Cancel", answer::cancel}};
+                break;
+            case buttons::retry_cancel: choices = {{"Retry", answer::retry}, {"Cancel", answer::cancel}}; break;
+        }
+        // Escape: Cancel, else No, else a lone OK
+        std::optional<answer> on_escape;
+        for (const answer a : {answer::cancel, answer::no}) {
+            if (!on_escape && std::ranges::any_of(choices, [&](const choice& c) { return c.value == a; })) {
+                on_escape = a;
+            }
+        }
+        if (!on_escape && choices.size() == 1) {
+            on_escape = choices.front().value;
+        }
+
+        // Layout: the icon left, the text wrapped beside it, the buttons centered under both
+        const float fh = font != nullptr ? font->height : 13.0f;
+        const float line_h = m.line_height > 0 ? m.line_height : fh + 2;
+        const std::vector<std::string_view> lines = wrap_text(font, text, m.max_text_width);
+        float text_w = 0;
+        for (const std::string_view l : lines) {
+            text_w = std::max(text_w, width_of(font, l));
+        }
+        const bool has_icon = options.symbol != icon::none;
+        float bw = std::max(m.button_width, 80.0f);
+        for (const choice& c : choices) {
+            bw = std::max(bw, width_of(font, c.label) + 2 * ctx->style.button.padding.x + 16);
+        }
+        const float bh = button_height(ctx, m.button_height);
+        const float spacing = ctx->style.window.spacing.x;
+        const float n = static_cast<float>(choices.size());
+        const float buttons_w = n * bw + (n - 1) * spacing;
+        const float text_x = m.margin + (has_icon ? m.icon_size + m.margin : 0);
+        const float text_h = static_cast<float>(lines.size()) * line_h;
+        const float body_h = std::max(has_icon ? m.icon_size : 0, text_h);
+        const float content_w = std::max(text_x + text_w + m.margin, buttons_w + 2 * m.margin);
+        const float content_h = m.margin + body_h + m.margin + bh + m.margin;
+        const struct nk_style_window& ws = ctx->style.window;
+        const float header_h = fh + 2 * ws.header.padding.y + 2 * ws.header.label_padding.y;
+        const struct nk_vec2 size{content_w + 2 * ws.padding.x + 2 * ws.border,
+                                  header_h + content_h + 2 * ws.padding.y + 2 * ws.border + ws.spacing.y};
+
+        bool open = true;
+        std::optional<answer> result;
+        const std::string name = "##nkx.msgbox." + std::string(id);
+        {
+            const modal box(modal::dialog_tag{}, ui, open, name,
+                            {.size = size,
+                             .title = options.title.empty() ? std::string_view(" ") : options.title,
+                             .closable = false,
+                             .movable = true});
+            if (box) {
+                nk_layout_space_begin(ctx, NK_STATIC, content_h, static_cast<int>(lines.size() + choices.size() + 1));
+                if (has_icon) {
+                    nk_layout_space_push(ctx, nk_rect(m.margin, m.margin, m.icon_size, m.icon_size));
+                    struct nk_rect r{};
+                    if (nk_widget(&r, ctx) != NK_WIDGET_INVALID) {
+                        painter.icon(nkx::canvas(ui.ref()), r, options.symbol, theme);
+                    }
+                }
+                float y = m.margin + std::max(0.0f, (body_h - text_h) / 2);
+                for (const std::string_view l : lines) {
+                    nk_layout_space_push(ctx, nk_rect(text_x, y, text_w + 1, line_h));
+                    nk_text(ctx, l.data(), static_cast<int>(l.size()), NK_TEXT_LEFT);
+                    y += line_h;
+                }
+                const float lead = (content_w - buttons_w) / 2;
+                const float by = m.margin + body_h + m.margin;
+                for (std::size_t i = 0; i < choices.size(); ++i) {
+                    nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), by, bw, bh));
+                    const std::string_view label = choices[i].label;
+                    if (nk_button_text(ctx, label.data(), static_cast<int>(label.size())) != 0) {
+                        result = choices[i].value;
+                    }
+                }
+                nk_layout_space_end(ctx);
+
+                popup_layer& layer = ui.layer();
+                const std::uint64_t me = layer.current_modal();
+                if (!result && me == layer.top_modal() && nk_input_is_key_pressed(&ctx->input, NK_KEY_ENTER) != 0) {
+                    result = choices.front().value;
+                }
+                if (!result && on_escape && layer.escaped(me)) {
+                    result = on_escape;
+                }
+            }
+        }
+        return result;
+    }
+
+    // ------------------------------------------------------------------------------------------------- painters
+
+    message_box_painter::~message_box_painter() = default;
+
+    namespace {
+        class vector_icons final : public message_box_painter {
+            public:
+                [[nodiscard]] message_box_metrics metrics(const resolved_theme&, const struct nk_user_font* font) const override {
+                    const float fh = font != nullptr ? font->height : 13.0f;
+                    return {.icon_size = std::max(32.0f, fh * 2),
+                            .margin = std::max(8.0f, fh * 0.75f),
+                            .max_text_width = std::max(320.0f, fh * 24),
+                            .button_width = 80,
+                            .button_height = 0,
+                            .line_height = 0};
+                }
+
+                void icon(const nkx::canvas& c, struct nk_rect b, ui::icon symbol, const resolved_theme& t) const override {
+                    const float cx = b.x + b.w / 2;
+                    const float cy = b.y + b.h / 2;
+                    const float r = std::min(b.w, b.h) / 2;
+                    const struct nk_color white = nk_rgb(255, 255, 255);
+                    const float s = r / 6; // stroke unit
+                    switch (symbol) {
+                        case ui::icon::none: break;
+                        case ui::icon::info:
+                            c.fill_circle(nk_vec2(cx, cy), r, t.info);
+                            c.fill_rect(nk_rect(cx - s, cy - r * 0.55f, 2 * s, 2 * s), white);
+                            c.fill_rect(nk_rect(cx - s, cy - r * 0.15f, 2 * s, r * 0.75f), white);
+                            break;
+                        case ui::icon::question:
+                            c.fill_circle(nk_vec2(cx, cy), r, t.info);
+                        {
+                            // The hook: half a circle over the top, then down to the stem
+                            const float hr = r * 0.32f;
+                            const struct nk_vec2 hc{cx, cy - r * 0.25f};
+                            constexpr int steps = 8;
+                            struct nk_vec2 prev{hc.x - hr, hc.y};
+                            for (int k = 1; k <= steps + 2; ++k) {
+                                const float a = 3.14159265f * (1.0f + static_cast<float>(k) / steps); // left, over, right, down
+                                const struct nk_vec2 pt{hc.x + hr * std::cos(a), hc.y + hr * std::sin(a)};
+                                c.line(prev, pt, white, 2 * s);
+                                prev = pt;
+                            }
+                            c.line(prev, nk_vec2(cx, cy + r * 0.25f), white, 2 * s);
+                        }
+                            c.fill_rect(nk_rect(cx - s, cy + r * 0.45f, 2 * s, 2 * s), white);
+                            break;
+                        case ui::icon::warning:
+                            c.fill_triangle(nk_vec2(cx, b.y), nk_vec2(b.x, b.y + b.h), nk_vec2(b.x + b.w, b.y + b.h),
+                                            t.warning);
+                            c.fill_rect(nk_rect(cx - s, cy - r * 0.25f, 2 * s, r * 0.7f), nk_rgb(0, 0, 0));
+                            c.fill_rect(nk_rect(cx - s, cy + r * 0.6f, 2 * s, 2 * s), nk_rgb(0, 0, 0));
+                            break;
+                        case ui::icon::error:
+                            c.fill_circle(nk_vec2(cx, cy), r, t.error);
+                            c.line(nk_vec2(cx - r * 0.4f, cy - r * 0.4f), nk_vec2(cx + r * 0.4f, cy + r * 0.4f), white, 2 * s);
+                            c.line(nk_vec2(cx + r * 0.4f, cy - r * 0.4f), nk_vec2(cx - r * 0.4f, cy + r * 0.4f), white, 2 * s);
+                            break;
+                    }
+                }
+        };
+    }
+
+    const message_box_painter& default_message_box_painter() {
+        static const vector_icons painter;
+        return painter;
+    }
+
+    void set_message_box_painter(context& ui, const message_box_painter* painter) {
+        ui.set_message_box_painter(painter);
+    }
+}
