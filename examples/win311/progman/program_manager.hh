@@ -12,6 +12,7 @@
 #include "wm/desktop.hh"
 #include "wm/window_look.hh"
 #include "ui/dialog_box.hh"
+#include "ui/file_open.hh"
 #include "ui/message_box.hh"
 #include "ui/shell_about.hh"
 #include "progman/group_window.hh"
@@ -124,6 +125,9 @@ namespace win311::progman {
             void load_icon_choices(const std::string& file);
             void open_change_icon();
             void apply_change_icon();
+            /// Browse... (COMMDLG's File Open over the installation), for a dialog's field
+            enum class browse_for : std::uint8_t { item_command, run_command, icon_file };
+            void browse(browse_for what);
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
             /// "Program Manager", with a maximized group's name
@@ -202,6 +206,8 @@ namespace win311::progman {
             std::string m_props_icon_path;
             int m_props_icon_index{0};
             bool m_props_icon_chosen{false};
+            std::unique_ptr<ui::file_open> m_browse;
+            browse_for m_browse_for{browse_for::item_command};
             std::vector<nkx::sdlpp::texture> m_retired; ///< replaced icons, freed at the next update
             nkx::ui::context* m_ui{nullptr}; ///< the toolkit's context (update() gives it)
             bool m_auto_arrange{false};

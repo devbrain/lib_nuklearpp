@@ -352,7 +352,32 @@ would. What the comparison settled:
   - **OK.** With another File Name typed, OK loads that file's icons first, or shows PROGMAN's string 51
     ("Cannot find any icons in this file."). Otherwise OK sets the item's icon, applied by Properties' OK.
   - **Order.** It is built after Properties, so it's on top: a child dialog runs after its parent.
-- **Still to come:** Browse... says it isn't here yet.
+- **Browse...** (from Program Item Properties, Run and Change Icon) is COMMDLG's File Open (`ui::file_open`),
+  captioned and filtered from PROGMAN's strings 127, 129 and 130. It chooses the file for the field it came from.
+
+**File Open** (`ui::file_open`, COMMDLG.DLL's template #1536) browses the installation only. Drive C: holds just
+the WINDOWS directory, which is the installation, and nothing is ever written.
+- **OK on File Name:** a pattern filters, a directory changes to it, `..` goes up, a file is the result
+  ("C:\WINDOWS\CALC.EXE"). Anything else gets COMMDLG's strings 391 or 392.
+- **Double-clicks and Enter:** on a directory, change to it; on a file, choose it.
+- **The lists:** choosing a file puts it in File Name; another file type lists its files.
+- **Read Only** is hidden, as Program Manager asks (OFN_HIDEREADONLY).
+- **Not done:** the Drives combo has no drive bitmap; the reference shows one.
+
+**Measured on COMMDLG's lists** (ToastyTech's `win31comdlg.png`, 0 pixels differ where the contents match):
+- **Files list:** rows as tall as the font, the text 5 pixels in from the outline.
+- **Directories list:** rows 16 pixels tall. COMMDLG's bitmap #576 is a strip of 16-pixel glyphs, blue for
+  transparent: open, current and closed folders, then the drives. A folder starts 4 pixels in, 4 more per tree
+  level; the text 20 pixels after it.
+- **Scroll bar:** always there (LBS_DISABLENOSCROLL), over the right border.
+- **Height:** without LBS_NOINTEGRALHEIGHT, Windows shrinks a list box to whole rows (111 pixels to 106).
+- **Selection:** the files list shows its selection always. The directories list shows it only while it has the
+  focus.
+- **OBM_COMBO is monochrome:** its white is the button's face, so it is drawn as a mask in the button text color.
+  The List Files of Type combo box then matches, outline and button.
+
+List boxes are drawn by `dialog_box`, not the toolkit: the toolkit's list view (§7.1 of `toolkit.md`) is a
+different control, with columns and headers.
 - **Move** (F7) and **Copy** (F8), dialog #8, take the selected item to the group chosen in a drop-down list.
   The template sorts it (CBS_SORT), so the groups are in alphabetical order. A moved item takes its texture with
   it; a copy gets a new one.

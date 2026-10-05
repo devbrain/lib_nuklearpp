@@ -32,6 +32,13 @@ namespace win311::ui {
     inline constexpr std::uint16_t id_ok = 1;
     inline constexpr std::uint16_t id_cancel = 2;
 
+    /// A list box's row
+    struct list_row {
+        std::string text;
+        const nkx::sdlpp::texture* icon{nullptr}; ///< 16 x 16, before the text (a directory's folder)
+        int indent{0};                            ///< pixels, before the icon
+    };
+
     class dialog_box {
         public:
             /// The dialog of `tmpl`, named `name` (its window's name: unique among dialogs). `in_pixels`: the
@@ -52,6 +59,9 @@ namespace win311::ui {
             [[nodiscard]] bool& checked(std::uint16_t id);
             /// A multicolumn owner-drawn list box's icons (Change Icon's): they must outlive their use
             void set_icons(std::uint16_t id, std::vector<const nkx::sdlpp::texture*> icons);
+            /// A list box's rows (its selection: selected(id)); `run` returns the list box's ID when one is
+            /// double-clicked or Enter is pressed on it
+            void set_rows(std::uint16_t id, std::vector<list_row> rows);
             /// A combo box's items, and its chosen one (-1: none)
             void set_items(std::uint16_t id, std::vector<std::string> items);
             [[nodiscard]] int& selected(std::uint16_t id);
@@ -75,6 +85,10 @@ namespace win311::ui {
             struct control_state;
             /// Program Manager's shortcut key field (the template's "pmhotkey" control)
             void hotkey(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, std::string& text);
+            /// A list box: rows (an icon, an indent), the vertical scroll bar; true on a double click or Enter
+            /// `integral`: shrunk to whole rows (no LBS_NOINTEGRALHEIGHT), as Windows does
+            bool list_box(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, control_state& state,
+                          bool integral);
             /// A multicolumn owner-drawn list box of icons, one row, a horizontal scroll bar; true on a double click
             bool icon_list(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, control_state& state);
 
@@ -98,6 +112,8 @@ namespace win311::ui {
                 int selected{0};                ///< a combo box's or an icon list's
                 std::vector<const nkx::sdlpp::texture*> icons; ///< an icon list's
                 wm::scrollbar bar{wm::scrollbar::orientation::horizontal};
+                std::vector<list_row> rows;     ///< a list box's
+                wm::scrollbar vbar{wm::scrollbar::orientation::vertical};
             };
             std::vector<control_state> m_controls;
             int m_radio{-1};            ///< the checked radio button's ID in its group (one group so far)

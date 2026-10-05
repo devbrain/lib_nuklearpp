@@ -17,6 +17,7 @@ namespace win311::ui {
         constexpr std::uint32_t ws_disabled = 0x08000000;
         constexpr std::uint32_t ws_tabstop = 0x00010000;
         constexpr std::uint32_t lbs_multicolumn = 0x0200;
+        constexpr std::uint32_t lbs_nointegralheight = 0x0100;
         constexpr int icon_column = 42; ///< an icon list's column (not measured)
         constexpr std::uint32_t ss_noprefix = 0x80;
 
@@ -46,7 +47,8 @@ namespace win311::ui {
         for (const res::dialog_control& c : m_template.controls) {
             m_controls.push_back({.text = c.text, .checked = false, .hidden = false, .icon = nullptr, .items = {},
                                   .selected = 0, .icons = {},
-                                  .bar = wm::scrollbar(wm::scrollbar::orientation::horizontal)});
+                                  .bar = wm::scrollbar(wm::scrollbar::orientation::horizontal), .rows = {},
+                                  .vbar = wm::scrollbar(wm::scrollbar::orientation::vertical)});
         }
     }
 
@@ -93,6 +95,16 @@ namespace win311::ui {
             if (m_template.controls[i].id == id) {
                 m_controls[i].icons = std::move(icons);
                 m_controls[i].bar.set_position(0);
+                return;
+            }
+        }
+    }
+
+    void dialog_box::set_rows(std::uint16_t id, std::vector<list_row> rows) {
+        for (std::size_t i = 0; i < m_template.controls.size(); ++i) {
+            if (m_template.controls[i].id == id) {
+                m_controls[i].rows = std::move(rows);
+                m_controls[i].vbar.set_position(0);
                 return;
             }
         }
@@ -185,6 +197,104 @@ namespace win311::ui {
         const auto clip = c.clip(r.inset(1).nk());
         look::text(c, font, text, r.x + 2, r.y + (r.h - static_cast<int>(font.height())) / 2 - 1,
                    t.color(res::sys_color::window_text));
+    }
+
+    bool dialog_box::list_box(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, control_state& state,
+                              bool integral) {
+        nk_context* ctx = ui.native();
+        struct nk_rect b{};
+        (void)nk_widget(&b, ctx);
+        irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
+        const nkx::ui::focus_result f =
+            nkx::ui::focusable(ui, nkx::ui::focus_id(m_name + ".list." + std::to_string(id)), b,
+                               {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
+                                .tab_stop = true, .push_button = false});
+        const nkx::sdlpp::font& font = t.dialog_font();
+        const bool icons = std::ranges::any_of(state.rows, [](const list_row& row) { return row.icon != nullptr; });
+        // Measured on COMMDLG's lists: rows the font's height (16 with folder bitmaps) from inside the border; the
+        // scroll bar, always there (LBS_DISABLENOSCROLL), over the right border
+        const int rh = icons ? 16 : static_cast<int>(font.height());
+        if (integral) {
+            r.h = std::max(1, (r.h - 2) / rh) * rh + 2; // whole rows (VGA: COMMDLG's files list, 111 -> 106)
+        }
+        const irect bar{r.right() - wm::scrollbar::thickness, r.y, wm::scrollbar::thickness, r.h};
+        const irect area{r.x + 1, r.y + 1, bar.x - r.x - 1, r.h - 2};
+        const int count = static_cast<int>(state.rows.size());
+        const int visible = std::max(1, area.h / rh);
+        state.vbar.set_range(0, std::max(0, count - visible), visible, 1);
+        const auto in = nkx::input(ui);
+        const struct nk_vec2 p = in.mouse_position();
+        (void)state.vbar.update(bar, p, in.pressed(nkx::mouse_button::left), in.down(nkx::mouse_button::left));
+        if (area.contains(p) && in.wheel().y != 0) {
+            state.vbar.scroll_lines(-static_cast<int>(in.wheel().y) * 3);
+        }
+        const auto show = [&](int i) {
+            if (i < state.vbar.position()) {
+                state.vbar.set_position(i);
+            } else if (i >= state.vbar.position() + visible) {
+                state.vbar.set_position(i - visible + 1);
+            }
+        };
+        bool chosen = false;
+        if (area.contains(p) && count > 0) {
+            const int i = state.vbar.position() + (static_cast<int>(p.y) - area.y) / rh;
+            if (i < count && in.pressed(nkx::mouse_button::left)) {
+                state.selected = i;
+            }
+            if (i < count && in.pressed(nkx::mouse_button::double_click)) {
+                state.selected = i;
+                chosen = true;
+            }
+        }
+        if (f.focused && count > 0) {
+            using nkx::ui::key;
+            int s = state.selected;
+            if (nkx::ui::take_key(ui, key::up)) s -= 1;
+            if (nkx::ui::take_key(ui, key::down)) s += 1;
+            if (nkx::ui::take_key(ui, key::page_up)) s -= visible;
+            if (nkx::ui::take_key(ui, key::page_down)) s += visible;
+            if (nkx::ui::take_key(ui, key::home)) s = 0;
+            if (nkx::ui::take_key(ui, key::end)) s = count - 1;
+            if (s != state.selected) {
+                state.selected = std::max(0, std::min(count - 1, s));
+                show(state.selected);
+            }
+            if (nkx::ui::take_key(ui, key::enter)) {
+                chosen = true;
+            }
+        }
+
+        const nkx::canvas c(ui.ref());
+        look::fill(c, r, t.color(res::sys_color::window));
+        look::outline(c, r, t.color(res::sys_color::window_frame));
+        {
+            const auto clip = c.clip(area.nk());
+            const int fh = static_cast<int>(font.height());
+            for (int i = state.vbar.position(); i < count && i <= state.vbar.position() + visible; ++i) {
+                const list_row& row = state.rows[static_cast<std::size_t>(i)];
+                const irect line{area.x, area.y + (i - state.vbar.position()) * rh, area.w, rh};
+                int x = line.x + 4 + row.indent; // VGA: COMMDLG's directories, 4 pixels in
+                if (row.icon != nullptr) {
+                    c.image(nk_rect(static_cast<float>(x), static_cast<float>(line.y), 16, 16), row.icon->image());
+                    x += 16 + 4;
+                }
+                // A list with icons (COMMDLG's directories) shows its selection only while it has the focus
+                const bool lit = i == state.selected && (!icons || f.focused);
+                const int tw = look::text_width(font, row.text);
+                // Selected: the whole row, or (with icons) the text, in the highlight colors (not measured)
+                if (lit) {
+                    look::fill(c, icons ? irect{x - 1, line.y, tw + 3, rh} : line, t.color(res::sys_color::highlight));
+                }
+                look::text(c, font, row.text, icons ? x : line.x + 4, line.y + (rh - fh) / 2,
+                           t.color(lit ? res::sys_color::highlight_text : res::sys_color::window_text));
+                if (lit && f.focused) {
+                    look::focus_rect(c, icons ? irect{x - 1, line.y, tw + 3, rh} : line,
+                                     look::inverse(t.color(res::sys_color::highlight)));
+                }
+            }
+        }
+        state.vbar.paint(c, t, bar);
+        return chosen;
     }
 
     bool dialog_box::icon_list(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, control_state& state) {
@@ -387,9 +497,10 @@ namespace win311::ui {
                                 if (icon_list(ui, t, ctl.id, state)) {
                                     result = id_ok; // a double click chooses
                                 }
-                                break;
+                            } else if (list_box(ui, t, ctl.id, state, (ctl.style & lbs_nointegralheight) == 0)) {
+                                result = ctl.id; // a double click, or Enter: the list box's
                             }
-                            [[fallthrough]];
+                            break;
                         case res::control_kind::custom:
                             if (ctl.class_name == "pmhotkey") {
                                 hotkey(ui, t, ctl.id, text);

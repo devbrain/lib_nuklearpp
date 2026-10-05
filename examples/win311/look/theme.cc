@@ -108,7 +108,7 @@ namespace win311::look {
                 return nkx::make_unexpected(inverted.error());
             }
             t->m_inverted[i] = std::move(*inverted);
-            if (static_cast<obm>(i) == obm::check) {
+            if (static_cast<obm>(i) == obm::check || static_cast<obm>(i) == obm::combo_arrow) {
                 res::rgba_image mask = *picture;
                 for (std::size_t p = 0; p + 3 < mask.pixels.size(); p += 4) {
                     const bool ink = mask.pixels[p] < 128;
@@ -119,7 +119,7 @@ namespace win311::look {
                 if (!m) {
                     return nkx::make_unexpected(m.error());
                 }
-                t->m_check_mask = std::move(*m);
+                (static_cast<obm>(i) == obm::check ? t->m_check_mask : t->m_combo_mask) = std::move(*m);
             }
         }
 

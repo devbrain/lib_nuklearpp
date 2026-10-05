@@ -57,6 +57,8 @@ namespace win311::look {
             /// OBM_CHECK as a mask (white where the check is): drawn tinted with the text color, as Windows draws a
             /// monochrome bitmap
             [[nodiscard]] const nkx::sdlpp::texture& check_mask() const noexcept { return m_check_mask; }
+            /// OBM_COMBO so too: monochrome, its white is the button's face (VGA: COMMDLG's combo boxes)
+            [[nodiscard]] const nkx::sdlpp::texture& combo_mask() const noexcept { return m_combo_mask; }
 
             /// The system font (captions, menus) and the icon-title font
             [[nodiscard]] const nkx::sdlpp::font& system_font() const noexcept { return *m_system_font; }
@@ -80,6 +82,7 @@ namespace win311::look {
             std::array<nkx::sdlpp::texture, static_cast<std::size_t>(obm::count_)> m_bitmaps;
             std::array<nkx::sdlpp::texture, static_cast<std::size_t>(obm::count_)> m_inverted;
             nkx::sdlpp::texture m_check_mask;
+            nkx::sdlpp::texture m_combo_mask;
             std::unique_ptr<nkx::sdlpp::font> m_system_font;
             std::unique_ptr<nkx::sdlpp::font> m_icon_font;
             std::unique_ptr<nkx::sdlpp::font> m_dialog_font;

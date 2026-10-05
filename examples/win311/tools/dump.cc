@@ -9,7 +9,9 @@
  *        --menu MODULE NAME prints only the menu named NAME of MODULE (e.g. CALC.EXE SM)
  *        --dialog MODULE NAME prints only the dialog NAME (a name or a number) of MODULE (e.g. CALC.EXE SC)
  *        --glyphs FACE POINTS TEXT prints each character's spacing in the font Windows picks for FACE
- *        --bitmap ID... prints display driver bitmaps as text (# black, o dark gray, . light gray, space white)
+ *        --bitmap ID... prints display driver bitmaps as text (# black, o dark gray, . light gray, space white,
+ *        y yellow, Y dark yellow, b blue, B dark blue)
+ *        --bitmap-of MODULE ID... prints MODULE's bitmaps so (e.g. COMMDLG.DLL's folders)
  */
 
 #include "res/installation.hh"
@@ -96,7 +98,15 @@ int main(int argc, char** argv) {
     int glyph_points = 0;
     std::string glyph_text;
     std::vector<std::uint16_t> bitmaps;
+    const char* bitmaps_of = nullptr; ///< else the display driver's
     for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--bitmap-of" && i + 1 < argc) {
+            bitmaps_of = argv[++i];
+            while (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) {
+                bitmaps.push_back(static_cast<std::uint16_t>(std::atoi(argv[++i])));
+            }
+            continue;
+        }
         if (std::string(argv[i]) == "--bitmap") {
             while (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) {
                 bitmaps.push_back(static_cast<std::uint16_t>(std::atoi(argv[++i])));
@@ -173,7 +183,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (!bitmaps.empty()) {
-        const auto driver = inst->display_driver();
+        const auto driver = bitmaps_of != nullptr ? inst->module(bitmaps_of) : inst->display_driver();
         if (!driver) {
             std::cerr << driver.error() << "\n";
             return 1;
@@ -188,7 +198,9 @@ int main(int argc, char** argv) {
             for (int y = 0; y < b->height; ++y) {
                 for (int x = 0; x < b->width; ++x) {
                     const std::uint32_t rgb = b->at(x, y) >> 8;
-                    std::cout << (rgb == 0 ? '#' : rgb == 0x808080 ? 'o' : rgb == 0xC0C0C0 ? '.' : rgb == 0xFFFFFF ? ' ' : '?');
+                    std::cout << (rgb == 0 ? '#' : rgb == 0x808080 ? 'o' : rgb == 0xC0C0C0 ? '.' : rgb == 0xFFFFFF ? ' '
+                                  : rgb == 0xFFFF00 ? 'y' : rgb == 0x808000 ? 'Y' : rgb == 0x0000FF ? 'b'
+                                  : rgb == 0x000080 ? 'B' : '?');
                 }
                 std::cout << "\n";
             }

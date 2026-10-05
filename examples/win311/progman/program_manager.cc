@@ -150,6 +150,11 @@ namespace win311::progman {
         load(pm->m_run, 9, "progman.run");
         load(pm->m_move, 8, "progman.move");
         load(pm->m_change_icon, 6, "progman.icon");
+        if (auto browse = ui::file_open::create(inst, t, renderer)) {
+            pm->m_browse = std::move(*browse);
+        } else {
+            SDL_Log("%s", browse.error().c_str());
+        }
         pm->m_auto_arrange = ini_flag(inst.progman_ini(), "AutoArrange", false);
         pm->m_minimize_on_use = ini_flag(inst.progman_ini(), "MinOnRun", false);
         pm->m_save_settings = ini_flag(inst.progman_ini(), "SaveSettings", true);
@@ -395,6 +400,9 @@ namespace win311::progman {
     // ---------------------------------------------------------------------------------- New, Properties, Run
 
     bool program_manager::any_dialog_open() const {
+        if (m_browse && m_browse->is_open()) {
+            return true;
+        }
         for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run, &m_move,
                               &m_change_icon}) {
             if (*d && (*d)->is_open()) {
@@ -655,6 +663,16 @@ namespace win311::progman {
         m_change_icon->set_icons(102, {});
     }
 
+    void program_manager::browse(browse_for what) {
+        if (!m_browse) {
+            return;
+        }
+        m_browse_for = what;
+        const std::string filter = m_exe->string(what == browse_for::icon_file ? 130 : 129)
+                                       .value_or("All Files (*.*)#*.*#");
+        m_browse->open(*m_theme, m_exe->string(127).value_or("Browse"), filter, owner_origin());
+    }
+
     void program_manager::program_dialogs(nkx::ui::context& ui) {
         if (m_move) {
             if (const auto pressed = m_move->run(ui, *m_theme)) {
@@ -696,7 +714,7 @@ namespace win311::progman {
                 } else if (*pressed == ui::id_cancel) {
                     m_item_props->close();
                 } else if (*pressed == browse_button) {
-                    not_yet("Browse");
+                    browse(browse_for::item_command);
                 } else if (*pressed == change_icon_button) {
                     open_change_icon();
                 } else if (*pressed == help_button) {
@@ -717,8 +735,7 @@ namespace win311::progman {
                     m_icon_choices.clear();
                     m_change_icon->set_icons(102, {});
                 } else if (*pressed == browse_button) {
-                    show_message("Program Manager", "Browse isn't in this playground yet.", ui::icon_asterisk,
-                                 ui::mb_buttons::ok);
+                    browse(browse_for::icon_file);
                 } else if (*pressed == help_button) {
                     show_message("Program Manager", "Help isn't in this playground yet.", ui::icon_asterisk,
                                  ui::mb_buttons::ok);
@@ -750,9 +767,19 @@ namespace win311::progman {
                 } else if (*pressed == ui::id_cancel) {
                     m_run->close();
                 } else if (*pressed == browse_button) {
-                    not_yet("Browse");
+                    browse(browse_for::run_command);
                 } else if (*pressed == help_button) {
                     not_yet("Help");
+                }
+            }
+        }
+        // Browse is the child of the dialog it was opened from: built after them all, on top
+        if (m_browse) {
+            if (const auto chosen = m_browse->run(ui, *m_theme); chosen && chosen->ok) {
+                switch (m_browse_for) {
+                    case browse_for::item_command: m_item_props->set_text(101, chosen->path); break;
+                    case browse_for::run_command: m_run->set_text(119, chosen->path); break;
+                    case browse_for::icon_file: m_change_icon->set_text(100, chosen->path); break;
                 }
             }
         }

@@ -164,7 +164,9 @@ namespace win311::look {
         fill(c, {b.right() - 2, b.y + 1, 1, b.h - 1}, shadow);
         fill(c, {b.x, b.bottom() - 1, b.w, 1}, shadow);
         fill(c, {b.x + 1, b.bottom() - 2, b.w - 1, 1}, shadow);
-        bitmap(c, t, obm::combo_arrow, b.x + 4, b.y + (b.h - 9) / 2);
+        const nkx::sdlpp::texture& arrow = t.combo_mask();
+        c.image(nk_rect(static_cast<float>(b.x + 4), static_cast<float>(b.y + (b.h - 9) / 2), 7, 9), arrow.image(),
+                t.color(sys_color::btn_text));
         // The chosen item; focused, highlighted (not measured)
         const nkx::sdlpp::font& font = font_of(v);
         const int fh = static_cast<int>(font.height());

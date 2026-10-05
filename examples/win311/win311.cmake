@@ -45,6 +45,8 @@ add_library(win311_ui STATIC
     win311/ui/dialog_box.cc
     win311/ui/message_box.hh
     win311/ui/message_box.cc
+    win311/ui/file_open.hh
+    win311/ui/file_open.cc
     win311/ui/shell_about.hh
     win311/ui/shell_about.cc
     win311/wm/frame.hh
@@ -84,6 +86,7 @@ if (TARGET doctest::doctest)
         win311/test/test_res.cc
         win311/test/test_wm.cc
         win311/test/test_calc.cc
+        win311/test/test_file_open.cc
     )
     target_link_libraries(win311_tests PRIVATE win311_ui doctest::doctest)
     neutrino_target_warnings(win311_tests)
