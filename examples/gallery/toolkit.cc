@@ -54,15 +54,49 @@ namespace gallery {
                     if (nkx::ui::menu_item(ui, "&Paste", {.grayed = true})) m_last = "Paste";
                 }
             }
-            nkx_row(ui, 28, 1) {
+            nkx_row(ui, 28, 3) {
                 if (const auto b = nkx::button(ui, "Color...")) {
                     nkx::ui::open_popup(ui, "toolkit.colors", b.bounds);
+                }
+                if (nkx::button(ui, "Message...")) {
+                    m_asking = true;
+                }
+                if (nkx::button(ui, "Rename...")) {
+                    m_edited = m_name;
+                    m_dialog = true;
                 }
             }
         }
     }
 
-    void toolkit_window::popup(nkx::ui::context& ui) {
+    void toolkit_window::top_level(nkx::ui::context& ui) {
+        if (m_asking) {
+            if (const auto a = nkx::ui::message_box(ui, "toolkit.save", "Save the changes to \"" + m_name + "\" before closing?",
+                                                    {.title = "Toolkit", .symbol = nkx::ui::icon::question,
+                                                     .choice = nkx::ui::buttons::yes_no_cancel})) {
+                m_last = *a == nkx::ui::answer::yes ? "Yes" : *a == nkx::ui::answer::no ? "No" : "Cancel";
+                m_asking = false;
+            }
+        }
+        nkx_ui_dialog(ui, m_dialog, "Rename", {.size = {320, 150}}) {
+            nkx_row(ui, 20, 1) {
+                nkx::label(ui, "New name:");
+            }
+            nkx_row(ui, 28, 1) {
+                (void)nkx::edit(ui, m_edited);
+            }
+            switch (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+                case 0:
+                    m_name = m_edited;
+                    m_last = "Renamed to " + m_name;
+                    m_dialog = false;
+                    break;
+                case 1:
+                    m_dialog = false;
+                    break;
+                default: break;
+            }
+        }
         nkx_ui_popup(ui, "toolkit.colors", nk_vec2(220, 250)) {
             nkx_row(ui, 180, 1) {
                 (void)nkx::color_picker(ui, m_color);

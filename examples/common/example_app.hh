@@ -110,7 +110,12 @@ namespace examples {
                     return;
                 }
                 if (e.type() == sdlpp::event_type::key_down && e.raw().key.key == SDLK_ESCAPE) {
-                    quit();
+                    // Escape closes the toolkit's menu, popup or modal; with none open it quits
+                    if (m_toolkit && m_toolkit->wants_escape()) {
+                        m_toolkit->key_escape();
+                    } else {
+                        quit();
+                    }
                     return;
                 }
                 SDL_Event raw = e.raw();

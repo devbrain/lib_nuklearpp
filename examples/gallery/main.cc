@@ -62,7 +62,7 @@ class gallery_app : public examples::app {
             m_fonts.draw(ctx, m_shown.fonts, ui());
             m_node_editor.draw(ctx, m_shown.node_editor);
             m_toolkit.draw(toolkit(), m_shown.toolkit);
-            m_toolkit.popup(toolkit()); // application popups come after every window
+            m_toolkit.top_level(toolkit()); // popups and modals come after every window
         }
 
         void before_render(nkx::context_ref ctx) override {
