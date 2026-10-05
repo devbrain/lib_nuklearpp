@@ -1471,6 +1471,9 @@ namespace win311::progman {
         if ((m_ui != nullptr && nkx::ui::any_menu_open(*m_ui)) || m_drag.active() || m_place.state != wm::show::normal) {
             return look::cursor_shape::arrow;
         }
+        if (m_ui != nullptr && nkx::ui::covered(*m_ui, window_name, mouse)) {
+            return look::cursor_shape::arrow; // another window (a dialog, an application) is over it there
+        }
         const wm::part own = wm::hit_test(layout(), m_style, m_metrics, mouse);
         if (own != wm::part::client) {
             return look::cursor_shape::arrow; // the frame: the toolkit's (nkx::ui::cursor_hint)
