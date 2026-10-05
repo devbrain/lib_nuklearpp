@@ -31,4 +31,5 @@ if (NUKLEARPP_BUILD_SDLPP_BACKEND)
     )
 
     include(gallery/gallery.cmake)
+    include(win311/win311.cmake)
 endif ()
