@@ -8,9 +8,11 @@
  * - "Calculator" (calculator.cc, calculator.c): the four-function calculator.
  * - "Button Demo" and "Basic Demo" (button_demo.cc, basic_demo.cc, example/extended.c): images in menus, buttons,
  *   combos, context menus and a pie menu; the icons come from the fetched Nuklear sources (media.cc).
- * - "File Browser" (file_browser.cc, file_browser.c): std::filesystem listings, with the same icons.
+ * - "File Browser" (file_browser.cc, after file_browser.c): std::filesystem listings, with the same icons, on the
+ *   toolkit (a path toolbar, a splitter, a sortable list, a status bar).
  * - "Fonts" (fonts.cc): the backend's fonts, for a sample or the whole UI.
- * - "Node Editor" (node_editor.cc, node_editor.c): nodes in an nkx::space, dragged, linked and panned.
+ * - "Node Editor" (node_editor.cc, node_editor.c): nodes in an nkx::space, dragged, linked and panned; its
+ *   right-click menu is the toolkit's.
  * - "Toolkit" (toolkit.cc): the toolkit's menus, context menu and popup (docs/design/toolkit.md).
  *
  * Overview's Window tab shows and hides the others, and picks one of style.c's themes for all windows.
@@ -58,9 +60,9 @@ class gallery_app : public examples::app {
             m_calculator.draw(ctx, m_shown.calculator);
             m_button_demo.draw(ctx, m_shown.button_demo, m_media);
             m_basic_demo.draw(ctx, m_shown.basic_demo, m_media);
-            m_file_browser.draw(ctx, m_shown.file_browser, m_media);
+            m_file_browser.draw(toolkit(), m_shown.file_browser, m_media);
             m_fonts.draw(ctx, m_shown.fonts, ui());
-            m_node_editor.draw(ctx, m_shown.node_editor);
+            m_node_editor.draw(toolkit(), m_shown.node_editor);
             m_toolkit.draw(toolkit(), m_shown.toolkit);
             m_toolkit.top_level(toolkit()); // popups and modals come after every window
         }

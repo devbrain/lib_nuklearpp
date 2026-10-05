@@ -41,7 +41,8 @@ namespace gallery {
         return it == m_nodes.end() ? nullptr : &*it;
     }
 
-    void node_editor_window::draw(nkx::context_ref ctx, bool& open) {
+    void node_editor_window::draw(nkx::ui::context& ui, bool& open) {
+        const nkx::context_ref ctx = ui;
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
                                nkx::window_flags::minimizable | nkx::window_flags::closable |
                                nkx::window_flags::title | nkx::window_flags::no_scrollbar;
@@ -168,15 +169,13 @@ namespace gallery {
             m_panning.y -= in.mouse_delta().y;
         }
 
-        nkx_context_menu(ctx, area, nk_vec2(100, 220)) {
-            nkx_grid(ctx, 25, 1) {
-                const nkx::menu_item_options centered{.align = nkx::align::center | nkx::align::middle};
-                if (nkx::menu_item(ctx, centered, "New")) {
-                    add("New", nk_rect(400 + m_panning.x, 260 + m_panning.y, 180, 220), nk_rgb(255, 255, 255), 1, 2);
-                }
-                if (nkx::menu_item(ctx, centered, m_show_grid ? "Hide Grid" : "Show Grid")) {
-                    m_show_grid = !m_show_grid;
-                }
+        nkx_ui_context_menu(ui, "node editor", area) {
+            if (nkx::ui::menu_item(ui, "&New Node")) {
+                add("New", nk_rect(400 + m_panning.x, 260 + m_panning.y, 180, 220), nk_rgb(255, 255, 255), 1, 2);
+            }
+            nkx::ui::menu_separator(ui);
+            if (nkx::ui::menu_item(ui, "Show &Grid", {.checked = m_show_grid})) {
+                m_show_grid = !m_show_grid;
             }
         }
     }

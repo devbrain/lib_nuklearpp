@@ -8,6 +8,7 @@
  */
 
 #include <nuklearpp/nuklearpp.hh>
+#include <nuklearpp/ui/ui.hh>
 
 #include <optional>
 #include <string>
@@ -18,7 +19,8 @@ namespace gallery {
         public:
             node_editor_window();
 
-            void draw(nkx::context_ref ctx, bool& open);
+            /// The window; its right-click menu is the toolkit's (unclipped, with a check mark for the grid)
+            void draw(nkx::ui::context& ui, bool& open);
 
         private:
             struct node {
