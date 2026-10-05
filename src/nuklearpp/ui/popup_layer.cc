@@ -1,0 +1,559 @@
+/**
+ * @file popup_layer.cc
+ * @brief The toolkit's popup layer: menu tracking (Windows' rules, from the Windows 3.11 playground), the
+ * record, layout and drawing of open menus, application popups, and consumed input
+ */
+
+#include "popup_layer.hh"
+
+#include <nuklearpp/canvas.hh>
+
+#include <algorithm>
+#include <cmath>
+
+namespace nkx::ui {
+    namespace {
+        constexpr std::array<nk_buttons, 4> masked_buttons{NK_BUTTON_LEFT, NK_BUTTON_MIDDLE, NK_BUTTON_RIGHT,
+                                                           NK_BUTTON_DOUBLE};
+
+        [[nodiscard]] bool inside(struct nk_rect r, struct nk_vec2 p) noexcept {
+            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
+        }
+
+        // A button went down this frame, even if it also came up (a tap within a frame); and the reverse
+        [[nodiscard]] bool pressed(const nk_context* ctx, nk_buttons b) noexcept {
+            const struct nk_mouse_button& s = ctx->input.mouse.buttons[b];
+            return s.clicked != 0 && (s.down || s.clicked >= 2);
+        }
+        [[nodiscard]] bool released(const nk_context* ctx, nk_buttons b) noexcept {
+            const struct nk_mouse_button& s = ctx->input.mouse.buttons[b];
+            return s.clicked != 0 && (!s.down || s.clicked >= 2);
+        }
+        [[nodiscard]] bool down(const nk_context* ctx, nk_buttons b) noexcept {
+            return ctx->input.mouse.buttons[b].down != 0;
+        }
+
+        [[nodiscard]] std::string window_name(const char* prefix, std::size_t n) {
+            return std::string(prefix) + std::to_string(n);
+        }
+
+        /// Begins a popup window at `bounds`, on top of the others, painted entirely by its owner
+        bool begin_bare_window(nk_context* ctx, const std::string& name, struct nk_rect bounds) {
+            nk_window_set_bounds(ctx, name.c_str(), bounds);
+            nk_window_set_focus(ctx, name.c_str());
+            nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(0, 0));
+            nk_style_push_float(ctx, &ctx->style.window.border, 0.0f);
+            nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_hide());
+            const bool shown = nk_begin(ctx, name.c_str(), bounds, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT) != 0;
+            nk_style_pop_style_item(ctx);
+            nk_style_pop_float(ctx);
+            nk_style_pop_vec2(ctx);
+            return shown;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------- hashes
+
+    std::uint64_t popup_layer::hash(std::string_view text) noexcept {
+        std::uint64_t h = 0xCBF29CE484222325ull; // FNV-1a
+        for (const char c : text) {
+            h ^= static_cast<unsigned char>(c);
+            h *= 0x100000001B3ull;
+        }
+        return h;
+    }
+
+    std::uint64_t popup_layer::mix(std::uint64_t a, std::uint64_t b) noexcept {
+        std::uint64_t h = a ^ (b + 0x9E3779B97F4A7C15ull + (a << 6) + (a >> 2));
+        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
+        h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
+        return h ^ (h >> 31);
+    }
+
+    std::uint64_t popup_layer::title_id(std::string_view group, std::string_view title) noexcept {
+        return mix(group.empty() ? 0 : hash(group), hash(title));
+    }
+
+    // ---------------------------------------------------------------------------------------------------- frames
+
+    void popup_layer::begin_frame(context& ui) {
+        nk_context* ctx = ui.native();
+        m_prev_titles.swap(m_titles);
+        m_titles.clear();
+        m_prev_triggers.swap(m_triggers);
+        m_triggers.clear();
+        m_building.clear();
+        m_closing.clear();
+        m_chosen_path = 0;
+        m_chosen_item = 0;
+        m_double_clicked = 0;
+
+        const bool any_down = down(ctx, NK_BUTTON_LEFT) || down(ctx, NK_BUTTON_RIGHT) || down(ctx, NK_BUTTON_MIDDLE);
+        const bool was_pending = m_pending;
+        const bool was_active = !m_chain.empty();
+        track(ui);
+        if (!m_chain.empty()) {
+            m_pending = m_pending || any_down;
+        }
+        // A consumed press is swallowed until its release
+        const bool consume = was_active || !m_chain.empty() || m_pending || was_pending;
+        if (!any_down) {
+            m_pending = false;
+        }
+        m_opened_levels = m_chain.size();
+        m_items.assign(m_chain.size(), {});
+        if (consume) {
+            mask(ctx);
+        }
+    }
+
+    void popup_layer::end_frame(context& ui) {
+        nk_context* ctx = ui.native();
+        const menu_painter& painter = ui.current_menu_painter();
+        const menu_metrics m = painter.metrics(ui.current_theme(), ctx->style.font);
+        lay_out(ui, m);
+        draw(ui, painter, m);
+        unmask(ctx);
+    }
+
+    // -------------------------------------------------------------------------------------------------- tracking
+
+    const popup_layer::title_rec* popup_layer::title_at(struct nk_vec2 p) const {
+        // Last frame's titles; while a menu is open, only its group's (or its own title)
+        for (const title_rec& t : m_prev_titles) {
+            if (!inside(t.hot, p)) {
+                continue;
+            }
+            if (m_chain.empty() ? t.opens_on_press
+                                : !m_context && ((m_group != 0 && t.group == m_group && t.opens_on_press) ||
+                                                 t.id == m_chain.front().path)) {
+                return &t;
+            }
+        }
+        return nullptr;
+    }
+
+    const popup_layer::title_rec* popup_layer::chain_title() const {
+        if (m_chain.empty() || m_context) {
+            return nullptr;
+        }
+        for (const title_rec& t : m_prev_titles) {
+            if (t.id == m_chain.front().path) {
+                return &t;
+            }
+        }
+        return nullptr;
+    }
+
+    std::pair<int, int> popup_layer::item_at(struct nk_vec2 p) const {
+        const std::size_t levels = std::min(m_chain.size(), m_layouts.size());
+        for (std::size_t k = levels; k-- > 0;) {
+            const level_layout& l = m_layouts[k];
+            if (l.path != m_chain[k].path || !inside(l.bounds, p)) {
+                continue;
+            }
+            for (std::size_t i = 0; i < l.items.size(); ++i) {
+                if (inside(l.items[i], p)) {
+                    return {static_cast<int>(k), static_cast<int>(i)};
+                }
+            }
+            return {static_cast<int>(k), -1};
+        }
+        return {-1, -1};
+    }
+
+    bool popup_layer::in_any_popup(struct nk_vec2 p) const {
+        const std::size_t levels = std::min(m_chain.size(), m_layouts.size());
+        for (std::size_t k = 0; k < levels; ++k) {
+            if (m_layouts[k].path == m_chain[k].path && inside(m_layouts[k].bounds, p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void popup_layer::open_title(const title_rec& t, bool held) {
+        m_group = t.group;
+        m_chain.assign(1, level{t.id, -1});
+        m_context = false;
+        m_held = held;
+    }
+
+    void popup_layer::close() noexcept {
+        m_chain.clear();
+        m_held = false;
+        m_context = false;
+        m_group = 0;
+    }
+
+    void popup_layer::track(context& ui) {
+        nk_context* ctx = ui.native();
+        const struct nk_vec2 p = ctx->input.mouse.pos;
+        const bool press = pressed(ctx, NK_BUTTON_LEFT) || pressed(ctx, NK_BUTTON_RIGHT);
+        const bool release = (released(ctx, NK_BUTTON_LEFT) || released(ctx, NK_BUTTON_RIGHT)) &&
+                             !down(ctx, NK_BUTTON_LEFT) && !down(ctx, NK_BUTTON_RIGHT);
+
+        if (m_chain.empty()) {
+            if (pressed(ctx, NK_BUTTON_LEFT)) {
+                if (const title_rec* t = title_at(p)) {
+                    open_title(*t, true);
+                    m_pending = true;
+                }
+            }
+            if (m_chain.empty() && released(ctx, NK_BUTTON_RIGHT)) {
+                // A context menu opens where the right button comes up, in the last trigger declared there
+                for (auto it = m_prev_triggers.rbegin(); it != m_prev_triggers.rend(); ++it) {
+                    if (inside(it->rect, p)) {
+                        m_chain.assign(1, level{it->id, -1});
+                        m_context = true;
+                        m_context_at = p;
+                        m_group = 0;
+                        m_held = false;
+                        m_pending = true;
+                        break;
+                    }
+                }
+            }
+            if (m_chain.empty()) {
+                track_popups(ui, press, p);
+                return;
+            }
+        } else {
+            const title_rec* own = chain_title();
+            if (pressed(ctx, NK_BUTTON_DOUBLE) && own != nullptr && inside(own->hot, p)) {
+                // The first click opened the menu: a double click on its title is the title's own action
+                m_double_clicked = own->id;
+                close();
+                m_pending = true;
+                return;
+            }
+            if (press && !m_held) {
+                m_pending = true;
+                const title_rec* t = title_at(p);
+                if (t != nullptr && t->id == m_chain.front().path) {
+                    close(); // a click on the open menu's title closes it
+                    return;
+                }
+                if (t != nullptr) {
+                    open_title(*t, true);
+                } else if (in_any_popup(p)) {
+                    m_held = true;
+                } else {
+                    close(); // a click elsewhere closes it, and goes nowhere else
+                    return;
+                }
+            }
+        }
+
+        // Follow the mouse: along the group's titles, over the open popups' items
+        if (const title_rec* t = title_at(p); t != nullptr && t->id != m_chain.front().path) {
+            open_title(*t, m_held);
+        }
+        const auto [k, i] = item_at(p);
+        if (k >= 0 && i >= 0) {
+            m_chain.resize(static_cast<std::size_t>(k) + 1);
+            const item_rec& it = m_layouts[static_cast<std::size_t>(k)].recs[static_cast<std::size_t>(i)];
+            m_chain.back().highlighted = it.kind == item_kind::separator ? -1 : i;
+            if (it.kind == item_kind::submenu && !it.grayed) {
+                m_chain.push_back(level{it.sub_path, -1});
+            }
+        } else if (k < 0 && !m_chain.empty()) {
+            m_chain.back().highlighted = -1;
+        }
+
+        if (m_held && release) {
+            m_held = false;
+            if (k >= 0 && i >= 0) {
+                const item_rec& it = m_layouts[static_cast<std::size_t>(k)].recs[static_cast<std::size_t>(i)];
+                if (it.kind == item_kind::command) {
+                    if (!it.grayed) {
+                        // The closing pass: the chosen menu's blocks run once more, and the item reports
+                        for (const level& l : m_chain) {
+                            m_closing.push_back(l.path);
+                        }
+                        m_chosen_path = m_chain[static_cast<std::size_t>(k)].path;
+                        m_chosen_item = it.id;
+                    }
+                    close();
+                }
+                return; // on a submenu or a separator it stays open
+            }
+            const title_rec* own = chain_title();
+            if ((own != nullptr && inside(own->hot, p)) || in_any_popup(p)) {
+                return; // released on its title (or a popup's border): it stays open
+            }
+            close();
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------- the record
+
+    void popup_layer::add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below,
+                                float above_y, bool opens_on_press) {
+        m_titles.push_back({id, group, hot, below, above_y, opens_on_press});
+    }
+
+    void popup_layer::add_trigger(std::uint64_t id, struct nk_rect trigger) {
+        m_triggers.push_back({id, trigger});
+    }
+
+    bool popup_layer::push_menu(std::uint64_t path, std::size_t depth) {
+        const bool open = depth < m_chain.size() && m_chain[depth].path == path;
+        const bool closing = depth < m_closing.size() && m_closing[depth] == path;
+        if (!open && !closing) {
+            return false;
+        }
+        m_building.push_back({path, depth});
+        return true;
+    }
+
+    void popup_layer::pop_menu() {
+        if (!m_building.empty()) {
+            m_building.pop_back();
+        }
+    }
+
+    std::optional<popup_layer::building> popup_layer::current() const noexcept {
+        if (m_building.empty()) {
+            return std::nullopt;
+        }
+        return m_building.back();
+    }
+
+    bool popup_layer::add_item(std::uint64_t item, std::string_view text, item_kind kind,
+                               const menu_item_options& options, std::uint64_t sub_path) {
+        if (m_building.empty()) {
+            return false;
+        }
+        const building b = m_building.back();
+        if (!m_closing.empty()) {
+            return kind == item_kind::command && b.path == m_chosen_path && item == m_chosen_item;
+        }
+        if (b.level >= m_items.size()) {
+            m_items.resize(b.level + 1);
+        }
+        const std::size_t tab = text.find('\t');
+        item_rec r;
+        r.id = item;
+        r.label = std::string(text.substr(0, tab));
+        if (tab != std::string_view::npos) {
+            r.shortcut = std::string(text.substr(tab + 1));
+        }
+        r.kind = kind;
+        r.grayed = options.grayed;
+        r.checked = options.checked;
+        r.radio = options.radio;
+        r.sub_path = sub_path;
+        m_items[b.level].push_back(std::move(r));
+        return false;
+    }
+
+    bool popup_layer::is_open(std::uint64_t title) const noexcept {
+        return !m_chain.empty() && m_chain.front().path == title;
+    }
+
+    void popup_layer::open_clicked(std::uint64_t title, std::uint64_t group) {
+        m_group = group;
+        m_chain.assign(1, level{title, -1});
+        m_context = false;
+        m_held = false;
+        if (m_items.empty()) {
+            m_items.resize(1);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------ layout, drawing
+
+    void popup_layer::lay_out(context& ui, const menu_metrics& m) {
+        const struct nk_rect vp = ui.viewport();
+        std::vector<level_layout> layouts;
+        for (std::size_t k = 0; k < m_chain.size(); ++k) {
+            std::vector<item_rec> recs = k < m_items.size() ? std::move(m_items[k]) : std::vector<item_rec>{};
+            if (recs.empty()) {
+                // Its block didn't run: a menu that was open at the frame's start is gone; one opened during the
+                // frame (open_menu after its title) waits for the next
+                if (k < m_opened_levels) {
+                    m_chain.resize(k);
+                }
+                break;
+            }
+            std::vector<popup_item_desc> descs;
+            descs.reserve(recs.size());
+            for (const item_rec& r : recs) {
+                descs.push_back({r.label, r.shortcut, r.kind});
+            }
+            const popup_geometry size = lay_out_popup(descs, m, nk_vec2(0, 0));
+            const float w = size.bounds.w;
+            const float h = size.bounds.h;
+
+            // Where it goes
+            float x = 0, y = 0;
+            if (k == 0) {
+                if (m_context) {
+                    x = m_context_at.x + w <= vp.x + vp.w ? m_context_at.x : m_context_at.x - w;
+                    y = m_context_at.y + h <= vp.y + vp.h ? m_context_at.y : m_context_at.y - h;
+                } else {
+                    const title_rec* t = nullptr;
+                    for (const title_rec& r : m_titles) { // this frame's, else last frame's
+                        if (r.id == m_chain[0].path) {
+                            t = &r;
+                        }
+                    }
+                    if (t == nullptr) {
+                        t = chain_title();
+                    }
+                    if (t == nullptr) {
+                        m_chain.clear(); // its title is gone
+                        break;
+                    }
+                    x = t->below.x;
+                    y = t->below.y + h <= vp.y + vp.h ? t->below.y : t->above_y - h;
+                }
+            } else {
+                const level_layout& parent = layouts[k - 1];
+                float item_y = parent.bounds.y;
+                for (std::size_t i = 0; i < parent.recs.size(); ++i) {
+                    if (parent.recs[i].sub_path == m_chain[k].path) {
+                        item_y = parent.items[i].y;
+                    }
+                }
+                x = parent.bounds.x + parent.bounds.w - m.submenu_overlap;
+                if (x + w > vp.x + vp.w) {
+                    x = parent.bounds.x - w + m.submenu_overlap;
+                }
+                y = item_y - m.border;
+                if (y + h > vp.y + vp.h) {
+                    y = vp.y + vp.h - h;
+                }
+            }
+            x = std::max(vp.x, std::min(x, vp.x + vp.w - w));
+            y = std::max(vp.y, y);
+
+            popup_geometry g = lay_out_popup(descs, m, nk_vec2(x, y));
+            level_layout l;
+            l.path = m_chain[k].path;
+            l.bounds = g.bounds;
+            l.label_x = g.label_x;
+            l.shortcut_x = g.shortcut_x;
+            l.items = std::move(g.items);
+            l.recs = std::move(recs);
+            layouts.push_back(std::move(l));
+        }
+        m_layouts = std::move(layouts);
+        if (m_chain.empty()) {
+            m_layouts.clear();
+        }
+    }
+
+    void popup_layer::draw(context& ui, const menu_painter& painter, const menu_metrics& m) {
+        nk_context* ctx = ui.native();
+        const resolved_theme theme = ui.current_theme();
+        for (std::size_t k = 0; k < m_layouts.size() && k < m_chain.size(); ++k) {
+            const level_layout& l = m_layouts[k];
+            std::vector<item_view> items;
+            items.reserve(l.recs.size());
+            for (std::size_t i = 0; i < l.recs.size(); ++i) {
+                const item_rec& r = l.recs[i];
+                items.push_back({.label = r.label,
+                                 .shortcut = r.shortcut,
+                                 .kind = r.kind,
+                                 .grayed = r.grayed,
+                                 .checked = r.checked,
+                                 .radio = r.radio,
+                                 .highlighted = static_cast<int>(i) == m_chain[k].highlighted,
+                                 .bounds = l.items[i]});
+            }
+            const std::string name = window_name("##nkx.menu.", k);
+            if (begin_bare_window(ctx, name, l.bounds)) {
+                painter.popup(nkx::canvas(context_ref(ctx)),
+                              {.bounds = l.bounds, .label_x = l.label_x, .shortcut_x = l.shortcut_x, .items = items}, m,
+                              theme);
+            }
+            nk_end(ctx);
+        }
+    }
+
+    // --------------------------------------------------------------------------------------- application popups
+
+    void popup_layer::track_popups(context& ui, bool press, struct nk_vec2 p) {
+        (void)ui;
+        if (!press || m_popups.empty()) {
+            return;
+        }
+        // A press in a popup closes those opened after it; outside all of them, it closes them all and is consumed
+        for (std::size_t i = m_popups.size(); i-- > 0;) {
+            if (inside(m_popups[i].bounds, p)) {
+                m_popups.resize(i + 1);
+                return;
+            }
+        }
+        m_popups.clear();
+        m_pending = true;
+    }
+
+    void popup_layer::open_popup(std::uint64_t id, struct nk_rect anchor) {
+        for (app_popup& p : m_popups) {
+            if (p.id == id) {
+                p.anchor = anchor;
+                return;
+            }
+        }
+        m_popups.push_back({id, anchor, nk_rect(anchor.x, anchor.y + anchor.h, 0, 0)});
+    }
+
+    void popup_layer::close_popup(std::uint64_t id) {
+        for (std::size_t i = 0; i < m_popups.size(); ++i) {
+            if (m_popups[i].id == id) {
+                m_popups.resize(i);
+                return;
+            }
+        }
+    }
+
+    bool popup_layer::popup_open(std::uint64_t id) const noexcept {
+        return std::ranges::any_of(m_popups, [&](const app_popup& p) { return p.id == id; });
+    }
+
+    struct nk_rect popup_layer::place_popup(std::uint64_t id, struct nk_vec2 size, struct nk_rect vp) {
+        for (app_popup& p : m_popups) {
+            if (p.id != id) {
+                continue;
+            }
+            float x = p.anchor.x;
+            float y = p.anchor.y + p.anchor.h;
+            if (y + size.y > vp.y + vp.h) {
+                y = p.anchor.y - size.y; // above, when it doesn't fit below
+            }
+            x = std::max(vp.x, std::min(x, vp.x + vp.w - size.x));
+            y = std::max(vp.y, y);
+            p.bounds = nk_rect(x, y, size.x, size.y);
+            return p.bounds;
+        }
+        return nk_rect(0, 0, 0, 0);
+    }
+
+    // ---------------------------------------------------------------------------------------------- consumption
+
+    void popup_layer::mask(nk_context* ctx) {
+        // Nobody sees the buttons this frame. Nuklear acts on changes of `down`, so the real state comes back at
+        // end_frame: the next frame's release is then seen (by the tracker) and masked in its turn
+        for (const nk_buttons b : masked_buttons) {
+            struct nk_mouse_button& s = ctx->input.mouse.buttons[b];
+            m_saved_down[b] = s.down;
+            s.down = nk_false;
+            s.clicked = 0;
+            s.clicked_pos = nk_vec2(-1.0e6f, -1.0e6f);
+        }
+        m_masked = true;
+    }
+
+    void popup_layer::unmask(nk_context* ctx) {
+        if (!m_masked) {
+            return;
+        }
+        for (const nk_buttons b : masked_buttons) {
+            ctx->input.mouse.buttons[b].down = m_saved_down[b];
+        }
+        m_masked = false;
+    }
+}

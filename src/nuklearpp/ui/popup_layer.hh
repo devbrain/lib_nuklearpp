@@ -1,0 +1,175 @@
+#pragma once
+
+/**
+ * @file popup_layer.hh
+ * @brief The toolkit's popup layer (internal): menu tracking and recording, application popups, the popup
+ * windows drawn above everything, and the input the toolkit consumes (docs/design/toolkit.md §3.3, §5)
+ */
+
+#include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/menu.hh>
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace nkx::ui {
+    class popup_layer {
+        public:
+            // ------------------------------------------------------------------------------------------- frames
+
+            /// Tracks this frame's input against last frame's record, then masks the input the toolkit consumes
+            void begin_frame(context& ui);
+            /// Lays out and draws the open menus, then unmasks the input
+            void end_frame(context& ui);
+
+            // ------------------------------------------------------------------------------------------- hashes
+
+            [[nodiscard]] static std::uint64_t hash(std::string_view text) noexcept;
+            [[nodiscard]] static std::uint64_t mix(std::uint64_t a, std::uint64_t b) noexcept;
+            [[nodiscard]] static std::uint64_t title_id(std::string_view group, std::string_view title) noexcept;
+
+            // ------------------------------------------------------------------------------------ menus: titles
+
+            /// Records a title for next frame's tracking
+            void add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below, float above_y,
+                           bool opens_on_press = true);
+            void add_trigger(std::uint64_t id, struct nk_rect trigger);
+
+            /// Begins building menu `path` at chain level `depth` if it is open (or closing); false if not
+            bool push_menu(std::uint64_t path, std::size_t depth);
+            void pop_menu();
+            /// The open menu being built: its path and level, or nullopt outside open menus
+            struct building {
+                std::uint64_t path;
+                std::size_t level;
+            };
+            [[nodiscard]] std::optional<building> current() const noexcept;
+
+            /// Records an item of the menu being built; true if it was chosen
+            bool add_item(std::uint64_t item, std::string_view text, item_kind kind, const menu_item_options& options,
+                          std::uint64_t sub_path = 0);
+
+            [[nodiscard]] bool is_open(std::uint64_t title) const noexcept;
+            void open_clicked(std::uint64_t title, std::uint64_t group);
+            [[nodiscard]] bool double_clicked(std::uint64_t title) const noexcept { return m_double_clicked == title; }
+            [[nodiscard]] bool menu_active() const noexcept { return !m_chain.empty(); }
+
+            // ---------------------------------------------------------------------------------- menus: the bar
+
+            /// The menu bar being built: its titles' group and the next title's x (in the bar's layout space)
+            struct bar_state {
+                std::uint64_t group{0};
+                float x{0};
+            };
+            void begin_bar(std::uint64_t group) { m_bar = bar_state{group, 0}; }
+            void end_bar() { m_bar.reset(); }
+            [[nodiscard]] std::optional<bar_state>& bar() noexcept { return m_bar; }
+
+            // ------------------------------------------------------------------------------- application popups
+
+            void open_popup(std::uint64_t id, struct nk_rect anchor);
+            void close_popup(std::uint64_t id);
+            [[nodiscard]] bool popup_open(std::uint64_t id) const noexcept;
+            /// The popup's rectangle this frame (below its anchor, in the viewport), and remembers it
+            [[nodiscard]] struct nk_rect place_popup(std::uint64_t id, struct nk_vec2 size, struct nk_rect viewport);
+
+        private:
+            struct item_rec {
+                std::uint64_t id{0};
+                std::string label;
+                std::string shortcut;
+                item_kind kind{item_kind::command};
+                bool grayed{false};
+                bool checked{false};
+                bool radio{false};
+                std::uint64_t sub_path{0};
+            };
+
+            struct title_rec {
+                std::uint64_t id{0};
+                std::uint64_t group{0};
+                struct nk_rect hot{};
+                struct nk_vec2 below{};
+                float above_y{0};
+                bool opens_on_press{true};
+            };
+
+            struct trigger_rec {
+                std::uint64_t id{0};
+                struct nk_rect rect{};
+            };
+
+            /// One open popup of the chain: a title's menu, then its open submenus
+            struct level {
+                std::uint64_t path{0};
+                int highlighted{-1};
+            };
+
+            /// An open popup as last laid out and drawn
+            struct level_layout {
+                std::uint64_t path{0};
+                struct nk_rect bounds{};
+                float label_x{0};
+                float shortcut_x{0};
+                std::vector<struct nk_rect> items;
+                std::vector<item_rec> recs;
+            };
+
+            struct app_popup {
+                std::uint64_t id{0};
+                struct nk_rect anchor{};
+                struct nk_rect bounds{}; ///< last placed
+            };
+
+            void track(context& ui);
+            void track_popups(context& ui, bool pressed, struct nk_vec2 p);
+            void open_title(const title_rec& t, bool held);
+            void close() noexcept;
+            [[nodiscard]] const title_rec* title_at(struct nk_vec2 p) const;
+            [[nodiscard]] const title_rec* chain_title() const;
+            /// The deepest open popup's item under `p`: level and index, or {-1, -1}
+            [[nodiscard]] std::pair<int, int> item_at(struct nk_vec2 p) const;
+            [[nodiscard]] bool in_any_popup(struct nk_vec2 p) const;
+            void lay_out(context& ui, const menu_metrics& m);
+            void draw(context& ui, const menu_painter& painter, const menu_metrics& m);
+            void mask(nk_context* ctx);
+            void unmask(nk_context* ctx);
+
+            // The record: last frame's (tracked against) and this frame's
+            std::vector<title_rec> m_titles, m_prev_titles;
+            std::vector<trigger_rec> m_triggers, m_prev_triggers;
+
+            // The open chain
+            std::uint64_t m_group{0};
+            std::vector<level> m_chain;
+            bool m_context{false};          ///< level 0 is a context menu, at m_context_at
+            struct nk_vec2 m_context_at{};
+            bool m_held{false};             ///< the button that opened or chose is still down
+            std::size_t m_opened_levels{0}; ///< chain levels open when the frame began (others may lack items)
+            std::vector<level_layout> m_layouts;
+            std::vector<std::vector<item_rec>> m_items; ///< recorded this frame, per chain level
+
+            // Building
+            std::vector<building> m_building;
+
+            // The closing pass
+            std::vector<std::uint64_t> m_closing;
+            std::uint64_t m_chosen_path{0};
+            std::uint64_t m_chosen_item{0};
+            std::uint64_t m_double_clicked{0};
+
+            std::optional<bar_state> m_bar;
+
+            // Application popups, in the order opened
+            std::vector<app_popup> m_popups;
+
+            // Consumed input
+            bool m_pending{false};          ///< a consumed press whose release hasn't come
+            bool m_masked{false};
+            std::array<nk_bool, NK_BUTTON_MAX> m_saved_down{};
+    };
+}

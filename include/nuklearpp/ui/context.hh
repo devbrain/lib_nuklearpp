@@ -24,6 +24,9 @@
 #include <vector>
 
 namespace nkx::ui {
+    class menu_painter;
+    class popup_layer;
+
     /// How long a widget's state is kept (docs/design/toolkit.md §4.3)
     enum class lifetime : std::uint8_t {
         window, ///< as long as the window it was created in (a hidden tab's or a collapsed section's state stays)
@@ -118,6 +121,22 @@ namespace nkx::ui {
             void push_theme(const theme& over);
             void pop_theme();
 
+            // ----------------------------------------------------------------------------------------- viewport
+
+            /// The screen area popups stay in (UI units); unset, they aren't moved
+            void set_viewport(struct nk_rect r) noexcept { m_viewport = r; }
+            [[nodiscard]] struct nk_rect viewport() const noexcept { return m_viewport; }
+
+            // ------------------------------------------------------------------------------------------ painters
+
+            /// The menu painter (null: the default); until engines carry painters (docs/design/toolkit.md §6.3)
+            void set_menu_painter(const menu_painter* painter) noexcept { m_menu_painter = painter; }
+            [[nodiscard]] const menu_painter& current_menu_painter() const noexcept;
+
+            /// The popup layer (internal: the toolkit's widgets use it)
+            [[nodiscard]] popup_layer& layer() noexcept { return *m_layer; }
+            [[nodiscard]] const popup_layer& layer() const noexcept { return *m_layer; }
+
         private:
             /// Pinned entries' window: no Nuklear window hashes to it in practice, and the sweep skips it
             static constexpr nk_hash pinned_window = 0xFFFFFFFFu;
@@ -177,6 +196,9 @@ namespace nkx::ui {
             bool m_in_frame{false};
             std::unordered_map<key, entry, key_hash> m_states;
             std::vector<theme> m_themes; ///< [0]: the application's; then one per open override scope
+            struct nk_rect m_viewport{0, 0, 1.0e6f, 1.0e6f};
+            const menu_painter* m_menu_painter{nullptr};
+            std::unique_ptr<popup_layer> m_layer;
     };
 
     /// nkx_ui_frame's scope: begin_frame now, end_frame at the scope's end

@@ -4,13 +4,17 @@
  */
 
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/menu.hh>
+
+#include "popup_layer.hh"
 
 #include <unordered_set>
 
 namespace nkx::ui {
     context::context(context_ref ctx)
         : m_ctx(ctx),
-          m_themes(1) {
+          m_themes(1),
+          m_layer(std::make_unique<popup_layer>()) {
     }
 
     context::~context() = default;
@@ -23,12 +27,14 @@ namespace nkx::ui {
         ++m_frame;
         m_in_frame = true;
         sweep_windows();
+        m_layer->begin_frame(*this);
     }
 
     void context::end_frame() {
         DEBUG_ENFORCE(m_in_frame && "nkx::ui::context::end_frame: no frame begun");
         DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::end_frame: inside a window");
         DEBUG_ENFORCE(m_themes.size() == 1 && "nkx::ui::context::end_frame: a theme override is still open");
+        m_layer->end_frame(*this);
         sweep_frame();
         m_in_frame = false;
     }
@@ -94,6 +100,10 @@ namespace nkx::ui {
     }
 
     // ----------------------------------------------------------------------------------------------------- theme
+
+    const menu_painter& context::current_menu_painter() const noexcept {
+        return m_menu_painter != nullptr ? *m_menu_painter : default_menu_painter();
+    }
 
     void context::set_theme(const theme& overrides) {
         m_themes.front() = overrides;

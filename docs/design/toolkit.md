@@ -1,6 +1,7 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved. Phase 0 done (§12): the `nuklearpp_ui` target, `nkx::ui::context`, the state store, the theme.
+Status: approved. Phases 0 and 1 done (§12): the context, state and theme; the popup layer, consumed input, menus,
+application popups, the default painter, and the Windows 3.11 playground on them.
 
 ## 1. Goal
 
@@ -348,6 +349,18 @@ painters**. A toolkit widget finds its painter through the engine in the current
 `nkx_style_override(...)` gives a window its engine for toolkit widgets too; with no engine, the default painter
 draws. `ui` holds no separate registry.
 
+**Until engines exist** (phase 1 onwards) the context holds the menu painter: `nkx::ui::set_menu_painter(ui, p)`
+(null: the default). When engines carry painters, the lookup goes through the engine, with the context's as the
+fallback.
+
+**What phase 1 added to the API, beyond §5:**
+- `title_options::opens_on_press = false`: a title whose rectangle doesn't open its menu on a press, though it
+  takes double clicks and closes its open menu. For icons, whose press drags; their click calls `open_menu`.
+- `nkx::ui::lay_out_popup`: the popup layout every painter gets, public for painters and their tests (the
+  Windows 3.11 VGA geometry is checked through it).
+- `nkx::ui::any_menu_open`, `is_menu_open`, `menu_double_clicked`: for applications that draw titles themselves.
+- `ui.set_viewport`: the screen area popups stay in (examples::app sets it every frame).
+
 ## 7. Widgets
 
 | Widget | Priority | Needs | Source |
@@ -444,7 +457,7 @@ Order, each step leaving the game working:
 | Phase | Deliverable |
 |---|---|
 | 0 (done) | core: `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, so applications with their own configuration (Warlords, §10) can share nuklearpp's Nuklear; `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; the toolkit theme and its derivation; `examples::app` integration; tests |
-| 1 | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; the playground switched to them through a Windows 3.11 painter |
+| 1 (done) | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; application popups; the playground switched to them through a Windows 3.11 painter; the gallery's Toolkit window |
 | 2 | the modal stack, message boxes, dialogs (Enter / Esc) |
 | 3 | tabs, list view, splitter (promoted from the gallery), toolbar, status bar |
 | 4 | keyboard focus design, then focus |

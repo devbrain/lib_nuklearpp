@@ -164,9 +164,14 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/ui.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/context.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/theme.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/menu.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/popup.hh
         PRIVATE
             ui/context.cc
             ui/theme.cc
+            ui/menu.cc
+            ui/popup_layer.hh
+            ui/popup_layer.cc
     )
 
     generate_export_header(nuklearpp_ui

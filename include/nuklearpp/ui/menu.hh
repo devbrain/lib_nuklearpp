@@ -1,0 +1,253 @@
+#pragma once
+
+/**
+ * @file menu.hh
+ * @brief The toolkit's menus: menu bars, menus at any title, submenus and context menus, with desktop tracking
+ * (press, drag along the titles, release on an item; or click, then click), unclipped popups and painters
+ * (docs/design/toolkit.md §5.2, §6)
+ *
+ * Items use Windows' markup: `&` before the mnemonic letter (underlined; `&&` is a literal `&`), a tab before the
+ * shortcut text, shown in its own column (`"&Open\tCtrl+O"`). A chosen item returns true from menu_item in the
+ * frame of the click.
+ */
+
+#include <nuklearpp/canvas.hh>
+#include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/theme.hh>
+
+#include <nuklearpp_ui_export.h>
+
+#include <optional>
+#include <span>
+#include <vector>
+#include <string_view>
+
+namespace nkx::ui {
+    class menu_system;
+
+    // ===========================================================================================================
+    // Items
+    // ===========================================================================================================
+
+    struct menu_item_options {
+        bool grayed{false};  ///< shown, highlighted under the mouse, but not chosen
+        bool checked{false}; ///< a check mark (or a radio mark with `radio`)
+        bool radio{false};
+    };
+
+    /// An item of the menu being built: true in the frame it is chosen
+    [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, std::string_view text, const menu_item_options& options = {});
+
+    /// The same with an explicit identity, for items whose labels repeat or change
+    [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, id identity, std::string_view text,
+                                               const menu_item_options& options = {});
+
+    /// A separator line between items
+    NKX_UI_EXPORT void menu_separator(context& ui);
+
+    // ===========================================================================================================
+    // Titles
+    // ===========================================================================================================
+
+    /// Where a menu opened from a title goes: below the title (`below`, its top-left), or above it when it doesn't
+    /// fit (`above_y`, its bottom), moved left to stay in the viewport
+    struct title_options {
+        std::string_view group{};                 ///< titles of one group switch while the mouse moves along them
+        std::optional<struct nk_vec2> below{};    ///< default: the title's bottom-left
+        std::optional<float> above_y{};           ///< default: the title's top
+        /// False: a press doesn't open it (open_menu does, e.g. on an icon's click, which a drag mustn't); the
+        /// rectangle still takes double clicks and closes the open menu when clicked
+        bool opens_on_press{true};
+    };
+
+    /// True while the menu of title `title` in `group` is open (to paint a title the application draws itself)
+    [[nodiscard]] NKX_UI_EXPORT bool is_menu_open(const context& ui, std::string_view title, std::string_view group = {});
+
+    /// Opens the menu of a title declared with nkx_ui_menu_at, as a click would (it stays open; for icons that
+    /// open their menu when clicked rather than pressed)
+    NKX_UI_EXPORT void open_menu(context& ui, std::string_view title, std::string_view group = {});
+
+    /// True in the frame a double click landed on title `title` (its menu, opened by the first click, is closed;
+    /// for system menu boxes, where a double click is Close)
+    [[nodiscard]] NKX_UI_EXPORT bool menu_double_clicked(const context& ui, std::string_view title,
+                                                         std::string_view group = {});
+
+    // ===========================================================================================================
+    // Painters (docs/design/toolkit.md §6.1)
+    // ===========================================================================================================
+
+    /// What a menu's layout needs from its look
+    struct menu_metrics {
+        const struct nk_user_font* font{nullptr}; ///< the items' and titles' font
+        float border{1};           ///< around a popup
+        float item_height{20};
+        float separator_height{7};
+        float label_left{20};      ///< from the border to the label (the check mark's column)
+        float shortcut_gap{16};    ///< from the widest label to the shortcut column
+        float right_margin{16};    ///< after the widest shortcut (or label), to the border
+        float title_padding{8};    ///< a bar title's text from its left and right edges
+        float submenu_overlap{0};  ///< a submenu overlapping its parent popup
+    };
+
+    enum class item_kind : std::uint8_t { command, separator, submenu };
+
+    struct item_view {
+        std::string_view label;    ///< with `&` marks
+        std::string_view shortcut; ///< the text after the tab
+        item_kind kind{item_kind::command};
+        bool grayed{false};
+        bool checked{false};
+        bool radio{false};
+        bool highlighted{false};
+        struct nk_rect bounds{};   ///< the full inner width
+    };
+
+    struct popup_view {
+        struct nk_rect bounds{};   ///< with its border
+        float label_x{0};          ///< where labels start
+        float shortcut_x{0};       ///< where shortcut texts start
+        std::span<const item_view> items;
+    };
+
+    struct title_view {
+        struct nk_rect bounds{};
+        std::string_view text;     ///< with `&` marks
+        bool open{false};
+        bool hovered{false};
+    };
+
+    /**
+     * @brief How menus look. The toolkit lays out, tracks and calls these; a painter only draws. Until engines
+     * carry painters (docs/design/toolkit.md §6.3), the context holds one: nkx::ui::set_menu_painter.
+     */
+    class NKX_UI_EXPORT menu_painter {
+        public:
+            virtual ~menu_painter();
+            /// The metrics, for the theme and the font in effect
+            [[nodiscard]] virtual menu_metrics metrics(const resolved_theme& theme, const struct nk_user_font* font) const = 0;
+            virtual void popup(const nkx::canvas& c, const popup_view& view, const menu_metrics& m,
+                               const resolved_theme& theme) const = 0;
+            virtual void bar_title(const nkx::canvas& c, const title_view& view, const menu_metrics& m,
+                                   const resolved_theme& theme) const = 0;
+    };
+
+    /// An item, as the layout sees it
+    struct popup_item_desc {
+        std::string_view label;    ///< with `&` marks
+        std::string_view shortcut;
+        item_kind kind{item_kind::command};
+    };
+
+    /// A popup's geometry
+    struct popup_geometry {
+        struct nk_rect bounds{};
+        float label_x{0};
+        float shortcut_x{0};
+        std::vector<struct nk_rect> items;
+    };
+
+    /**
+     * The layout every popup gets, at top-left `at`: a border; items as tall as the metrics say; labels at
+     * `label_left` from the border; shortcut texts left-aligned in a column `shortcut_gap` after the widest label;
+     * `right_margin` after the widest shortcut (or label). For painters and their tests.
+     */
+    [[nodiscard]] NKX_UI_EXPORT popup_geometry lay_out_popup(std::span<const popup_item_desc> items, const menu_metrics& m,
+                                                           struct nk_vec2 at);
+
+    /// True while any menu is open
+    [[nodiscard]] NKX_UI_EXPORT bool any_menu_open(const context& ui);
+
+    /// The default painter: flat, Nuklear-like, from the toolkit theme
+    [[nodiscard]] NKX_UI_EXPORT const menu_painter& default_menu_painter();
+
+    /// The painter menus use (null: the default); it must outlive its use
+    NKX_UI_EXPORT void set_menu_painter(context& ui, const menu_painter* painter);
+
+    /// Draws text with `&` marks: the marked letter underlined, `&&` a literal `&`
+    NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
+                                          struct nk_vec2 at, struct nk_color color);
+
+    /// The width of text with `&` marks (the marks don't count)
+    [[nodiscard]] NKX_UI_EXPORT float mnemonic_text_width(const struct nk_user_font* font, std::string_view text);
+
+    // ===========================================================================================================
+    // Scopes (use the macros)
+    // ===========================================================================================================
+
+    /// nkx_ui_menubar's scope: the window's menubar, its titles laid out left to right
+    class NKX_UI_EXPORT [[nodiscard]] menubar {
+        public:
+            explicit menubar(context& ui);
+            ~menubar();
+            menubar(const menubar&) = delete;
+            menubar& operator=(const menubar&) = delete;
+
+        private:
+            context& m_ui;
+    };
+
+    /// nkx_ui_menu, nkx_ui_menu_at, nkx_ui_submenu and nkx_ui_context_menu's scope: open while its body is built
+    class NKX_UI_EXPORT [[nodiscard]] menu {
+        public:
+            struct in_bar_tag {};
+            struct at_tag {};
+            struct submenu_tag {};
+            struct context_tag {};
+
+            menu(in_bar_tag, context& ui, std::string_view title);
+            menu(at_tag, context& ui, std::string_view title, struct nk_rect hot, const title_options& options = {});
+            menu(submenu_tag, context& ui, std::string_view label, const menu_item_options& options = {});
+            menu(context_tag, context& ui, std::string_view name, struct nk_rect trigger);
+            ~menu();
+            menu(const menu&) = delete;
+            menu& operator=(const menu&) = delete;
+
+            explicit operator bool() const noexcept { return m_open; }
+
+        private:
+            context& m_ui;
+            bool m_open{false};
+    };
+}
+
+/**
+ * @brief The window's menu bar: its nkx_ui_menu titles go left to right, at the window's top.
+ *
+ * Form: `nkx_ui_menubar(ui) { nkx_ui_menu(ui, "&File") { ... } nkx_ui_menu(ui, "&Edit") { ... } }`
+ */
+#define nkx_ui_menubar(toolkit) \
+    NKX_SCOPE_ALWAYS(::nkx::ui::menubar, nkx_ui_menubar_, toolkit)
+
+/**
+ * @brief A menu bar title; its body runs while its menu is open, declaring the items.
+ *
+ * Form: `nkx_ui_menu(ui, "&File") { if (nkx::ui::menu_item(ui, "&Open\tCtrl+O")) open(); }`
+ */
+#define nkx_ui_menu(toolkit, title) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_menu_, ::nkx::ui::menu::in_bar_tag{}, toolkit, title)
+
+/**
+ * @brief A title anywhere: `hot` (a screen rectangle the application draws) opens the menu when pressed. For
+ * system menu boxes, icons and bars the application lays out itself.
+ *
+ * Form: `nkx_ui_menu_at(ui, "system", box, {.group = "main", .below = {box.x, box.y + box.h}}) { items }`, or
+ * `nkx_ui_menu_at(ui, "system", box) { items }` (below the rectangle, no group)
+ */
+#define nkx_ui_menu_at(toolkit, title, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_menu_at_, ::nkx::ui::menu::at_tag{}, toolkit, title, __VA_ARGS__)
+
+/**
+ * @brief A submenu: an item that opens another popup at its side.
+ *
+ * Form: `nkx_ui_submenu(ui, "&Recent") { ...items... }` (also `nkx_ui_submenu(ui, "&Recent", {.grayed = true})`)
+ */
+#define nkx_ui_submenu(toolkit, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_submenu_, ::nkx::ui::menu::submenu_tag{}, toolkit, __VA_ARGS__)
+
+/**
+ * @brief A context menu: a right click in `trigger` (a screen rectangle) opens it at the mouse.
+ *
+ * Form: `nkx_ui_context_menu(ui, "row", row_bounds) { ...items... }`
+ */
+#define nkx_ui_context_menu(toolkit, name, trigger) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_context_menu_, ::nkx::ui::menu::context_tag{}, toolkit, name, trigger)
