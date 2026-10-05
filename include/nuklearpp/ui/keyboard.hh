@@ -105,6 +105,7 @@ namespace nkx::ui {
         bool is_default{false}; ///< the dialog's default button (drawn so while no other button has the focus)
         bool disabled{false};
         bool tab_stop{true};    ///< false: Tab passes it by (a click or its mnemonic still focuses it)
+        std::string_view identity{}; ///< its identity in the window when the label is empty or repeats; default: the label
     };
 
     /// A push button: true when clicked, or pressed with Space / Enter while focused, or by its mnemonic

@@ -331,6 +331,11 @@ namespace nkx::ui {
                                     const struct nk_user_font* font, const resolved_theme& theme) const;
             /// A tree view's row: its indent, expander, icon and label, the selection (docs/design/toolkit.md §7.3)
             virtual void tree_row(const nkx::canvas& c, const tree_row_view& row, const resolved_theme& theme) const;
+            /// A property grid's name cell (`depth`: 1 inside a section), and a section's header row
+            virtual void property_name(const nkx::canvas& c, struct nk_rect cell, std::string_view name, int depth,
+                                       const struct nk_user_font* font, const resolved_theme& theme) const;
+            virtual void property_section(const nkx::canvas& c, struct nk_rect row, std::string_view title, bool open,
+                                          const struct nk_user_font* font, const resolved_theme& theme) const;
             /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
             virtual void focus_ring(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
     };

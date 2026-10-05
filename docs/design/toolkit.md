@@ -633,6 +633,33 @@ if (state.activated == nkx::ui::tree_node_id(textures_id, "stone.png")) { ... }
 - **The painter.** `widget_painter::tree_row` draws a row: the expander, the icon, the label, the selection.
 - **Core's `nkx_tree` stays:** it is Nuklear's tree, for collapsible sections.
 
+### 7.4 Property grid (phase 6)
+
+```cpp
+nkx_ui_property_grid(ui, "props") {                 // or (ui, my_grid_state, "props", {.name_ratio = 0.35f})
+    nkx_ui_property_section(ui, "Window") {          // a collapsible header; its body runs while open
+        if (nkx::ui::property_row(ui, "Title", title)) retitle();   // std::string: a text field
+        nkx::ui::property_row(ui, "Visible", visible);              // bool: a check box
+        nkx::ui::property_row(ui, "Width", width, {0, 4096, 1});    // int, float: Nuklear's number field
+        nkx::ui::property_row(ui, "Kind", kind, kinds);             // a choice: a drop-down list (combo_box)
+        nkx::ui::property_row(ui, "Version", std::string_view("1.0")); // read-only text
+    }
+}
+```
+
+- **Rows.** A row is two columns: the name (`name_ratio` of the width) and the value's editor. Every editor is a
+  toolkit control, so Tab and the keys reach it. A row's function tells when the value changed.
+- **Names.** The rows are `property_row`, not `property`: core has `nkx::property` (§2.1, distinct names).
+- **Identities.** A row's identity in the window is the grid's, the section's and the row's names, so names need
+  only be unique in their section. A check box with no label takes an `identity` (`button_options::identity`) for
+  this.
+- **State.** `property_grid_state` holds the sections closed. It is kept by name in the window, or the caller
+  passes its own.
+- **The painter.** `widget_painter::property_name` draws a name cell and `property_section` a section's header.
+- **Found on the way:** `nk_layout_row` keeps a pointer to its ratios while the row is laid out, so the grid owns
+  them. Nuklear's default style leaves `combo.symbol_normal` transparent, so the default combo box draws its arrow
+  in the label color.
+
 ## 8. The keyboard (phase 4)
 
 **Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also
@@ -784,7 +811,7 @@ Order, each step leaving the game working:
 | 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
 | 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
 | 5 (done) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
-| 6 | tree view (§7.3, done), property grid, file selector |
+| 6 | tree view (§7.3, done), property grid (§7.4, done), file selector |
 
 Each phase updates the gallery with the new widgets.
 

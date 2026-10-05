@@ -171,6 +171,7 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/keyboard.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/window.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/tree.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/property_grid.hh
         PRIVATE
             ui/keyboard.cc
             ui/keyboard_state.hh
@@ -185,6 +186,7 @@ if (NUKLEARPP_BUILD_UI)
             ui/window_frame.hh
             ui/window.cc
             ui/tree.cc
+            ui/property_grid.cc
     )
 
     generate_export_header(nuklearpp_ui

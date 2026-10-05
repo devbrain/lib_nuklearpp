@@ -396,8 +396,9 @@ namespace nkx::ui {
         const float arrow = std::floor(h / 3);
         const float ax = v.bounds.x + v.bounds.w - h / 2 - arrow / 2;
         const float ay = v.bounds.y + (h - arrow / 2) / 2;
+        // The label's color: Nuklear's default style leaves symbol_normal unset (transparent)
         c.fill_triangle(nk_vec2(ax, ay), nk_vec2(ax + arrow, ay), nk_vec2(ax + arrow / 2, ay + arrow / 2),
-                        s.symbol_normal);
+                        s.label_normal);
         if (v.font != nullptr && !v.text.empty()) {
             const struct nk_rect text = nk_rect(v.bounds.x + s.content_padding.x, v.bounds.y,
                                                 v.bounds.w - s.content_padding.x - h, h);
@@ -480,7 +481,7 @@ namespace nkx::ui {
         ctx->style.button = saved;
 
         const nk_hash window = root_window(ctx);
-        const focus_result f = focusable(ui, focus_id(label), r.bounds,
+        const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
                                          {.mnemonic = options.disabled ? '\0' : mnemonic_of(label),
                                           .action = mnemonic_action::press, .takes_text = false,
                                           .tab_stop = options.tab_stop && !options.disabled, .push_button = true});
@@ -538,7 +539,7 @@ namespace nkx::ui {
         const auto r = nkx::checkbox(ui, value, custom ? std::string_view(" ") : std::string_view(text));
         ctx->style.checkbox = saved;
         bool changed = r.changed;
-        const focus_result f = focusable(ui, focus_id(label), r.bounds,
+        const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
                                          {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
                                           .takes_text = false, .tab_stop = options.tab_stop, .push_button = false});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
@@ -568,7 +569,7 @@ namespace nkx::ui {
         }
         const auto r = nkx::radio(ui, selected, value, custom ? std::string_view(" ") : std::string_view(text));
         ctx->style.option = saved;
-        const focus_result f = focusable(ui, focus_id(label), r.bounds,
+        const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
                                          {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
                                           .takes_text = false, .tab_stop = options.tab_stop, .push_button = false});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {

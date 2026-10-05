@@ -1,0 +1,214 @@
+/**
+ * @file property_grid.cc
+ * @brief The property grid
+ */
+
+#include <nuklearpp/ui/property_grid.hh>
+
+#include <nuklearpp/input.hh>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/value.hh>
+#include <nuklearpp/ui/keyboard.hh>
+
+#include "popup_layer.hh"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace nkx::ui {
+    namespace {
+        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
+            return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+        }
+
+        /// The grid being built, its name cell drawn and the value's cell next in the layout; null outside one
+        property_grid* begin_row(context& ui, std::string_view name) {
+            property_grid* grid = ui.building().grid;
+            DEBUG_ENFORCE(grid != nullptr && "nkx::ui::property_row must be used inside nkx_ui_property_grid");
+            if (grid == nullptr) {
+                return nullptr;
+            }
+            nk_context* ctx = ui.native();
+            nk_layout_row(ctx, NK_DYNAMIC, grid->row_height(), 2, grid->ratios());
+            struct nk_rect cell{};
+            if (nk_widget(&cell, ctx) != NK_WIDGET_INVALID) {
+                ui.current_widget_painter().property_name(nkx::canvas(ui.ref()), cell, name,
+                                                          grid->section().empty() ? 0 : 1, ctx->style.font,
+                                                          ui.current_theme());
+            }
+            return grid;
+        }
+
+        /// The value's identity in the window: the grid's, the section's and the row's names
+        [[nodiscard]] std::string field_name(const property_grid& grid, std::string_view name) {
+            return grid.name() + "/" + grid.section() + "/" + std::string(name);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the grid
+
+    property_grid_state& property_grid_state_of(context& ui, std::string_view name) {
+        return ui.state<property_grid_state>(name);
+    }
+
+    property_grid::property_grid(context& ui, std::string_view name, const property_grid_options& options)
+        : m_ui(ui),
+          m_state(&ui.state<property_grid_state>(name)) {
+        start(name, options);
+    }
+
+    property_grid::property_grid(context& ui, property_grid_state& state, std::string_view name,
+                                 const property_grid_options& options)
+        : m_ui(ui),
+          m_state(&state) {
+        start(name, options);
+    }
+
+    void property_grid::start(std::string_view name, const property_grid_options& options) {
+        nk_context* ctx = m_ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_property_grid must be used inside a window");
+        if (ctx->current == nullptr) {
+            return;
+        }
+        m_name = std::string(name);
+        m_ratios[0] = std::clamp(options.name_ratio, 0.1f, 0.9f);
+        m_ratios[1] = 1.0f - m_ratios[0];
+        const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
+        m_row_height = options.row_height > 0 ? options.row_height : fh + 2 * ctx->style.edit.padding.y + 4;
+        const float h = options.height > 0 ? options.height : remaining_height(m_ui);
+        nk_layout_row_dynamic(ctx, h, 1);
+        m_open = nk_group_begin(ctx, m_name.c_str(), NK_WINDOW_BORDER) != 0;
+        if (m_open) {
+            m_outer = m_ui.building().grid;
+            m_ui.building().grid = this;
+        }
+    }
+
+    property_grid::~property_grid() {
+        if (m_open) {
+            m_ui.building().grid = m_outer;
+            nk_group_end(m_ui.native());
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------- the sections
+
+    property_section::property_section(context& ui, std::string_view title)
+        : m_ui(ui),
+          m_grid(ui.building().grid) {
+        DEBUG_ENFORCE(m_grid != nullptr && "nkx_ui_property_section must be used inside nkx_ui_property_grid");
+        if (m_grid == nullptr) {
+            return;
+        }
+        nk_context* ctx = ui.native();
+        const std::uint64_t id = popup_layer::hash(title);
+        nk_layout_row_dynamic(ctx, m_grid->row_height(), 1);
+        struct nk_rect row{};
+        const enum nk_widget_layout_states visible = nk_widget(&row, ctx);
+        // A click on the header opens or closes it
+        const auto in = nkx::input(ui);
+        const struct nk_vec2 p = in.mouse_position();
+        if (visible != NK_WIDGET_INVALID && in.pressed(nkx::mouse_button::left) && inside(row, p) &&
+            inside(ctx->current->layout->clip, p)) {
+            auto& closed = m_grid->state().closed;
+            if (!closed.erase(id)) {
+                closed.insert(id);
+            }
+        }
+        m_open = !m_grid->state().closed.contains(id);
+        if (visible != NK_WIDGET_INVALID) {
+            ui.current_widget_painter().property_section(nkx::canvas(ui.ref()), row, title, m_open, ctx->style.font,
+                                                         ui.current_theme());
+        }
+        if (m_open) {
+            m_grid->section() = std::string(title);
+        }
+    }
+
+    property_section::~property_section() {
+        if (m_open && m_grid != nullptr) {
+            m_grid->section().clear();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- the rows
+
+    bool property_row(context& ui, std::string_view name, std::string& value) {
+        const property_grid* grid = begin_row(ui, name);
+        return grid != nullptr && nkx::ui::edit(ui, field_name(*grid, name), value).changed;
+    }
+
+    bool property_row(context& ui, std::string_view name, bool& value) {
+        const property_grid* grid = begin_row(ui, name);
+        if (grid == nullptr) {
+            return false;
+        }
+        const std::string identity = field_name(*grid, name); // no label: the row's name is the grid's
+        return nkx::ui::checkbox(ui, "", value, {.is_default = false, .disabled = false, .tab_stop = true,
+                                                 .identity = identity});
+    }
+
+    bool property_row(context& ui, std::string_view name, int& value, number_range<int> range) {
+        const property_grid* grid = begin_row(ui, name);
+        if (grid == nullptr) {
+            return false;
+        }
+        // Nuklear's number field: "##" hides its label and keys it by its place among the window's fields
+        return static_cast<bool>(nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max,
+                                               range.step));
+    }
+
+    bool property_row(context& ui, std::string_view name, float& value, number_range<float> range) {
+        const property_grid* grid = begin_row(ui, name);
+        if (grid == nullptr) {
+            return false;
+        }
+        return static_cast<bool>(nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max,
+                                               range.step));
+    }
+
+    bool property_row(context& ui, std::string_view name, int& value, std::span<const std::string> choices) {
+        const property_grid* grid = begin_row(ui, name);
+        return grid != nullptr && nkx::ui::combo_box(ui, field_name(*grid, name), choices, value);
+    }
+
+    void property_row(context& ui, std::string_view name, std::string_view text) {
+        if (begin_row(ui, name) != nullptr) {
+            nkx::label(ui, text);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- the painter
+
+    void widget_painter::property_name(const nkx::canvas& c, struct nk_rect cell, std::string_view name, int depth,
+                                       const struct nk_user_font* font, const resolved_theme& t) const {
+        if (font == nullptr) {
+            return;
+        }
+        const float x = cell.x + 4 + static_cast<float>(depth) * font->height;
+        c.text({.font = font}, nk_rect(x, cell.y + (cell.h - font->height) / 2, cell.x + cell.w - x, font->height),
+               t.list_text, name);
+        c.line(nk_vec2(cell.x, cell.y + cell.h), nk_vec2(cell.x + cell.w, cell.y + cell.h), t.divider);
+    }
+
+    void widget_painter::property_section(const nkx::canvas& c, struct nk_rect row, std::string_view title, bool open,
+                                          const struct nk_user_font* font, const resolved_theme& t) const {
+        // A header-colored bar, an expander triangle, the title
+        c.fill_rect(row, t.header_background);
+        const float s = std::floor(row.h / 6);
+        const float cx = row.x + row.h / 2, cy = row.y + row.h / 2;
+        if (open) {
+            c.fill_triangle(nk_vec2(cx - s, cy - s / 2), nk_vec2(cx + s, cy - s / 2), nk_vec2(cx, cy + s / 2),
+                            t.header_text);
+        } else {
+            c.fill_triangle(nk_vec2(cx - s / 2, cy - s), nk_vec2(cx - s / 2, cy + s), nk_vec2(cx + s / 2, cy),
+                            t.header_text);
+        }
+        if (font != nullptr) {
+            c.text({.font = font}, nk_rect(row.x + row.h, row.y + (row.h - font->height) / 2, row.w - row.h,
+                                           font->height),
+                   t.header_text, title);
+        }
+    }
+}

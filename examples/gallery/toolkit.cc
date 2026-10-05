@@ -51,14 +51,15 @@ namespace gallery {
                 nkx::ui::tool_separator(ui);
                 if (nkx::ui::tool_button(ui, "Wrap", {.checked = m_wrap, .tooltip = "Word wrap"})) m_wrap = !m_wrap;
             }
-            const int tab = nkx::ui::tab_bar(ui, "toolkit.tabs", {"&Menus", "&List", "&Splitter", "T&ree"});
+            const int tab = nkx::ui::tab_bar(ui, "toolkit.tabs", {"&Menus", "&List", "&Splitter", "T&ree", "&Properties"});
             const float page_h = nkx::ui::remaining_height(ui) - 30; // the status bar's
             nkx_ui_tab_page(ui, "toolkit.page", {.height = page_h}) {
                 switch (tab) {
                     case 0: menus_page(ui); break;
                     case 1: list_page(ui); break;
                     case 2: splitter_page(ui); break;
-                    default: tree_page(ui); break;
+                    case 3: tree_page(ui); break;
+                    default: properties_page(ui); break;
                 }
             }
             nkx_ui_statusbar(ui) {
@@ -156,6 +157,24 @@ namespace gallery {
         }
         if (m_tree.activated != 0) {
             m_last = "Activated a node";
+        }
+    }
+
+    void toolkit_window::properties_page(nkx::ui::context& ui) {
+        // The application's own variables, edited in place: a row tells when its value changed
+        nkx_ui_property_grid(ui, "toolkit.properties") {
+            nkx_ui_property_section(ui, "Document") {
+                if (nkx::ui::property_row(ui, "Name", m_name)) m_last = "Renamed to " + m_name;
+                (void)nkx::ui::property_row(ui, "Kind", m_kind, m_kinds);
+                (void)nkx::ui::property_row(ui, "Word wrap", m_wrap);
+            }
+            nkx_ui_property_section(ui, "View") {
+                (void)nkx::ui::property_row(ui, "Zoom (%)", m_zoom, {10, 400, 10});
+                (void)nkx::ui::property_row(ui, "Line spacing", m_spacing, {0.5f, 3.0f, 0.1f});
+            }
+            nkx_ui_property_section(ui, "About") {
+                nkx::ui::property_row(ui, "Toolkit", std::string_view("nkx::ui"));
+            }
         }
     }
 

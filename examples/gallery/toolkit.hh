@@ -26,6 +26,7 @@ namespace gallery {
             void list_page(nkx::ui::context& ui);
             void splitter_page(nkx::ui::context& ui);
             void tree_page(nkx::ui::context& ui);
+            void properties_page(nkx::ui::context& ui);
 
             struct row {
                 std::string name;
@@ -47,5 +48,6 @@ namespace gallery {
             std::vector<std::string> m_kinds{"Document", "Picture", "Sound", "Spreadsheet", "Program", "Folder"};
             int m_kind{0};
             nkx::ui::tree_state m_tree;
+            float m_spacing{1.0f};
     };
 }
