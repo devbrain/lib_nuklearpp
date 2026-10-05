@@ -333,9 +333,21 @@ namespace nkx {
 }
 
 /**
- * @brief `nkx_window(ctx, [open,] [name,] title, bounds[, flags]) { body }`: a window whose body runs only while it
- * is open (see nkx::window); nkx::current_window(ctx) gives its queries inside. An `else` after the block is a
- * compile error.
+ * @brief A window. The body runs only while it is open and not minimized; an `else` after the block doesn't compile.
+ *
+ * Forms (`bounds` = nk_rect or {x, y, w, h}; `flags` = nkx::window_flags::title | border | movable | ..., optional):
+ * - `nkx_window(ctx, title, bounds, [flags])`               the title is also the window's identity
+ * - `nkx_window(ctx, name, title, bounds, [flags])`         `name` is the identity, `title` can change
+ * - `nkx_window(ctx, open, title, bounds, [flags])`         `bool& open` shows/hides it; the close button clears it
+ * - `nkx_window(ctx, open, name, title, bounds, [flags])`   both
+ *
+ * For movable or scalable windows only the first frame's bounds apply. Inside, nkx::current_window(ctx) gives the
+ * window's queries (bounds, content region, scroll, ...).
+ * @code
+ * nkx_window(ctx, "Settings", nk_rect(50, 50, 300, 200), nkx::window_flags::title | nkx::window_flags::movable) { ... }
+ * nkx_window(ctx, app.show_tools, "Tools", {400, 50, 200, 300}, nkx::window_flags::title | nkx::window_flags::closable) { ... }
+ * @endcode
+ * @see nkx::window
  */
 #define nkx_window(...) \
     NKX_SCOPE_IF_OPEN(::nkx::window, nkx_window_, __VA_ARGS__)

@@ -77,8 +77,15 @@ namespace nkx {
 }
 
 /**
- * @brief `nkx_font_scope(ctx, font) { widgets }`: the widgets inside use `font` (see nkx::font_scope). The body
- * always runs.
+ * @brief The widgets inside draw with `font`; the previous font comes back at the closing brace. The body always
+ * runs.
+ *
+ * Form: `nkx_font_scope(ctx, font)`, `font` = any nk_user_font (an nkx::sdlpp::font converts to one). Rows with
+ * automatic height inside follow the font's height.
+ * @code
+ * nkx_font_scope(ctx, *title_font) { nkx_row(ctx, 1) { nkx::label(ctx, "Big title"); } }
+ * @endcode
+ * @see nkx::font_scope, nkx::set_font
  */
 #define nkx_font_scope(...) \
     NKX_SCOPE_ALWAYS(::nkx::font_scope, nkx_font_scope_, __VA_ARGS__)

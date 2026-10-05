@@ -248,14 +248,41 @@ namespace nkx {
 }
 
 /**
- * @brief `nkx_menubar(ctx) { rows }`: a menubar that ends at the closing brace (see nkx::menubar).
+ * @brief The window's menubar: rows inside it (usually with nkx_menu) stay at the top of the window. The body
+ * always runs.
+ *
+ * Form: `nkx_menubar(ctx)`; lay out its contents with a row, one cell per menu.
+ * @code
+ * nkx_menubar(ctx) {
+ *     nkx_row(ctx, 25, 2, 60.0f) {
+ *         nkx_menu(ctx, "File", {120, 200}) { ... }
+ *         nkx_menu(ctx, "Edit", {120, 200}) { ... }
+ *     }
+ * }
+ * @endcode
+ * @see nkx::menubar
  */
 #define nkx_menubar(ctx) \
     NKX_SCOPE_ALWAYS(::nkx::menubar, nkx_menubar_, ctx)
 
 /**
- * @brief `nkx_menu(ctx, [options,] title, {width, height}) { content }`: a menu whose content runs while it is
- * open (see nkx::menu). An `else` after the block is a compile error.
+ * @brief A menu: a header in the current row that opens a popup. The body runs only while the menu is open; an
+ * `else` after the block doesn't compile.
+ *
+ * Forms (`size` = {width, max_height} of the popup; the title is the menu's identity, unique in the window):
+ * - `nkx_menu(ctx, title, size)`
+ * - `nkx_menu(ctx, options, title, size)`   nkx::menu_options{.align = ...} for the header text
+ * - `nkx_menu(ctx, icon, title, size)`      an icon (nkx::symbol or nk_image) left of the title
+ * - `nkx_menu(ctx, title, icon, size)`      the icon right of the title
+ * - `nkx_menu(ctx, nkx::menu_id{"id"}, icon, size)`   only an icon; the id identifies the menu
+ *
+ * Inside, lay out rows; clicking an nkx::menu_item closes the menu, nkx::menu_close closes it from code.
+ * @code
+ * nkx_menu(ctx, "File", {120, 200}) {
+ *     nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Open")) open(); }
+ * }
+ * @endcode
+ * @see nkx::menu, nkx_menubar
  */
 #define nkx_menu(...) \
     NKX_SCOPE_IF_OPEN(::nkx::menu, nkx_menu_, __VA_ARGS__)

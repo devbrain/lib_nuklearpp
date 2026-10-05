@@ -242,15 +242,30 @@ namespace nkx {
 
 
 /**
- * @brief `nkx_style_override(field, value) { widgets }`: the field has `value` inside the block (see nkx::style_override).
+ * @brief One style field has `value` inside the block; the old value comes back at the closing brace. The body
+ * always runs.
  *
+ * Form: `nkx_style_override(field, value)`, `field` = a field of nkx::style(ctx) (note: no ctx argument),
+ * `value` = anything assignable to it (a color also works for an nk_style_item field).
+ * @code
+ * nkx_style_override(nkx::style(ctx).button.rounding, 10.0f) { (void)nkx::button(ctx, "Rounded"); }
+ * nkx_style_override(nkx::style(ctx).button.normal, nk_rgb(170, 40, 40)) { (void)nkx::button(ctx, "Delete"); }
+ * @endcode
+ * @see nkx::style_override, nkx::style_scope (several fields at once)
  */
 #define nkx_style_override(...) \
     NKX_SCOPE_ALWAYS(::nkx::style_override, nkx_style_override_, __VA_ARGS__)
 
 /**
- * @brief `nkx_disabled(ctx) { widgets }` or `nkx_disabled(ctx, condition) { widgets }`: widgets inside are dimmed
- * and ignore input (see nkx::disabled).
+ * @brief The widgets inside are dimmed and ignore input. The body always runs.
+ *
+ * Forms:
+ * - `nkx_disabled(ctx)`              always disabled
+ * - `nkx_disabled(ctx, condition)`   disabled while `condition` (bool) is true
+ * @code
+ * nkx_disabled(ctx, !can_save) { if (nkx::button(ctx, "Save")) save(); }
+ * @endcode
+ * @see nkx::disabled
  */
 #define nkx_disabled(...) \
     NKX_SCOPE_ALWAYS(::nkx::disabled, nkx_disabled_, __VA_ARGS__)

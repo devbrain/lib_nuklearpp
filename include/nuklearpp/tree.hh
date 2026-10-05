@@ -312,23 +312,49 @@ namespace nkx {
 #define NKX_TREE_SITE ::nkx::tree_site{__FILE__ ":" NKX_STRINGIFY(__LINE__)}
 
 /**
- * @brief `nkx_tree(ctx, kind, [options,] title...) { content }`: a collapsible section keyed by this source line
- * (see nkx::tree). The content runs only while it is open; an `else` after the block is a compile error.
- * Two nkx_tree on the same source line need different `.id`s (they share the line's identity).
+ * @brief A collapsible section, identified by this source line. The body runs only while it is open; an `else`
+ * after the block doesn't compile.
+ *
+ * Forms (`kind` = nkx::tree_kind::tab (framed header) or nkx::tree_kind::node (triangle and title)):
+ * - `nkx_tree(ctx, kind, title...)`            the title's parts are joined as in nkx::label;
+ *                                              an image (nk_image) first shows an icon
+ * - `nkx_tree(ctx, kind, options, title...)`   nkx::tree_options{.open = true, .id = i}
+ *
+ * Trees in a loop (same source line) need `{.id = i}` to tell them apart. `.open` is the state the first time.
+ * @code
+ * nkx_tree(ctx, nkx::tree_kind::tab, "Settings") { ... }
+ * for (int i = 0; i < n; ++i) { nkx_tree(ctx, nkx::tree_kind::node, {.id = i}, "Item ", i) { ... } }
+ * @endcode
+ * @see nkx::tree, nkx_tree_state (open state in your bool)
  */
 #define nkx_tree(ctx, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::tree, nkx_tree_, (ctx), NKX_TREE_SITE, __VA_ARGS__)
 
 /**
- * @brief `nkx_tree_state(ctx, kind, open, title...) { content }`: a collapsible section whose state is your bool
- * (see nkx::tree_state).
+ * @brief A collapsible section whose open state is your bool: clicking the header flips it, setting it opens or
+ * closes the section. The body runs only while it is open.
+ *
+ * Form: `nkx_tree_state(ctx, kind, open, title...)`, `kind` = nkx::tree_kind::tab or ::node, `open` = bool&,
+ * title parts joined as in nkx::label. No identity is needed.
+ * @code
+ * nkx_tree_state(ctx, nkx::tree_kind::tab, app.settings_open, "Settings") { ... }
+ * @endcode
+ * @see nkx::tree_state
  */
 #define nkx_tree_state(...) \
     NKX_SCOPE_IF_OPEN(::nkx::tree_state, nkx_tree_state_, __VA_ARGS__)
 
 /**
- * @brief `nkx_tree_element(ctx, kind, [options,] selected, title...) { content }`: a collapsible section with a
- * selectable title, keyed by this source line (see nkx::tree_element).
+ * @brief A collapsible section with a selectable title, identified by this source line. The body runs only while
+ * it is open; an `else` after the block doesn't compile.
+ *
+ * Forms (`kind` = nkx::tree_kind::tab or ::node; `selected` = bool&, flipped by clicking the title):
+ * - `nkx_tree_element(ctx, kind, selected, title...)`
+ * - `nkx_tree_element(ctx, kind, options, selected, title...)`   nkx::tree_options{.open = true, .id = i}
+ * @code
+ * nkx_tree_element(ctx, nkx::tree_kind::node, app.root_selected, "Root") { ... }
+ * @endcode
+ * @see nkx::tree_element
  */
 #define nkx_tree_element(ctx, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::tree_element, nkx_tree_element_, (ctx), NKX_TREE_SITE, __VA_ARGS__)

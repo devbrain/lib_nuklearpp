@@ -278,20 +278,53 @@ namespace nkx {
 }
 
 /**
- * @brief `nkx_popup(ctx, [options,] open, title, {x, y, w, h}) { content }`: a popup shown while `open` is true
- * (see nkx::popup). An `else` after the block is a compile error.
+ * @brief A popup inside the current window, shown while `open` is true. The body runs only while it is shown; an
+ * `else` after the block doesn't compile.
+ *
+ * Forms (`open` = bool& you set to show it; `bounds` = {x, y, w, h} relative to the window's content):
+ * - `nkx_popup(ctx, open, title, bounds, [flags])`   `flags` = nkx::popup_flags::title | closable | ...
+ * - `nkx_popup(ctx, options, open, title, bounds)`   nkx::popup_options{.flags = ..., .fit_height = true}
+ *
+ * Clear `open` to close it (its close button clears it too). A window shows one popup at a time.
+ * @code
+ * nkx_popup(ctx, app.show_about, "About", {20, 100, 300, 190}, nkx::popup_flags::title | nkx::popup_flags::closable) {
+ *     nkx_row(ctx, 20, 1) { nkx::label(ctx, "Version 1.0"); }
+ * }
+ * @endcode
+ * @see nkx::popup
  */
 #define nkx_popup(...) \
     NKX_SCOPE_IF_OPEN(::nkx::popup, nkx_popup_, __VA_ARGS__)
 
 /**
- * @brief `nkx_context_menu(ctx, trigger, {w, h}) { rows of nkx::menu_item }`: a right-click menu (see nkx::context_menu).
+ * @brief A right-click menu, opening on a right-click inside `trigger`. The body runs only while it is open; an
+ * `else` after the block doesn't compile.
+ *
+ * Form: `nkx_context_menu(ctx, trigger, size)`, `trigger` = the area to right-click (nk_rect, often a widget's
+ * `.bounds`); `size` = {width, max_height} of the menu. Clicking an nkx::menu_item inside closes it.
+ * @code
+ * const auto swatch = nkx::color_button(ctx, color);
+ * nkx_context_menu(ctx, swatch.bounds, {150, 100}) {
+ *     nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Reset")) color = red; }
+ * }
+ * @endcode
+ * @see nkx::context_menu
  */
 #define nkx_context_menu(...) \
     NKX_SCOPE_IF_OPEN(::nkx::context_menu, nkx_context_menu_, __VA_ARGS__)
 
 /**
- * @brief `nkx_tooltip_panel(ctx, [options,] width) { rows }`: a tooltip with any content (see nkx::tooltip_panel).
+ * @brief A tooltip with any content (rows of widgets), shown this frame. The body runs only if it is shown.
+ *
+ * Forms (`width` in pixels, float):
+ * - `nkx_tooltip_panel(ctx, width)`
+ * - `nkx_tooltip_panel(ctx, options, width)`   nkx::tooltip_options{.anchor = ..., .offset = ...}
+ * @code
+ * if (nkx::label(ctx, "Hover me").hovered) {
+ *     nkx_tooltip_panel(ctx, 200) { nkx_row(ctx, 20, 1) { nkx::label(ctx, "Line 1"); } }
+ * }
+ * @endcode
+ * @see nkx::tooltip_panel, nkx::tooltip (a text-only tooltip)
  */
 #define nkx_tooltip_panel(...) \
     NKX_SCOPE_IF_OPEN(::nkx::tooltip_panel, nkx_tooltip_panel_, __VA_ARGS__)

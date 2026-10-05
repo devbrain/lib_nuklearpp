@@ -966,56 +966,122 @@ namespace nkx {
 
 
 /**
- * @brief `nkx_row(ctx, ...) { widgets }`: the row ends at the closing brace (also works with a single statement).
+ * @brief One row of widgets, ended at the closing brace. The body always runs.
  *
- * Arguments are those of nkx::row, including a column list: `nkx_row(ctx, 25, nkx::px(80), nkx::fill) { ... }`.
+ * Forms (`height` in pixels, float, 0 = one text line; `columns` = how many widgets, int):
+ * - `nkx_row(ctx, columns)`                  equal columns, automatic height
+ * - `nkx_row(ctx, height, columns)`          equal columns sharing the row's width
+ * - `nkx_row(ctx, height, columns, width)`   equal columns of `width` pixels each
+ * - `nkx_row(ctx, [height,] column...)`      one column per nkx::px(pixels), nkx::ratio(0..1), nkx::fill,
+ *                                            nkx::fill(min_pixels)
+ * - `nkx_row(ctx, [height,] span)`           a column list built at run time: std::span<const nkx::column_width>
+ *
+ * Place exactly as many widgets as there are columns: a row never wraps (use nkx_grid for that).
+ * @code
+ * nkx_row(ctx, 28, 1) { nkx::label(ctx, "Title"); }                     // 28 px tall, one column
+ * nkx_row(ctx, 30, 2) { if (nkx::button(ctx, "OK")) ...; if (nkx::button(ctx, "Cancel")) ...; }
+ * nkx_row(ctx, 25, nkx::px(80), nkx::fill, nkx::px(50)) { label; slider; value; }
+ * @endcode
+ * @see nkx::row, nkx_width (one widget's width in a row with a column count)
  */
 #define nkx_row(...) \
     NKX_SCOPE_ALWAYS(::nkx::row, nkx_row_, __VA_ARGS__)
 
 /**
- * @brief `nkx_width(ctx, value) { widgets }`: widgets inside get `value` as their width (see nkx::width).
+ * @brief Gives the widgets inside a width, in a row made with a column count. The body always runs.
  *
- * Also works with a single statement: `nkx_width(ctx, nkx::px(80)) nk_label(...);`
- *
+ * Form: `nkx_width(ctx, value)`, `value` = nkx::px(pixels), nkx::ratio(0..1 of the row) or nkx::fill.
+ * Works with a block or a single statement.
+ * @code
+ * nkx_row(ctx, 30, 3) {
+ *     nkx_width(ctx, nkx::ratio(0.2f)) (void)nkx::button(ctx, "A");
+ *     nkx_width(ctx, nkx::ratio(0.8f)) { (void)nkx::button(ctx, "B"); }
+ * }
+ * @endcode
+ * @see nkx::width
  */
 #define nkx_width(...) \
     NKX_SCOPE_ALWAYS(::nkx::width, nkx_width_, __VA_ARGS__)
 
 /**
- * @brief `nkx_grid(ctx, ...) { widgets }`: repeating rows that end at the closing brace (see nkx::grid).
- * Arguments are those of nkx::grid.
+ * @brief Repeating rows: widgets fill the columns and wrap to a new line of the same height. The body always runs.
+ *
+ * Forms (`height` in pixels, float, 0 = one text line; `columns` = widgets per line, int):
+ * - `nkx_grid(ctx, columns)`                 equal columns, automatic height
+ * - `nkx_grid(ctx, height, columns)`         equal columns sharing the width
+ * - `nkx_grid(ctx, height, columns, width)`  equal columns of `width` pixels each
+ * - `nkx_grid(ctx, [height,] column...)`     one column per nkx::px / nkx::ratio / nkx::fill, as nkx_row
+ * - `nkx_grid(ctx, [height,] span)`          a column list built at run time: std::span<const nkx::column_width>
+ *
+ * @code
+ * nkx_grid(ctx, 30, 2) { eight checkboxes }                              // four lines of two
+ * nkx_grid(ctx, 25, nkx::px(120), nkx::fill) { label; value; label; value; }
+ * @endcode
+ * @see nkx::grid
  */
 #define nkx_grid(...) \
     NKX_SCOPE_ALWAYS(::nkx::grid, nkx_grid_, __VA_ARGS__)
 
 /**
- * @brief `nkx_min_row_height(ctx, height) { rows }`: rows with automatic height inside are at least `height` tall
- * (see nkx::min_row_height).
+ * @brief Rows with automatic height inside are at least `height` pixels tall. The body always runs.
+ *
+ * Form: `nkx_min_row_height(ctx, height)`, `height` in pixels (float). Rows with an explicit height ignore it.
+ * @code
+ * nkx_min_row_height(ctx, 40) { nkx_row(ctx, 2) { (void)nkx::button(ctx, "Tall"); (void)nkx::button(ctx, "Too"); } }
+ * @endcode
+ * @see nkx::min_row_height
  */
 #define nkx_min_row_height(...) \
     NKX_SCOPE_ALWAYS(::nkx::min_row_height, nkx_min_row_height_, __VA_ARGS__)
 
 /**
- * @brief `nkx_space(ctx, height) { nkx_at(...) widget; ... }`: a layout space that ends at the closing brace
- * (see nkx::space).
+ * @brief A layout space: an area `height` pixels tall where nkx_at places widgets anywhere. The body always runs.
+ *
+ * Form: `nkx_space(ctx, height)`, `height` in pixels (float); the space is as wide as the window or group.
+ * Coordinates inside are relative to the space's top-left corner.
+ * @code
+ * nkx_space(ctx, 200) {
+ *     nkx_at(ctx, nk_rect(10, 10, 100, 30)) (void)nkx::button(ctx, "Here");
+ *     nkx_at(ctx, nk_rect(60, 80, 120, 30)) (void)nkx::button(ctx, "There");
+ * }
+ * @endcode
+ * @see nkx::space (as an object, it also converts coordinates: to_local, bounds)
  */
 #define nkx_space(...) \
     NKX_SCOPE_ALWAYS(::nkx::space, nkx_space_, __VA_ARGS__)
 
 /**
- * @brief `nkx_at(ctx, rect) widget;` or `nkx_at(ctx, rect) { one widget }`: places one widget inside an nkx_space
- * (see nkx::at).
+ * @brief Places one widget (or one group) at `rect` inside an nkx_space. The body always runs.
+ *
+ * Form: `nkx_at(ctx, rect)`, `rect` = nk_rect or {x, y, w, h} in the space's coordinates.
+ * Works with a block or a single statement; put exactly one widget in it.
+ * @code
+ * nkx_at(ctx, nk_rect(0, 0, 150, 30)) (void)nkx::button(ctx, "button");
+ * nkx_at(ctx, node.bounds) { nkx_group(ctx, "node") { ... } }
+ * @endcode
+ * @see nkx::at
  */
 #define nkx_at(...) \
     NKX_SCOPE_ALWAYS(::nkx::at, nkx_at_, __VA_ARGS__)
 
 /**
- * @brief `nkx_group(ctx, ...) { widgets }`: the body runs only if the group opened (see nkx::group).
+ * @brief A group: a panel with its own rows, scrollbar and clipping, taking one cell of the current row. The body
+ * runs only if the group is visible; an `else` after the block doesn't compile.
  *
- * Arguments are those of nkx::group. The body sits in the else branch of a hidden `if (...; !open) {} else`,
- * so an `else` written after the block is a compile error instead of silently binding to the hidden if.
+ * Forms (`flags` = nkx::group_flags::border | title | no_scrollbar | ..., optional):
+ * - `nkx_group(ctx, name, [flags])`            `name` keys its scroll position: unique in the window, stable
+ * - `nkx_group(ctx, name, title, [flags])`     the same, showing `title` (which may change every frame)
+ * - `nkx_group(ctx, scroll, [flags])`          you own the scroll position: `nk_scroll&` that outlives the frame
+ * - `nkx_group(ctx, scroll, title, [flags])`   the same, with a title
  *
+ * The group is as tall as its row, so give the row an explicit height.
+ * @code
+ * nkx_row(ctx, 200, 2) {
+ *     nkx_group(ctx, "sidebar", nkx::group_flags::border) { ... }
+ *     nkx_group(ctx, app.log_scroll, "Log", nkx::group_flags::border | nkx::group_flags::title) { ... }
+ * }
+ * @endcode
+ * @see nkx::group
  */
 #define nkx_group(...) \
     NKX_SCOPE_IF_OPEN(::nkx::group, nkx_group_, __VA_ARGS__)

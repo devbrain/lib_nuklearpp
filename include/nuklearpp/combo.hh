@@ -295,8 +295,18 @@ namespace nkx {
 }
 
 /**
- * @brief `nkx_dropdown(ctx, {width, height}, header...) { content }`: a combo with any content (see nkx::dropdown).
- * An `else` after the block is a compile error.
+ * @brief A combo with any content: a header showing a value, and a popup with whatever edits it. The body runs
+ * only while it is open; an `else` after the block doesn't compile.
+ *
+ * Form: `nkx_dropdown(ctx, size, header...)`, `size` = {width, max_height} of the popup (width 0 = the header's);
+ * `header` = text parts joined as in nkx::label, or a lone nk_color / nk_colorf (a swatch), or an nkx::symbol or
+ * nk_image, optionally followed by text.
+ * Dropdowns are told apart by their order in the window: call them every frame in the same order.
+ * @code
+ * nkx_dropdown(ctx, {200, 200}, "Total: ", a + b) { nkx_grid(ctx, 30, 1) { ... } }
+ * nkx_dropdown(ctx, {200, 400}, app.color) { nkx_row(ctx, 120, 1) { nkx::color_picker(ctx, app.color); } }
+ * @endcode
+ * @see nkx::dropdown, nkx::combo (a plain list)
  */
 #define nkx_dropdown(...) \
     NKX_SCOPE_IF_OPEN(::nkx::dropdown, nkx_dropdown_, __VA_ARGS__)
