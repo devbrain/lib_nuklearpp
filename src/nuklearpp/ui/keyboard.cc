@@ -82,6 +82,19 @@ namespace nkx::ui {
     }
 
     void keyboard::navigate(context& ui) {
+        // A window Nuklear has freed (a closed dialog) loses its focus: opened again, it starts afresh
+        const auto alive = [&](nk_hash w) {
+            for (const struct nk_window* it = ui->begin; it != nullptr; it = it->next) {
+                if (it->name == w) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        std::erase_if(m_remembered, [&](const auto& kv) { return !alive(kv.first); });
+        if (m_focus.window != 0 && !alive(m_focus.window)) {
+            m_focus = {};
+        }
         const nk_hash window = scope(ui);
         const bool modal = window != 0 && window == ui.layer().top_modal_window();
         std::vector<const entry*> stops; // the scope's Tab stops, in order
@@ -326,8 +339,8 @@ namespace nkx::ui {
         return p.k != key::none && ui.keys().take(p.k, p.mods, p.ch);
     }
 
-    bool take_key(context& ui, key k, modifiers mods) {
-        return ui.keys().take(k, mods);
+    bool take_key(context& ui, key k, modifiers mods, char ch) {
+        return ui.keys().take(k, mods, ch);
     }
 
     std::optional<key_press> next_key(context& ui) {
@@ -415,7 +428,7 @@ namespace nkx::ui {
         const focus_result f = focusable(ui, focus_id(label), r.bounds,
                                          {.mnemonic = options.disabled ? '\0' : mnemonic_of(label),
                                           .action = mnemonic_action::press, .takes_text = false,
-                                          .tab_stop = !options.disabled, .push_button = true});
+                                          .tab_stop = options.tab_stop && !options.disabled, .push_button = true});
         bool pressed = static_cast<bool>(r) && !options.disabled;
         if (!options.disabled && f.focused && (ui.keys().take(key::space) || take_enter(ui))) {
             pressed = true;
@@ -458,7 +471,7 @@ namespace nkx::ui {
         }
     }
 
-    bool checkbox(context& ui, std::string_view label, bool& value) {
+    bool checkbox(context& ui, std::string_view label, bool& value, const button_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
@@ -472,7 +485,7 @@ namespace nkx::ui {
         bool changed = r.changed;
         const focus_result f = focusable(ui, focus_id(label), r.bounds,
                                          {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
-                                          .takes_text = false, .tab_stop = true, .push_button = false});
+                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = false});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
             value = !value;
             changed = true;
@@ -488,7 +501,7 @@ namespace nkx::ui {
         return changed;
     }
 
-    bool radio(context& ui, std::string_view label, int& selected, int value) {
+    bool radio(context& ui, std::string_view label, int& selected, int value, const button_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
@@ -502,7 +515,7 @@ namespace nkx::ui {
         ctx->style.option = saved;
         const focus_result f = focusable(ui, focus_id(label), r.bounds,
                                          {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
-                                          .takes_text = false, .tab_stop = true, .push_button = false});
+                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = false});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
             selected = value;
         }
@@ -532,6 +545,17 @@ namespace nkx::ui {
         painter.edit_style(ctx->style.edit);
         nkx::edit_result r = nkx::edit(ui, o, text);
         ctx->style.edit = saved;
+        if (o.focus && !options.focus && ctx->current != nullptr) {
+            // Focused by the keyboard, its text is selected, as in a Windows dialog (Nuklear's field takes the
+            // selection from its window's edit state next frame)
+            int glyphs = 0;
+            for (const char ch : text) {
+                glyphs += (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;
+            }
+            ctx->current->edit.sel_start = 0;
+            ctx->current->edit.sel_end = glyphs;
+            ctx->current->edit.cursor = glyphs;
+        }
         const focus_result f = focusable(ui, id, r.bounds,
                                          {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = true,
                                           .tab_stop = true, .push_button = false});

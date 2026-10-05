@@ -618,6 +618,14 @@ modal, else Nuklear's active window. A click focuses what it hits; each window r
 the focus when it opens (where it was, else its first stop). The focused widget gets a ring
 (`widget_painter::focus_ring`; theme slot `focus`).
 
+**As Windows dialogs do:**
+- a text field focused by the keyboard (Tab, a mnemonic, a dialog opening) has its text selected, so typing
+  replaces it;
+- a window Nuklear has freed (a closed dialog) loses its remembered focus, so a dialog opened again starts at
+  its first stop;
+- buttons, check boxes and radio buttons take `.tab_stop = false` (a template's control without WS_TABSTOP):
+  Tab passes them by, a click or their mnemonic still focuses them.
+
 **Focusable controls.** Core widgets can't take part (they know nothing of the toolkit), so the toolkit has
 versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space or Enter presses it),
 `checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /

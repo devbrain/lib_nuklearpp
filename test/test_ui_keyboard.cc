@@ -91,6 +91,19 @@ TEST_SUITE("ui::keyboard") {
         CHECK(s.pressed.empty());
     }
 
+    TEST_CASE("a text field focused by the keyboard has its text selected: typing replaces it") {
+        menu_frames f;
+        form s;
+        s.name = "old";
+        f.run(move(0, 0), std::ref(s));
+        hit(*f.ui, K::character, {.alt = true}, 'N');
+        f.run(move(0, 0), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        REQUIRE(s.focused_name);
+        f.run([](nk_context* c) { nk_input_char(c, 'x'); }, std::ref(s));
+        CHECK(s.name == "x");
+    }
+
     TEST_CASE("a click focuses what it hits") {
         menu_frames f;
         form s;
@@ -120,6 +133,34 @@ TEST_SUITE("ui::keyboard") {
         CHECK(opened == 1);
         f.run(move(0, 0), body);
         CHECK(opened == 1);
+    }
+
+    TEST_CASE("a dialog opened again starts at its first stop, not where its focus was when it closed") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool open = true;
+        int pressed = -1;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, open, "D", {.size = {300, 120}}) {
+                if (const int b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1});
+                    b >= 0) {
+                    pressed = b;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::tab); // to Cancel
+        f.run(move(0, 0), body);
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body); // Nuklear frees the closed dialog's window
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        CHECK(pressed == 0); // OK
     }
 
     TEST_CASE("a modal takes the focus: its first stop; Enter presses the focused button, not the default") {

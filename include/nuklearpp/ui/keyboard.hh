@@ -77,8 +77,9 @@ namespace nkx::ui {
     /// it is used up). Modifiers must match exactly.
     [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, std::string_view keys);
 
-    /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own
-    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {});
+    /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own.
+    /// For key::character, `ch` is the letter (upper case), digit or symbol.
+    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {}, char ch = 0);
 
     /// A key press of this frame
     struct key_press {
@@ -102,6 +103,7 @@ namespace nkx::ui {
     struct button_options {
         bool is_default{false}; ///< the dialog's default button (drawn so while no other button has the focus)
         bool disabled{false};
+        bool tab_stop{true};    ///< false: Tab passes it by (a click or its mnemonic still focuses it)
     };
 
     /// A push button: true when clicked, or pressed with Space / Enter while focused, or by its mnemonic
@@ -112,11 +114,12 @@ namespace nkx::ui {
         nk_flags align{NK_TEXT_LEFT};         ///< NK_TEXT_LEFT, NK_TEXT_CENTERED or NK_TEXT_RIGHT
     };
 
-    /// A check box: true when it changed
-    NKX_UI_EXPORT bool checkbox(context& ui, std::string_view label, bool& value);
+    /// A check box: true when it changed (`options`: tab_stop; is_default and disabled don't apply)
+    NKX_UI_EXPORT bool checkbox(context& ui, std::string_view label, bool& value, const button_options& options = {});
 
     /// A radio button of a group sharing `selected`: true when it became the selected one
-    NKX_UI_EXPORT bool radio(context& ui, std::string_view label, int& selected, int value);
+    NKX_UI_EXPORT bool radio(context& ui, std::string_view label, int& selected, int value,
+                             const button_options& options = {});
 
     /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
     NKX_UI_EXPORT nkx::edit_result edit(context& ui, std::string_view name, std::string& text,

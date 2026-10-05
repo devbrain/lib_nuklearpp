@@ -81,6 +81,8 @@ namespace nkx::sdlpp {
             [[nodiscard]] float height() const noexcept { return native().height; } ///< ascent + descent, pixels
             [[nodiscard]] float size() const noexcept;                            ///< the requested size
             [[nodiscard]] bool is_bitmap() const noexcept;
+            [[nodiscard]] float ascent() const noexcept;      ///< from the line's top to the baseline, pixels
+            [[nodiscard]] bool is_synthetic_bold() const noexcept;
 
             /// Glyphs that didn't fit in the atlas so far (drawn as the fallback)
             [[nodiscard]] std::size_t overflowed_glyphs() const noexcept;

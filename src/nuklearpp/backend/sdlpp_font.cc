@@ -117,6 +117,8 @@ namespace nkx::sdlpp {
     const struct nk_user_font& font::native() const noexcept { return m_impl->user; }
     float font::size() const noexcept { return m_impl->size; }
     bool font::is_bitmap() const noexcept { return m_impl->bitmap; }
+    float font::ascent() const noexcept { return m_impl->ascent; }
+    bool font::is_synthetic_bold() const noexcept { return m_impl->bold; }
     std::size_t font::overflowed_glyphs() const noexcept { return m_impl->overflowed.size(); }
 
     namespace {
