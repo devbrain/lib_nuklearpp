@@ -664,6 +664,9 @@ layout).
 **Shortcuts.** `nkx::ui::shortcut(ui, "Ctrl+O")` is true in the frame the keys are pressed, modifiers exact. It is
 declared outside menus (a closed menu's block doesn't run, §5.2): the text after a menu item's tab only shows it.
 
+**Menus and modals.** A title declared outside any window counts in every window's keys, but not under a modal:
+a dialog's Alt+letter is its own mnemonic, not the application's menu.
+
 **Menus.** Alt (alone) or F10 lights the scope window's first menu bar title that isn't a system box
 (`title_options::system_box`; Alt+Space opens that). Left/Right move along the titles, Down or Enter opens.
 In a menu: Up/Down move (over separators), Right opens a submenu (or the next title), Left closes it (or the

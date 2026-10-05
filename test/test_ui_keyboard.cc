@@ -398,3 +398,34 @@ TEST_SUITE("ui::combo_box") {
         CHECK(s.selected == 2);
     }
 }
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("under a modal, Alt+letter is the dialog's, not a menu title's declared outside the windows") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool open = true;
+        bool field_focused = false;
+        std::string text;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_menu_at(ui, "&File", nk_rect(0, 0, 40, 20)) {
+                (void)nkx::ui::menu_item(ui, "&New");
+            }
+            nkx_ui_dialog(ui, open, "D", {.size = {300, 140}}) {
+                nkx_row(ui, 20, 1) { nkx::ui::label(ui, "&File Name:"); }
+                nkx_row(ui, 28, 1) { field_focused = nkx::ui::edit(ui, "file", text).focused; }
+                (void)nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1});
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::tab); // off the field
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE_FALSE(field_focused);
+        hit(*f.ui, K::character, {.alt = true}, 'F');
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(field_focused);
+        CHECK_FALSE(nkx::ui::any_menu_open(*f.ui));
+    }
+}

@@ -387,7 +387,9 @@ namespace nkx::ui {
     void popup_layer::menu_keys(context& ui) {
         keyboard& kb = ui.keys();
         const nk_hash scope = keyboard::scope(ui);
-        const auto in_scope = [&](const title_rec& t) { return t.window == 0 || t.window == scope; };
+        // A title declared outside any window is any window's, but not a modal's: a dialog's Alt+letter is its own
+        const bool modal = scope != 0 && scope == top_modal_window();
+        const auto in_scope = [&](const title_rec& t) { return (t.window == 0 && !modal) || t.window == scope; };
 
         // The deepest popup laid out: its first item highlighted when the keyboard opened it
         if (m_kbd_first && !m_chain.empty()) {
