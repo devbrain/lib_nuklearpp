@@ -46,6 +46,7 @@ namespace nkx::ui {
         DEBUG_ENFORCE(m_in_frame && "nkx::ui::context::end_frame: no frame begun");
         DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::end_frame: inside a window");
         DEBUG_ENFORCE(m_themes.size() == 1 && "nkx::ui::context::end_frame: a theme override is still open");
+        m_layer->raise_modals(m_ctx.native()); // the modals above the windows, in their order
         m_windows->end_frame(*this);   // a move outline, under the menus
         m_layer->end_frame(*this);
         m_keys->end_frame();

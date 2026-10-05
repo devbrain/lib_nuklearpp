@@ -82,6 +82,8 @@ namespace nkx::ui {
                 m_modals.push_back({id, bounds, window});
             }
             void push_modal(std::uint64_t id) { m_modal_building.push_back(id); }
+            /// Brings this frame's modals above the other windows, in their order (the last on top)
+            void raise_modals(nk_context* ctx) const;
             void pop_modal() {
                 if (!m_modal_building.empty()) {
                     m_modal_building.pop_back();

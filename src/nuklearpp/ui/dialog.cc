@@ -89,8 +89,6 @@ namespace nkx::ui {
             }
             state.bounds = r;
             state.show = show_state::normal;
-        } else {
-            nk_window_set_focus(ctx, window.c_str()); // stays above the windows
         }
         const window_options wo{.title = options.title,
                                 .kind = frame_kind::dialog,
@@ -99,6 +97,8 @@ namespace nkx::ui {
                                 .movable = options.movable,
                                 .move = options.move,
                                 .close_keys = options.closable};
+        // The frame's mouse is handled where the windows stand: the modals come forward at end_frame, in their
+        // stacking order (popup_layer::raise_modals), so a child dialog stays above its parent meanwhile
         const frame_begin b = begin_window_frame(m_ui, name, state, wo);
         m_begun = b.begun;
         m_pushed = b.pushed;

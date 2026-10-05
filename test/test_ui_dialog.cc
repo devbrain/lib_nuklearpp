@@ -221,3 +221,26 @@ TEST_SUITE("ui::dialog") {
         CHECK(child_pressed == -1);
     }
 }
+
+TEST_SUITE("ui::dialog") {
+    TEST_CASE("dragging a child dialog's caption moves it, not its parent under it") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool parent = true;
+        bool child = true;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, parent, "P", {.size = {300, 200}, .position = nk_vec2(100, 100)}) {}
+            nkx_ui_dialog(ui, child, "C", {.size = {200, 120}, .position = nk_vec2(120, 110)}) {}
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        const struct nk_vec2 grab{220, 118}; // the child's caption, over the parent
+        f.run(ui_test::at(grab), body);
+        f.run(ui_test::press_at(grab), body);
+        f.run(ui_test::at(nk_vec2(grab.x + 30, grab.y + 40)), body);
+        f.run(ui_test::release_at(nk_vec2(grab.x + 30, grab.y + 40)), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(nk_window_find(&f.ctx, "P")->bounds.x == doctest::Approx(100));
+        CHECK(nk_window_find(&f.ctx, "C")->bounds.x == doctest::Approx(150));
+    }
+}

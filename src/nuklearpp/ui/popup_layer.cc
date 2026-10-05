@@ -808,6 +808,17 @@ namespace nkx::ui {
         return nk_rect(0, 0, 0, 0);
     }
 
+    void popup_layer::raise_modals(nk_context* ctx) const {
+        for (const modal_rec& m : m_modals) {
+            for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == m.window) {
+                    nk_window_set_focus(ctx, w->name_string);
+                    break;
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------------------------ drop-down lists
 
     void popup_layer::open_dropdown(std::uint64_t id, int selected, bool held) {

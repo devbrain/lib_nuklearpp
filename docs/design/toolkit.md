@@ -299,7 +299,9 @@ Modals, dialogs and message boxes belong at the frame's top level (debug-asserte
 doesn't get that frame's clicks: the click that opened it would otherwise press a button of its own under the
 mouse (a child dialog built after its parent, in the same frame). The modals shown in a frame
 form the stack, in the order shown; the last is on top. A modal is centered in the viewport when it first opens,
-then stays where it is moved, and it is focused every frame, so it stays above the windows and has the keyboard.
+then stays where it is moved. The modals come forward at `end_frame`, in their stacking order, so they stay above
+the windows and the last one shown is on top. Coming forward any earlier (as each is built) would put a parent
+above its child while the child's caption is hit-tested, and a drag on the child would move the parent.
 
 **Blocking is masking, not read-only flags.** Nuklear sets and clears `NK_WINDOW_ROM` itself (for windows under
 others), so a second owner of that flag fights it; Warlords' `modal_layer` does, which is what freezes popups
