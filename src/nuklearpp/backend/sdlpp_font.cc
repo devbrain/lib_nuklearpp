@@ -30,8 +30,9 @@ namespace nkx::sdlpp {
         float width_of(nk_handle handle, float, const char* text, int length) {
             auto* f = static_cast <font::impl*>(handle.ptr);
             float width = 0;
+            const float extra = f->bold ? 1.0f : 0.0f;
             for (const char32_t cp : onyx_font::utf8_view(std::string_view(text, static_cast <std::size_t>(length)))) {
-                width += f->glyph(cp).advance_x;
+                width += f->glyph(cp).advance_x + extra;
             }
             return width;
         }
@@ -40,14 +41,15 @@ namespace nkx::sdlpp {
             auto* f = static_cast <font::impl*>(handle.ptr);
             const onyx_font::cached_glyph& g = f->glyph(static_cast <char32_t>(codepoint));
             const float side = static_cast <float>(f->atlas_size);
+            const int extra = f->bold && g.rect.w > 0 ? 1 : 0; // the emboldened column, in the glyph's padding
             out->uv[0] = nk_vec2(static_cast <float>(g.rect.x) / side, static_cast <float>(g.rect.y) / side);
-            out->uv[1] = nk_vec2(static_cast <float>(g.rect.x + g.rect.w) / side,
+            out->uv[1] = nk_vec2(static_cast <float>(g.rect.x + g.rect.w + extra) / side,
                                  static_cast <float>(g.rect.y + g.rect.h) / side);
             // Nuklear places a glyph from the top of the text line: its top is ascent - bearing_y below it
             out->offset = nk_vec2(g.bearing_x, f->ascent - g.bearing_y);
-            out->width = static_cast <float>(g.rect.w);
+            out->width = static_cast <float>(g.rect.w + extra);
             out->height = static_cast <float>(g.rect.h);
-            out->xadvance = g.advance_x;
+            out->xadvance = g.advance_x + (f->bold ? 1.0f : 0.0f);
         }
 
         expected <std::vector <std::uint8_t>, std::string> read_file(const std::filesystem::path& path) {
@@ -60,6 +62,7 @@ namespace nkx::sdlpp {
     }
 
     const onyx_font::cached_glyph& font::impl::glyph(char32_t cp) {
+        const embolden_scope writes(bold);
         const onyx_font::cached_glyph& g = cache->get(cp);
         if (g.atlas_index == 0) {
             return g;
@@ -128,6 +131,8 @@ namespace nkx::sdlpp {
             state->size = size > 0 ? size : native_size;
             state->atlas_size = options.atlas_size;
             state->fallback = options.fallback;
+            state->bold = options.synthetic_bold;
+            const embolden_scope writes(options.synthetic_bold);
             try {
                 state->cache = std::make_unique <onyx_font::glyph_cache <atlas_page>>(
                     std::move(source), state->size,

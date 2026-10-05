@@ -30,6 +30,24 @@ namespace nkx::sdlpp {
      * @brief One page of a font's glyph atlas, as onyx_font's glyph cache fills it: coverage bytes, plus the region
      * written since the last upload to the texture.
      */
+    /// Glyphs being written are emboldened (set while a synthetic-bold font's cache rasterizes)
+    inline thread_local bool embolden_writes = false;
+
+    /// Sets embolden_writes for a scope
+    class embolden_scope {
+        public:
+            explicit embolden_scope(bool on) noexcept
+                : m_saved(embolden_writes) {
+                embolden_writes = on;
+            }
+            ~embolden_scope() { embolden_writes = m_saved; }
+            embolden_scope(const embolden_scope&) = delete;
+            embolden_scope& operator=(const embolden_scope&) = delete;
+
+        private:
+            bool m_saved;
+    };
+
     class atlas_page {
         public:
             atlas_page(int width, int height)
@@ -58,7 +76,19 @@ namespace nkx::sdlpp {
                                 pixels + static_cast <std::ptrdiff_t>(row - y) * stride + (x0 - x),
                                 static_cast <std::size_t>(x1 - x0));
                 }
-                mark(x0, y0, x1, y1);
+                int right = x1;
+                if (embolden_writes && x1 < m_width) {
+                    // Each pixel also one to the right (into the glyph's padding), right to left so it reads originals
+                    for (int row = y0; row < y1; ++row) {
+                        std::uint8_t* line = m_alpha.data() + static_cast <std::size_t>(row) * static_cast <std::size_t>(m_width);
+                        line[x1] = 0;
+                        for (int col = x1; col > x0; --col) {
+                            line[col] = std::max(line[col], line[col - 1]);
+                        }
+                    }
+                    right = x1 + 1;
+                }
+                mark(x0, y0, right, y1);
             }
 
             [[nodiscard]] const std::vector <std::uint8_t>& alpha() const noexcept { return m_alpha; }
@@ -120,6 +150,7 @@ namespace nkx::sdlpp {
         float ascent = 0;
         int atlas_size = 0;
         bool bitmap = false;
+        bool bold = false; ///< synthetic bold: glyphs are a pixel wider and advance a pixel more
         char32_t fallback = U'?';
         std::unordered_set <char32_t> overflowed;
         std::vector <std::uint8_t> rgba; ///< scratch for uploads

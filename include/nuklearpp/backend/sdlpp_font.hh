@@ -28,6 +28,9 @@ namespace nkx::sdlpp {
         std::string_view precache = {}; ///< UTF-8 characters to rasterize up front (ASCII always is)
         char32_t fallback = U'?';       ///< drawn for glyphs that don't fit in the atlas
         std::size_t index = 0;          ///< the font within a container (a .FON file can hold several)
+        /// Bold as GDI synthesizes it from a regular face: each glyph drawn twice, a pixel apart, one pixel wider
+        /// and advancing one pixel more (Windows 3.x dialogs' text). For bitmap fonts without a bold face.
+        bool synthetic_bold = false;
     };
 
     /// The BIOS fonts compiled into onyx_font
