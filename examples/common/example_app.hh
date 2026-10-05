@@ -30,7 +30,8 @@
  * separated by ';', coordinates are UI units:
  *   move X Y | down | up | rdown | rup | click X Y | dclick X Y | tap X Y (pressed and released in one frame) |
  *   wheel DX DY (notches; DY up is positive) | key KEYS (to the toolkit: Tab, Alt, Alt+F, Shift+Tab, Enter, Esc,
- *   Space, Up, Down, Left, Right, F1..F12, a letter) | wait N (frames) | shot FILE.bmp
+ *   Space, Up, Down, Left, Right, Del, Plus, F1..F12, a letter) | type TEXT (typed into the focused text field) |
+ *   wait N (frames) | shot FILE.bmp
  * The screenshot is then taken NKX_EXAMPLE_SCREENSHOT_FRAME frames after the script ends.
  */
 
@@ -398,6 +399,17 @@ namespace examples {
                         send_mouse(SDL_EVENT_MOUSE_MOTION, 0, 0);
                         send_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 1);
                         send_mouse(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, 1);
+                        return;
+                    } else if (verb == "type") {
+                        // The rest of the step, as SDL's text input delivers it
+                        std::string text;
+                        std::getline(step >> std::ws, text);
+                        SDL_Event e;
+                        std::memset(&e, 0, sizeof(e));
+                        e.type = SDL_EVENT_TEXT_INPUT;
+                        e.text.windowID = SDL_GetWindowID(get_window().get());
+                        e.text.text = text.c_str();
+                        m_ui->handle_sdl_event(e);
                         return;
                     } else if (verb == "key") {
                         std::string keys;
