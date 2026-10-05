@@ -29,6 +29,10 @@
 namespace win311::progman {
     class program_manager {
         public:
+            /// Its Nuklear window, and the desktop's (where its icon is when minimized)
+            static constexpr const char* window_name = "Program Manager";
+            static constexpr const char* desktop_name = "##desktop";
+
             [[nodiscard]] static nkx::expected<std::unique_ptr<program_manager>, std::string>
             create(const res::installation& inst, const look::theme& t, ::sdlpp::renderer& renderer);
 

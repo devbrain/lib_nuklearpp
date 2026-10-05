@@ -63,21 +63,6 @@ namespace win311::apps {
             look::fill(c, {r.right() - 1, r.y + 6, 1, r.h - 12}, frame);
         }
 
-        /// A window above `name`'s covers `p`
-        [[nodiscard]] bool covered(const nk_context* ctx, const char* name, struct nk_vec2 p) {
-            const struct nk_window* w = nk_window_find(ctx, name);
-            if (w == nullptr) {
-                return true;
-            }
-            for (w = w->next; w != nullptr; w = w->next) {
-                if ((w->flags & NK_WINDOW_HIDDEN) == 0 && p.x >= w->bounds.x && p.x < w->bounds.x + w->bounds.w &&
-                    p.y >= w->bounds.y && p.y < w->bounds.y + w->bounds.h) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// Any window but the desktop's (a background window) covers `p`
         [[nodiscard]] bool over_a_window(const nk_context* ctx, struct nk_vec2 p) {
             for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
@@ -343,7 +328,7 @@ namespace win311::apps {
                 // The mouse: a key acts when the button comes up over it
                 const auto in = nkx::input(ui);
                 const struct nk_vec2 p = in.mouse_position();
-                if (in.pressed(nkx::mouse_button::left) && !covered(ctx, window_name, p)) {
+                if (in.pressed(nkx::mouse_button::left) && !nkx::ui::covered(ui, window_name, p)) {
                     for (std::size_t i = 0; i < m_keys.size(); ++i) {
                         if (m_keys[i].r.moved(bx, by).contains(p)) {
                             m_pressed = static_cast<int>(i);

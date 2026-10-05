@@ -720,6 +720,11 @@ namespace win311::progman {
             }
             return;
         }
+        // Another window over the point (an application, a dialog) has the mouse there
+        if (m_ui != nullptr &&
+            nkx::ui::covered(*m_ui, m_place.state == wm::show::minimized ? desktop_name : window_name, mouse)) {
+            return;
+        }
         if (const struct nk_vec2 w = in.wheel(); w.x != 0 || w.y != 0) {
             wheel(mouse, w, in.key_down(nkx::key::shift));
         }

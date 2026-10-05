@@ -118,7 +118,8 @@ class win311_app : public examples::app {
                 m_cursors->show(m_progman->cursor_at(nkx::input(ctx).mouse_position()));
             }
 
-            nkx_window(ctx, "##desktop", screen, window_flags::background | window_flags::no_scrollbar) {
+            nkx_window(ctx, win311::progman::program_manager::desktop_name, screen,
+                       window_flags::background | window_flags::no_scrollbar) {
                 win311::look::fill(nkx::canvas(ctx), {0, 0, win311::look::screen_width, win311::look::screen_height},
                                    m_theme->color(win311::res::sys_color::background));
                 m_progman->paint_desktop(ctx);
@@ -127,8 +128,8 @@ class win311_app : public examples::app {
                 }
             }
             if (const win311::look::irect r = m_progman->window_rect(); !r.empty()) {
-                nkx::set_window_bounds(ctx, "Program Manager", r.nk());
-                nkx_window(ctx, "Program Manager", r.nk(), window_flags::no_scrollbar) {
+                nkx::set_window_bounds(ctx, win311::progman::program_manager::window_name, r.nk());
+                nkx_window(ctx, win311::progman::program_manager::window_name, r.nk(), window_flags::no_scrollbar) {
                     m_progman->paint(ctx);
                 }
             }
