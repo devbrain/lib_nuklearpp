@@ -151,6 +151,62 @@ set_target_properties(nuklearpp PROPERTIES
 )
 
 # =============================================================================
+# Optional toolkit Target (docs/design/toolkit.md)
+# =============================================================================
+
+if (NUKLEARPP_BUILD_UI)
+    add_library(nuklearpp_ui ${_lib_type})
+    add_library(neutrino::nuklearpp_ui ALIAS nuklearpp_ui)
+    add_library(nuklearpp::ui ALIAS nuklearpp_ui)
+
+    target_sources(nuklearpp_ui
+        PUBLIC
+            ${PROJECT_ROOT}/include/nuklearpp/ui/ui.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/context.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/theme.hh
+        PRIVATE
+            ui/context.cc
+            ui/theme.cc
+    )
+
+    generate_export_header(nuklearpp_ui
+        BASE_NAME NKX_UI
+        EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/nuklearpp_ui_export.h
+    )
+
+    target_compile_features(nuklearpp_ui PUBLIC cxx_std_20)
+
+    target_include_directories(nuklearpp_ui
+        PUBLIC
+            $<BUILD_INTERFACE:${PROJECT_ROOT}/include>
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    # The toolkit is built on nkx core only, never on a backend
+    target_link_libraries(nuklearpp_ui PUBLIC nuklearpp)
+
+    neutrino_target_warnings(nuklearpp_ui)
+
+    if (NEUTRINO_NUKLEARPP_BUILD_SHARED)
+        set_target_properties(nuklearpp_ui PROPERTIES
+            CXX_VISIBILITY_PRESET hidden
+            C_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN YES
+        )
+    endif ()
+
+    set_target_properties(nuklearpp_ui PROPERTIES
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR}
+        POSITION_INDEPENDENT_CODE ON
+        FOLDER "Libraries"
+    )
+endif ()
+
+# =============================================================================
 # Optional lib_sdlpp Backend Target
 # =============================================================================
 

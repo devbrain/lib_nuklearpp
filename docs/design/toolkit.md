@@ -1,6 +1,6 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved, not implemented yet.
+Status: approved. Phase 0 done (§12): the `nuklearpp_ui` target, `nkx::ui::context`, the state store, the theme.
 
 ## 1. Goal
 
@@ -443,7 +443,7 @@ Order, each step leaving the game working:
 
 | Phase | Deliverable |
 |---|---|
-| 0 | core: `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, so applications with their own configuration (Warlords, §10) can share nuklearpp's Nuklear; `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; the toolkit theme and its derivation; `examples::app` integration; tests |
+| 0 (done) | core: `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, so applications with their own configuration (Warlords, §10) can share nuklearpp's Nuklear; `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; the toolkit theme and its derivation; `examples::app` integration; tests |
 | 1 | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; the playground switched to them through a Windows 3.11 painter |
 | 2 | the modal stack, message boxes, dialogs (Enter / Esc) |
 | 3 | tabs, list view, splitter (promoted from the gallery), toolbar, status bar |

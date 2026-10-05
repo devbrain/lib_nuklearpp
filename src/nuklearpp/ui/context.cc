@@ -1,0 +1,120 @@
+/**
+ * @file context.cc
+ * @brief nkx::ui::context
+ */
+
+#include <nuklearpp/ui/context.hh>
+
+#include <unordered_set>
+
+namespace nkx::ui {
+    context::context(context_ref ctx)
+        : m_ctx(ctx),
+          m_themes(1) {
+    }
+
+    context::~context() = default;
+
+    // ---------------------------------------------------------------------------------------------------- frames
+
+    void context::begin_frame() {
+        DEBUG_ENFORCE(!m_in_frame && "nkx::ui::context::begin_frame: the last frame wasn't ended");
+        DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::begin_frame: inside a window");
+        ++m_frame;
+        m_in_frame = true;
+        sweep_windows();
+    }
+
+    void context::end_frame() {
+        DEBUG_ENFORCE(m_in_frame && "nkx::ui::context::end_frame: no frame begun");
+        DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::end_frame: inside a window");
+        DEBUG_ENFORCE(m_themes.size() == 1 && "nkx::ui::context::end_frame: a theme override is still open");
+        sweep_frame();
+        m_in_frame = false;
+    }
+
+    // ----------------------------------------------------------------------------------------------------- state
+
+    std::uint64_t context::hash(std::string_view name) noexcept {
+        // FNV-1a
+        std::uint64_t h = 0xCBF29CE484222325ull;
+        for (const char c : name) {
+            h ^= static_cast<unsigned char>(c);
+            h *= 0x100000001B3ull;
+        }
+        return h;
+    }
+
+    std::uint64_t context::hash(id identity) noexcept {
+        // Mixed, so an id doesn't collide with a name's hash by construction
+        std::uint64_t h = identity.value + 0x9E3779B97F4A7C15ull;
+        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
+        h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
+        return h ^ (h >> 31);
+    }
+
+    nk_hash context::current_window() const noexcept {
+        const struct nk_window* w = m_ctx->current;
+        while (w != nullptr && w->parent != nullptr) {
+            w = w->parent; // a Nuklear popup's state belongs to its window
+        }
+        return w != nullptr ? w->name : no_window;
+    }
+
+    context::entry& context::find_or_add(nk_hash window, std::uint64_t name, lifetime life) {
+        auto [it, added] = m_states.try_emplace(key{window, name});
+        entry& e = it->second;
+        if (added) {
+            e.life = life;
+        }
+        e.used = m_frame;
+        return e;
+    }
+
+    void context::forget(std::string_view name) {
+        m_states.erase(key{pinned_window, hash(name)});
+    }
+
+    void context::sweep_windows() {
+        // Nuklear frees a window that wasn't begun in a frame (nk_clear); its state goes with it
+        std::unordered_set<nk_hash> live;
+        for (const struct nk_window* w = m_ctx->begin; w != nullptr; w = w->next) {
+            live.insert(w->name);
+        }
+        std::erase_if(m_states, [&](const auto& kv) {
+            const nk_hash window = kv.first.window;
+            return window != pinned_window && window != no_window && !live.contains(window);
+        });
+    }
+
+    void context::sweep_frame() {
+        std::erase_if(m_states, [&](const auto& kv) {
+            return kv.second.life == lifetime::frame && kv.second.used != m_frame;
+        });
+    }
+
+    // ----------------------------------------------------------------------------------------------------- theme
+
+    void context::set_theme(const theme& overrides) {
+        m_themes.front() = overrides;
+    }
+
+    const theme& context::theme_overrides() const noexcept {
+        return m_themes.back();
+    }
+
+    resolved_theme context::current_theme() const {
+        return resolve(m_themes.back(), m_ctx);
+    }
+
+    void context::push_theme(const theme& over) {
+        m_themes.push_back(m_themes.back().merged(over));
+    }
+
+    void context::pop_theme() {
+        DEBUG_ENFORCE(m_themes.size() > 1 && "nkx::ui::context::pop_theme: no override to pop");
+        if (m_themes.size() > 1) {
+            m_themes.pop_back();
+        }
+    }
+}

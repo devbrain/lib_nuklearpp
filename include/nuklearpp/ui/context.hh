@@ -1,0 +1,228 @@
+#pragma once
+
+/**
+ * @file context.hh
+ * @brief nkx::ui::context: the toolkit's context, its frame and its state store (docs/design/toolkit.md §3, §4)
+ */
+
+#include <nuklearpp/context.hh>
+#include <nuklearpp/detail/macros.hh>
+#include <nuklearpp/nuklear.hh>
+#include <nuklearpp/ui/theme.hh>
+
+#include <nuklearpp_ui_export.h>
+
+#include <failsafe/enforce.hh>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+#include <typeindex>
+#include <typeinfo>
+#include <unordered_map>
+#include <vector>
+
+namespace nkx::ui {
+    /// How long a widget's state is kept (docs/design/toolkit.md §4.3)
+    enum class lifetime : std::uint8_t {
+        window, ///< as long as the window it was created in (a hidden tab's or a collapsed section's state stays)
+        frame,  ///< dropped at the first frame it isn't used (per-row state of long, changing lists)
+    };
+
+    /// An explicit identity where names repeat (rows of a table): `ui.state<row_state>(nkx::ui::id{row.key})`
+    struct id {
+        std::uint64_t value;
+    };
+
+    /**
+     * @brief The toolkit's context: one per nk_context, as long-lived as it. Toolkit functions take it as
+     * `nkx::ui::context&`; it converts to context_ref, so every core function and macro takes it too.
+     *
+     * @code
+     * nkx::ui::context ui(ctx);
+     * // every frame, after nk_input_end and before rendering:
+     * nkx_ui_frame(ui) {
+     *     nkx_window(ui, "Editor", bounds, flags) {
+     *         auto& tab = ui.state<int>("tab");   // kept while the window lives
+     *     }
+     * }
+     * @endcode
+     */
+    class NKX_UI_EXPORT context {
+        public:
+            explicit context(context_ref ctx);
+            ~context();
+
+            context(const context&) = delete;
+            context& operator=(const context&) = delete;
+            context(context&&) = delete;
+            context& operator=(context&&) = delete;
+
+            [[nodiscard]] context_ref ref() const noexcept { return m_ctx; }
+            [[nodiscard]] nk_context* native() const noexcept { return m_ctx.native(); }
+            operator context_ref() const noexcept { return m_ctx; } // NOLINT(google-explicit-constructor): by design
+            /// Nuklear's fields, as through the pointer
+            [[nodiscard]] nk_context* operator->() const noexcept { return m_ctx.native(); }
+
+            // ------------------------------------------------------------------------------------------- frames
+
+            /// Starts a frame: after nk_input_end, before the first window (see nkx_ui_frame)
+            void begin_frame();
+            /// Ends a frame: after the last window, before rendering
+            void end_frame();
+            [[nodiscard]] bool in_frame() const noexcept { return m_in_frame; }
+            /// Frames begun so far
+            [[nodiscard]] std::uint64_t frame_number() const noexcept { return m_frame; }
+
+            // -------------------------------------------------------------------------------------------- state
+
+            /**
+             * The state `T` named `name` in the current window (value-initialized when new). Kept for `life`;
+             * the reference stays valid while the entry lives. The same name with another type is a mistake
+             * (asserted in debug builds; the entry is replaced otherwise).
+             */
+            template<typename T>
+            [[nodiscard]] T& state(std::string_view name, lifetime life = lifetime::window) {
+                return slot<T>(current_window(), hash(name), life);
+            }
+
+            template<typename T>
+            [[nodiscard]] T& state(id identity, lifetime life = lifetime::window) {
+                return slot<T>(current_window(), hash(identity), life);
+            }
+
+            /// Pinned state: kept, whatever window asks, until forget(name); for what outlives a window (a file
+            /// selector's last directory, a dialog's last values)
+            template<typename T>
+            [[nodiscard]] T& keep(std::string_view name) {
+                return slot<T>(pinned_window, hash(name), lifetime::window);
+            }
+
+            /// Drops pinned state
+            void forget(std::string_view name);
+
+            /// How many states are kept (for tests and diagnostics)
+            [[nodiscard]] std::size_t state_count() const noexcept { return m_states.size(); }
+
+            // -------------------------------------------------------------------------------------------- theme
+
+            /// The application's theme overrides (replacing earlier ones)
+            void set_theme(const theme& overrides);
+            /// The overrides in effect: the application's, then any nkx_ui_theme_override scopes
+            [[nodiscard]] const theme& theme_overrides() const noexcept;
+            /// The theme resolved against the current style: what the default painter draws with
+            [[nodiscard]] resolved_theme current_theme() const;
+
+            /// nkx_ui_theme_override's work: `over` on top of the current overrides until pop_theme
+            void push_theme(const theme& over);
+            void pop_theme();
+
+        private:
+            /// Pinned entries' window: no Nuklear window hashes to it in practice, and the sweep skips it
+            static constexpr nk_hash pinned_window = 0xFFFFFFFFu;
+            /// State created outside any window
+            static constexpr nk_hash no_window = 0;
+
+            struct holder_base {
+                virtual ~holder_base() = default;
+            };
+            template<typename T>
+            struct holder final : holder_base {
+                T value{};
+            };
+
+            struct key {
+                nk_hash window;
+                std::uint64_t name;
+                friend bool operator==(const key&, const key&) = default;
+            };
+            struct key_hash {
+                std::size_t operator()(const key& k) const noexcept {
+                    return static_cast<std::size_t>(k.name ^ (static_cast<std::uint64_t>(k.window) * 0x9E3779B97F4A7C15ull));
+                }
+            };
+            struct entry {
+                std::unique_ptr<holder_base> value;
+                std::type_index type{typeid(void)};
+                lifetime life{lifetime::window};
+                std::uint64_t used{0}; ///< the frame it was last asked for
+            };
+
+            [[nodiscard]] static std::uint64_t hash(std::string_view name) noexcept;
+            [[nodiscard]] static std::uint64_t hash(id identity) noexcept;
+            /// The window state is created in: the current window, or the window a popup belongs to
+            [[nodiscard]] nk_hash current_window() const noexcept;
+            entry& find_or_add(nk_hash window, std::uint64_t name, lifetime life);
+
+            template<typename T>
+            T& slot(nk_hash window, std::uint64_t name, lifetime life) {
+                entry& e = find_or_add(window, name, life);
+                const std::type_index type(typeid(T));
+                if (!e.value || e.type != type) {
+                    DEBUG_ENFORCE((!e.value || e.type == type) && "nkx::ui::context::state: a name reused with another type");
+                    e.value = std::make_unique<holder<T>>();
+                    e.type = type;
+                }
+                return static_cast<holder<T>&>(*e.value).value;
+            }
+
+            /// Drops the state of windows Nuklear has freed
+            void sweep_windows();
+            /// Drops frame-lifetime state not used this frame
+            void sweep_frame();
+
+            context_ref m_ctx;
+            std::uint64_t m_frame{0};
+            bool m_in_frame{false};
+            std::unordered_map<key, entry, key_hash> m_states;
+            std::vector<theme> m_themes; ///< [0]: the application's; then one per open override scope
+    };
+
+    /// nkx_ui_frame's scope: begin_frame now, end_frame at the scope's end
+    class [[nodiscard]] frame {
+        public:
+            explicit frame(context& ui)
+                : m_ui(ui) {
+                m_ui.begin_frame();
+            }
+            ~frame() { m_ui.end_frame(); }
+            frame(const frame&) = delete;
+            frame& operator=(const frame&) = delete;
+
+        private:
+            context& m_ui;
+    };
+
+    /// nkx_ui_theme_override's scope
+    class [[nodiscard]] theme_override {
+        public:
+            theme_override(context& ui, const theme& over)
+                : m_ui(ui) {
+                m_ui.push_theme(over);
+            }
+            ~theme_override() { m_ui.pop_theme(); }
+            theme_override(const theme_override&) = delete;
+            theme_override& operator=(const theme_override&) = delete;
+
+        private:
+            context& m_ui;
+    };
+}
+
+/**
+ * @brief One toolkit frame: `ui.begin_frame()` at the start, `ui.end_frame()` at the end. Put it around all of a
+ * frame's windows, after nk_input_end and before rendering.
+ *
+ * Form: `nkx_ui_frame(ui) { ...windows... }`
+ */
+#define nkx_ui_frame(toolkit) \
+    NKX_SCOPE_ALWAYS(::nkx::ui::frame, nkx_ui_frame_, toolkit)
+
+/**
+ * @brief Toolkit theme overrides for the scope, on top of those in effect (docs/design/toolkit.md §6.2).
+ *
+ * Form: `nkx_ui_theme_override(ui, {.menu_highlight = nk_rgb(0, 0, 128)}) { ... }`
+ */
+#define nkx_ui_theme_override(toolkit, ...) \
+    NKX_SCOPE_ALWAYS(::nkx::ui::theme_override, nkx_ui_theme_override_, toolkit, __VA_ARGS__)

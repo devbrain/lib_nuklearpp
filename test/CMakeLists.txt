@@ -45,6 +45,11 @@ target_link_libraries(nuklearpp_unittest
         doctest::doctest
 )
 
+if (NUKLEARPP_BUILD_UI)
+    target_sources(nuklearpp_unittest PRIVATE test_ui_context.cc)
+    target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_ui)
+endif ()
+
 if (NUKLEARPP_BUILD_SDLPP_BACKEND)
     target_sources(nuklearpp_unittest PRIVATE test_sdlpp_backend.cc)
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_sdlpp)

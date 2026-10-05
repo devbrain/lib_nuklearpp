@@ -1,0 +1,66 @@
+/**
+ * @file theme.cc
+ * @brief The toolkit theme's derivation from nk_style
+ */
+
+#include <nuklearpp/ui/theme.hh>
+
+#include <algorithm>
+
+namespace nkx::ui {
+    namespace {
+        /// A style item's color, or `fallback` for an image or nine-slice
+        [[nodiscard]] struct nk_color item_color(const struct nk_style_item& item, struct nk_color fallback) {
+            return item.type == NK_STYLE_ITEM_COLOR ? item.data.color : fallback;
+        }
+
+        template<typename T>
+        void take(std::optional<T>& slot, const std::optional<T>& over) {
+            if (over) {
+                slot = over;
+            }
+        }
+    }
+
+    theme theme::merged(const theme& over) const {
+        theme t = *this;
+        take(t.menu_background, over.menu_background);
+        take(t.menu_text, over.menu_text);
+        take(t.menu_highlight, over.menu_highlight);
+        take(t.menu_highlight_text, over.menu_highlight_text);
+        take(t.disabled_text, over.disabled_text);
+        take(t.separator, over.separator);
+        take(t.popup_border, over.popup_border);
+        take(t.info, over.info);
+        take(t.warning, over.warning);
+        take(t.error, over.error);
+        take(t.menu_item_height, over.menu_item_height);
+        take(t.menu_item_padding, over.menu_item_padding);
+        take(t.separator_height, over.separator_height);
+        take(t.popup_border_width, over.popup_border_width);
+        return t;
+    }
+
+    resolved_theme resolve(const theme& o, context_ref ctx) {
+        const struct nk_style& s = ctx->style;
+        const struct nk_style_button& item = s.contextual_button;
+        const float font_height = s.font != nullptr ? s.font->height : 0.0f;
+
+        resolved_theme r{};
+        r.menu_background = o.menu_background.value_or(item_color(item.normal, s.window.background));
+        r.menu_text = o.menu_text.value_or(item.text_normal);
+        r.menu_highlight = o.menu_highlight.value_or(item_color(item.hover, r.menu_text));
+        r.menu_highlight_text = o.menu_highlight_text.value_or(item.text_hover);
+        r.disabled_text = o.disabled_text.value_or(nk_rgb_factor(r.menu_text, item.disabled_factor));
+        r.separator = o.separator.value_or(s.window.border_color);
+        r.popup_border = o.popup_border.value_or(s.window.menu_border_color);
+        r.info = o.info.value_or(nk_rgb(40, 110, 220));
+        r.warning = o.warning.value_or(nk_rgb(230, 160, 20));
+        r.error = o.error.value_or(nk_rgb(210, 40, 40));
+        r.menu_item_height = o.menu_item_height.value_or(font_height + item.padding.y * 2.0f);
+        r.menu_item_padding = o.menu_item_padding.value_or(item.padding.x);
+        r.separator_height = o.separator_height.value_or(std::max(3.0f, font_height / 2.0f));
+        r.popup_border_width = o.popup_border_width.value_or(s.window.menu_border);
+        return r;
+    }
+}
