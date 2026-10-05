@@ -130,6 +130,9 @@ namespace nkx::sdlpp {
                                                                auto make_font) {
             DEBUG_ENFORCE(options.atlas_size >= 64 && "nkx::sdlpp::font: the atlas must be at least 64 pixels");
             (void)ctx;
+            if (options.code_page != nullptr) {
+                source.set_code_page(onyx_font::code_page{.high = *options.code_page});
+            }
             state->size = size > 0 ? size : native_size;
             state->atlas_size = options.atlas_size;
             state->fallback = options.fallback;

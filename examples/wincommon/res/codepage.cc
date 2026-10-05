@@ -26,6 +26,24 @@ namespace wincommon::res {
             0x0458, 0x0405, 0x0455, 0x0457,
         };
 
+        // A whole upper half: the 0x80-0x9F (1252) or 0x80-0xBF (1251) table, then the rest by rule
+        constexpr std::array<char32_t, 128> make_upper(code_page cp) {
+            std::array<char32_t, 128> high{};
+            for (unsigned b = 0x80; b <= 0xFF; ++b) {
+                char32_t u = b;
+                if (cp == code_page::windows_1251) {
+                    u = b >= 0xC0 ? 0x0410 + (b - 0xC0u) : cp1251_high[b - 0x80u];
+                } else if (b < 0xA0) {
+                    u = cp1252_c1[b - 0x80u];
+                }
+                high[b - 0x80u] = u;
+            }
+            return high;
+        }
+
+        constexpr std::array<char32_t, 128> upper_1252 = make_upper(code_page::windows_1252);
+        constexpr std::array<char32_t, 128> upper_1251 = make_upper(code_page::windows_1251);
+
         void put_utf8(std::string& out, char32_t cp) {
             if (cp < 0x80) {
                 out += static_cast<char>(cp);
@@ -40,20 +58,16 @@ namespace wincommon::res {
         }
     }
 
+    const std::array<char32_t, 128>& upper_half(code_page cp) {
+        return cp == code_page::windows_1251 ? upper_1251 : upper_1252;
+    }
+
     std::string ansi_to_utf8(std::string_view text, code_page cp) {
         std::string out;
         out.reserve(text.size());
         for (const char ch : text) {
             const auto b = static_cast<unsigned char>(ch);
-            char32_t u = b;
-            if (cp == code_page::windows_1251 && b >= 0xC0) {
-                u = 0x0410 + (b - 0xC0u);
-            } else if (cp == code_page::windows_1251 && b >= 0x80) {
-                u = cp1251_high[b - 0x80u];
-            } else if (b >= 0x80 && b < 0xA0) {
-                u = cp1252_c1[b - 0x80u];
-            }
-            put_utf8(out, u);
+            put_utf8(out, b < 0x80 ? char32_t{b} : upper_half(cp)[b - 0x80u]);
         }
         return out;
     }

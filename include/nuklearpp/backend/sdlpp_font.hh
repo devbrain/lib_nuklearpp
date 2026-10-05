@@ -5,6 +5,7 @@
  * @brief nkx::sdlpp::font: a font of any format onyx_font reads, drawn by Nuklear from a glyph atlas
  */
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +32,9 @@ namespace nkx::sdlpp {
         /// Bold as GDI synthesizes it from a regular face: each glyph drawn twice, a pixel apart, one pixel wider
         /// and advancing one pixel more (Windows 3.x dialogs' text). For bitmap fonts without a bold face.
         bool synthetic_bold = false;
+        /// For a bitmap or stroke font of a code page onyx_font doesn't know (a Windows Cyrillic font loads as
+        /// Latin-1): the code points its bytes 0x80-0xFF show, 0 for none. Read when the font loads.
+        const std::array<char32_t, 128>* code_page = nullptr;
     };
 
     /// The BIOS fonts compiled into onyx_font

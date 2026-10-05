@@ -131,6 +131,16 @@ TEST_SUITE("win311 res") {
         CHECK(ansi_to_utf8("\xA8\xB8\xB9", code_page::windows_1251) == "\xD0\x81\xD1\x91\xE2\x84\x96"); // Ё ё №
     }
 
+    TEST_CASE("the upper halves of the code pages, as fonts take them") {
+        using wincommon::res::code_page;
+        using wincommon::res::upper_half;
+        CHECK(upper_half(code_page::windows_1251)[0xC0 - 0x80] == U'\u0410'); // А
+        CHECK(upper_half(code_page::windows_1251)[0xFF - 0x80] == U'\u044F'); // я
+        CHECK(upper_half(code_page::windows_1251)[0xB9 - 0x80] == U'\u2116'); // №
+        CHECK(upper_half(code_page::windows_1252)[0x80 - 0x80] == U'\u20AC'); // €
+        CHECK(upper_half(code_page::windows_1252)[0xE9 - 0x80] == U'\u00E9'); // é
+    }
+
     TEST_CASE(".GRP files: header, items, tags and the planar icon") {
         const auto data = grp_builder{}.build();
         const auto g = parse_grp(data);
