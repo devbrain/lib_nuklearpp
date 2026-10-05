@@ -130,8 +130,11 @@ namespace win311::look {
                color, plain.text);
         if (plain.underline != std::string::npos) {
             const int ux = x + width_of(font, std::string_view(plain.text).substr(0, plain.underline));
-            const int uw = width_of(font, std::string_view(plain.text).substr(plain.underline, 1));
-            fill(c, {ux, y + h - 2, uw, 1}, color);
+            // GDI's underline: a row under the baseline (ascent + 1), as wide as the letter's cell (emboldened, a
+            // pixel more: the overhang)
+            const int uw = width_of(font, std::string_view(plain.text).substr(plain.underline, 1)) +
+                           (font.is_synthetic_bold() ? 1 : 0);
+            fill(c, {ux, y + static_cast<int>(font.ascent()) + 1, uw, 1}, color);
         }
     }
 

@@ -7,6 +7,7 @@
 
 #include "look/paint.hh"
 
+#include <algorithm>
 #include <cmath>
 
 namespace win311::ui {
@@ -14,6 +15,7 @@ namespace win311::ui {
         // Window and control styles
         constexpr std::uint32_t ws_visible = 0x10000000;
         constexpr std::uint32_t ws_disabled = 0x08000000;
+        constexpr std::uint32_t ws_tabstop = 0x00010000;
         constexpr std::uint32_t ss_noprefix = 0x80;
 
         /// MulDiv: v * num / den, rounded to the nearest
@@ -96,7 +98,7 @@ namespace win311::ui {
         return {mul_div(x, m_base_x, 4), mul_div(y, m_base_y, 8), mul_div(w, m_base_x, 4), mul_div(h, m_base_y, 8)};
     }
 
-    void dialog_box::open(const look::theme& t) {
+    void dialog_box::open(const look::theme& t, std::optional<wm::ipoint> owner_client) {
         // The dialog font's base units (USER: the 52 letters' average width, and the height)
         const nkx::sdlpp::font& font = m_template.font_name.empty() ? t.system_font() : t.dialog_font();
         m_base_x = look::average_char_width(font);
@@ -107,7 +109,48 @@ namespace win311::ui {
         const int outer_w = m_client_w + 10;
         const int outer_h = m_client_h + 29;
         m_at = {(look::screen_width - outer_w) / 2, (look::screen_height - outer_h) / 2};
+        if (owner_client && (m_template.x != 0 || m_template.y != 0) && !m_in_pixels) {
+            // CreateDialog: the template's position, in dialog units from the owner's client area
+            const irect at = to_pixels(m_template.x, m_template.y, 0, 0);
+            m_at = {std::clamp(owner_client->x + at.x, 0, std::max(0, look::screen_width - outer_w)),
+                    std::clamp(owner_client->y + at.y, 0, std::max(0, look::screen_height - outer_h))};
+        }
         m_open = true;
+    }
+
+    void dialog_box::hotkey(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, std::string& text) {
+        // Program Manager's shortcut key field: a text field's look; focused, Ctrl+Alt+key (or Ctrl+Shift+key)
+        // sets it, Backspace clears it ("None")
+        nk_context* ctx = ui.native();
+        struct nk_rect b{};
+        (void)nk_widget(&b, ctx);
+        const nkx::ui::focus_result f =
+            nkx::ui::focusable(ui, nkx::ui::focus_id(m_name + ".hotkey." + std::to_string(id)), b,
+                               {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = true,
+                                .tab_stop = true, .push_button = false});
+        if (f.focused) {
+            using nkx::ui::key;
+            if (nkx::ui::take_key(ui, key::backspace)) {
+                text = "None";
+            }
+            for (const nkx::ui::modifiers mods : {nkx::ui::modifiers{.shift = false, .ctrl = true, .alt = true},
+                                                  nkx::ui::modifiers{.shift = true, .ctrl = true, .alt = false}}) {
+                for (char ch = '0'; ch <= 'Z'; ++ch) {
+                    if ((ch > '9' && ch < 'A') || !nkx::ui::take_key(ui, key::character, mods, ch)) {
+                        continue;
+                    }
+                    text = std::string(mods.alt ? "Ctrl + Alt + " : "Ctrl + Shift + ") + ch;
+                }
+            }
+        }
+        const nkx::canvas c(ui.ref());
+        const irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
+        look::fill(c, r, t.color(res::sys_color::window));
+        look::outline(c, r, t.color(res::sys_color::window_frame));
+        const nkx::sdlpp::font& font = t.dialog_font();
+        const auto clip = c.clip(r.inset(1).nk());
+        look::text(c, font, text, r.x + 2, r.y + (r.h - static_cast<int>(font.height())) / 2 - 1,
+                   t.color(res::sys_color::window_text));
     }
 
     std::optional<std::uint16_t> dialog_box::run(nkx::ui::context& ui, const look::theme& t) {
@@ -154,6 +197,7 @@ namespace win311::ui {
                     const irect r = to_pixels(ctl.x, ctl.y, ctl.width, ctl.height);
                     nk_layout_space_push(ctx, r.nk());
                     const bool disabled = (ctl.style & ws_disabled) != 0;
+                    const bool tab_stop = (ctl.style & ws_tabstop) != 0;
                     std::string& text = state.text;
                     switch (ctl.kind) {
                         case res::control_kind::static_text: {
@@ -187,25 +231,44 @@ namespace win311::ui {
                         case res::control_kind::button: {
                             const std::uint32_t type = ctl.style & 0x0F;
                             if (type == 0 || type == 1) {
-                                if (nkx::ui::button(ui, text, {.is_default = type == 1, .disabled = disabled})) {
+                                if (nkx::ui::button(ui, text,
+                                                    {.is_default = type == 1, .disabled = disabled, .tab_stop = tab_stop})) {
                                     result = ctl.id;
                                 }
                             } else if (type == 2 || type == 3 || type == 5 || type == 6) {
-                                (void)nkx::ui::checkbox(ui, text, state.checked);
+                                (void)nkx::ui::checkbox(ui, text, state.checked,
+                                                        {.is_default = false, .disabled = false, .tab_stop = tab_stop});
                             } else if (type == 4 || type == 9) {
-                                (void)nkx::ui::radio(ui, text, m_radio, ctl.id);
-                            } else { // a group box: its frame and title
+                                (void)nkx::ui::radio(ui, text, m_radio, ctl.id,
+                                                     {.is_default = false, .disabled = false, .tab_stop = tab_stop});
+                            } else { // a group box: its frame, its title over the frame's top (not measured)
                                 struct nk_rect b{};
                                 (void)nk_widget(&b, ctx);
-                                look::outline(c, {static_cast<int>(b.x), static_cast<int>(b.y) + 6, static_cast<int>(b.w),
-                                                  static_cast<int>(b.h) - 6}, t.color(sys_color::window_frame));
+                                const int half = static_cast<int>(font.height()) / 2;
+                                look::outline(c, {static_cast<int>(b.x), static_cast<int>(b.y) + half,
+                                                  static_cast<int>(b.w), static_cast<int>(b.h) - half},
+                                              t.color(sys_color::window_frame));
+                                if (!text.empty()) {
+                                    const int tx = static_cast<int>(b.x) + m_base_x;
+                                    const int tw = look::text_width(font, text);
+                                    look::fill(c, {tx, static_cast<int>(b.y), tw, static_cast<int>(font.height())},
+                                               t.color(sys_color::window));
+                                    look::text(c, font, text, tx, static_cast<int>(b.y),
+                                               t.color(sys_color::window_text));
+                                }
                             }
                             break;
                         }
                         case res::control_kind::edit:
                             (void)nkx::ui::edit(ui, m_name + ".edit." + std::to_string(ctl.id), text);
                             break;
-                        default: { // list boxes, combo boxes, custom controls: placeholders for now
+                        case res::control_kind::custom:
+                            if (ctl.class_name == "pmhotkey") {
+                                hotkey(ui, t, ctl.id, text);
+                                break;
+                            }
+                            [[fallthrough]];
+                        default: { // list boxes, combo boxes, other custom controls: placeholders for now
                             struct nk_rect b{};
                             (void)nk_widget(&b, ctx);
                             const irect p{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w),

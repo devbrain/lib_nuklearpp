@@ -75,7 +75,7 @@ namespace win311::look {
         const nkx::sdlpp::font& font = font_of(v);
         const int fh = static_cast<int>(font.height());
         const int tx = r.x + 18;
-        const int ty = r.y + (r.h - fh) / 2;
+        const int ty = r.y + (r.h - fh + 1) / 2; // centered, rounding down the line (VGA: Run Minimized)
         text(c, font, v.text, tx, ty, t.color(v.disabled ? sys_color::gray_text : sys_color::window_text));
         if (v.focused) {
             focus_rect(c, {tx - 2, ty, text_width(font, v.text) + 4, fh}, inverse(t.color(sys_color::window)));
@@ -114,12 +114,13 @@ namespace win311::look {
 
     void control_look::edit_style(struct nk_style_edit& s) const {
         const theme& t = *m_theme;
-        // A black border round white; the text three pixels in
+        // White, the text three pixels in; the black border is edit_frame's (Nuklear's stroke falls outside the
+        // field on its right and bottom at whole pixels)
         s.normal = s.hover = s.active = nk_style_item_color(t.color(sys_color::window));
         s.border_color = t.color(sys_color::window_frame);
-        s.border = 1;
+        s.border = 0;
         s.rounding = 0;
-        s.padding = nk_vec2(2, 2);
+        s.padding = nk_vec2(3, 3);
         s.row_padding = 0;
         s.text_normal = s.text_hover = s.text_active = t.color(sys_color::window_text);
         s.cursor_normal = s.cursor_hover = t.color(sys_color::window_text);
@@ -127,5 +128,11 @@ namespace win311::look {
         s.selected_normal = s.selected_hover = t.color(sys_color::highlight);
         s.selected_text_normal = s.selected_text_hover = t.color(sys_color::highlight_text);
         s.cursor_size = 1;
+    }
+
+    void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+        outline(c, {static_cast<int>(v.bounds.x), static_cast<int>(v.bounds.y), static_cast<int>(v.bounds.w),
+                    static_cast<int>(v.bounds.h)},
+                m_theme->color(sys_color::window_frame));
     }
 }

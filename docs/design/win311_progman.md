@@ -313,8 +313,38 @@ for them, so the layout is unverified:
 - 12-pixel margins, an icon at (12, 12), the text wrapped at 400 pixels;
 - buttons at least 70 pixels wide and a line plus 10 tall, 12 apart and centered.
 
+**Placement.** A template at 0, 0 is centered; Program Manager centers Exit Windows itself. Others go where
+their template says, in dialog units from the owner's client area (CreateDialog), kept on the screen.
+
+**Measured on Program Item Properties** (ToastyTech's `win31progman3.png`). It matches except 48 pixels:
+the text cursor, which our field draws and the screenshot's blinking caret doesn't show, and some edges of the
+Notepad icon. The playground has no Notepad item, so the script creates one first (File > New), as a user
+would. What the comparison settled:
+- **Mnemonic underlines** are GDI's: a row under the baseline (ascent + 1). They are as wide as the letter's
+  cell, plus one pixel for the overhang of a synthetic bold font.
+- **Check box and radio button labels** are centered vertically, rounding down the line.
+- **Text fields.** The border is a 1-pixel black rectangle, drawn by the control painter: Nuklear's own stroke
+  falls outside the field on its right and bottom at whole pixels. The text is 3 pixels in.
+- **The shortcut key field** (`pmhotkey`) has its text 2 pixels in and 2 down.
+- **Tab stops** are the template's `WS_TABSTOP`, so New Program Object starts at OK, not on a radio button.
+- **Group boxes** show their title over the frame's top line, starting one dialog base unit in. That title
+  position is not measured.
+
 **In Program Manager:**
 - About (SHELL.DLL #100, through `ui::shell_about`) and Exit Windows (PROGMAN #4).
+- **File > New** (#3) chooses a Program Group or a Program Item; Program Item is preselected when a group window
+  is open.
+- **Properties** (Alt+Enter): Program Item Properties (#7) for the selected item, Program Group Properties (#5)
+  for a minimized group.
+- **What OK does there:**
+  - A new item goes in the first free cell of the active group's icon grid, with its program's first icon, else
+    Program Manager's icon #1 (not verified).
+  - An item without a description is named after its program's file.
+  - A new group is cascaded and gets the next number. A renamed group keeps its file.
+  - A replaced icon's texture lives to the next frame.
+- **Run** (#9) starts what the playground has. Anything else gets PROGMAN's string 63 ("Cannot find file ...").
+- **Enter** opens the selected item, or restores a minimized group.
+- **Still to come:** Browse... and Change Icon... say they aren't here yet.
 - Launching an item says it isn't available, unless the playground has the program (Calculator, §13).
 - File > Delete and Del confirm with PROGMAN's strings 40 to 42.
 

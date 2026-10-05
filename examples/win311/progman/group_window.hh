@@ -25,16 +25,32 @@ namespace win311::progman {
                 std::string command;
                 nkx::sdlpp::texture icon;
                 wm::ipoint position; ///< the item's place in the client area (its icon is 2 pixels in from it)
+                std::string working_directory;
+                std::string shortcut{"None"};  ///< as Program Item Properties shows it ("Ctrl + Alt + N")
+                bool run_minimized{false};
+                std::string icon_path;         ///< the file the icon came from, and its index there
+                int icon_index{0};
             };
 
             /// The group read from a .GRP file; its icons become textures
             [[nodiscard]] static nkx::expected<group_window, std::string> from(const res::group& g,
                                                                                ::sdlpp::renderer& renderer);
 
+            /// A new, empty group
+            [[nodiscard]] static group_window empty(std::string name, wm::placement place);
+
             [[nodiscard]] const std::string& name() const noexcept { return m_name; }
+            void rename(std::string name) { m_name = std::move(name); }
+            /// The .GRP file it came from (empty for a new group)
+            [[nodiscard]] const std::string& file() const noexcept { return m_file; }
+            void set_file(std::string file) { m_file = std::move(file); }
             [[nodiscard]] wm::placement& place() noexcept { return m_place; }
             [[nodiscard]] const wm::placement& place() const noexcept { return m_place; }
             [[nodiscard]] const std::vector<item>& items() const noexcept { return m_items; }
+            [[nodiscard]] std::vector<item>& items() noexcept { return m_items; }
+            /// Adds an item at the first free place of the icon grid (IconSpacing by IconVerticalSpacing, as wide as
+            /// the client area) and selects it
+            void add_item(const look::theme& t, item it);
             /// The group's number in the Window menu (MDI numbers windows in the order they were created, from 1)
             [[nodiscard]] int number() const noexcept { return m_number; }
             void set_number(int n) noexcept { m_number = n; }
@@ -70,6 +86,7 @@ namespace win311::progman {
             [[nodiscard]] irect item_extent(const look::theme& t, const item& it) const;
 
             std::string m_name;
+            std::string m_file;
             wm::placement m_place;
             std::vector<item> m_items;
             int m_selected{-1};

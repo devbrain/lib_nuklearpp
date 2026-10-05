@@ -7,6 +7,9 @@
 
 #include "look/theme.hh"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace win311::progman {
     namespace {
         constexpr int icon_size = 32;
@@ -36,12 +39,48 @@ namespace win311::progman {
             if (!icon) {
                 return nkx::make_unexpected(g.name + ": " + slot->name + ": " + icon.error());
             }
-            w.m_items.push_back({slot->name, slot->command, std::move(*icon), {slot->position.x, slot->position.y}});
+            item it{.title = slot->name, .command = slot->command, .icon = std::move(*icon),
+                    .position = {slot->position.x, slot->position.y},
+                    .working_directory = slot->working_directory, .shortcut = "None",
+                    .run_minimized = slot->run_minimized, .icon_path = slot->icon_path,
+                    .icon_index = slot->icon_index};
+            if (slot->hotkey != 0) {
+                // The hotkey word: the key's code, then HOTKEYF_SHIFT 1, CONTROL 2, ALT 4 in the high byte
+                const int mods = slot->hotkey >> 8;
+                it.shortcut = std::string((mods & 2) != 0 ? "Ctrl + " : "") + ((mods & 4) != 0 ? "Alt + " : "") +
+                              ((mods & 1) != 0 ? "Shift + " : "") + static_cast<char>(slot->hotkey & 0xFF);
+            }
+            w.m_items.push_back(std::move(it));
         }
         if (!w.m_items.empty()) {
             w.m_selected = 0;
         }
         return w;
+    }
+
+    group_window group_window::empty(std::string name, wm::placement place) {
+        group_window w;
+        w.m_name = std::move(name);
+        w.m_place = place;
+        return w;
+    }
+
+    void group_window::add_item(const look::theme& t, item it) {
+        const int spacing = t.settings().icon_spacing;
+        const int vspacing = t.settings().icon_vertical_spacing;
+        const int columns = std::max(1, (m_view.w > 0 ? m_view.w : m_place.normal.w) / spacing);
+        for (int n = 0;; ++n) {
+            const wm::ipoint at{(n % columns) * spacing + (spacing - icon_size) / 2, (n / columns) * vspacing};
+            const bool taken = std::ranges::any_of(m_items, [&](const item& other) {
+                return std::abs(other.position.x - at.x) < spacing / 2 && std::abs(other.position.y - at.y) < vspacing / 2;
+            });
+            if (!taken) {
+                it.position = at;
+                break;
+            }
+        }
+        m_items.push_back(std::move(it));
+        m_selected = static_cast<int>(m_items.size()) - 1;
     }
 
     void group_window::remove_item(int index) {

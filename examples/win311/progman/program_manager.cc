@@ -20,6 +20,9 @@ namespace win311::progman {
         constexpr int icon_size = 32;
         constexpr std::size_t group_icon_index = 7; ///< in PROGMAN.EXE: a window with small icons
         constexpr std::size_t app_icon_index = 0;   ///< Program Manager's own
+        constexpr int default_icon_index = 1;       ///< for programs without icons (not verified against Windows)
+        // Buttons of Program Manager's dialogs
+        constexpr std::uint16_t browse_button = 112, change_icon_button = 102, help_button = 126;
         constexpr int icon_inset = 2;               ///< from a minimized window's icon position to its icon
         // USER draws a minimized window's title 2 pixels under the icon, centered on its middle column (15 of 32)
         constexpr int min_title_gap = 2;
@@ -32,7 +35,8 @@ namespace win311::progman {
         }
         // Program Manager's menu items (PROGMAN.EXE's menu), and the groups MDI lists in the Window menu
         namespace pm {
-            constexpr std::uint16_t del = 105, exit_windows = 108, about = 403;
+            constexpr std::uint16_t new_object = 101, open = 102, del = 105, properties = 106, run = 107,
+                                    exit_windows = 108, about = 403;
             constexpr std::uint16_t move = 103, copy = 104, auto_arrange = 201, minimize_on_use = 202,
                                     save_settings = 204, cascade = 301, tile = 302, arrange_icons = 303;
             constexpr std::uint16_t first_window = 0x7F00; ///< + the group's number
@@ -130,6 +134,20 @@ namespace win311::progman {
             pm->m_exit->set_icon(99, pm->system_icon(ui::icon_asterisk));
         }
         pm->m_exe = *exe;
+        pm->m_inst = &inst;
+        pm->m_renderer = &renderer;
+        // File > New, Properties (an item's, a group's), Run
+        const auto load = [&](std::optional<ui::dialog_box>& slot, std::uint16_t id, const char* name) {
+            if (auto d = exe->dialog(id)) {
+                slot.emplace(std::move(*d), name);
+            } else {
+                SDL_Log("%s", d.error().c_str());
+            }
+        };
+        load(pm->m_new, 3, "progman.new");
+        load(pm->m_item_props, 7, "progman.item");
+        load(pm->m_group_props, 5, "progman.group");
+        load(pm->m_run, 9, "progman.run");
         pm->m_auto_arrange = ini_flag(inst.progman_ini(), "AutoArrange", false);
         pm->m_minimize_on_use = ini_flag(inst.progman_ini(), "MinOnRun", false);
         pm->m_save_settings = ini_flag(inst.progman_ini(), "SaveSettings", true);
@@ -152,6 +170,8 @@ namespace win311::progman {
                 return nkx::make_unexpected(window.error());
             }
             window->set_number(static_cast<int>(pm->m_groups.size()) + 1);
+            window->set_file(inst.progman_ini().get("Groups", "Group" + std::to_string(ref.number))
+                                 .value_or(ref.path.filename().string()));
             pm->m_groups.push_back(std::move(*window));
         }
         for (auto& g : pm->m_groups) {
@@ -370,12 +390,267 @@ namespace win311::progman {
         }
     }
 
-    void program_manager::dialogs(nkx::ui::context& ui) {
-        // Del deletes, as File > Delete (not while a dialog is open)
-        if (!m_message && !(m_about && m_about->is_open()) && !(m_exit && m_exit->is_open()) &&
-            nkx::ui::shortcut(ui, "Del")) {
-            confirm_delete();
+    // ---------------------------------------------------------------------------------- New, Properties, Run
+
+    bool program_manager::any_dialog_open() const {
+        for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run}) {
+            if (*d && (*d)->is_open()) {
+                return true;
+            }
         }
+        return m_message.has_value();
+    }
+
+    wm::ipoint program_manager::owner_origin() const {
+        const irect c = m_place.state == wm::show::minimized ? irect{} : client();
+        return {c.x, c.y};
+    }
+
+    nkx::sdlpp::texture program_manager::icon_for(const std::string& command, std::string& path, int& index) const {
+        // The program's first icon, else Program Manager's for programs without one
+        std::string file = command.substr(0, command.find(' '));
+        file = file.substr(file.find_last_of("\\:") + 1);
+        if (m_inst != nullptr && m_renderer != nullptr && !file.empty()) {
+            if (const auto module = m_inst->module(file); module && module->icon_count() > 0) {
+                if (auto picture = module->icon(0)) {
+                    if (auto texture = look::to_texture(*m_renderer, *picture)) {
+                        path = file;
+                        index = 0;
+                        return std::move(*texture);
+                    }
+                }
+            }
+        }
+        path = "PROGMAN.EXE";
+        index = default_icon_index;
+        if (m_exe && m_renderer != nullptr) {
+            if (auto picture = m_exe->icon(default_icon_index)) {
+                if (auto texture = look::to_texture(*m_renderer, *picture)) {
+                    return std::move(*texture);
+                }
+            }
+        }
+        return {};
+    }
+
+    void program_manager::new_object() {
+        if (!m_new) {
+            return;
+        }
+        // Program Item when there is a group to put it in, else Program Group
+        const bool can_item = !m_groups.empty() && m_groups.back().place().state != wm::show::minimized;
+        m_new->set_radio(can_item ? 117 : 116);
+        m_new->open(*m_theme, owner_origin());
+    }
+
+    void program_manager::open_selected() {
+        if (m_groups.empty()) {
+            return;
+        }
+        const group_window& g = m_groups.back();
+        const int top = static_cast<int>(m_groups.size()) - 1;
+        if (g.place().state == wm::show::minimized) {
+            restore_child(top);
+        } else if (g.selected() >= 0) {
+            launch(top, g.selected());
+        }
+    }
+
+    void program_manager::properties() {
+        if (m_groups.empty()) {
+            return;
+        }
+        const group_window& g = m_groups.back();
+        if (g.place().state != wm::show::minimized && g.selected() >= 0 && m_item_props) {
+            const auto& it = g.items()[static_cast<std::size_t>(g.selected())];
+            edit_item(g.number(), g.selected(), it.title, it.command, it.working_directory, it.shortcut,
+                      it.run_minimized, &it.icon);
+        } else if (m_group_props) {
+            m_props = {.mode = props_mode::edit_group, .group = g.number(), .item = -1};
+            m_group_props->set_text(100, g.name());
+            m_group_props->set_text(119, g.file());
+            m_group_props->open(*m_theme, owner_origin());
+        }
+    }
+
+    void program_manager::edit_item(int group, int item, const std::string& title, const std::string& command,
+                                    const std::string& directory, const std::string& shortcut, bool minimized,
+                                    const nkx::sdlpp::texture* icon) {
+        m_props = {.mode = item < 0 ? props_mode::new_item : props_mode::edit_item, .group = group, .item = item};
+        ui::dialog_box& d = *m_item_props;
+        d.set_text(100, title);
+        d.set_text(101, command);
+        d.set_text(121, directory);
+        d.set_text(123, shortcut);
+        d.checked(105) = minimized;
+        d.set_icon(125, icon);
+        d.open(*m_theme, owner_origin());
+    }
+
+    void program_manager::program_dialogs(nkx::ui::context& ui) {
+        const auto not_yet = [&](const char* what) {
+            show_message("Program Manager", std::string(what) + " isn't in this playground yet.",
+                         ui::icon_asterisk, ui::mb_buttons::ok);
+        };
+        if (m_new) {
+            if (const auto pressed = m_new->run(ui, *m_theme)) {
+                if (*pressed == help_button) {
+                    not_yet("Help");
+                } else {
+                    m_new->close();
+                    if (*pressed == ui::id_ok && m_new->radio() == 116 && m_group_props) {
+                        m_props = {.mode = props_mode::new_group, .group = 0, .item = -1};
+                        m_group_props->set_text(100, "");
+                        m_group_props->set_text(119, "");
+                        m_group_props->open(*m_theme, owner_origin());
+                    } else if (*pressed == ui::id_ok && !m_groups.empty() && m_item_props) {
+                        edit_item(m_groups.back().number(), -1, "", "", "", "None", false, nullptr);
+                    }
+                }
+            }
+        }
+        if (m_item_props) {
+            if (const auto pressed = m_item_props->run(ui, *m_theme)) {
+                if (*pressed == ui::id_ok) {
+                    apply_item();
+                } else if (*pressed == ui::id_cancel) {
+                    m_item_props->close();
+                } else if (*pressed == browse_button) {
+                    not_yet("Browse");
+                } else if (*pressed == change_icon_button) {
+                    not_yet("Change Icon");
+                } else if (*pressed == help_button) {
+                    not_yet("Help");
+                }
+            }
+        }
+        if (m_group_props) {
+            if (const auto pressed = m_group_props->run(ui, *m_theme)) {
+                if (*pressed == ui::id_ok) {
+                    apply_group();
+                } else if (*pressed == ui::id_cancel) {
+                    m_group_props->close();
+                } else if (*pressed == help_button) {
+                    not_yet("Help");
+                }
+            }
+        }
+        if (m_run) {
+            if (const auto pressed = m_run->run(ui, *m_theme)) {
+                if (*pressed == ui::id_ok) {
+                    const std::string command = m_run->text(119);
+                    m_run->close();
+                    if (!command.empty() && !(m_launcher && m_launcher(command))) {
+                        std::string file = command.substr(0, command.find(' '));
+                        show_message("Program Manager",
+                                     format1(m_exe->string(63).value_or("Cannot find file %s."), file),
+                                     ui::icon_exclamation, ui::mb_buttons::ok);
+                    }
+                } else if (*pressed == ui::id_cancel) {
+                    m_run->close();
+                } else if (*pressed == browse_button) {
+                    not_yet("Browse");
+                } else if (*pressed == help_button) {
+                    not_yet("Help");
+                }
+            }
+        }
+    }
+
+    void program_manager::apply_item() {
+        ui::dialog_box& d = *m_item_props;
+        const std::string command = d.text(101);
+        if (command.empty()) {
+            return; // nothing to run: the dialog stays
+        }
+        const int index = group_by_number(m_props.group);
+        d.close();
+        if (index < 0) {
+            return;
+        }
+        group_window& g = m_groups[static_cast<std::size_t>(index)];
+        std::string title = d.text(100);
+        if (title.empty()) {
+            // The program's name: its file name without the extension, capitalized as Windows shows file names
+            std::string file = command.substr(0, command.find(' '));
+            file = file.substr(file.find_last_of("\\:") + 1);
+            file = file.substr(0, file.find('.'));
+            for (std::size_t i = 0; i < file.size(); ++i) {
+                const auto ch = static_cast<unsigned char>(file[i]);
+                file[i] = static_cast<char>(i == 0 ? std::toupper(ch) : std::tolower(ch));
+            }
+            title = file;
+        }
+        if (m_props.mode == props_mode::new_item) {
+            group_window::item it{.title = title, .command = command, .icon = {}, .position = {},
+                                  .working_directory = d.text(121), .shortcut = d.text(123),
+                                  .run_minimized = d.checked(105), .icon_path = {}, .icon_index = 0};
+            it.icon = icon_for(command, it.icon_path, it.icon_index);
+            g.add_item(*m_theme, std::move(it));
+            return;
+        }
+        if (m_props.item < 0 || m_props.item >= static_cast<int>(g.items().size())) {
+            return;
+        }
+        group_window::item& it = g.items()[static_cast<std::size_t>(m_props.item)];
+        if (it.command != command) {
+            // Another program: its icon; the old texture lives to the next frame (this frame's drawing uses it)
+            m_retired.push_back(std::move(it.icon));
+            it.icon = icon_for(command, it.icon_path, it.icon_index);
+        }
+        it.title = title;
+        it.command = command;
+        it.working_directory = d.text(121);
+        it.shortcut = d.text(123);
+        it.run_minimized = d.checked(105);
+    }
+
+    void program_manager::apply_group() {
+        ui::dialog_box& d = *m_group_props;
+        const std::string name = d.text(100);
+        if (name.empty()) {
+            return; // a group needs a name: the dialog stays
+        }
+        d.close();
+        if (m_props.mode == props_mode::edit_group) {
+            const int index = group_by_number(m_props.group);
+            if (index >= 0) {
+                m_groups[static_cast<std::size_t>(index)].rename(name);
+            }
+            return;
+        }
+        // A new group: cascaded from the top-left, two thirds of the client area, numbered after the others
+        const irect c = client();
+        const int step = m_metrics.bar + m_metrics.frame + 1;
+        const int k = static_cast<int>(m_groups.size()) % 5;
+        wm::placement place;
+        place.normal = {k * step, k * step, c.w * 2 / 3, c.h * 2 / 3};
+        group_window g = group_window::empty(name, place);
+        int number = 1;
+        for (const group_window& other : m_groups) {
+            number = std::max(number, other.number() + 1);
+        }
+        g.set_number(number);
+        g.set_file(d.text(119));
+        if (maximized_child() >= 0) {
+            g.place().state = wm::show::maximized;
+            m_groups.back().place().state = wm::show::normal;
+        }
+        m_groups.push_back(std::move(g));
+    }
+
+    void program_manager::dialogs(nkx::ui::context& ui) {
+        // File's keys (not while a dialog is open): Del, Enter, Alt+Enter
+        if (!any_dialog_open()) {
+            if (nkx::ui::shortcut(ui, "Del")) {
+                confirm_delete();
+            } else if (nkx::ui::shortcut(ui, "Alt+Enter")) {
+                properties();
+            } else if (nkx::ui::take_key(ui, nkx::ui::key::enter)) {
+                open_selected();
+            }
+        }
+        program_dialogs(ui);
         if (m_message) {
             if (const auto pressed = m_message->run(ui, *m_theme); pressed) {
                 // Yes: removed at the next update, before painting (this frame's drawing still uses the icons)
@@ -639,6 +914,16 @@ namespace win311::progman {
                 }
                 return;
             case pm::del: confirm_delete(); return;
+            case pm::new_object: new_object(); return;
+            case pm::open: open_selected(); return;
+            case pm::properties: properties(); return;
+            case pm::run:
+                if (m_run) {
+                    m_run->set_text(119, "");
+                    m_run->checked(105) = false;
+                    m_run->open(*m_theme, owner_origin());
+                }
+                return;
             case pm::cascade: cascade(); return;
             case pm::tile: tile(); return;
             case pm::arrange_icons: arrange_icons(); return;
@@ -676,6 +961,7 @@ namespace win311::progman {
 
     void program_manager::update(nkx::ui::context& ui) {
         m_ui = &ui;
+        m_retired.clear(); // last frame drew with them; this one won't
         // A confirmed deletion (its textures go now, before anything is drawn with them)
         if (m_pending != pending::none && !m_message) {
             const int index = group_by_number(m_pending_group);

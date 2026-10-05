@@ -29,6 +29,7 @@ namespace win311::look {
             void label(const nkx::canvas& c, const nkx::ui::control_view& v,
                        const nkx::ui::label_options& options) const override;
             void edit_style(struct nk_style_edit& style) const override;
+            void edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v) const override;
 
         private:
             void toggle(const nkx::canvas& c, const nkx::ui::control_view& v, int row) const;

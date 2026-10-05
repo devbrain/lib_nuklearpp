@@ -65,7 +65,7 @@ namespace {
                 std::cout << module_name << " dialog " << id << ": " << d.error() << "\n";
                 return;
             }
-            std::cout << module_name << " dialog " << id << " \"" << d->caption << "\" " << d->width << "x"
+            std::cout << module_name << " dialog " << id << " \"" << d->caption << "\" at " << d->x << "," << d->y << " " << d->width << "x"
                       << d->height << " du, font " << (d->font_name.empty() ? "System" : d->font_name) << " "
                       << d->point_size << "\n";
             for (const auto& c : d->controls) {

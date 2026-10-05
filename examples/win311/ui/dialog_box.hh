@@ -37,8 +37,9 @@ namespace win311::ui {
             /// template's rectangles are pixels already (a layout made in code: message boxes)
             dialog_box(res::dialog_template tmpl, std::string name, bool in_pixels = false);
 
-            /// Shows it, centered on the screen
-            void open(const look::theme& t);
+            /// Shows it: where its template puts it, relative to `owner_client` (the owner's client area's top-left on
+            /// the screen), kept on the screen; a template at 0, 0, or no owner: centered on the screen
+            void open(const look::theme& t, std::optional<wm::ipoint> owner_client = std::nullopt);
             void close() noexcept { m_open = false; }
             [[nodiscard]] bool is_open() const noexcept { return m_open; }
 
@@ -48,6 +49,9 @@ namespace win311::ui {
             /// Sets the text of every control with `id` (templates repeat IDs: statics are often all 99 or -1)
             void set_text(std::uint16_t id, const std::string& text);
             [[nodiscard]] bool& checked(std::uint16_t id);
+            /// The radio button on (its ID; one group of radio buttons), or -1
+            void set_radio(int id) noexcept { m_radio = id; }
+            [[nodiscard]] int radio() const noexcept { return m_radio; }
             /// The picture of icon controls (SS_ICON) with `id`; it must outlive the dialog's frames
             void set_icon(std::uint16_t id, const nkx::sdlpp::texture* icon);
             void set_hidden(std::uint16_t id, bool hidden);
@@ -62,6 +66,9 @@ namespace win311::ui {
             [[nodiscard]] irect to_pixels(int x, int y, int w, int h) const;
 
         private:
+            /// Program Manager's shortcut key field (the template's "pmhotkey" control)
+            void hotkey(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, std::string& text);
+
             res::dialog_template m_template;
             std::string m_name;
             std::string m_caption;

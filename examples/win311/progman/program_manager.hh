@@ -100,6 +100,21 @@ namespace win311::progman {
             /// File > Delete: the selected item, or the active group when it is an icon (after confirming)
             void confirm_delete();
             void show_message(const std::string& caption, const std::string& text, std::uint16_t icon, ui::mb_buttons b);
+            // File > New, Open, Properties, Run, and their dialogs
+            [[nodiscard]] bool any_dialog_open() const;
+            /// Where dialogs are placed from: the client area's top-left
+            [[nodiscard]] wm::ipoint owner_origin() const;
+            /// The icon for a program: its first, else Program Manager's default; where it came from in `path`/`index`
+            [[nodiscard]] nkx::sdlpp::texture icon_for(const std::string& command, std::string& path, int& index) const;
+            void new_object();
+            void open_selected();
+            void properties();
+            void edit_item(int group, int item, const std::string& title, const std::string& command,
+                           const std::string& directory, const std::string& shortcut, bool minimized,
+                           const nkx::sdlpp::texture* icon);
+            void program_dialogs(nkx::ui::context& ui);
+            void apply_item();
+            void apply_group();
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
             /// "Program Manager", with a maximized group's name
@@ -149,6 +164,21 @@ namespace win311::progman {
             int m_pending_group{0};  ///< the group's number
             int m_pending_item{-1};
             std::optional<res::ne_module> m_exe;  ///< PROGMAN.EXE (its strings)
+            const res::installation* m_inst{nullptr};
+            ::sdlpp::renderer* m_renderer{nullptr};
+            std::optional<ui::dialog_box> m_new;          ///< New Program Object
+            std::optional<ui::dialog_box> m_item_props;   ///< Program Item Properties
+            std::optional<ui::dialog_box> m_group_props;  ///< Program Group Properties
+            std::optional<ui::dialog_box> m_run;
+            enum class props_mode : std::uint8_t { new_item, edit_item, new_group, edit_group };
+            /// What the properties dialog open is for
+            struct props_target {
+                props_mode mode{props_mode::edit_item};
+                int group{0};  ///< the group's number
+                int item{-1};
+            };
+            props_target m_props;
+            std::vector<nkx::sdlpp::texture> m_retired; ///< replaced icons, freed at the next update
             nkx::ui::context* m_ui{nullptr}; ///< the toolkit's context (update() gives it)
             bool m_auto_arrange{false};
             bool m_minimize_on_use{false};
