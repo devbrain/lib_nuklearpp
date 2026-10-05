@@ -149,6 +149,7 @@ namespace win311::progman {
         load(pm->m_group_props, 5, "progman.group");
         load(pm->m_run, 9, "progman.run");
         load(pm->m_move, 8, "progman.move");
+        load(pm->m_change_icon, 6, "progman.icon");
         pm->m_auto_arrange = ini_flag(inst.progman_ini(), "AutoArrange", false);
         pm->m_minimize_on_use = ini_flag(inst.progman_ini(), "MinOnRun", false);
         pm->m_save_settings = ini_flag(inst.progman_ini(), "SaveSettings", true);
@@ -394,7 +395,8 @@ namespace win311::progman {
     // ---------------------------------------------------------------------------------- New, Properties, Run
 
     bool program_manager::any_dialog_open() const {
-        for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run, &m_move}) {
+        for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run, &m_move,
+                              &m_change_icon}) {
             if (*d && (*d)->is_open()) {
                 return true;
             }
@@ -478,6 +480,7 @@ namespace win311::progman {
                                     const std::string& directory, const std::string& shortcut, bool minimized,
                                     const nkx::sdlpp::texture* icon) {
         m_props = {.mode = item < 0 ? props_mode::new_item : props_mode::edit_item, .group = group, .item = item};
+        m_props_icon_chosen = false;
         ui::dialog_box& d = *m_item_props;
         d.set_text(100, title);
         d.set_text(101, command);
@@ -553,6 +556,105 @@ namespace win311::progman {
         }
     }
 
+    std::vector<nkx::sdlpp::texture> program_manager::icons_of(const std::string& path) const {
+        std::vector<nkx::sdlpp::texture> out;
+        const std::string file = path.substr(path.find_last_of("\\:") + 1);
+        if (m_inst == nullptr || m_renderer == nullptr || file.empty()) {
+            return out;
+        }
+        if (const auto module = m_inst->module(file)) {
+            for (std::size_t i = 0; i < module->icon_count(); ++i) {
+                if (auto picture = module->icon(i)) {
+                    if (auto texture = look::to_texture(*m_renderer, *picture)) {
+                        out.push_back(std::move(*texture));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    void program_manager::load_icon_choices(const std::string& file) {
+        for (auto& texture : m_icon_choices) {
+            m_retired.push_back(std::move(texture)); // the list drew with them this frame
+        }
+        m_icon_choices = icons_of(file);
+        m_icon_file = file;
+        std::vector<const nkx::sdlpp::texture*> shown;
+        for (const auto& texture : m_icon_choices) {
+            shown.push_back(&texture);
+        }
+        m_change_icon->set_icons(102, std::move(shown));
+        m_change_icon->set_text(100, file);
+    }
+
+    void program_manager::open_change_icon() {
+        if (!m_change_icon) {
+            return;
+        }
+        // The icon's file, else the program's (the command's file)
+        std::string file = m_props_icon_chosen ? m_props_icon_path : std::string{};
+        int index = m_props_icon_chosen ? m_props_icon_index : 0;
+        if (file.empty() && m_props.mode == props_mode::edit_item) {
+            const int g = group_by_number(m_props.group);
+            if (g >= 0 && m_props.item >= 0) {
+                const auto& it = m_groups[static_cast<std::size_t>(g)].items()[static_cast<std::size_t>(m_props.item)];
+                file = it.icon_path;
+                index = it.icon_index;
+            }
+        }
+        if (file.empty()) {
+            const std::string command = m_item_props->text(101);
+            file = command.substr(0, command.find(' '));
+        }
+        load_icon_choices(file);
+        if (m_icon_choices.empty()) {
+            load_icon_choices("PROGMAN.EXE"); // a file without icons: Program Manager's own
+            index = 0;
+        }
+        m_change_icon->selected(102) = std::min(index, static_cast<int>(m_icon_choices.size()) - 1);
+        m_change_icon->open(*m_theme, owner_origin());
+    }
+
+    void program_manager::apply_change_icon() {
+        ui::dialog_box& d = *m_change_icon;
+        const std::string file = d.text(100);
+        if (file != m_icon_file) {
+            // Another file named: its icons first (OK again chooses)
+            const std::vector<nkx::sdlpp::texture> found = icons_of(file);
+            if (found.empty()) {
+                show_message("Change Icon", m_exe->string(51).value_or("Cannot find any icons in this file."),
+                             ui::icon_exclamation, ui::mb_buttons::ok);
+                return;
+            }
+            load_icon_choices(file);
+            d.selected(102) = 0;
+            return;
+        }
+        const int chosen = d.selected(102);
+        d.close();
+        if (chosen < 0 || chosen >= static_cast<int>(m_icon_choices.size())) {
+            return;
+        }
+        // The properties' icon: a texture of its own (the choices go)
+        if (m_props_icon_chosen) {
+            m_retired.push_back(std::move(m_props_icon));
+        }
+        std::vector<nkx::sdlpp::texture> again = icons_of(file);
+        if (chosen < static_cast<int>(again.size())) {
+            m_props_icon = std::move(again[static_cast<std::size_t>(chosen)]);
+            m_props_icon_path = file;
+            m_props_icon_index = chosen;
+            m_props_icon_chosen = true;
+            m_item_props->set_icon(125, &m_props_icon);
+        }
+        for (auto& texture : m_icon_choices) {
+            m_retired.push_back(std::move(texture));
+        }
+        m_icon_choices.clear();
+        m_change_icon->set_icons(102, {});
+    }
+
     void program_manager::program_dialogs(nkx::ui::context& ui) {
         if (m_move) {
             if (const auto pressed = m_move->run(ui, *m_theme)) {
@@ -596,9 +698,30 @@ namespace win311::progman {
                 } else if (*pressed == browse_button) {
                     not_yet("Browse");
                 } else if (*pressed == change_icon_button) {
-                    not_yet("Change Icon");
+                    open_change_icon();
                 } else if (*pressed == help_button) {
                     not_yet("Help");
+                }
+            }
+        }
+        // Change Icon is Program Item Properties' child: built after it, on top of it
+        if (m_change_icon) {
+            if (const auto pressed = m_change_icon->run(ui, *m_theme)) {
+                if (*pressed == ui::id_ok) {
+                    apply_change_icon();
+                } else if (*pressed == ui::id_cancel) {
+                    m_change_icon->close();
+                    for (auto& texture : m_icon_choices) {
+                        m_retired.push_back(std::move(texture));
+                    }
+                    m_icon_choices.clear();
+                    m_change_icon->set_icons(102, {});
+                } else if (*pressed == browse_button) {
+                    show_message("Program Manager", "Browse isn't in this playground yet.", ui::icon_asterisk,
+                                 ui::mb_buttons::ok);
+                } else if (*pressed == help_button) {
+                    show_message("Program Manager", "Help isn't in this playground yet.", ui::icon_asterisk,
+                                 ui::mb_buttons::ok);
                 }
             }
         }
@@ -663,7 +786,14 @@ namespace win311::progman {
             group_window::item it{.title = title, .command = command, .icon = {}, .position = {},
                                   .working_directory = d.text(121), .shortcut = d.text(123),
                                   .run_minimized = d.checked(105), .icon_path = {}, .icon_index = 0};
-            it.icon = icon_for(command, it.icon_path, it.icon_index);
+            if (m_props_icon_chosen) {
+                it.icon = std::move(m_props_icon);
+                it.icon_path = m_props_icon_path;
+                it.icon_index = m_props_icon_index;
+                m_props_icon_chosen = false;
+            } else {
+                it.icon = icon_for(command, it.icon_path, it.icon_index);
+            }
             g.add_item(*m_theme, std::move(it));
             return;
         }
@@ -671,8 +801,15 @@ namespace win311::progman {
             return;
         }
         group_window::item& it = g.items()[static_cast<std::size_t>(m_props.item)];
-        if (it.command != command) {
-            // Another program: its icon; the old texture lives to the next frame (this frame's drawing uses it)
+        if (m_props_icon_chosen) {
+            // The icon chosen (Change Icon); the old texture lives to the next frame (this frame's drawing uses it)
+            m_retired.push_back(std::move(it.icon));
+            it.icon = std::move(m_props_icon);
+            it.icon_path = m_props_icon_path;
+            it.icon_index = m_props_icon_index;
+            m_props_icon_chosen = false;
+        } else if (it.command != command) {
+            // Another program: its icon
             m_retired.push_back(std::move(it.icon));
             it.icon = icon_for(command, it.icon_path, it.icon_index);
         }

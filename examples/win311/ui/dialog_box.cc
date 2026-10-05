@@ -16,6 +16,8 @@ namespace win311::ui {
         constexpr std::uint32_t ws_visible = 0x10000000;
         constexpr std::uint32_t ws_disabled = 0x08000000;
         constexpr std::uint32_t ws_tabstop = 0x00010000;
+        constexpr std::uint32_t lbs_multicolumn = 0x0200;
+        constexpr int icon_column = 42; ///< an icon list's column (not measured)
         constexpr std::uint32_t ss_noprefix = 0x80;
 
         /// MulDiv: v * num / den, rounded to the nearest
@@ -43,7 +45,8 @@ namespace win311::ui {
           m_in_pixels(in_pixels) {
         for (const res::dialog_control& c : m_template.controls) {
             m_controls.push_back({.text = c.text, .checked = false, .hidden = false, .icon = nullptr, .items = {},
-                                  .selected = 0});
+                                  .selected = 0, .icons = {},
+                                  .bar = wm::scrollbar(wm::scrollbar::orientation::horizontal)});
         }
     }
 
@@ -80,6 +83,16 @@ namespace win311::ui {
         for (std::size_t i = 0; i < m_template.controls.size(); ++i) {
             if (m_template.controls[i].id == id) {
                 m_controls[i].items = std::move(items);
+                return;
+            }
+        }
+    }
+
+    void dialog_box::set_icons(std::uint16_t id, std::vector<const nkx::sdlpp::texture*> icons) {
+        for (std::size_t i = 0; i < m_template.controls.size(); ++i) {
+            if (m_template.controls[i].id == id) {
+                m_controls[i].icons = std::move(icons);
+                m_controls[i].bar.set_position(0);
                 return;
             }
         }
@@ -172,6 +185,81 @@ namespace win311::ui {
         const auto clip = c.clip(r.inset(1).nk());
         look::text(c, font, text, r.x + 2, r.y + (r.h - static_cast<int>(font.height())) / 2 - 1,
                    t.color(res::sys_color::window_text));
+    }
+
+    bool dialog_box::icon_list(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, control_state& state) {
+        nk_context* ctx = ui.native();
+        struct nk_rect b{};
+        (void)nk_widget(&b, ctx);
+        const irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
+        const nkx::ui::focus_result f =
+            nkx::ui::focusable(ui, nkx::ui::focus_id(m_name + ".icons." + std::to_string(id)), b,
+                               {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
+                                .tab_stop = true, .push_button = false});
+        const int count = static_cast<int>(state.icons.size());
+        // Inside the border: the icons' row, the scroll bar under it
+        const irect area{r.x + 1, r.y + 1, r.w - 2, r.h - 2 - wm::scrollbar::thickness + 1};
+        const irect bar{r.x, r.bottom() - wm::scrollbar::thickness, r.w, wm::scrollbar::thickness};
+        const int visible = std::max(1, area.w / icon_column);
+        state.bar.set_range(0, std::max(0, count - visible), visible, 1);
+        const auto in = nkx::input(ui);
+        const struct nk_vec2 p = in.mouse_position();
+        (void)state.bar.update(bar, p, in.pressed(nkx::mouse_button::left), in.down(nkx::mouse_button::left));
+        const auto show = [&](int i) {
+            if (i < state.bar.position()) {
+                state.bar.set_position(i);
+            } else if (i >= state.bar.position() + visible) {
+                state.bar.set_position(i - visible + 1);
+            }
+        };
+        bool chosen = false;
+        if (area.contains(p) && count > 0) {
+            const int i = state.bar.position() + (static_cast<int>(p.x) - area.x) / icon_column;
+            if (i < count && in.pressed(nkx::mouse_button::left)) {
+                state.selected = i;
+            }
+            if (i < count && in.pressed(nkx::mouse_button::double_click)) {
+                state.selected = i;
+                chosen = true;
+            }
+        }
+        if (f.focused && count > 0) {
+            using nkx::ui::key;
+            int s = state.selected;
+            if (nkx::ui::take_key(ui, key::left) || nkx::ui::take_key(ui, key::up)) s -= 1;
+            if (nkx::ui::take_key(ui, key::right) || nkx::ui::take_key(ui, key::down)) s += 1;
+            if (nkx::ui::take_key(ui, key::home)) s = 0;
+            if (nkx::ui::take_key(ui, key::end)) s = count - 1;
+            if (s != state.selected) {
+                state.selected = std::max(0, std::min(count - 1, s));
+                show(state.selected);
+            }
+        }
+
+        // A black border, white inside; the selected icon's column in the highlight color, a focus rectangle
+        // round it when the list has the focus (not measured)
+        const nkx::canvas c(ui.ref());
+        look::fill(c, r, t.color(res::sys_color::window));
+        look::outline(c, r, t.color(res::sys_color::window_frame));
+        {
+            const auto clip = c.clip(area.nk());
+            for (int i = state.bar.position(); i < count && i < state.bar.position() + visible + 1; ++i) {
+                const irect cell{area.x + (i - state.bar.position()) * icon_column, area.y, icon_column, area.h};
+                if (i == state.selected) {
+                    look::fill(c, cell, t.color(res::sys_color::highlight));
+                    if (f.focused) {
+                        look::focus_rect(c, cell, look::inverse(t.color(res::sys_color::highlight)));
+                    }
+                }
+                if (const nkx::sdlpp::texture* icon = state.icons[static_cast<std::size_t>(i)]) {
+                    c.image(nk_rect(static_cast<float>(cell.x + (cell.w - 32) / 2),
+                                    static_cast<float>(cell.y + (cell.h - 32) / 2), 32, 32),
+                            icon->image());
+                }
+            }
+        }
+        state.bar.paint(c, t, bar);
+        return chosen;
     }
 
     std::optional<std::uint16_t> dialog_box::run(nkx::ui::context& ui, const look::theme& t) {
@@ -294,6 +382,14 @@ namespace win311::ui {
                                                                       .tab_stop = (ctl.style & ws_tabstop) != 0});
                             break;
                         }
+                        case res::control_kind::list_box:
+                            if ((ctl.style & lbs_multicolumn) != 0) {
+                                if (icon_list(ui, t, ctl.id, state)) {
+                                    result = id_ok; // a double click chooses
+                                }
+                                break;
+                            }
+                            [[fallthrough]];
                         case res::control_kind::custom:
                             if (ctl.class_name == "pmhotkey") {
                                 hotkey(ui, t, ctl.id, text);

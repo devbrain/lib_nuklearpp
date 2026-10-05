@@ -15,6 +15,7 @@
 #include "look/theme.hh"
 #include "res/ne_module.hh"
 #include "wm/frame.hh"
+#include "wm/scrollbar.hh"
 #include "wm/window.hh"
 
 #include <nuklearpp/backend/sdlpp.hh>
@@ -49,6 +50,8 @@ namespace win311::ui {
             /// Sets the text of every control with `id` (templates repeat IDs: statics are often all 99 or -1)
             void set_text(std::uint16_t id, const std::string& text);
             [[nodiscard]] bool& checked(std::uint16_t id);
+            /// A multicolumn owner-drawn list box's icons (Change Icon's): they must outlive their use
+            void set_icons(std::uint16_t id, std::vector<const nkx::sdlpp::texture*> icons);
             /// A combo box's items, and its chosen one (-1: none)
             void set_items(std::uint16_t id, std::vector<std::string> items);
             [[nodiscard]] int& selected(std::uint16_t id);
@@ -69,8 +72,11 @@ namespace win311::ui {
             [[nodiscard]] irect to_pixels(int x, int y, int w, int h) const;
 
         private:
+            struct control_state;
             /// Program Manager's shortcut key field (the template's "pmhotkey" control)
             void hotkey(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, std::string& text);
+            /// A multicolumn owner-drawn list box of icons, one row, a horizontal scroll bar; true on a double click
+            bool icon_list(nkx::ui::context& ui, const look::theme& t, std::uint16_t id, control_state& state);
 
             res::dialog_template m_template;
             std::string m_name;
@@ -89,7 +95,9 @@ namespace win311::ui {
                 bool hidden{false};
                 const nkx::sdlpp::texture* icon{nullptr};
                 std::vector<std::string> items; ///< a combo box's
-                int selected{0};
+                int selected{0};                ///< a combo box's or an icon list's
+                std::vector<const nkx::sdlpp::texture*> icons; ///< an icon list's
+                wm::scrollbar bar{wm::scrollbar::orientation::horizontal};
             };
             std::vector<control_state> m_controls;
             int m_radio{-1};            ///< the checked radio button's ID in its group (one group so far)

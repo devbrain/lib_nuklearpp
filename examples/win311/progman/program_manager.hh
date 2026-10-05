@@ -119,6 +119,11 @@ namespace win311::progman {
             void move_or_copy(bool copy);
             void apply_move();
             [[nodiscard]] std::vector<std::string> sorted_group_names() const;
+            /// Change Icon (from Program Item Properties)
+            [[nodiscard]] std::vector<nkx::sdlpp::texture> icons_of(const std::string& path) const;
+            void load_icon_choices(const std::string& file);
+            void open_change_icon();
+            void apply_change_icon();
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
             /// "Program Manager", with a maximized group's name
@@ -189,6 +194,14 @@ namespace win311::progman {
                 int item{-1};
             };
             move_target m_move_target;
+            std::optional<ui::dialog_box> m_change_icon;
+            std::vector<nkx::sdlpp::texture> m_icon_choices; ///< the file's icons, while Change Icon is open
+            std::string m_icon_file;                         ///< whose they are
+            /// The icon Change Icon chose for the item in Program Item Properties (applied on its OK)
+            nkx::sdlpp::texture m_props_icon;
+            std::string m_props_icon_path;
+            int m_props_icon_index{0};
+            bool m_props_icon_chosen{false};
             std::vector<nkx::sdlpp::texture> m_retired; ///< replaced icons, freed at the next update
             nkx::ui::context* m_ui{nullptr}; ///< the toolkit's context (update() gives it)
             bool m_auto_arrange{false};

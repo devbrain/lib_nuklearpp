@@ -344,7 +344,15 @@ would. What the comparison settled:
   - A replaced icon's texture lives to the next frame.
 - **Run** (#9) starts what the playground has. Anything else gets PROGMAN's string 63 ("Cannot find file ...").
 - **Enter** opens the selected item, or restores a minimized group.
-- **Still to come:** Browse... and Change Icon... say they aren't here yet.
+- **Change Icon** (dialog #6, from Program Item Properties): the icons of the item's icon file. Program
+  Manager's own are shown when the file has none.
+  - **The strip.** The Current Icon list box (LBS_MULTICOLUMN, owner-drawn) is a strip of icons, one row, with
+    the horizontal scroll bar. Its 42-pixel columns are not measured. A click chooses, a double click is OK, the
+    arrow keys and Home and End move.
+  - **OK.** With another File Name typed, OK loads that file's icons first, or shows PROGMAN's string 51
+    ("Cannot find any icons in this file."). Otherwise OK sets the item's icon, applied by Properties' OK.
+  - **Order.** It is built after Properties, so it's on top: a child dialog runs after its parent.
+- **Still to come:** Browse... says it isn't here yet.
 - **Move** (F7) and **Copy** (F8), dialog #8, take the selected item to the group chosen in a drop-down list.
   The template sorts it (CBS_SORT), so the groups are in alphabetical order. A moved item takes its texture with
   it; a copy gets a new one.
