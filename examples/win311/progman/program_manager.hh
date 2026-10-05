@@ -9,8 +9,10 @@
 #include "look/cursors.hh"
 #include "look/control_look.hh"
 #include "look/menu_look.hh"
+#include "wm/window_look.hh"
 #include "ui/dialog_box.hh"
 #include "ui/message_box.hh"
+#include "ui/shell_about.hh"
 #include "progman/group_window.hh"
 #include "res/installation.hh"
 #include "res/ne_module.hh"
@@ -18,6 +20,7 @@
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/ui/context.hh>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -38,16 +41,24 @@ namespace win311::progman {
 
             /// Windows 3.1's look for the toolkit's menus
             [[nodiscard]] const look::menu_look& menu_painter() const noexcept { return *m_menu_look; }
+            /// Windows 3.1's frames for the toolkit's framed windows (dialogs, applications)
+            [[nodiscard]] const wm::window_look& window_painter() const noexcept { return *m_window_look; }
             /// Windows 3.1's look for the toolkit's dialog controls
             [[nodiscard]] const look::control_look& control_painter() const noexcept { return *m_control_look; }
 
             /// Builds the open dialogs and acts on their buttons: at the frame's top level, after the menus
             void dialogs(nkx::ui::context& ui);
+            /// Starts programs the playground has (a program's command line: true if it started one)
+            void set_launcher(std::function<bool(const std::string&)> launcher) { m_launcher = std::move(launcher); }
+
             /// Exit Windows was confirmed: the program should end
             [[nodiscard]] bool quit_requested() const noexcept { return m_quit; }
 
             /// The Nuklear window Program Manager draws in (its outer rectangle), or empty when it is minimized
             [[nodiscard]] irect window_rect() const;
+
+            /// Program Manager is the active application (else another's window is)
+            void set_active(bool active) noexcept { m_active = active; }
 
             /// Paints Program Manager in its window (inside nkx_window at window_rect())
             void paint(nkx::context_ref ctx) const;
@@ -117,10 +128,13 @@ namespace win311::progman {
             std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
             std::unique_ptr<look::menu_look> m_menu_look;
             std::unique_ptr<look::control_look> m_control_look;
+            std::unique_ptr<wm::window_look> m_window_look;
             std::optional<ui::dialog_box> m_about;     ///< SHELL.DLL's About box
             std::optional<ui::dialog_box> m_exit;      ///< Exit Windows
             std::map<std::uint16_t, nkx::sdlpp::texture> m_system_icons; ///< the display driver's (OIC_*)
             bool m_quit{false};
+            bool m_active{true};
+            std::function<bool(const std::string&)> m_launcher;
             /// The open message box, and what its Yes does
             std::optional<ui::dialog_box> m_message;
             enum class pending : std::uint8_t { none, delete_item, delete_group };

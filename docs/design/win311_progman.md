@@ -273,3 +273,102 @@ tests cover the tracking. After the move to the toolkit the comparison with the 
   test, for every nkx app's buttons and menus.
 - *Menu item options* (check mark, grayed, shortcut text) for ordinary nkx menus: useful, but the playground
   wouldn't use them. Later, unless wanted now.
+
+## 12. Dialogs
+
+`ui::dialog_box` builds a dialog from its template (§6). It is the toolkit's `nkx_ui_dialog`: a framed window of
+kind dialog (`toolkit.md` §7.2) painted by `wm::window_look`. The toolkit runs the frame:
+- the caption drags a halftone outline;
+- the system menu has Move and Close;
+- Alt+F4 closes it.
+
+**Measured at VGA** (ToastyTech's `win31exit.png`; Exit Windows matches it except the 95 pixels of the mouse
+pointer):
+- **Font.** Dialogs are in bold Helv 8. GDI emboldens the bitmap font: each glyph is drawn twice, one pixel apart,
+  and is one pixel wider (`font_options::synthetic_bold`). The base units are therefore 7 × 13. Dialog units
+  become pixels by MulDiv rounding.
+- **Frame** around a client area C:
+  - the outer rectangle is {C.x − 5, C.y − 24, C.w + 10, C.h + 29};
+  - a black outline, then a band in the caption's color (4 pixels, 3 at the top);
+  - a white line round the caption, and the caption {C.x + 1, C.y − 19, C.w − 2, 18};
+  - the window's system menu box with a line after it, and a black line under the caption;
+  - the client area is white (COLOR_WINDOW).
+- **Push buttons.**
+  - Shape: a black border with its corners cut (2 pixels for the default button), then 2-pixel highlight and
+    shadow, staggered.
+  - Text: x = r.x + (r.w − 3 − text width) / 2, vertically centered.
+  - Focus rectangle: {tx − 2, ty − 1, tw + 5, font height + 2}, dotted where x + y is even, corners never drawn,
+    in the VGA inverse of the background.
+  - The focused push button is the default; with none focused, the template's default is.
+- **Check boxes and radio buttons** come from OBM_CHECKBOXES: a 4 × 3 grid of 14 × 13 cells. The rows are check,
+  radio and three-state; the columns off, on, pressed off, pressed on. The box is centered vertically and the
+  label starts at x + 18.
+- **Text fields**: a 1-pixel black border, white inside, the text 3 pixels in.
+- **Elsewhere:**
+  - The system icons (OIC_* 32512 to 32516) are in the display driver (VGA.DRV), not USER.EXE.
+  - Resource text is CP1252.
+
+**Message boxes** (`ui::make_message_box`) are laid out in code, in the system font. There is no VGA reference
+for them, so the layout is unverified:
+- 12-pixel margins, an icon at (12, 12), the text wrapped at 400 pixels;
+- buttons at least 70 pixels wide and a line plus 10 tall, 12 apart and centered.
+
+**In Program Manager:**
+- About (SHELL.DLL #100, through `ui::shell_about`) and Exit Windows (PROGMAN #4).
+- Launching an item says it isn't available, unless the playground has the program (Calculator, §13).
+- File > Delete and Del confirm with PROGMAN's strings 40 to 42.
+
+## 13. Calculator
+
+CALC.EXE's standard view, in a toolkit framed window (`apps::calculator`, the engine `apps::calc_engine` with
+unit tests). Double-clicking Calculator in Accessories starts it. Program Manager draws its caption inactive
+while Calculator is active.
+
+**From CALC.EXE:**
+- the menu, a resource named "SM": Edit (Copy, Paste), View, Help;
+- the icon;
+- the error texts, strings 67 to 70 ("Cannot divide by zero.", ...).
+
+Its dialogs, "SC" (scientific) and "SB" (statistics), aren't used yet. `win311_dump --dialog CALC.EXE SC` and
+`--menu CALC.EXE SM` print them.
+
+**Measured at VGA** (ToastyTech's `win31acc.png`):
+- **Window.** The outer rectangle is 261 × 269: a fixed 1-pixel frame, the caption with its system menu box and
+  Minimize, then the menu bar and its line.
+- **Body** (the client area under the menu bar), 259 × 229:
+  - the display {44, 8, 200, 26}, its text right-aligned 8 pixels in and 4 down;
+  - C, CE and Back at {6 / 60 / 114, 40, 50, 28}, and the memory box {192, 42, 40, 26};
+  - a grid of 6 × 4 keys, 38 × 28, from (6, 72), every 42 × 36.
+- **Keys.** Each is a 1-pixel outline with rounded corners: going down from the top row, the side lines are
+  inset 4, 3, 2, 1, 1 and 1 pixels, the same at the bottom.
+- **Key colors:**
+
+  | Keys | Outline | Label |
+  |---|---|---|
+  | Memory keys | magenta | magenta |
+  | Digits, +/- and the point | blue | blue |
+  | C, CE, Back | red | red |
+  | Operators | red | black |
+  | sqrt, %, 1/x | gray | black |
+
+**Checked against the screenshot.** Everything matches except the menu bar: 228 of 70,000 pixels differ there,
+and the pointer's area is left out. The lit Edit title matches. View and Help are one pixel to the right.
+Program Manager's titles, with the same rule (each title is its text width rounded to average characters plus
+one on each side, the text one character in), match ToastyTech's Program Manager exactly. Calculator's would
+match only if its bar started one pixel left, on the border. Unresolved.
+
+**Not measured:** how a key looks held down. The label moves one pixel down and right here.
+
+**Keys of the keyboard:**
+- digits, `.` and `,`, `+ - * / =`, Enter (=), Escape (C), Del (CE), Backspace (Back), `%`, `@` (sqrt), R (1/x),
+  F9 (+/-);
+- Ctrl+L / R / M / P for MC, MR, MS and M+;
+- Ctrl+C and Ctrl+V.
+
+A frame's keys are taken in the order typed (`nkx::ui::next_key`).
+
+Minimized, it is an icon on the desktop:
+- a double click restores it;
+- a click opens its system menu.
+
+Desktop icons belong in `wm::desktop` (`toolkit.md` §9), along with Program Manager's own.

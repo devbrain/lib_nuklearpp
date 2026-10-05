@@ -28,7 +28,8 @@ target_link_libraries(win311_res
 )
 neutrino_target_warnings(win311_res)
 
-# ui/: painting (look), the window manager (wm) and Program Manager (progman), on nkx and the sdlpp backend
+# ui/: painting (look), the window manager (wm), Program Manager (progman) and the applications (apps), on nkx and
+# the sdlpp backend
 add_library(win311_ui STATIC
     win311/look/theme.hh
     win311/look/theme.cc
@@ -44,8 +45,12 @@ add_library(win311_ui STATIC
     win311/ui/dialog_box.cc
     win311/ui/message_box.hh
     win311/ui/message_box.cc
+    win311/ui/shell_about.hh
+    win311/ui/shell_about.cc
     win311/wm/frame.hh
     win311/wm/frame.cc
+    win311/wm/window_look.hh
+    win311/wm/window_look.cc
     win311/wm/window.hh
     win311/wm/scrollbar.hh
     win311/wm/scrollbar.cc
@@ -53,6 +58,10 @@ add_library(win311_ui STATIC
     win311/progman/group_window.cc
     win311/progman/program_manager.hh
     win311/progman/program_manager.cc
+    win311/apps/calc_engine.hh
+    win311/apps/calc_engine.cc
+    win311/apps/calculator.hh
+    win311/apps/calculator.cc
 )
 target_link_libraries(win311_ui PUBLIC win311_res nuklearpp_sdlpp nuklearpp_ui)
 neutrino_target_warnings(win311_ui)
@@ -72,6 +81,7 @@ if (TARGET doctest::doctest)
         win311/test/main.cc
         win311/test/test_res.cc
         win311/test/test_wm.cc
+        win311/test/test_calc.cc
     )
     target_link_libraries(win311_tests PRIVATE win311_ui doctest::doctest)
     neutrino_target_warnings(win311_tests)

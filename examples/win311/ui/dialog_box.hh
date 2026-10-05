@@ -7,8 +7,9 @@
  * drawn by look::control_look, at their template rectangles, in Tab order (docs/design/win311_progman.md §12)
  *
  * The toolkit makes it modal (the windows under it get no input), focuses its first control, and gives it Enter and
- * Escape: Enter presses the focused button, else the default one; Escape is Cancel (IDCANCEL). The caption drags it
- * (with the halftone outline); its system menu has Move and Close.
+ * Escape: Enter presses the focused button, else the default one; Escape is Cancel (IDCANCEL). It runs the frame too
+ * (a framed window of kind dialog, painted by wm::window_look): the caption drags a halftone outline, the system
+ * menu has Move and Close, Alt+F4 closes.
  */
 
 #include "look/theme.hh"
@@ -80,10 +81,5 @@ namespace win311::ui {
             };
             std::vector<control_state> m_controls;
             int m_radio{-1};            ///< the checked radio button's ID in its group (one group so far)
-            // Dragging by the caption: the outline follows, the dialog moves on release
-            bool m_dragging{false};
-            struct nk_vec2 m_press{};
-            wm::ipoint m_drag_start;
-            wm::ipoint m_outline;
     };
 }

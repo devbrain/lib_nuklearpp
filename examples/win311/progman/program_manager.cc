@@ -106,30 +106,12 @@ namespace win311::progman {
         pm->m_system_menu = std::move(system_menu->front().children);
         pm->m_child_system_menu = std::move(child_system_menu->front().children);
         pm->m_menu_look = std::make_unique<look::menu_look>(t, pm->m_metrics.bar);
+        pm->m_window_look = std::make_unique<wm::window_look>(t, pm->m_metrics);
         pm->m_control_look = std::make_unique<look::control_look>(t);
 
         // The dialogs: SHELL.DLL's About box, Program Manager's Exit Windows (with USER.EXE's information icon)
-        if (auto shell = inst.module("SHELL.DLL")) {
-            if (auto about = shell->dialog(100)) {
-                pm->m_about.emplace(std::move(*about), "progman.about");
-                ui::dialog_box& a = *pm->m_about;
-                const auto shell_string = [&](std::uint16_t id, const char* fallback) {
-                    return shell->string(id).value_or(fallback);
-                };
-                a.set_caption("About Program Manager");
-                a.set_text(101, "Microsoft Windows Program Manager");
-                a.set_text(112, "Version 3.11");
-                a.set_text(108, "nkx playground");
-                a.set_text(109, "Neutrino");
-                a.set_text(102, shell_string(213, "386 Enhanced Mode"));
-                a.set_text(104, "14,320 KB Free");
-                a.set_text(113, shell_string(215, "System Resources:"));
-                a.set_text(105, "86% Free");
-                a.set_hidden(106, true);
-                a.set_hidden(107, true);
-                a.set_icon(111, &pm->m_app_icon);
-            }
-        }
+        pm->m_about = ui::shell_about(inst, "Program Manager", "Microsoft Windows Program Manager", &pm->m_app_icon,
+                                      "progman.about");
         // The system icons (OIC_*: 32513 stop, 32514 question, 32515 exclamation, 32516 information) are the display
         // driver's
         if (const auto driver = inst.display_driver()) {
@@ -360,6 +342,9 @@ namespace win311::progman {
     void program_manager::launch(int index, int item) {
         const group_window& g = m_groups[static_cast<std::size_t>(index)];
         const auto& it = g.items()[static_cast<std::size_t>(item)];
+        if (m_launcher && m_launcher(it.command)) {
+            return;
+        }
         m_pending = pending::none;
         show_message("Program Manager",
                      "\"" + it.title + "\" is not available in this playground (it runs no programs).\n\n" + it.command,
@@ -397,15 +382,10 @@ namespace win311::progman {
         }
         if (m_message) {
             if (const auto pressed = m_message->run(ui, *m_theme); pressed) {
-                if (*pressed == ui::id_yes) {
-                    const int index = group_by_number(m_pending_group);
-                    if (index >= 0 && m_pending == pending::delete_item) {
-                        m_groups[static_cast<std::size_t>(index)].remove_item(m_pending_item);
-                    } else if (index >= 0 && m_pending == pending::delete_group) {
-                        m_groups.erase(m_groups.begin() + index);
-                    }
+                // Yes: removed at the next update, before painting (this frame's drawing still uses the icons)
+                if (*pressed != ui::id_yes) {
+                    m_pending = pending::none;
                 }
-                m_pending = pending::none;
                 m_message.reset();
             }
         }
@@ -683,6 +663,16 @@ namespace win311::progman {
 
     void program_manager::update(nkx::ui::context& ui) {
         m_ui = &ui;
+        // A confirmed deletion (its textures go now, before anything is drawn with them)
+        if (m_pending != pending::none && !m_message) {
+            const int index = group_by_number(m_pending_group);
+            if (index >= 0 && m_pending == pending::delete_item) {
+                m_groups[static_cast<std::size_t>(index)].remove_item(m_pending_item);
+            } else if (index >= 0 && m_pending == pending::delete_group) {
+                m_groups.erase(m_groups.begin() + index);
+            }
+            m_pending = pending::none;
+        }
         layout_groups();
         handle_mouse(ui);
         layout_groups();
@@ -1008,7 +998,7 @@ namespace win311::progman {
         };
         const bool pressing_own = m_drag.what == wm::drag::kind::button && !m_drag_is_child && m_drag.inside;
         wm::paint_frame(c, t, l, m_style, m_metrics,
-                        {.title = title, .active = true, .maximized = m_place.state == wm::show::maximized,
+                        {.title = title, .active = m_active, .maximized = m_place.state == wm::show::maximized,
                          .pressed = open(box_title(-1)) ? wm::part::sysmenu : pressing_own ? m_drag.grip : wm::part::none});
 
         // Menu titles (a maximized group puts its system menu box first and its restore button last)

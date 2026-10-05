@@ -7,8 +7,6 @@
 
 #include "look/paint.hh"
 
-#include <nuklearpp/input.hh>
-
 #include <cmath>
 
 namespace win311::ui {
@@ -109,7 +107,6 @@ namespace win311::ui {
         const int outer_w = m_client_w + 10;
         const int outer_h = m_client_h + 29;
         m_at = {(look::screen_width - outer_w) / 2, (look::screen_height - outer_h) / 2};
-        m_dragging = false;
         m_open = true;
     }
 
@@ -119,58 +116,23 @@ namespace win311::ui {
         }
         using res::sys_color;
         nk_context* ctx = ui.native();
-        const wm::dialog_layout l = wm::layout_dialog(wm::dialog_client_at(m_at.x, m_at.y, m_client_w, m_client_h));
-        const std::string sys_title = m_name + ".system";
+        const wm::dialog_layout opened = wm::layout_dialog(wm::dialog_client_at(m_at.x, m_at.y, m_client_w, m_client_h));
         std::optional<std::uint16_t> result;
         bool open = true;
-        const nkx::ui::modal_options options{.size = nk_vec2(static_cast<float>(l.outer.w), static_cast<float>(l.outer.h)),
-                                             .title = {},
-                                             .closable = false,
-                                             .movable = false,
-                                             .chrome = false,
-                                             .position = nk_vec2(static_cast<float>(l.outer.x),
-                                                                 static_cast<float>(l.outer.y))};
+        // The toolkit runs the frame: wm::window_look paints it, the caption drags an outline, the system menu has
+        // Move and Close, Alt+F4 closes
+        const nkx::ui::modal_options options{.size = nk_vec2(static_cast<float>(opened.outer.w),
+                                                             static_cast<float>(opened.outer.h)),
+                                             .title = m_caption,
+                                             .closable = true,
+                                             .movable = true,
+                                             .system_box = true,
+                                             .move = nkx::ui::move_mode::outline,
+                                             .position = nk_vec2(static_cast<float>(opened.outer.x),
+                                                                 static_cast<float>(opened.outer.y))};
         nkx_ui_dialog(ui, open, m_name, options) {
             const nkx::canvas c(ui.ref());
-            wm::paint_dialog_frame(c, t, l, m_caption, true, nkx::ui::is_menu_lit(ui, sys_title));
-
-            // The caption drags it: an outline follows, the dialog moves on release
-            const auto in = nkx::input(ui);
-            const struct nk_vec2 mouse = in.mouse_position();
-            if (in.pressed(nkx::mouse_button::left) && l.title.contains(mouse)) {
-                m_dragging = true;
-                m_press = mouse;
-                m_drag_start = m_at;
-                m_outline = m_at;
-            }
-            if (m_dragging) {
-                if (in.down(nkx::mouse_button::left)) {
-                    m_outline = {m_drag_start.x + static_cast<int>(mouse.x - m_press.x),
-                                 m_drag_start.y + static_cast<int>(mouse.y - m_press.y)};
-                } else {
-                    m_at = m_outline;
-                    m_dragging = false;
-                }
-            }
-
-            // The system menu: Move (by keyboard, later) and Close
-            nkx_ui_menu_at(ui, sys_title, l.sysmenu.nk(),
-                           {.group = {},
-                            .below = nk_vec2(static_cast<float>(l.sysmenu.x), static_cast<float>(l.caption.bottom() + 1)),
-                            .above_y = static_cast<float>(l.sysmenu.y),
-                            .opens_on_press = true,
-                            .system_box = true}) {
-                (void)nkx::ui::menu_item(ui, "&Move", {.grayed = true, .checked = false, .radio = false});
-                nkx::ui::menu_separator(ui);
-                if (nkx::ui::menu_item(ui, "&Close\tAlt+F4")) {
-                    result = id_cancel;
-                }
-            }
-            if (nkx::ui::menu_double_clicked(ui, sys_title) || nkx::ui::shortcut(ui, "Alt+F4")) {
-                result = id_cancel;
-            }
-
-            // The controls, at their template rectangles (window coordinates: the client area is 5, 24 in)
+            // The controls, at their template rectangles (relative to the client area)
             // A template without a font is in the system font (message boxes); else Helv 8 (bold)
             const nkx::sdlpp::font& font = m_template.font_name.empty() ? t.system_font() : t.dialog_font();
             nkx_font_scope(ui, font.native()) {
@@ -180,7 +142,8 @@ namespace win311::ui {
                         default_id = ctl.id;
                     }
                 }
-                nk_layout_space_begin(ctx, NK_STATIC, static_cast<float>(l.outer.h),
+                // The window's content starts at the client area
+                nk_layout_space_begin(ctx, NK_STATIC, static_cast<float>(m_client_h),
                                       static_cast<int>(m_template.controls.size()));
                 for (std::size_t index = 0; index < m_template.controls.size(); ++index) {
                     const res::dialog_control& ctl = m_template.controls[index];
@@ -188,8 +151,7 @@ namespace win311::ui {
                     if ((ctl.style & ws_visible) == 0 || ctl.x < 0 || ctl.y < 0 || state.hidden) {
                         continue;
                     }
-                    const irect r = to_pixels(ctl.x, ctl.y, ctl.width, ctl.height).moved(l.client.x - l.outer.x,
-                                                                                        l.client.y - l.outer.y);
+                    const irect r = to_pixels(ctl.x, ctl.y, ctl.width, ctl.height);
                     nk_layout_space_push(ctx, r.nk());
                     const bool disabled = (ctl.style & ws_disabled) != 0;
                     std::string& text = state.text;
@@ -261,11 +223,6 @@ namespace win311::ui {
                 if (!result && nkx::ui::dialog_escape(ui)) {
                     result = id_cancel;
                 }
-            }
-
-            if (m_dragging && (m_outline.x != m_drag_start.x || m_outline.y != m_drag_start.y)) {
-                const auto clip = c.clip(nk_rect(0, 0, look::screen_width, look::screen_height));
-                look::halftone_frame(c, t, {m_outline.x, m_outline.y, l.outer.w, l.outer.h}, 4);
             }
         }
         if (!open) {

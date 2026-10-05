@@ -6,6 +6,7 @@
  * 640x480, shown at twice its size.
  */
 
+#include "apps/calculator.hh"
 #include "example_app.hh"
 #include "look/cursors.hh"
 #include "look/theme.hh"
@@ -14,6 +15,7 @@
 
 #include <sdlpp/app/entry_point.hh>
 
+#include <cctype>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -28,7 +30,8 @@ class win311_app : public examples::app {
                    .background = {0, 0, 0, 1},
                    .scale = 2.0f,
                    .anti_aliasing = false,
-                   .snap_to_pixels = true}) {
+                   .snap_to_pixels = true,
+                   .escape_quits = false}) { // Windows doesn't quit on Escape: applications get it
         }
 
     protected:
@@ -66,6 +69,24 @@ class win311_app : public examples::app {
             m_progman = std::move(*pm);
             nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
             nkx::ui::set_control_painter(toolkit(), &m_progman->control_painter());
+            nkx::ui::set_window_painter(toolkit(), &m_progman->window_painter());
+            if (auto calc = win311::apps::calculator::create(*m_installation, *m_theme, ui.renderer())) {
+                m_calc = std::move(*calc);
+            } else {
+                SDL_Log("%s", calc.error().c_str());
+            }
+            // The programs the playground has
+            m_progman->set_launcher([this](const std::string& command) {
+                std::string file = command.substr(command.find_last_of("\\:") + 1);
+                for (char& ch : file) {
+                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                }
+                if (file == "CALC.EXE" && m_calc) {
+                    m_calc_requested = true;
+                    return true;
+                }
+                return false;
+            });
             auto cursors = win311::look::cursors::load(*m_installation, 2);
             if (cursors) {
                 m_cursors = std::move(*cursors);
@@ -84,6 +105,15 @@ class win311_app : public examples::app {
                 return;
             }
             m_progman->update(toolkit());
+            const int calc_slot = m_progman->window_rect().empty() ? 1 : 0; // after Program Manager's icon
+            if (m_calc) {
+                if (m_calc_requested) {
+                    m_calc_requested = false;
+                    m_calc->open(toolkit());
+                }
+                m_calc->desktop_mouse(toolkit(), calc_slot);
+                m_progman->set_active(!m_calc->is_open() || !nkx::ui::is_active(toolkit(), "Calculator"));
+            }
             if (m_cursors) {
                 m_cursors->show(m_progman->cursor_at(nkx::input(ctx).mouse_position()));
             }
@@ -92,12 +122,19 @@ class win311_app : public examples::app {
                 win311::look::fill(nkx::canvas(ctx), {0, 0, win311::look::screen_width, win311::look::screen_height},
                                    m_theme->color(win311::res::sys_color::background));
                 m_progman->paint_desktop(ctx);
+                if (m_calc) {
+                    m_calc->paint_desktop(ctx, calc_slot);
+                }
             }
             if (const win311::look::irect r = m_progman->window_rect(); !r.empty()) {
                 nkx::set_window_bounds(ctx, "Program Manager", r.nk());
                 nkx_window(ctx, "Program Manager", r.nk(), window_flags::no_scrollbar) {
                     m_progman->paint(ctx);
                 }
+            }
+            // The applications: toolkit framed windows
+            if (m_calc) {
+                m_calc->build(toolkit());
             }
             // The menus: the toolkit draws them above every window, with Windows 3.1's painter
             m_progman->declare_menus(toolkit());
@@ -110,7 +147,9 @@ class win311_app : public examples::app {
         void teardown() noexcept override {
             nkx::ui::set_menu_painter(toolkit(), nullptr);
             nkx::ui::set_control_painter(toolkit(), nullptr);
+            nkx::ui::set_window_painter(toolkit(), nullptr);
             m_cursors.reset();
+            m_calc.reset();
             m_progman.reset();
             if (m_theme) {
                 m_theme->release();
@@ -121,6 +160,8 @@ class win311_app : public examples::app {
         std::optional<win311::res::installation> m_installation;
         std::unique_ptr<win311::look::theme> m_theme;
         std::unique_ptr<win311::progman::program_manager> m_progman;
+        std::unique_ptr<win311::apps::calculator> m_calc;
+        bool m_calc_requested{false};
         std::optional<win311::look::cursors> m_cursors;
         std::string m_error;
 };

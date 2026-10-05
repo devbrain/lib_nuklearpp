@@ -1,0 +1,35 @@
+#pragma once
+
+/**
+ * @file window_look.hh
+ * @brief Windows 3.1's frames for the toolkit's framed windows: top-level windows (wm::paint_frame) and dialogs
+ * (wm::paint_dialog_frame), with their VGA metrics, and the halftone outline of a move or size
+ */
+
+#include "wm/frame.hh"
+
+#include <nuklearpp/ui/window.hh>
+
+namespace win311::wm {
+    class window_look final : public nkx::ui::window_painter {
+        public:
+            window_look(const look::theme& t, const metrics& m)
+                : m_theme(&t),
+                  m_metrics(m) {
+            }
+
+            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+                                                         const nkx::ui::resolved_theme& t) const override;
+            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+                       const nkx::ui::resolved_theme& t) const override;
+            void outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const override;
+
+            /// The frame style and metrics a view has (a fixed frame is one pixel)
+            [[nodiscard]] frame_style style_of(const nkx::ui::window_view& v) const;
+            [[nodiscard]] metrics metrics_of(const nkx::ui::window_view& v) const;
+
+        private:
+            const look::theme* m_theme;
+            metrics m_metrics;
+    };
+}
