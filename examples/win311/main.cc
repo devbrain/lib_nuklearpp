@@ -97,6 +97,14 @@ class win311_app : public examples::app {
                     m_progman->paint(ctx);
                 }
             }
+            // An open menu is a window of its own above the others: it may reach past Program Manager's
+            if (const win311::look::irect r = m_progman->popup_rect(); !r.empty()) {
+                nkx::set_window_bounds(ctx, "##menu", r.nk());
+                nkx_window(ctx, "##menu", r.nk(), window_flags::no_scrollbar) {
+                    m_progman->paint_popup(ctx);
+                }
+                nkx::focus_window(ctx, "##menu");
+            }
         }
 
         void teardown() noexcept override {

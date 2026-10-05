@@ -4,7 +4,7 @@ A faithful recreation of Windows 3.11's Program Manager, written with nkx only, 
 Windows 3.11 engine (`engines.md`): its painting is worked out here, then moved into the engine. Whatever nkx
 lacks gets a short design note and goes into nkx (with tests) before the playground uses it.
 
-Status: approved; phases 0 and 1 done.
+Status: approved; phases 0 and 1 done; phase 2 (§11) working in the playground, where it lives still to be decided.
 
 ## 1. Scope
 
@@ -167,3 +167,100 @@ thumb as the arrows' button without the arrow: its bottom-left pixel stays highl
 starts 2 pixels in), and it overlaps the arrows' black edges (offsets 16 to length - 33). Our thumb was a pixel
 off in both; fixed, and now matches the crop. In the same series a disabled bar's track is white; ours isn't
 checked (Program Manager's bars are only shown when there is something to scroll).
+
+## 11. Phase 2: menus (design)
+
+### References
+
+- **VGA:** ToastyTech's `win31windowing.png` (640x480, a minimized Notepad's system menu: grayed items, a
+  separator, shortcuts, the highlight). Measurements below are from it.
+- **Structure only:** a Commons crop (German, a large-font driver) of a group window's system menu: Close grayed
+  in groups, "Next Ctrl+F6", and a grayed item under the highlight drawn halftoned.
+
+### What a Windows 3.1 popup menu looks like (VGA)
+
+- A 1-pixel black (WindowFrame) border around Menu-colored items. The highlight fills an item's full inner
+  width in Hilight, with HilightText text.
+- **Item height** 18, the menu bar's (without its line); text placed as on the menu bar.
+- **Separator** 7 high, a 1-pixel black line across the inner width at its 4th row.
+- **Horizontally:** the label at 15 from the border's inner edge (the check mark's 14 + 1); the shortcut text
+  (after the tab) **left-aligned** in a column at label + widest label + 8 (the average character width); then a
+  14 margin (the check mark's width). Popup width = 2 + 15 + widest label + 8 + widest shortcut + 14: 167 for
+  Notepad's system menu, as in the screenshot.
+- **Check marks:** OBM_CHECK (14x14) in the left margin.
+- **Grayed:** GrayText; grayed and highlighted: halftoned HilightText (USER's GrayString).
+- **Shadow?** The screenshot shows a 1-pixel light gray column right of the menu, starting 1 pixel down (over the
+  desktop below, a bottom one can't be seen). Open: I'll look for a second reference before painting it.
+- **Placement:** a menu bar's menu opens under its title, left-aligned with it; a system menu opens under the
+  box, or above a minimized icon; menus move left or up to stay on the screen.
+
+### Menus and their items
+
+- Program Manager's menu from PROGMAN.EXE. System menus from USER.EXE: the top-level one (Restore, Move, Size,
+  Minimize, Maximize, Close Alt+F4, Switch To... Ctrl+Esc) and the MDI child's (... Close Ctrl+F4, Next Ctrl+F6).
+- Enabled by state as Windows does: Restore only when minimized or maximized, Size and Maximize grayed when
+  minimized, and so on. Groups' Close is grayed (the reference shows it: groups aren't closed, they're minimized).
+- The Window menu gets the groups appended at run time (`&1 Main`, ..., the active one checked), as MDI does.
+- Options' items are check marks (Auto Arrange, Minimize on Use, Save Settings on Exit).
+
+### Behavior (mouse)
+
+- Pressing a title (or a system menu box) opens its menu and tracks the mouse. Dragging along the bar switches
+  menus; releasing over an item chooses it; releasing over the title keeps the menu open.
+- When it stays open, a click on an item chooses it, on another title switches, elsewhere closes it (the click
+  goes nowhere else).
+- Grayed items highlight but don't choose. A double click on a system menu box is Close (Program Manager: Exit
+  Windows, in phase 3).
+
+### Commands in phase 2
+
+- Minimize, Maximize, Restore, Next; Cascade, Tile, Arrange Icons; choosing a group in the Window menu.
+- Options' check marks toggle (their behavior is phase 4).
+- Move and Size from the menu need the keyboard (phase 5); File's and Help's items open dialogs (phase 3).
+  Until then they do nothing.
+
+### Where it lives: playground or nkx::menu
+
+**(A, recommended) The playground owns menus**, as it owns the window manager:
+- wm/menu has the model (from res::ne_module::menu), the layout above and the tracking state machine;
+- look/ paints them;
+- an open menu is its own Nuklear window, focused every frame so it stays on top, at the menu's bounds.
+
+This is the code the engine takes.
+
+**(B) Extend nkx::menu.** Three things stand against it:
+- Nuklear's menus are popups, drawn in their parent's command buffer and clipped to the parent window. A group's
+  system menu near Program Manager's bottom edge would be cut off. Nothing outside Nuklear's sources fixes this
+  (and we don't patch them).
+- Nuklear opens menus by click only, without press-drag-release or switching along the bar.
+- Its style can't draw this look (tab columns, halftoned text).
+
+B would end up as A wrapped in nkx::menu's name.
+
+### Implemented (in the playground, pending the decision above)
+
+`wm/menu` (layout, painting, tracking) and Program Manager's menus: the menu bar, Program Manager's and the
+groups' system menus (a maximized group's in the menu bar), icons' system menus on a click, the Window menu's
+group list.
+
+The open popup is a Nuklear window of its own, focused every frame. An open system menu inverts its box: the
+display driver's bitmap with its 16-color palette indexes inverted (theme::inverted).
+
+**Checked against the VGA screenshot.** The minimized Program Manager's system menu matches it pixel for pixel
+(the shapes of the highlight row's text too; that scheme's HilightText is white, ours black). The only other
+differences are where the screenshot's mouse pointer is.
+
+Unit tests cover the layout (its numbers) and the tracking.
+
+**Also fixed on the way.**
+- nkx::input_view::pressed / released see a press and release within one frame (a touchpad tap), which
+  Nuklear's own checks miss.
+- The group windows scroll with the mouse wheel: 3 lines a notch, Shift or a sideways wheel for the horizontal
+  bar. Windows 3.1 had no wheel.
+- examples::app's scripts gained `tap X Y` and `wheel DX DY`.
+
+**Backported to nkx either way** (from §5's table):
+- *Mnemonics*: a `&`-parsing text helper. look::text already does it; nkx gets the parsing, the underline and a
+  test, for every nkx app's buttons and menus.
+- *Menu item options* (check mark, grayed, shortcut text) for ordinary nkx menus: useful, but the playground
+  wouldn't use them. Later, unless wanted now.

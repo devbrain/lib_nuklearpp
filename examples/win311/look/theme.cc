@@ -23,6 +23,30 @@ namespace win311::look {
             32739, 32738, 32760, 32759, 32766, // OBM_MNARROW, OBM_COMBO, OBM_CHECK, OBM_CHECKBOXES, OBM_SIZE
         };
 
+        /// The 16 colors of Windows' VGA palette, in palette order
+        constexpr std::array<std::array<std::uint8_t, 3>, 16> vga_palette{{
+            {0, 0, 0}, {128, 0, 0}, {0, 128, 0}, {128, 128, 0}, {0, 0, 128}, {128, 0, 128}, {0, 128, 128},
+            {192, 192, 192}, {128, 128, 128}, {255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {0, 0, 255}, {255, 0, 255},
+            {0, 255, 255}, {255, 255, 255},
+        }};
+
+        [[nodiscard]] std::size_t nearest_vga(const std::uint8_t* p) {
+            std::size_t best = 0;
+            int best_d = 1 << 30;
+            for (std::size_t i = 0; i < vga_palette.size(); ++i) {
+                int d = 0;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const int e = static_cast<int>(p[k]) - static_cast<int>(vga_palette[i][k]);
+                    d += e * e;
+                }
+                if (d < best_d) {
+                    best_d = d;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
         nkx::expected<std::unique_ptr<nkx::sdlpp::font>, std::string> load_font(const res::installation& inst,
                                                                                nkx::sdlpp::context& ui,
                                                                                std::string_view face, int points) {
@@ -42,6 +66,17 @@ namespace win311::look {
                                                                const res::rgba_image& image) {
         return nkx::sdlpp::texture::from_pixels(renderer, image.width, image.height, image.pixels,
                                                 {.scaling = nkx::sdlpp::scale_mode::nearest});
+    }
+
+    res::rgba_image vga_inverted(const res::rgba_image& image) {
+        res::rgba_image out = image;
+        for (std::size_t i = 0; i + 3 < out.pixels.size(); i += 4) {
+            const auto& c = vga_palette[15 - nearest_vga(&out.pixels[i])];
+            out.pixels[i] = c[0];
+            out.pixels[i + 1] = c[1];
+            out.pixels[i + 2] = c[2];
+        }
+        return out;
     }
 
     nkx::expected<std::unique_ptr<theme>, std::string> theme::load(const res::installation& inst,
@@ -67,6 +102,24 @@ namespace win311::look {
                 return nkx::make_unexpected(texture.error());
             }
             t->m_bitmaps[i] = std::move(*texture);
+            auto inverted = to_texture(ui.renderer(), vga_inverted(*picture));
+            if (!inverted) {
+                return nkx::make_unexpected(inverted.error());
+            }
+            t->m_inverted[i] = std::move(*inverted);
+            if (static_cast<obm>(i) == obm::check) {
+                res::rgba_image mask = *picture;
+                for (std::size_t p = 0; p + 3 < mask.pixels.size(); p += 4) {
+                    const bool ink = mask.pixels[p] < 128;
+                    mask.pixels[p] = mask.pixels[p + 1] = mask.pixels[p + 2] = 255;
+                    mask.pixels[p + 3] = ink ? 255 : 0;
+                }
+                auto m = to_texture(ui.renderer(), mask);
+                if (!m) {
+                    return nkx::make_unexpected(m.error());
+                }
+                t->m_check_mask = std::move(*m);
+            }
         }
 
         auto system = load_font(inst, ui, "System", 10);
@@ -80,11 +133,12 @@ namespace win311::look {
         }
         t->m_icon_font = std::move(*icon);
 
-        // A 1-pixel checkerboard over the whole screen: black where (x + y) is even, clear elsewhere
+        // A 1-pixel checkerboard over the whole screen: white where (x + y) is even, clear elsewhere
         std::vector<std::uint8_t> dots(static_cast<std::size_t>(screen_width * screen_height) * 4u, 0);
         for (int y = 0; y < screen_height; ++y) {
             for (int x = (y % 2); x < screen_width; x += 2) {
-                dots[(static_cast<std::size_t>(y * screen_width + x)) * 4u + 3] = 255;
+                const std::size_t at = static_cast<std::size_t>(y * screen_width + x) * 4u;
+                dots[at] = dots[at + 1] = dots[at + 2] = dots[at + 3] = 255;
             }
         }
         auto halftone = nkx::sdlpp::texture::from_pixels(ui.renderer(), screen_width, screen_height, dots,
@@ -114,6 +168,10 @@ namespace win311::look {
         for (auto& b : m_bitmaps) {
             b = nkx::sdlpp::texture{};
         }
+        for (auto& b : m_inverted) {
+            b = nkx::sdlpp::texture{};
+        }
+        m_check_mask = nkx::sdlpp::texture{};
         m_halftone = nkx::sdlpp::texture{};
         m_system_font.reset();
         m_icon_font.reset();

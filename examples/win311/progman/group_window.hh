@@ -35,6 +35,9 @@ namespace win311::progman {
             [[nodiscard]] wm::placement& place() noexcept { return m_place; }
             [[nodiscard]] const wm::placement& place() const noexcept { return m_place; }
             [[nodiscard]] const std::vector<item>& items() const noexcept { return m_items; }
+            /// The group's number in the Window menu (MDI numbers windows in the order they were created, from 1)
+            [[nodiscard]] int number() const noexcept { return m_number; }
+            void set_number(int n) noexcept { m_number = n; }
             [[nodiscard]] int selected() const noexcept { return m_selected; }
             void select(int index) noexcept { m_selected = index; }
 
@@ -68,6 +71,7 @@ namespace win311::progman {
             wm::placement m_place;
             std::vector<item> m_items;
             int m_selected{-1};
+            int m_number{0};
             wm::scrollbar m_vertical{wm::scrollbar::orientation::vertical};
             wm::scrollbar m_horizontal{wm::scrollbar::orientation::horizontal};
             irect m_view;        ///< where the items show (the client area less the scroll bars), screen coordinates

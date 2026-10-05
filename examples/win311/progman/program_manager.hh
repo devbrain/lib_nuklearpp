@@ -8,6 +8,7 @@
 
 #include "look/cursors.hh"
 #include "progman/group_window.hh"
+#include "wm/menu.hh"
 #include "res/installation.hh"
 #include "res/ne_module.hh"
 
@@ -35,6 +36,12 @@ namespace win311::progman {
             /// Paints what Program Manager puts on the desktop: its icon when minimized
             void paint_desktop(nkx::context_ref ctx) const;
 
+            /// The open menu's popup on the screen (its Nuklear window, above every other), or empty
+            [[nodiscard]] irect popup_rect() const;
+
+            /// Paints the open menu's popup (inside nkx_window at popup_rect())
+            void paint_popup(nkx::context_ref ctx) const;
+
             /// The cursor for the mouse at `mouse`: a sizing arrow over a sizing border or while sizing, else the arrow
             [[nodiscard]] look::cursor_shape cursor_at(struct nk_vec2 mouse) const;
 
@@ -43,7 +50,28 @@ namespace win311::progman {
             void tile();
             void arrange_icons();
 
+            /// Carries out a menu command: a system command (SC_*) for `owner` (-1: Program Manager, else a group's
+            /// index), or one of Program Manager's menu items
+            void command(std::uint16_t id, int owner);
+
         private:
+            /// Which titles an open menu switches between while the mouse is held: Program Manager's (its system
+            /// menu box, a maximized group's box, the menu bar), a group window's system menu box, or an icon
+            enum class menu_session : std::uint8_t { window, child, icon };
+
+            /// The titles of `session` for `owner`, their items enabled and checked for the current state
+            [[nodiscard]] std::vector<wm::menu_title> menu_titles(menu_session session, int owner) const;
+            /// Opens the menu of `session`'s title owned by `owner` (`bar_index`: a menu bar title, -1: a system
+            /// menu); `held`: the button is down (a press), else it stays open (a click on an icon)
+            void open_menu(menu_session session, int owner, int bar_index, bool held, struct nk_vec2 mouse);
+            /// The menu bar titles' rectangles
+            [[nodiscard]] std::vector<irect> bar_titles() const;
+            [[nodiscard]] std::vector<res::menu_item> system_menu(int owner) const;
+            [[nodiscard]] std::vector<res::menu_item> bar_menu(std::size_t index) const;
+            [[nodiscard]] irect desktop_icon() const;
+            /// The group with Window menu number `number`, or -1
+            [[nodiscard]] int group_by_number(int number) const;
+            void next_child();
             [[nodiscard]] wm::frame_layout layout() const;
             [[nodiscard]] irect client() const;
             [[nodiscard]] irect outer() const;
@@ -72,6 +100,17 @@ namespace win311::progman {
                                           .mdi_child = true};
             wm::placement m_place;              ///< on the screen
             std::vector<res::menu_item> m_menu;
+            std::vector<res::menu_item> m_system_menu;       ///< USER.EXE's #1: top-level windows
+            std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
+            wm::menu_metrics m_menu_metrics;
+            wm::menu_tracker m_menus;
+            menu_session m_session{menu_session::window};
+            int m_session_owner{-1};
+            std::vector<wm::menu_title> m_titles;   ///< the open session's, this frame
+            bool m_auto_arrange{false};
+            bool m_minimize_on_use{false};
+            bool m_save_settings{true};
+            bool m_desktop_icon_pressed{false};     ///< a press on Program Manager's icon, waiting for its release
             std::vector<group_window> m_groups; ///< back to front; the last one is active
             nkx::sdlpp::texture m_group_icon;
             nkx::sdlpp::texture m_app_icon;

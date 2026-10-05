@@ -49,6 +49,14 @@ namespace win311::look {
             [[nodiscard]] const nkx::sdlpp::texture& bitmap(obm which) const noexcept {
                 return m_bitmaps[static_cast<std::size_t>(which)];
             }
+            /// A bitmap as Windows' InvertRect leaves it on a 16-color display (each color's palette index i becomes
+            /// 15 - i: black and white swap, so do silver and gray), e.g. an open system menu box
+            [[nodiscard]] const nkx::sdlpp::texture& inverted(obm which) const noexcept {
+                return m_inverted[static_cast<std::size_t>(which)];
+            }
+            /// OBM_CHECK as a mask (white where the check is): drawn tinted with the text color, as Windows draws a
+            /// monochrome bitmap
+            [[nodiscard]] const nkx::sdlpp::texture& check_mask() const noexcept { return m_check_mask; }
 
             /// The system font (captions, menus) and the icon-title font
             [[nodiscard]] const nkx::sdlpp::font& system_font() const noexcept { return *m_system_font; }
@@ -57,8 +65,8 @@ namespace win311::look {
             /// The width of `text` in `font`, in pixels
             [[nodiscard]] static float text_width(const nkx::sdlpp::font& font, std::string_view text);
 
-            /// The halftone (a 1-pixel checkerboard) for the screen rectangle `r`: drawing it there lines its dots up
-            /// with the screen's, as Windows' pattern brush does
+            /// The halftone (a 1-pixel checkerboard of white dots, to be tinted) for the screen rectangle `r`: drawing
+            /// it there lines its dots up with the screen's, as Windows' pattern brush does
             [[nodiscard]] struct nk_image halftone(struct nk_rect r) const;
 
             /// Releases the textures and fonts (before the context goes)
@@ -67,10 +75,15 @@ namespace win311::look {
         private:
             res::system_settings m_settings;
             std::array<nkx::sdlpp::texture, static_cast<std::size_t>(obm::count_)> m_bitmaps;
+            std::array<nkx::sdlpp::texture, static_cast<std::size_t>(obm::count_)> m_inverted;
+            nkx::sdlpp::texture m_check_mask;
             std::unique_ptr<nkx::sdlpp::font> m_system_font;
             std::unique_ptr<nkx::sdlpp::font> m_icon_font;
             nkx::sdlpp::texture m_halftone;
     };
+
+    /// `image` with each pixel's color inverted as on a 16-color display (see theme::inverted)
+    [[nodiscard]] res::rgba_image vga_inverted(const res::rgba_image& image);
 
     /// An RGBA picture as a texture, scaled with nearest pixels
     [[nodiscard]] nkx::expected<nkx::sdlpp::texture, std::string> to_texture(::sdlpp::renderer& renderer,

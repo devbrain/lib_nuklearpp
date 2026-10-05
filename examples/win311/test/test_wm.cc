@@ -4,6 +4,7 @@
  * 512x336, BorderWidth=3)
  */
 
+#include "wm/menu.hh"
 #include "wm/scrollbar.hh"
 #include "wm/window.hh"
 
@@ -17,6 +18,32 @@ namespace {
     const irect outer{64, 48, 512, 336};
 
     struct nk_vec2 at(int x, int y) { return nk_vec2(static_cast<float>(x), static_cast<float>(y)); }
+
+    win311::res::menu_item item(std::string text, std::uint16_t id, bool grayed = false) {
+        win311::res::menu_item i;
+        i.text = std::move(text);
+        i.id = id;
+        i.grayed = grayed;
+        return i;
+    }
+
+    win311::res::menu_item separator() {
+        win311::res::menu_item i;
+        i.separator = true;
+        return i;
+    }
+
+    /// USER.EXE's system menu for a minimized window, and the system font's widths of its longest texts
+    std::vector<win311::res::menu_item> system_menu() {
+        return {item("&Restore", 1), item("&Move", 2), item("&Size", 3, true), item("Mi&nimize", 4, true),
+                item("Ma&ximize", 5), separator(), item("&Close\tAlt+F4", 6), separator(),
+                item("S&witch To...\tCtrl+Esc", 7)};
+    }
+
+    const menu_metrics vga_menu{.text_width = [](std::string_view s) {
+                                    return s == "S&witch To..." ? 74 : s == "Ctrl+Esc" ? 54 : s == "Alt+F4" ? 40 : 50;
+                                },
+                                .average_char = 8, .check = 14, .item_height = 18, .separator_height = 7};
 }
 
 TEST_SUITE("win311 wm") {
@@ -99,5 +126,59 @@ TEST_SUITE("win311 wm") {
         CHECK_FALSE(bar.update(r, at(8, 200), false, true));
         CHECK(bar.update(r, at(8, 200), false, false));
         CHECK(bar.position() == 10);
+    }
+
+    TEST_CASE("a popup's layout: as Windows 3.1's system menu of a minimized Notepad at VGA") {
+        const popup_layout l = layout_popup(system_menu(), vga_menu, 97, 266);
+        CHECK(l.outer == irect{97, 266, 167, 142});
+        CHECK(l.items[0] == irect{98, 267, 165, 18});
+        CHECK(l.items[5] == irect{98, 357, 165, 7}); // the separator: its line at 360
+        CHECK(l.items[6] == irect{98, 364, 165, 18});
+        CHECK(l.label_x == 113);
+        CHECK(l.shortcut_x == 195);
+        // Kept on the screen: moved left, and above when it doesn't fit below
+        CHECK(place_popup({167, 142}, {600, 100}, 80, {640, 480}).x == 473);
+        CHECK(place_popup({167, 142}, {10, 400}, 380, {640, 480}).y == 238);
+    }
+
+    TEST_CASE("menu tracking: press, drag along the titles, release on an item; clicks keep it open") {
+        std::vector<menu_title> titles(2);
+        titles[0] = {.hot = {0, 0, 40, 18}, .items = system_menu(), .below = {0, 19}, .above_y = 0, .owner = 7,
+                     .system = false};
+        titles[1] = {.hot = {40, 0, 40, 18}, .items = system_menu(), .below = {40, 19}, .above_y = 0, .owner = 8,
+                     .system = false};
+        const ipoint screen{640, 480};
+        menu_tracker t;
+        t.open(0);
+        (void)t.update(titles, vga_menu, screen, at(10, 5), false, true);
+        CHECK(t.layout().outer.x == 0);
+        (void)t.update(titles, vga_menu, screen, at(50, 5), false, true); // dragged onto the next title
+        CHECK(t.open_title() == 1);
+        CHECK(t.layout().outer.x == 40);
+        (void)t.update(titles, vga_menu, screen, at(60, 20 + 18 + 5), false, true); // over Move
+        CHECK(t.highlighted() == 1);
+        auto r = t.update(titles, vga_menu, screen, at(60, 20 + 18 + 5), false, false);
+        CHECK(r.command == 2);
+        CHECK(r.owner == 8);
+        CHECK_FALSE(t.active());
+
+        // Released on its title: it stays open; a click elsewhere closes it, choosing nothing
+        t.open(0);
+        r = t.update(titles, vga_menu, screen, at(10, 5), false, false);
+        CHECK(t.active());
+        r = t.update(titles, vga_menu, screen, at(300, 300), true, true);
+        CHECK_FALSE(t.active());
+        CHECK(r.command == 0);
+
+        // A grayed item highlights but isn't chosen; a click on the open title closes it
+        t.open(0);
+        (void)t.update(titles, vga_menu, screen, at(10, 20 + 2 * 18 + 5), false, true); // over Size
+        CHECK(t.highlighted() == 2);
+        r = t.update(titles, vga_menu, screen, at(10, 20 + 2 * 18 + 5), false, false);
+        CHECK(r.command == 0);
+        CHECK_FALSE(t.active());
+        t.open(0, false);
+        (void)t.update(titles, vga_menu, screen, at(10, 5), true, true);
+        CHECK_FALSE(t.active());
     }
 }

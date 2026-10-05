@@ -64,8 +64,15 @@ namespace win311::look {
     /// A bitmap of the display driver at (x, y), at its size
     void bitmap(const nkx::canvas& c, const theme& t, obm which, int x, int y);
 
-    /// The part `source` of a bitmap at (x, y)
-    void bitmap_part(const nkx::canvas& c, const theme& t, obm which, irect source, int x, int y);
+    /// The part `source` of a bitmap at (x, y); `inverted` draws it as InvertRect leaves it (theme::inverted)
+    void bitmap_part(const nkx::canvas& c, const theme& t, obm which, irect source, int x, int y,
+                     bool inverted = false);
+
+    /// The check mark (OBM_CHECK) at (x, y) in `color`
+    void check_mark(const nkx::canvas& c, const theme& t, int x, int y, struct nk_color color);
+
+    /// Screen-aligned halftone dots in `color` over `r` (every other pixel): Windows' 50% gray brush
+    void halftone(const nkx::canvas& c, const theme& t, irect r, struct nk_color color);
 
     /// One line of text with its top-left at (x, y); a `&` marks the next letter as a mnemonic (underlined), `&&`
     /// is a literal `&`

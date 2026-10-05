@@ -84,7 +84,7 @@ namespace win311::wm {
         look::fill(c, l.caption, t.color(p.active ? sys_color::active_caption : sys_color::inactive_caption));
         look::fill(c, {l.caption.x, l.caption.bottom(), l.caption.w, 1}, line);
         look::bitmap_part(c, t, look::obm::sysmenu, {style.mdi_child ? m.box : 0, 0, m.box, m.bar}, l.sysmenu.x,
-                          l.sysmenu.y);
+                          l.sysmenu.y, p.pressed == part::sysmenu); // an open system menu inverts its box
         look::fill(c, {l.sysmenu.right(), l.sysmenu.y, 1, m.bar}, line);
         if (!l.minimize.empty()) {
             look::bitmap(c, t, p.pressed == part::minimize ? look::obm::reduce_pressed : look::obm::reduce, l.minimize.x,

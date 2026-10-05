@@ -41,6 +41,8 @@ add_library(win311_ui STATIC
     win311/wm/window.hh
     win311/wm/scrollbar.hh
     win311/wm/scrollbar.cc
+    win311/wm/menu.hh
+    win311/wm/menu.cc
     win311/progman/group_window.hh
     win311/progman/group_window.cc
     win311/progman/program_manager.hh

@@ -75,10 +75,24 @@ namespace win311::look {
                 tex.image());
     }
 
-    void bitmap_part(const nkx::canvas& c, const theme& t, obm which, irect source, int x, int y) {
+    void bitmap_part(const nkx::canvas& c, const theme& t, obm which, irect source, int x, int y, bool inverted) {
         c.image(nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(source.w),
                         static_cast<float>(source.h)),
-                t.bitmap(which).sub_image(source.nk()));
+                (inverted ? t.inverted(which) : t.bitmap(which)).sub_image(source.nk()));
+    }
+
+    void check_mark(const nkx::canvas& c, const theme& t, int x, int y, struct nk_color color) {
+        const nkx::sdlpp::texture& mask = t.check_mask();
+        c.image(nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(mask.width()),
+                        static_cast<float>(mask.height())),
+                mask.image(), color);
+    }
+
+    void halftone(const nkx::canvas& c, const theme& t, irect r, struct nk_color color) {
+        const irect clipped = irect::intersection(r, {0, 0, screen_width, screen_height});
+        if (!clipped.empty()) {
+            c.image(clipped.nk(), t.halftone(clipped.nk()), color);
+        }
     }
 
     void text(const nkx::canvas& c, const nkx::sdlpp::font& font, std::string_view s, int x, int y,
@@ -105,12 +119,7 @@ namespace win311::look {
     }
 
     void halftone_frame(const nkx::canvas& c, const theme& t, irect r, int thickness) {
-        const auto band = [&](irect b) {
-            const irect clipped = irect::intersection(b, {0, 0, screen_width, screen_height});
-            if (!clipped.empty()) {
-                c.image(clipped.nk(), t.halftone(clipped.nk()));
-            }
-        };
+        const auto band = [&](irect b) { halftone(c, t, b, nk_rgb(0, 0, 0)); };
         band({r.x, r.y, r.w, thickness});
         band({r.x, r.bottom() - thickness, r.w, thickness});
         band({r.x, r.y + thickness, thickness, r.h - 2 * thickness});

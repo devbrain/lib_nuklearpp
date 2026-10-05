@@ -69,7 +69,7 @@ namespace win311::wm {
         std::string_view title;
         bool active{false};
         bool maximized{false};   ///< the maximize box shows the restore bitmap
-        part pressed{part::none}; ///< a caption button drawn pressed
+        part pressed{part::none}; ///< a caption button drawn pressed (sysmenu: its menu is open, the box inverted)
     };
 
     /// Paints the frame, the caption with its system menu box, buttons and title, and the menu bar's background
