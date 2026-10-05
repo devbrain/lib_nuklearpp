@@ -367,8 +367,26 @@ match only if its bar started one pixel left, on the border. Unresolved.
 
 A frame's keys are taken in the order typed (`nkx::ui::next_key`).
 
-Minimized, it is an icon on the desktop:
-- a double click restores it;
-- a click opens its system menu.
+Minimized, it is an icon on the desktop (§14).
 
-Desktop icons belong in `wm::desktop` (`toolkit.md` §9), along with Program Manager's own.
+## 14. The desktop
+
+Program Manager and Calculator are toolkit framed windows (`toolkit.md` §7.2). Their minimize is reported, and
+`wm::desktop` shows the icons of the minimized ones.
+
+**Each frame:**
+1. The minimized programs add their icons, Program Manager's first.
+2. The desktop handles the mouse.
+3. The programs act on what it reports: a click opens the program's system menu, as a toolkit menu that opens on
+   a click; a double click restores.
+4. The desktop's window paints the icons.
+
+**Placement.** An icon goes where it was last, else to the first free slot. The slots form a grid along the
+screen's bottom, IconSpacing by IconVerticalSpacing apart, filling rows upward. A slot is free when no icon of
+this frame or the last one is there, so programs minimized in the same frame don't take each other's places.
+A drag moves an icon: the icon follows the mouse.
+
+**Selection.** The icon pressed last, or the one just minimized, is selected: its title is drawn highlighted. A
+press on a window deselects it.
+
+**Not done:** Arrange Icons for the desktop (`desktop::arrange` exists; Windows 3.1 has it in the Task List).

@@ -6,7 +6,6 @@
 #include "apps/calculator.hh"
 
 #include "look/paint.hh"
-#include "progman/group_window.hh"
 #include "ui/message_box.hh"
 #include "ui/shell_about.hh"
 
@@ -30,10 +29,6 @@ namespace win311::apps {
         constexpr irect display_box{44, 8, 200, 26};
         constexpr irect memory_box{192, 42, 40, 26};
         constexpr int key_w = 38, key_h = 28, key_x0 = 6, key_y0 = 72, key_dx = 42, key_dy = 36;
-        constexpr int icon_size = 32;
-        // USER draws a minimized window's title 2 pixels under the icon, centered on its middle column
-        constexpr int min_title_gap = 2;
-        constexpr int min_title_center = 15;
 
         // CALC.EXE's menu commands
         namespace cmd {
@@ -61,17 +56,6 @@ namespace win311::apps {
             }
             look::fill(c, {r.x, r.y + 6, 1, r.h - 12}, frame);
             look::fill(c, {r.right() - 1, r.y + 6, 1, r.h - 12}, frame);
-        }
-
-        /// Any window but the desktop's (a background window) covers `p`
-        [[nodiscard]] bool over_a_window(const nk_context* ctx, struct nk_vec2 p) {
-            for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
-                if ((w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) | NK_WINDOW_BACKGROUND)) == 0 && p.x >= w->bounds.x &&
-                    p.x < w->bounds.x + w->bounds.w && p.y >= w->bounds.y && p.y < w->bounds.y + w->bounds.h) {
-                    return true;
-                }
-            }
-            return false;
         }
     }
 
@@ -383,31 +367,17 @@ namespace win311::apps {
         }
     }
 
-    irect calculator::desktop_icon(int slot) const {
-        const look::theme& t = *m_theme;
-        return {slot * t.settings().icon_spacing + (t.settings().icon_spacing - icon_size) / 2,
-                look::screen_height - t.settings().icon_vertical_spacing, icon_size, icon_size};
+    void calculator::add_icon(wm::desktop& d) const {
+        if (m_open && m_state.show == nkx::ui::show_state::minimized) {
+            d.add({.id = "calc", .title = "Calculator", .image = &m_icon});
+        }
     }
 
-    void calculator::paint_desktop(nkx::context_ref ctx, int slot) const {
-        if (!m_open || m_state.show != nkx::ui::show_state::minimized) {
+    void calculator::icon_events(nkx::ui::context& ui, const wm::desktop& d) {
+        const irect icon = d.rect_of("calc");
+        if (icon.empty()) {
             return;
         }
-        const look::theme& t = *m_theme;
-        const nkx::canvas c(ctx);
-        const irect icon = desktop_icon(slot);
-        c.image(icon.nk(), m_icon.image());
-        look::icon_title(c, t, "Calculator", icon.x + min_title_center, icon.bottom() + min_title_gap,
-                         progman::title_width(t), t.settings().icon_title_wrap, false,
-                         t.color(sys_color::window_text));
-    }
-
-    void calculator::desktop_mouse(nkx::ui::context& ui, int slot) {
-        if (!m_open || m_state.show != nkx::ui::show_state::minimized) {
-            m_icon_pressed = false;
-            return;
-        }
-        const irect icon = desktop_icon(slot);
         const std::string title = "##calc.icon";
         bool restore = false, close = false;
         nkx_ui_menu_at(ui, title, icon.nk(),
@@ -424,21 +394,12 @@ namespace win311::apps {
             nkx::ui::menu_separator(ui);
             close = nkx::ui::menu_item(ui, "&Close\tAlt+F4");
         }
-        if (nkx::ui::menu_double_clicked(ui, title)) {
-            restore = true;
+        const wm::desktop::events e = d.events_of("calc");
+        if (e.clicked) {
+            nkx::ui::open_menu(ui, title); // a click opens its system menu
         }
-        const auto in = nkx::input(ui);
-        const struct nk_vec2 p = in.mouse_position();
-        if (in.pressed(nkx::mouse_button::double_click) && icon.contains(p) && !over_a_window(ui.native(), p)) {
+        if (e.restore || nkx::ui::menu_double_clicked(ui, title)) {
             restore = true;
-            m_icon_pressed = false;
-        } else if (in.pressed(nkx::mouse_button::left) && icon.contains(p) && !over_a_window(ui.native(), p)) {
-            m_icon_pressed = true;
-        } else if (m_icon_pressed && !in.down(nkx::mouse_button::left)) {
-            m_icon_pressed = false;
-            if (icon.contains(p)) {
-                nkx::ui::open_menu(ui, title); // a click opens its system menu
-            }
         }
         if (restore) {
             open(ui);

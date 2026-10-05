@@ -1,9 +1,8 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved. Phases 0 to 4 done (§12): the context, state and theme; the popup layer, consumed input, menus,
+Status: approved. Phases 0 to 5 done (§12): the context, state and theme; the popup layer, consumed input, menus,
 application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes;
-toolbars, tabs, splitters, list views, status bars; the keyboard. Phase 5, framed windows (§7.2), is in
-progress.
+toolbars, tabs, splitters, list views, status bars; the keyboard. Phase 5, framed windows (§7.2), is done.
 
 ## 1. Goal
 
@@ -598,9 +597,10 @@ mouse and the arrow keys move between them.
     is Program Manager's), maximizes it over the screen with its frame off screen, and runs Alt+F4. Program
     Manager keeps its menu bar, its group windows and its system menu.
 
-**Still to do:**
-- `wm::desktop`: the desktop icons (now each program's own: Program Manager's, Calculator's) and their
-  arrangement in one place.
+- `wm::desktop`: the icons of minimized programs, in one place for every program (`win311_progman.md` §14).
+
+Not done: application items added to the toolkit's own system menu. An application that needs them has its own
+system menu instead.
 
 ## 8. The keyboard (phase 4)
 
@@ -730,7 +730,7 @@ Order, each step leaving the game working:
 | 2 (done) | the modal stack, message boxes, dialogs (Enter / Esc); the gallery's Toolkit window shows them |
 | 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
 | 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
-| 5 (in progress) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
+| 5 (done) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
 | 6 | tree view, property grid, file selector |
 
 Each phase updates the gallery with the new widgets.

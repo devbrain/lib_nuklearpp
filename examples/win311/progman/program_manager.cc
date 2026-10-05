@@ -172,10 +172,6 @@ namespace win311::progman {
         return m_place.normal;
     }
 
-    irect program_manager::window_rect() const {
-        return m_place.state == wm::show::minimized ? irect{} : outer();
-    }
-
     wm::frame_layout program_manager::layout() const {
         return wm::layout_frame(outer(), m_style, m_metrics);
     }
@@ -402,9 +398,20 @@ namespace win311::progman {
         }
     }
 
-    irect program_manager::desktop_icon() const {
-        return {(m_theme->settings().icon_spacing - icon_size) / 2,
-                look::screen_height - m_theme->settings().icon_vertical_spacing, icon_size, icon_size};
+    void program_manager::add_icon(wm::desktop& d) const {
+        if (m_place.state == wm::show::minimized) {
+            d.add({.id = "progman", .title = "Program Manager", .image = &m_app_icon});
+        }
+    }
+
+    void program_manager::icon_events(const wm::desktop& d) {
+        m_desktop_icon = d.rect_of("progman");
+        const wm::desktop::events e = d.events_of("progman");
+        if (e.restore) {
+            m_place.state = wm::show::normal;
+        } else if (e.clicked && m_ui != nullptr) {
+            nkx::ui::open_menu(*m_ui, icon_title(-1)); // a click opens its system menu
+        }
     }
 
     std::vector<irect> program_manager::bar_titles() const {
@@ -514,7 +521,7 @@ namespace win311::progman {
         };
 
         if (m_place.state == wm::show::minimized) {
-            icon_menu(-1, desktop_icon());
+            icon_menu(-1, m_desktop_icon);
         } else {
             // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
             const wm::frame_layout l = layout();
@@ -688,14 +695,6 @@ namespace win311::progman {
         const auto in = nkx::input(ctx);
         const struct nk_vec2 mouse = in.mouse_position();
         // While a menu is open the toolkit keeps the buttons from everything else: nothing to do here
-        if (m_desktop_icon_pressed) {
-            // A click on Program Manager's icon opens its system menu when the button comes up
-            if (!in.down(nkx::mouse_button::left)) {
-                m_desktop_icon_pressed = false;
-                nkx::ui::open_menu(*m_ui, icon_title(-1));
-            }
-            return;
-        }
         if (m_drag.what == wm::drag::kind::scroll) {
             group_window& g = m_groups[static_cast<std::size_t>(m_drag.window)];
             if (!g.scroll(mouse, false, in.down(nkx::mouse_button::left))) {
@@ -761,15 +760,8 @@ namespace win311::progman {
     }
 
     void program_manager::press(nkx::context_ref, struct nk_vec2 mouse, bool double_click) {
-        // Program Manager minimized: its desktop icon
+        // Program Manager minimized: its icon is the desktop's (icon_events)
         if (m_place.state == wm::show::minimized) {
-            if (desktop_icon().contains(mouse)) {
-                if (double_click) {
-                    m_place.state = wm::show::normal;
-                } else {
-                    m_desktop_icon_pressed = true;
-                }
-            }
             return;
         }
 
@@ -1055,7 +1047,7 @@ namespace win311::progman {
             .sizable = true,
             .min_size = nk_vec2(static_cast<float>(3 * m_metrics.button + m_metrics.box + 2 * f),
                                 static_cast<float>(m_metrics.bar + 2 * f + 1)),
-            .minimize = nkx::ui::on_minimize::report, // an icon on the desktop (paint_desktop)
+            .minimize = nkx::ui::on_minimize::report, // an icon on the desktop (wm::desktop)
             .move = nkx::ui::move_mode::outline,
             .keep_visible = 0,
             .maximize_area = nk_rect(static_cast<float>(-f), static_cast<float>(-f),
@@ -1077,18 +1069,5 @@ namespace win311::progman {
         if (m_window.closed && m_exit) {
             m_exit->open(*m_theme); // Close (Alt+F4) is Exit Windows
         }
-    }
-
-    void program_manager::paint_desktop(nkx::context_ref ctx) const {
-        if (m_place.state != wm::show::minimized) {
-            return;
-        }
-        const look::theme& t = *m_theme;
-        const nkx::canvas c(ctx);
-        const irect icon{(t.settings().icon_spacing - icon_size) / 2,
-                         look::screen_height - t.settings().icon_vertical_spacing, icon_size, icon_size};
-        c.image(icon.nk(), m_app_icon.image());
-        look::icon_title(c, t, "Program Manager", icon.x + min_title_center, icon.bottom() + min_title_gap,
-                         title_width(t), t.settings().icon_title_wrap, true, t.color(sys_color::window_text));
     }
 }

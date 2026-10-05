@@ -12,6 +12,7 @@
 #include "res/installation.hh"
 #include "res/ne_module.hh"
 #include "ui/dialog_box.hh"
+#include "wm/desktop.hh"
 
 #include <nuklearpp/backend/sdlpp.hh>
 #include <nuklearpp/ui/ui.hh>
@@ -36,10 +37,11 @@ namespace win311::apps {
             /// Builds its window and its dialogs: at the frame's top level
             void build(nkx::ui::context& ui);
 
-            /// Paints its icon on the desktop while it is minimized (in the desktop's window), in icon slot `slot`
-            void paint_desktop(nkx::context_ref ctx, int slot) const;
-            /// Handles the mouse on its desktop icon (at the frame's top level, before the windows)
-            void desktop_mouse(nkx::ui::context& ui, int slot);
+            /// Its icon on the desktop while it is minimized (each frame, before the desktop's update)
+            void add_icon(wm::desktop& d) const;
+            /// What the mouse did to its icon, and the icon's system menu (after the desktop's update, at the frame's
+            /// top level)
+            void icon_events(nkx::ui::context& ui, const wm::desktop& d);
 
             /// The window's outer rectangle at a client area's top-left (for tests and placement)
             [[nodiscard]] const nkx::ui::window_state& window() const noexcept { return m_state; }
@@ -61,7 +63,6 @@ namespace win311::apps {
             void press(action a);
             void command(std::uint16_t id, nkx::ui::context& ui);
             void keyboard(nkx::ui::context& ui);
-            [[nodiscard]] irect desktop_icon(int slot) const;
 
             const look::theme* m_theme{nullptr};
             calc_engine m_engine;
@@ -75,6 +76,5 @@ namespace win311::apps {
             std::optional<ui::dialog_box> m_message;
             int m_pressed{-1};        ///< the key held down with the mouse
             bool m_pressed_inside{false};
-            bool m_icon_pressed{false};
     };
 }

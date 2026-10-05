@@ -67,6 +67,7 @@ class win311_app : public examples::app {
                 return;
             }
             m_progman = std::move(*pm);
+            m_desktop.emplace(*m_theme);
             nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
             nkx::ui::set_control_painter(toolkit(), &m_progman->control_painter());
             nkx::ui::set_window_painter(toolkit(), &m_progman->window_painter());
@@ -105,22 +106,26 @@ class win311_app : public examples::app {
                 return;
             }
             m_progman->update(toolkit());
-            const int calc_slot = m_progman->window_rect().empty() ? 1 : 0; // after Program Manager's icon
-            if (m_calc) {
-                if (m_calc_requested) {
-                    m_calc_requested = false;
-                    m_calc->open(toolkit());
-                }
-                m_calc->desktop_mouse(toolkit(), calc_slot);
+            if (m_calc && m_calc_requested) {
+                m_calc_requested = false;
+                m_calc->open(toolkit());
             }
-            nkx_window(ctx, win311::progman::program_manager::desktop_name, screen,
+            // The desktop's icons: the minimized programs'
+            m_desktop->begin_frame();
+            m_progman->add_icon(*m_desktop);
+            if (m_calc) {
+                m_calc->add_icon(*m_desktop);
+            }
+            m_desktop->update(toolkit());
+            m_progman->icon_events(*m_desktop);
+            if (m_calc) {
+                m_calc->icon_events(toolkit(), *m_desktop);
+            }
+            nkx_window(ctx, win311::wm::desktop::window_name, screen,
                        window_flags::background | window_flags::no_scrollbar) {
                 win311::look::fill(nkx::canvas(ctx), {0, 0, win311::look::screen_width, win311::look::screen_height},
                                    m_theme->color(win311::res::sys_color::background));
-                m_progman->paint_desktop(ctx);
-                if (m_calc) {
-                    m_calc->paint_desktop(ctx, calc_slot);
-                }
+                m_desktop->paint(ctx);
             }
             m_progman->build_window(toolkit());
             // The applications: toolkit framed windows
@@ -163,6 +168,7 @@ class win311_app : public examples::app {
         std::unique_ptr<win311::look::theme> m_theme;
         std::unique_ptr<win311::progman::program_manager> m_progman;
         std::unique_ptr<win311::apps::calculator> m_calc;
+        std::optional<win311::wm::desktop> m_desktop;
         bool m_calc_requested{false};
         std::optional<win311::look::cursors> m_cursors;
         std::string m_error;

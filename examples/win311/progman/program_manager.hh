@@ -9,6 +9,7 @@
 #include "look/cursors.hh"
 #include "look/control_look.hh"
 #include "look/menu_look.hh"
+#include "wm/desktop.hh"
 #include "wm/window_look.hh"
 #include "ui/dialog_box.hh"
 #include "ui/message_box.hh"
@@ -31,7 +32,7 @@ namespace win311::progman {
         public:
             /// Its Nuklear window, and the desktop's (where its icon is when minimized)
             static constexpr const char* window_name = "Program Manager";
-            static constexpr const char* desktop_name = "##desktop";
+            static constexpr const char* desktop_name = wm::desktop::window_name;
 
             [[nodiscard]] static nkx::expected<std::unique_ptr<program_manager>, std::string>
             create(const res::installation& inst, const look::theme& t, ::sdlpp::renderer& renderer);
@@ -58,8 +59,6 @@ namespace win311::progman {
             /// Exit Windows was confirmed: the program should end
             [[nodiscard]] bool quit_requested() const noexcept { return m_quit; }
 
-            /// The Nuklear window Program Manager draws in (its outer rectangle), or empty when it is minimized
-            [[nodiscard]] irect window_rect() const;
 
             /// Builds its window: a toolkit framed window (wm::window_look paints the frame), its content painted by
             /// paint(). At the frame's top level, after the desktop.
@@ -68,8 +67,10 @@ namespace win311::progman {
             /// Paints Program Manager's menu bar and client area (build_window does, in its framed window)
             void paint(nkx::context_ref ctx) const;
 
-            /// Paints what Program Manager puts on the desktop: its icon when minimized
-            void paint_desktop(nkx::context_ref ctx) const;
+            /// Its icon on the desktop while it is minimized (each frame, before the desktop's update)
+            void add_icon(wm::desktop& d) const;
+            /// What the mouse did to its icon (after the desktop's update): restore, or its system menu
+            void icon_events(const wm::desktop& d);
 
             /// The cursor for the mouse at `mouse`: a sizing arrow over a sizing border or while sizing, else the arrow
             [[nodiscard]] look::cursor_shape cursor_at(struct nk_vec2 mouse) const;
@@ -91,7 +92,6 @@ namespace win311::progman {
             [[nodiscard]] std::vector<irect> bar_titles() const;
             [[nodiscard]] std::vector<res::menu_item> system_menu(int owner) const;
             [[nodiscard]] std::vector<res::menu_item> bar_menu(std::size_t index) const;
-            [[nodiscard]] irect desktop_icon() const;
             /// The group with Window menu number `number`, or -1
             [[nodiscard]] int group_by_number(int number) const;
             void next_child();
@@ -153,7 +153,7 @@ namespace win311::progman {
             bool m_auto_arrange{false};
             bool m_minimize_on_use{false};
             bool m_save_settings{true};
-            bool m_desktop_icon_pressed{false};     ///< a press on Program Manager's icon, waiting for its release
+            irect m_desktop_icon;                   ///< where the desktop put its icon (this frame)
             std::vector<group_window> m_groups; ///< back to front; the last one is active
             nkx::sdlpp::texture m_group_icon;
             nkx::sdlpp::texture m_app_icon;
