@@ -84,6 +84,9 @@ namespace win311::res {
             /// Icon `index` (see icon_count): its 16-color image if it has one, else its best one
             [[nodiscard]] nkx::expected<rgba_image, std::string> icon(std::size_t index) const;
 
+            /// The icon group with resource ID `id` (USER.EXE's 32513 to 32516: the message box icons)
+            [[nodiscard]] nkx::expected<rgba_image, std::string> icon_by_id(std::uint16_t id) const;
+
             /// The bitmap resource `id` (e.g. the display driver's OBM_* bitmaps)
             [[nodiscard]] nkx::expected<rgba_image, std::string> bitmap(std::uint16_t id) const;
 

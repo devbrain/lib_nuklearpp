@@ -32,6 +32,7 @@ namespace win311::progman {
         }
         // Program Manager's menu items (PROGMAN.EXE's menu), and the groups MDI lists in the Window menu
         namespace pm {
+            constexpr std::uint16_t del = 105, exit_windows = 108, about = 403;
             constexpr std::uint16_t move = 103, copy = 104, auto_arrange = 201, minimize_on_use = 202,
                                     save_settings = 204, cascade = 301, tile = 302, arrange_icons = 303;
             constexpr std::uint16_t first_window = 0x7F00; ///< + the group's number
@@ -105,6 +106,48 @@ namespace win311::progman {
         pm->m_system_menu = std::move(system_menu->front().children);
         pm->m_child_system_menu = std::move(child_system_menu->front().children);
         pm->m_menu_look = std::make_unique<look::menu_look>(t, pm->m_metrics.bar);
+        pm->m_control_look = std::make_unique<look::control_look>(t);
+
+        // The dialogs: SHELL.DLL's About box, Program Manager's Exit Windows (with USER.EXE's information icon)
+        if (auto shell = inst.module("SHELL.DLL")) {
+            if (auto about = shell->dialog(100)) {
+                pm->m_about.emplace(std::move(*about), "progman.about");
+                ui::dialog_box& a = *pm->m_about;
+                const auto shell_string = [&](std::uint16_t id, const char* fallback) {
+                    return shell->string(id).value_or(fallback);
+                };
+                a.set_caption("About Program Manager");
+                a.set_text(101, "Microsoft Windows Program Manager");
+                a.set_text(112, "Version 3.11");
+                a.set_text(108, "nkx playground");
+                a.set_text(109, "Neutrino");
+                a.set_text(102, shell_string(213, "386 Enhanced Mode"));
+                a.set_text(104, "14,320 KB Free");
+                a.set_text(113, shell_string(215, "System Resources:"));
+                a.set_text(105, "86% Free");
+                a.set_hidden(106, true);
+                a.set_hidden(107, true);
+                a.set_icon(111, &pm->m_app_icon);
+            }
+        }
+        // The system icons (OIC_*: 32513 stop, 32514 question, 32515 exclamation, 32516 information) are the display
+        // driver's
+        if (const auto driver = inst.display_driver()) {
+            for (const std::uint16_t id : {ui::icon_hand, ui::icon_question, ui::icon_exclamation, ui::icon_asterisk}) {
+                if (auto icon = driver->icon_by_id(id)) {
+                    if (auto texture = look::to_texture(renderer, *icon)) {
+                        pm->m_system_icons.emplace(id, std::move(*texture));
+                    }
+                } else {
+                    SDL_Log("%s", icon.error().c_str());
+                }
+            }
+        }
+        if (auto exit = exe->dialog(4)) {
+            pm->m_exit.emplace(std::move(*exit), "progman.exit");
+            pm->m_exit->set_icon(99, pm->system_icon(ui::icon_asterisk));
+        }
+        pm->m_exe = *exe;
         pm->m_auto_arrange = ini_flag(inst.progman_ini(), "AutoArrange", false);
         pm->m_minimize_on_use = ini_flag(inst.progman_ini(), "MinOnRun", false);
         pm->m_save_settings = ini_flag(inst.progman_ini(), "SaveSettings", true);
@@ -293,6 +336,92 @@ namespace win311::progman {
 
     // --------------------------------------------------------------------------------------------------- menus
 
+    const nkx::sdlpp::texture* program_manager::system_icon(std::uint16_t id) const {
+        const auto it = m_system_icons.find(id);
+        return it != m_system_icons.end() ? &it->second : nullptr;
+    }
+
+    void program_manager::show_message(const std::string& caption, const std::string& text, std::uint16_t icon,
+                                       ui::mb_buttons b) {
+        m_message.emplace(ui::make_message_box(*m_theme, "progman.message", caption, text, system_icon(icon), b));
+        m_message->open(*m_theme);
+    }
+
+    namespace {
+        /// `pattern` with its first %s replaced by `value`
+        [[nodiscard]] std::string format1(std::string pattern, const std::string& value) {
+            if (const std::size_t at = pattern.find("%s"); at != std::string::npos) {
+                pattern.replace(at, 2, value);
+            }
+            return pattern;
+        }
+    }
+
+    void program_manager::launch(int index, int item) {
+        const group_window& g = m_groups[static_cast<std::size_t>(index)];
+        const auto& it = g.items()[static_cast<std::size_t>(item)];
+        m_pending = pending::none;
+        show_message("Program Manager",
+                     "\"" + it.title + "\" is not available in this playground (it runs no programs).\n\n" + it.command,
+                     ui::icon_exclamation, ui::mb_buttons::ok);
+    }
+
+    void program_manager::confirm_delete() {
+        if (m_groups.empty() || !m_exe) {
+            return;
+        }
+        const group_window& g = m_groups.back();
+        const std::string caption = m_exe->string(40).value_or("Delete");
+        if (g.place().state != wm::show::minimized && g.selected() >= 0) {
+            m_pending = pending::delete_item;
+            m_pending_group = g.number();
+            m_pending_item = g.selected();
+            show_message(caption,
+                         format1(m_exe->string(41).value_or("Are you sure you want to delete the item '%s'?"),
+                                 g.items()[static_cast<std::size_t>(g.selected())].title),
+                         ui::icon_exclamation, ui::mb_buttons::yes_no);
+        } else {
+            m_pending = pending::delete_group;
+            m_pending_group = g.number();
+            show_message(caption,
+                         format1(m_exe->string(42).value_or("Are you sure you want to delete the group '%s'?"), g.name()),
+                         ui::icon_exclamation, ui::mb_buttons::yes_no);
+        }
+    }
+
+    void program_manager::dialogs(nkx::ui::context& ui) {
+        // Del deletes, as File > Delete (not while a dialog is open)
+        if (!m_message && !(m_about && m_about->is_open()) && !(m_exit && m_exit->is_open()) &&
+            nkx::ui::shortcut(ui, "Del")) {
+            confirm_delete();
+        }
+        if (m_message) {
+            if (const auto pressed = m_message->run(ui, *m_theme); pressed) {
+                if (*pressed == ui::id_yes) {
+                    const int index = group_by_number(m_pending_group);
+                    if (index >= 0 && m_pending == pending::delete_item) {
+                        m_groups[static_cast<std::size_t>(index)].remove_item(m_pending_item);
+                    } else if (index >= 0 && m_pending == pending::delete_group) {
+                        m_groups.erase(m_groups.begin() + index);
+                    }
+                }
+                m_pending = pending::none;
+                m_message.reset();
+            }
+        }
+        if (m_about) {
+            if (const auto pressed = m_about->run(ui, *m_theme); pressed) {
+                m_about->close(); // OK, or Cancel by Escape or Close
+            }
+        }
+        if (m_exit) {
+            if (const auto pressed = m_exit->run(ui, *m_theme); pressed) {
+                m_exit->close();
+                m_quit = *pressed == ui::id_ok;
+            }
+        }
+    }
+
     irect program_manager::desktop_icon() const {
         return {(m_theme->settings().icon_spacing - icon_size) / 2,
                 look::screen_height - m_theme->settings().icon_vertical_spacing, icon_size, icon_size};
@@ -409,26 +538,27 @@ namespace win311::progman {
         } else {
             // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
             const wm::frame_layout l = layout();
-            const auto bar_title = [&](const std::string& title, irect hot, float below_y, const auto& body) {
+            const auto bar_title = [&](const std::string& title, irect hot, float below_y, bool system, const auto& body) {
                 nkx_ui_menu_at(ui, title, hot.nk(),
                                {.group = "progman",
                                 .below = nk_vec2(static_cast<float>(hot.x), below_y),
                                 .above_y = static_cast<float>(hot.y),
-                                .opens_on_press = true}) {
+                                .opens_on_press = true,
+                                .system_box = system}) {
                     body();
                 }
             };
-            bar_title(box_title(-1), l.sysmenu, static_cast<float>(l.caption.bottom()), [&] { items(system_menu(-1), -1); });
+            bar_title(box_title(-1), l.sysmenu, static_cast<float>(l.caption.bottom()), true, [&] { items(system_menu(-1), -1); });
             if (nkx::ui::menu_double_clicked(ui, box_title(-1), "progman")) {
                 chosen.emplace_back(sc::close, -1);
             }
             if (const int max = maximized_child(); max >= 0) {
                 const irect box{l.menu_bar.x, l.menu_bar.y, m_metrics.box, m_metrics.bar};
-                bar_title(box_title(max), box, static_cast<float>(l.menu_bar.bottom()), [&] { items(system_menu(max), max); });
+                bar_title(box_title(max), box, static_cast<float>(l.menu_bar.bottom()), true, [&] { items(system_menu(max), max); });
             }
             const std::vector<irect> titles = bar_titles();
             for (std::size_t i = 0; i < titles.size(); ++i) {
-                bar_title(m_menu[i].text, titles[i], static_cast<float>(l.menu_bar.bottom()), [&] { items(bar_menu(i), -1); });
+                bar_title(m_menu[i].text, titles[i], static_cast<float>(l.menu_bar.bottom()), false, [&] { items(bar_menu(i), -1); });
             }
             // The active group's system menu box (another group's activates it first: press())
             if (!m_groups.empty() && m_groups.back().place().state == wm::show::normal) {
@@ -500,6 +630,22 @@ namespace win311::progman {
                 }
                 return;
             case sc::next_window: next_child(); return;
+            case sc::close:
+                if (own && m_exit) {
+                    m_exit->open(*m_theme);
+                }
+                return;
+            case pm::exit_windows:
+                if (m_exit) {
+                    m_exit->open(*m_theme);
+                }
+                return;
+            case pm::about:
+                if (m_about) {
+                    m_about->open(*m_theme);
+                }
+                return;
+            case pm::del: confirm_delete(); return;
             case pm::cascade: cascade(); return;
             case pm::tile: tile(); return;
             case pm::arrange_icons: arrange_icons(); return;
@@ -717,7 +863,7 @@ namespace win311::progman {
             if (item >= 0) {
                 g.select(item);
                 if (double_click) {
-                    SDL_Log("launch: %s", g.items()[static_cast<std::size_t>(item)].command.c_str());
+                    launch(top, item);
                 }
             }
             m_drag = {};
@@ -756,7 +902,7 @@ namespace win311::progman {
             if (item >= 0) {
                 g.select(item);
                 if (double_click) {
-                    SDL_Log("launch: %s", g.items()[static_cast<std::size_t>(item)].command.c_str());
+                    launch(top, item);
                 }
             }
             m_drag = {};
@@ -858,7 +1004,7 @@ namespace win311::progman {
         const std::string title = max >= 0 ? "Program Manager - [" + m_groups[static_cast<std::size_t>(max)].name() + "]"
                                            : std::string("Program Manager");
         const auto open = [&](const std::string& menu) {
-            return m_ui != nullptr && nkx::ui::is_menu_open(*m_ui, menu, "progman");
+            return m_ui != nullptr && nkx::ui::is_menu_lit(*m_ui, menu, "progman"); // open, or Alt's highlight
         };
         const bool pressing_own = m_drag.what == wm::drag::kind::button && !m_drag_is_child && m_drag.inside;
         wm::paint_frame(c, t, l, m_style, m_metrics,

@@ -38,6 +38,12 @@ add_library(win311_ui STATIC
     win311/look/cursors.cc
     win311/look/menu_look.hh
     win311/look/menu_look.cc
+    win311/look/control_look.hh
+    win311/look/control_look.cc
+    win311/ui/dialog_box.hh
+    win311/ui/dialog_box.cc
+    win311/ui/message_box.hh
+    win311/ui/message_box.cc
     win311/wm/frame.hh
     win311/wm/frame.cc
     win311/wm/window.hh

@@ -61,6 +61,9 @@ namespace win311::look {
             /// The system font (captions, menus) and the icon-title font
             [[nodiscard]] const nkx::sdlpp::font& system_font() const noexcept { return *m_system_font; }
             [[nodiscard]] const nkx::sdlpp::font& icon_font() const noexcept { return *m_icon_font; }
+            /// The dialogs' font: "Helv" 8 (MS Sans Serif 8, through WIN.INI's FontSubstitutes), bold as Windows 3.x draws
+            /// dialogs (GDI's synthetic bold); its base units are 7 x 13 at VGA
+            [[nodiscard]] const nkx::sdlpp::font& dialog_font() const noexcept { return *m_dialog_font; }
 
             /// The width of `text` in `font`, in pixels
             [[nodiscard]] static float text_width(const nkx::sdlpp::font& font, std::string_view text);
@@ -79,6 +82,7 @@ namespace win311::look {
             nkx::sdlpp::texture m_check_mask;
             std::unique_ptr<nkx::sdlpp::font> m_system_font;
             std::unique_ptr<nkx::sdlpp::font> m_icon_font;
+            std::unique_ptr<nkx::sdlpp::font> m_dialog_font;
             nkx::sdlpp::texture m_halftone;
     };
 

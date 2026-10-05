@@ -65,6 +65,7 @@ class win311_app : public examples::app {
             }
             m_progman = std::move(*pm);
             nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
+            nkx::ui::set_control_painter(toolkit(), &m_progman->control_painter());
             auto cursors = win311::look::cursors::load(*m_installation, 2);
             if (cursors) {
                 m_cursors = std::move(*cursors);
@@ -100,10 +101,15 @@ class win311_app : public examples::app {
             }
             // The menus: the toolkit draws them above every window, with Windows 3.1's painter
             m_progman->declare_menus(toolkit());
+            m_progman->dialogs(toolkit());
+            if (m_progman->quit_requested()) {
+                quit(); // Exit Windows: OK
+            }
         }
 
         void teardown() noexcept override {
             nkx::ui::set_menu_painter(toolkit(), nullptr);
+            nkx::ui::set_control_painter(toolkit(), nullptr);
             m_cursors.reset();
             m_progman.reset();
             if (m_theme) {

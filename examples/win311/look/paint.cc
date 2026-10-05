@@ -88,6 +88,31 @@ namespace win311::look {
                 mask.image(), color);
     }
 
+    void focus_rect(const nkx::canvas& c, irect r, struct nk_color color) {
+        if (r.w <= 0 || r.h <= 0) {
+            return;
+        }
+        const auto dot = [&](int x, int y) {
+            if (((x + y) & 1) == 0) {
+                c.fill_rect(nk_rect(static_cast<float>(x), static_cast<float>(y), 1, 1), color);
+            }
+        };
+        for (int x = r.x + 1; x < r.right() - 1; ++x) { // no strip has the corners (measured from Windows 3.1)
+            dot(x, r.y);
+            dot(x, r.bottom() - 1);
+        }
+        for (int y = r.y + 1; y < r.bottom() - 1; ++y) {
+            dot(r.x, y);
+            dot(r.right() - 1, y);
+        }
+    }
+
+    struct nk_color inverse(struct nk_color color) {
+        res::rgba_image one{1, 1, {color.r, color.g, color.b, 255}};
+        const res::rgba_image out = vga_inverted(one);
+        return nk_rgb(out.pixels[0], out.pixels[1], out.pixels[2]);
+    }
+
     void halftone(const nkx::canvas& c, const theme& t, irect r, struct nk_color color) {
         const irect clipped = irect::intersection(r, {0, 0, screen_width, screen_height});
         if (!clipped.empty()) {

@@ -76,4 +76,27 @@ namespace win311::wm {
     /// and line; not the client area
     void paint_frame(const nkx::canvas& c, const look::theme& t, const frame_layout& l, const frame_style& style,
                      const metrics& m, const frame_paint& p);
+
+    /**
+     * @brief A dialog's frame (DS_MODALFRAME with a caption and a system menu box), measured from Windows 3.1 at
+     * VGA: a black outline, a band in the caption's color (4 pixels; 3 at the top), a white line round the caption,
+     * the 18-pixel caption with the window's system menu box and a line under it, then the client area.
+     */
+    struct dialog_layout {
+        irect outer;
+        irect client;
+        irect caption;   ///< the bar, the system menu box included
+        irect sysmenu;
+        irect title;     ///< after the system menu box's line
+    };
+
+    [[nodiscard]] dialog_layout layout_dialog(irect client);
+
+    /// The client area for a dialog whose frame's top-left is `outer_x`, `outer_y`
+    [[nodiscard]] inline irect dialog_client_at(int outer_x, int outer_y, int w, int h) {
+        return {outer_x + 5, outer_y + 24, w, h};
+    }
+
+    void paint_dialog_frame(const nkx::canvas& c, const look::theme& t, const dialog_layout& l, std::string_view title,
+                            bool active, bool sysmenu_open);
 }

@@ -40,6 +40,8 @@ namespace win311::progman {
             void set_number(int n) noexcept { m_number = n; }
             [[nodiscard]] int selected() const noexcept { return m_selected; }
             void select(int index) noexcept { m_selected = index; }
+            /// Removes item `index` (the selection moves to the next one, or the last)
+            void remove_item(int index);
 
             /// Lays the client area out for this frame: which scroll bars it needs and their ranges (call before
             /// item_at, scroll and paint_client, with the client area in screen coordinates)

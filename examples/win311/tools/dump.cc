@@ -69,7 +69,8 @@ namespace {
             for (const auto& c : d->controls) {
                 std::cout << "    " << kind_name(c.kind) << (c.class_name.empty() ? "" : "(" + c.class_name + ")")
                           << " #" << c.id << " at " << c.x << "," << c.y << " " << c.width << "x" << c.height
-                          << " \"" << c.text << "\"\n";
+                          << " \"" << c.text << "\"" << " style " << std::hex << c.style << std::dec
+                          << (c.text_id ? " resource #" + std::to_string(*c.text_id) : std::string{}) << "\n";
             }
         }
     }

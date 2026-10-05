@@ -49,12 +49,13 @@ namespace win311::look {
 
         nkx::expected<std::unique_ptr<nkx::sdlpp::font>, std::string> load_font(const res::installation& inst,
                                                                                nkx::sdlpp::context& ui,
-                                                                               std::string_view face, int points) {
+                                                                               std::string_view face, int points,
+                                                                               bool bold = false) {
             const auto where = inst.font(face, points);
             if (!where) {
                 return nkx::make_unexpected(where.error());
             }
-            auto font = nkx::sdlpp::font::load(ui, where->path, 0.0f, {.index = where->index});
+            auto font = nkx::sdlpp::font::load(ui, where->path, 0.0f, {.index = where->index, .synthetic_bold = bold});
             if (!font) {
                 return nkx::make_unexpected(where->path.filename().string() + ": " + font.error());
             }
@@ -132,6 +133,12 @@ namespace win311::look {
             return nkx::make_unexpected(icon.error());
         }
         t->m_icon_font = std::move(*icon);
+        // Windows 3.x draws dialogs' text bold: GDI's synthetic bold of the regular face
+        auto dialog = load_font(inst, ui, "Helv", 8, true);
+        if (!dialog) {
+            return nkx::make_unexpected(dialog.error());
+        }
+        t->m_dialog_font = std::move(*dialog);
 
         // A 1-pixel checkerboard over the whole screen: white where (x + y) is even, clear elsewhere
         std::vector<std::uint8_t> dots(static_cast<std::size_t>(screen_width * screen_height) * 4u, 0);
@@ -175,5 +182,6 @@ namespace win311::look {
         m_halftone = nkx::sdlpp::texture{};
         m_system_font.reset();
         m_icon_font.reset();
+        m_dialog_font.reset();
     }
 }

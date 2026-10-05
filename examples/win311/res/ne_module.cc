@@ -5,6 +5,8 @@
 
 #include "res/ne_module.hh"
 
+#include "res/grp_file.hh" // ansi_to_utf8: resources' text is Windows' ANSI (code page 1252)
+
 #include <libexe/libexe.hpp>
 #include <onyx_image/codecs/bmp.hpp>
 #include <onyx_image/codecs/ico.hpp>
@@ -94,7 +96,7 @@ namespace win311::res {
             out.reserve(items.size());
             for (const auto& m : items) {
                 menu_item item;
-                item.text = m.text;
+                item.text = ansi_to_utf8(m.text);
                 item.id = m.command_id;
                 item.popup = m.is_popup();
                 item.separator = m.is_separator();
@@ -157,7 +159,7 @@ namespace win311::res {
             return nkx::make_unexpected("can't read dialog " + std::to_string(id));
         }
         dialog_template d;
-        d.caption = parsed->caption;
+        d.caption = ansi_to_utf8(parsed->caption);
         d.x = parsed->x;
         d.y = parsed->y;
         d.width = parsed->width;
@@ -175,7 +177,7 @@ namespace win311::res {
             control.width = c.width;
             control.height = c.height;
             control.style = c.style;
-            control.text = c.get_text_string().value_or("");
+            control.text = ansi_to_utf8(c.get_text_string().value_or(""));
             control.text_id = c.get_text_id();
             d.controls.push_back(std::move(control));
         }
@@ -186,7 +188,7 @@ namespace win311::res {
         for (const auto& block : m_impl->resources->resources_by_type(libexe::resource_type::RT_STRING)) {
             if (const auto table = block.as_string_table()) {
                 if (const auto it = table->strings.find(id); it != table->strings.end()) {
-                    return it->second;
+                    return ansi_to_utf8(it->second);
                 }
             }
         }
@@ -197,32 +199,48 @@ namespace win311::res {
         return m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON).size();
     }
 
+    namespace {
+        /// An icon group's best image (VGA's 16 colors if offered, else the deepest)
+        nkx::expected<rgba_image, std::string> group_image(const libexe::resource_directory& resources,
+                                                           const libexe::resource_entry& group_entry,
+                                                           const std::string& what) {
+            const auto group = group_entry.as_icon_group();
+            if (!group || group->entries.empty()) {
+                return nkx::make_unexpected("can't read icon group " + what);
+            }
+            const libexe::icon_directory_entry* best = &group->entries.front();
+            for (const auto& e : group->entries) {
+                if (e.bit_count == 4 || (best->bit_count != 4 && e.bit_count > best->bit_count)) {
+                    best = &e;
+                }
+            }
+            const auto images = resources.resources_by_type(libexe::resource_type::RT_ICON).filter_by_id(best->resource_id);
+            if (images.empty()) {
+                return nkx::make_unexpected("icon " + what + ": no image " + std::to_string(best->resource_id));
+            }
+            const auto image = images[0].as_icon();
+            if (!image) {
+                return nkx::make_unexpected("icon " + what + ": can't read its image");
+            }
+            const std::vector<std::uint8_t> ico = image->to_ico_file();
+            return decode<onyx_image::ico_decoder>(ico);
+        }
+    }
+
     nkx::expected<rgba_image, std::string> ne_module::icon(std::size_t index) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON);
         if (index >= groups.size()) {
             return nkx::make_unexpected("no icon " + std::to_string(index));
         }
-        const auto group = groups[index].as_icon_group();
-        if (!group || group->entries.empty()) {
-            return nkx::make_unexpected("can't read icon group " + std::to_string(index));
+        return group_image(*m_impl->resources, groups[index], std::to_string(index));
+    }
+
+    nkx::expected<rgba_image, std::string> ne_module::icon_by_id(std::uint16_t id) const {
+        const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON).filter_by_id(id);
+        if (groups.empty()) {
+            return nkx::make_unexpected("no icon #" + std::to_string(id));
         }
-        // VGA's 16 colors if offered, else the deepest image
-        const libexe::icon_directory_entry* best = &group->entries.front();
-        for (const auto& e : group->entries) {
-            if (e.bit_count == 4 || (best->bit_count != 4 && e.bit_count > best->bit_count)) {
-                best = &e;
-            }
-        }
-        const auto images = m_impl->resources->resources_by_type(libexe::resource_type::RT_ICON).filter_by_id(best->resource_id);
-        if (images.empty()) {
-            return nkx::make_unexpected("icon " + std::to_string(index) + ": no image " + std::to_string(best->resource_id));
-        }
-        const auto image = images[0].as_icon();
-        if (!image) {
-            return nkx::make_unexpected("icon " + std::to_string(index) + ": can't read its image");
-        }
-        const std::vector<std::uint8_t> ico = image->to_ico_file();
-        return decode<onyx_image::ico_decoder>(ico);
+        return group_image(*m_impl->resources, groups[0], "#" + std::to_string(id));
     }
 
     nkx::expected<rgba_image, std::string> ne_module::bitmap(std::uint16_t id) const {

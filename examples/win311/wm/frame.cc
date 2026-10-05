@@ -110,4 +110,35 @@ namespace win311::wm {
             look::fill(c, {l.menu_bar.x, l.menu_bar.bottom(), l.menu_bar.w, 1}, line);
         }
     }
+
+    dialog_layout layout_dialog(irect client) {
+        dialog_layout l;
+        l.client = client;
+        l.outer = {client.x - 5, client.y - 24, client.w + 10, client.h + 29};
+        l.caption = {client.x + 1, client.y - 19, client.w - 2, 18};
+        l.sysmenu = {client.x + 1, client.y - 19, 18, 18};
+        l.title = {client.x + 20, client.y - 19, client.w - 21, 18};
+        return l;
+    }
+
+    void paint_dialog_frame(const nkx::canvas& c, const look::theme& t, const dialog_layout& l, std::string_view title,
+                            bool active, bool sysmenu_open) {
+        using res::sys_color;
+        const struct nk_color frame = t.color(sys_color::window_frame);
+        const struct nk_color band = t.color(active ? sys_color::active_caption : sys_color::inactive_caption);
+        look::outline(c, l.outer, frame);
+        look::fill(c, l.outer.inset(1), band);
+        // The white round the caption, and the client area
+        look::fill(c, {l.client.x, l.client.y - 20, l.client.w, l.client.h + 20}, t.color(sys_color::window));
+        look::fill(c, l.caption, band);
+        look::bitmap_part(c, t, look::obm::sysmenu, {0, 0, 18, 18}, l.sysmenu.x, l.sysmenu.y, sysmenu_open);
+        look::fill(c, {l.sysmenu.right(), l.caption.y, 1, l.caption.h}, frame);
+        look::fill(c, {l.caption.x, l.caption.bottom(), l.caption.w, 1}, frame);
+        const nkx::sdlpp::font& font = t.system_font();
+        const int w = look::text_width(font, title);
+        const int h = static_cast<int>(font.height());
+        const auto clip = c.clip(l.title.nk());
+        look::text(c, font, title, l.title.x + (l.title.w - w) / 2, l.title.y + (l.title.h - h) / 2,
+                   t.color(active ? sys_color::caption_text : sys_color::inactive_caption_text));
+    }
 }

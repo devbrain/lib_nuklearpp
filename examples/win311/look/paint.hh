@@ -71,6 +71,13 @@ namespace win311::look {
     /// The check mark (OBM_CHECK) at (x, y) in `color`
     void check_mark(const nkx::canvas& c, const theme& t, int x, int y, struct nk_color color);
 
+    /// Windows' DrawFocusRect: a dotted rectangle (every other pixel of its outline, screen-aligned) in `color`
+    /// (what inverting the background gives: see inverse())
+    void focus_rect(const nkx::canvas& c, irect r, struct nk_color color);
+
+    /// `color` as inverting it on a 16-color display leaves it (palette index i becomes 15 - i)
+    [[nodiscard]] struct nk_color inverse(struct nk_color color);
+
     /// Screen-aligned halftone dots in `color` over `r` (every other pixel): Windows' 50% gray brush
     void halftone(const nkx::canvas& c, const theme& t, irect r, struct nk_color color);
 

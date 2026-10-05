@@ -44,6 +44,14 @@ namespace win311::progman {
         return w;
     }
 
+    void group_window::remove_item(int index) {
+        if (index < 0 || index >= static_cast<int>(m_items.size())) {
+            return;
+        }
+        m_items.erase(m_items.begin() + index);
+        m_selected = m_items.empty() ? -1 : std::min(index, static_cast<int>(m_items.size()) - 1);
+    }
+
     irect group_window::icon_rect(const item& it) const {
         return {m_view.x + it.position.x - m_horizontal.position() + icon_inset,
                 m_view.y + it.position.y - m_vertical.position() + icon_inset, icon_size, icon_size};

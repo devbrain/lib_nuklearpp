@@ -7,7 +7,10 @@
  */
 
 #include "look/cursors.hh"
+#include "look/control_look.hh"
 #include "look/menu_look.hh"
+#include "ui/dialog_box.hh"
+#include "ui/message_box.hh"
 #include "progman/group_window.hh"
 #include "res/installation.hh"
 #include "res/ne_module.hh"
@@ -15,6 +18,7 @@
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/ui/context.hh>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,6 +38,13 @@ namespace win311::progman {
 
             /// Windows 3.1's look for the toolkit's menus
             [[nodiscard]] const look::menu_look& menu_painter() const noexcept { return *m_menu_look; }
+            /// Windows 3.1's look for the toolkit's dialog controls
+            [[nodiscard]] const look::control_look& control_painter() const noexcept { return *m_control_look; }
+
+            /// Builds the open dialogs and acts on their buttons: at the frame's top level, after the menus
+            void dialogs(nkx::ui::context& ui);
+            /// Exit Windows was confirmed: the program should end
+            [[nodiscard]] bool quit_requested() const noexcept { return m_quit; }
 
             /// The Nuklear window Program Manager draws in (its outer rectangle), or empty when it is minimized
             [[nodiscard]] irect window_rect() const;
@@ -68,6 +79,12 @@ namespace win311::progman {
             /// The group with Window menu number `number`, or -1
             [[nodiscard]] int group_by_number(int number) const;
             void next_child();
+            /// Starts item `item` of group `index`: the stub message (the playground runs no programs)
+            void launch(int index, int item);
+            /// File > Delete: the selected item, or the active group when it is an icon (after confirming)
+            void confirm_delete();
+            void show_message(const std::string& caption, const std::string& text, std::uint16_t icon, ui::mb_buttons b);
+            [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
             [[nodiscard]] irect client() const;
             [[nodiscard]] irect outer() const;
@@ -99,6 +116,18 @@ namespace win311::progman {
             std::vector<res::menu_item> m_system_menu;       ///< USER.EXE's #1: top-level windows
             std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
             std::unique_ptr<look::menu_look> m_menu_look;
+            std::unique_ptr<look::control_look> m_control_look;
+            std::optional<ui::dialog_box> m_about;     ///< SHELL.DLL's About box
+            std::optional<ui::dialog_box> m_exit;      ///< Exit Windows
+            std::map<std::uint16_t, nkx::sdlpp::texture> m_system_icons; ///< the display driver's (OIC_*)
+            bool m_quit{false};
+            /// The open message box, and what its Yes does
+            std::optional<ui::dialog_box> m_message;
+            enum class pending : std::uint8_t { none, delete_item, delete_group };
+            pending m_pending{pending::none};
+            int m_pending_group{0};  ///< the group's number
+            int m_pending_item{-1};
+            std::optional<res::ne_module> m_exe;  ///< PROGMAN.EXE (its strings)
             nkx::ui::context* m_ui{nullptr}; ///< the toolkit's context (update() gives it)
             bool m_auto_arrange{false};
             bool m_minimize_on_use{false};
