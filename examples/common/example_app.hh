@@ -28,7 +28,8 @@
  *
  * NKX_EXAMPLE_INPUT plays mouse input first, as real events through the backend, one action a frame; steps are
  * separated by ';', coordinates are UI units:
- *   move X Y | down | up | rdown | rup | click X Y | dclick X Y | wait N (frames) | shot FILE.bmp
+ *   move X Y | down | up | rdown | rup | click X Y | dclick X Y | tap X Y (pressed and released in one frame) |
+ *   wheel DX DY (notches; DY up is positive) | wait N (frames) | shot FILE.bmp
  * The screenshot is then taken NKX_EXAMPLE_SCREENSHOT_FRAME frames after the script ends.
  */
 
@@ -254,6 +255,25 @@ namespace examples {
                         return;
                     } else if (verb == "up" || verb == "rup" || verb == "up2") {
                         send_mouse(SDL_EVENT_MOUSE_BUTTON_UP, verb == "rup" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT, 1);
+                        return;
+                    } else if (verb == "tap") {
+                        step >> m_mouse_x >> m_mouse_y;
+                        send_mouse(SDL_EVENT_MOUSE_MOTION, 0, 0);
+                        send_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 1);
+                        send_mouse(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, 1);
+                        return;
+                    } else if (verb == "wheel") {
+                        float dx = 0, dy = 0;
+                        step >> dx >> dy;
+                        SDL_Event e;
+                        std::memset(&e, 0, sizeof(e));
+                        e.type = SDL_EVENT_MOUSE_WHEEL;
+                        e.wheel.windowID = SDL_GetWindowID(get_window().get());
+                        e.wheel.x = dx;
+                        e.wheel.y = dy;
+                        e.wheel.mouse_x = m_mouse_x * m_config.scale;
+                        e.wheel.mouse_y = m_mouse_y * m_config.scale;
+                        m_ui->handle_sdl_event(e);
                         return;
                     } else if (verb == "wait") {
                         step >> m_wait;
