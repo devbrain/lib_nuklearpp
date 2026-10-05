@@ -5,6 +5,7 @@
  *
  * Usage: win311_dump [WINDOWS directory] [--strings MODULE]   (default directory: $NKX_WIN311_DIR)
  *        --strings prints only the string table of MODULE (e.g. MAIN.CPL)
+ *        --menus MODULE prints only the menus of MODULE (e.g. USER.EXE: the system menus)
  *        --glyphs FACE POINTS TEXT prints each character's spacing in the font Windows picks for FACE
  *        --bitmap ID... prints display driver bitmaps as text (# black, o dark gray, . light gray, space white)
  */
@@ -77,6 +78,7 @@ namespace {
 int main(int argc, char** argv) {
     const char* dir = std::getenv("NKX_WIN311_DIR");
     const char* strings_of = nullptr;
+    const char* menus_of = nullptr;
     const char* glyph_face = nullptr;
     int glyph_points = 0;
     std::string glyph_text;
@@ -92,6 +94,8 @@ int main(int argc, char** argv) {
             glyph_face = argv[++i];
             glyph_points = std::atoi(argv[++i]);
             glyph_text = argv[++i];
+        } else if (std::string(argv[i]) == "--menus" && i + 1 < argc) {
+            menus_of = argv[++i];
         } else if (std::string(argv[i]) == "--strings" && i + 1 < argc) {
             strings_of = argv[++i];
         } else {
@@ -106,6 +110,22 @@ int main(int argc, char** argv) {
     if (!inst) {
         std::cerr << inst.error() << "\n";
         return 1;
+    }
+    if (menus_of != nullptr) {
+        const auto m = inst->module(menus_of);
+        if (!m) {
+            std::cerr << m.error() << "\n";
+            return 1;
+        }
+        for (const std::uint16_t id : m->ids(resource_kind::menu)) {
+            std::cout << "== " << menus_of << " menu " << id << "\n";
+            if (const auto menu = m->menu(id)) {
+                print_menu(*menu, 1);
+            } else {
+                std::cout << "  " << menu.error() << "\n";
+            }
+        }
+        return 0;
     }
     if (!bitmaps.empty()) {
         const auto driver = inst->display_driver();
