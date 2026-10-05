@@ -17,6 +17,7 @@
 
 #include <nuklearpp_ui_export.h>
 
+#include <array>
 #include <initializer_list>
 #include <optional>
 #include <string_view>
@@ -58,6 +59,9 @@ namespace nkx::ui {
             bool m_begun{false};
             bool m_pushed{false};
             bool m_shown{false};
+            /// Opened this frame: the frame's clicks (the one that opened it) are hidden from its content
+            bool m_hushed{false};
+            std::array<struct nk_mouse_button, NK_BUTTON_MAX> m_saved_buttons{};
     };
 
     /// In a dialog: Enter this frame, unless a focused button took it (for dialogs that lay out their own buttons)

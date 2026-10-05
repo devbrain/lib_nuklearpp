@@ -70,6 +70,12 @@ namespace nkx::ui {
         const std::string window(name);
         window_state& state = m_ui.keep<window_state>("##nkx.modal." + window);
         if (nk_window_find(ctx, window.c_str()) == nullptr) {
+            // Opening: the click that opened it (this frame's) isn't its own; a button under the mouse stays up
+            for (std::size_t b = 0; b < m_saved_buttons.size(); ++b) {
+                m_saved_buttons[b] = ctx->input.mouse.buttons[b];
+                ctx->input.mouse.buttons[b].clicked = 0;
+            }
+            m_hushed = true;
             // Where it opens: given, else centered; afterwards where it is moved
             struct nk_rect r = nk_rect(0, 0, options.size.x, options.size.y);
             if (options.position) {
@@ -113,6 +119,12 @@ namespace nkx::ui {
             m_ui.layer().pop_modal();
         }
         end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed, .shown = m_shown, .bounds = {}});
+        if (m_hushed) {
+            nk_context* ctx = m_ui.native();
+            for (std::size_t b = 0; b < m_saved_buttons.size(); ++b) {
+                ctx->input.mouse.buttons[b].clicked = m_saved_buttons[b].clicked;
+            }
+        }
     }
 
     bool dialog_enter(context& ui) {

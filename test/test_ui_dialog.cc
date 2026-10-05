@@ -184,3 +184,40 @@ TEST_SUITE("ui::dialog") {
         CHECK(nkx::ui::wrap_text(&font, "averyveryverylongword", 40).size() == 1);
     }
 }
+
+TEST_SUITE("ui::dialog") {
+    TEST_CASE("a dialog opened by a click gets no click in its first frame (a button under the mouse stays up)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool parent = true;
+        bool child = false;
+        int child_pressed = -1;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, parent, "P", {.size = {300, 200}, .position = nk_vec2(100, 100)}) {
+                nkx_row(ui, 40, 1) {
+                    if (nkx::ui::button(ui, "Open")) {
+                        child = true;
+                    }
+                }
+            }
+            // The child, built after its parent: the same frame's release must not reach it
+            nkx_ui_dialog(ui, child, "C", {.size = {300, 200}, .position = nk_vec2(100, 100)}) {
+                nkx_row(ui, 40, 1) {
+                    if (nkx::ui::button(ui, "Help")) {
+                        child_pressed = 1;
+                    }
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        const auto open = f.where("Open");
+        REQUIRE(open.has_value());
+        f.run(ui_test::at(*open), body);
+        f.run(ui_test::press_at(*open), body);
+        f.run(ui_test::release_at(*open), body);
+        CHECK(child);
+        f.run(ui_test::at(*open), body);
+        CHECK(child_pressed == -1);
+    }
+}

@@ -295,7 +295,9 @@ if (asking) {
 }
 ```
 
-Modals, dialogs and message boxes belong at the frame's top level (debug-asserted). The modals shown in a frame
+Modals, dialogs and message boxes belong at the frame's top level (debug-asserted). A modal opened in a frame
+doesn't get that frame's clicks: the click that opened it would otherwise press a button of its own under the
+mouse (a child dialog built after its parent, in the same frame). The modals shown in a frame
 form the stack, in the order shown; the last is on top. A modal is centered in the viewport when it first opens,
 then stays where it is moved, and it is focused every frame, so it stays above the windows and has the keyboard.
 
