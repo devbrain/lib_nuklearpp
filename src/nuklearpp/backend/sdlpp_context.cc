@@ -18,6 +18,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <cmath>
+
 // The built-in fonts NUKLEARPP_SDLPP_DEFAULT_FONT picks from (the build passes NKX_SDLPP_DEFAULT_FONT)
 #define NKX_SDLPP_FONT_NONE 0
 #define NKX_SDLPP_FONT_BIOS8X16 1
@@ -331,6 +333,14 @@ namespace nkx::sdlpp {
         nk_buffer_clear(&s.vertices);
         nk_buffer_clear(&s.elements);
         const nk_flags converted = nk_convert(ctx, &s.cmds, &s.vertices, &s.elements, &config);
+        if (s.options.snap_to_pixels) {
+            auto* v = static_cast <SDL_Vertex*>(nk_buffer_memory(&s.vertices));
+            const std::size_t count = s.vertices.needed / sizeof(SDL_Vertex);
+            for (std::size_t i = 0; i < count; ++i) {
+                v[i].position.x = std::floor(v[i].position.x + 0.5f);
+                v[i].position.y = std::floor(v[i].position.y + 0.5f);
+            }
+        }
 
         // Glyphs new this frame (measured while building, or queried while converting) go up before drawing
         for (font::impl* f : s.fonts) {

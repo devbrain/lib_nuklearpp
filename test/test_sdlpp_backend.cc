@@ -125,6 +125,32 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         CHECK(red > 50);
     }
 
+    TEST_CASE("snap_to_pixels puts filled rectangles on whole pixels at scale 2") {
+        const auto red_square = [](bool snap) {
+            headless h(40, 40, {.anti_aliasing = false, .snap_to_pixels = snap, .scale = 2.0f});
+            h.frame([](nkx::context_ref ctx) {
+                nkx_window(ctx, "W", nk_rect(0, 0, 20, 20), nkx::window_flags::no_scrollbar) {
+                    nkx::canvas(ctx).fill_rect(nk_rect(5, 5, 1, 1), nk_rgb(255, 0, 0));
+                }
+            });
+            return h.pixel(9, 10).r == 255 && h.pixel(9, 10).g == 0; // red spills left of device pixel 10
+        };
+        CHECK(red_square(false)); // Nuklear grows the rectangle by half a pixel up and left
+        headless h(40, 40, {.anti_aliasing = false, .snap_to_pixels = true, .scale = 2.0f});
+        h.frame([](nkx::context_ref ctx) {
+            nkx_window(ctx, "W", nk_rect(0, 0, 20, 20), nkx::window_flags::no_scrollbar) {
+                nkx::canvas(ctx).fill_rect(nk_rect(5, 5, 1, 1), nk_rgb(255, 0, 0));
+            }
+        });
+        const auto red = [&](int x, int y) { return same(h.pixel(x, y), nk_rgb(255, 0, 0)); };
+        CHECK(red(10, 10));
+        CHECK(red(11, 11));
+        CHECK_FALSE(red(9, 10));
+        CHECK_FALSE(red(10, 9));
+        CHECK_FALSE(red(12, 10));
+        CHECK_FALSE(red(10, 12));
+    }
+
     TEST_CASE("render restores the renderer's clip rect and clears the frame") {
         headless h;
         const SDL_Rect clip{5, 5, 50, 50};

@@ -28,6 +28,11 @@ namespace nkx::sdlpp {
         /// Memory for the context and its buffers; default: malloc / free
         const struct nk_allocator* allocator = nullptr;
         bool anti_aliasing = true; ///< anti-aliased shapes and lines
+        /// Rounds every vertex to a whole UI pixel before drawing, for pixel-exact UIs (pixel art, emulated old
+        /// systems). Without anti-aliasing Nuklear grows filled rectangles by half a pixel up and left (an OpenGL
+        /// convention); snapping puts their edges back where they were asked for, which matters once `scale` is 2
+        /// or more.
+        bool snap_to_pixels = false;
         /// UI scale: the UI is laid out in units of `scale` pixels (e.g. 2 on a HiDPI screen); mouse positions are
         /// divided by it. Load fonts at `size * scale` and draw them scaled down for crisp text.
         float scale = 1.0f;
