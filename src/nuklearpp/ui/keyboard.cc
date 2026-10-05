@@ -203,6 +203,12 @@ namespace nkx::ui {
             return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
         }
 
+        /// The length of the UTF-8 sequence that starts with `lead` (a marked letter may be any character)
+        [[nodiscard]] std::size_t utf8_length(char lead) noexcept {
+            const auto b = static_cast<unsigned char>(lead);
+            return b < 0xC0 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+        }
+
         /// Where the marked letter is in the text without marks, and how wide the text is up to it and the letter
         struct mark {
             float before{0};
@@ -225,8 +231,8 @@ namespace nkx::ui {
             if (at == std::string::npos) {
                 return {};
             }
-            return {width_of(font, std::string_view(plain).substr(0, at)), width_of(font, std::string_view(plain).substr(at, 1)),
-                    true};
+            return {width_of(font, std::string_view(plain).substr(0, at)),
+                    width_of(font, std::string_view(plain).substr(at, utf8_length(plain[at]))), true};
         }
 
         void underline(const nkx::canvas& c, const mark& m, float text_x, float text_y, float font_h, struct nk_color color) {

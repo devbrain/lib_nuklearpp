@@ -48,7 +48,145 @@ namespace {
     };
 }
 
+namespace {
+    /// The default painter, recording what it is asked to draw
+    class recording_painter final : public nkx::ui::menu_painter {
+        public:
+            struct popup_rec {
+                struct nk_rect bounds;
+                nkx::ui::menu_metrics metrics;
+                std::vector<nkx::ui::item_view> items;
+            };
+            mutable std::vector<popup_rec> popups;
+
+            [[nodiscard]] nkx::ui::menu_metrics metrics(const nkx::ui::resolved_theme& t,
+                                                        const struct nk_user_font* font) const override {
+                return nkx::ui::default_menu_painter().metrics(t, font);
+            }
+            void popup(const nkx::canvas& c, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics& m,
+                       const nkx::ui::resolved_theme& t) const override {
+                popups.push_back({v.bounds, m, {v.items.begin(), v.items.end()}});
+                nkx::ui::default_menu_painter().popup(c, v, m, t);
+            }
+            void bar_title(const nkx::canvas& c, const nkx::ui::title_view& v, const nkx::ui::menu_metrics& m,
+                           const nkx::ui::resolved_theme& t) const override {
+                nkx::ui::default_menu_painter().bar_title(c, v, m, t);
+            }
+    };
+}
+
 TEST_SUITE("ui::menu") {
+    TEST_CASE("a marked letter of several UTF-8 bytes is underlined whole") {
+        nk_user_font font = test_support::make_font(); // 8 pixels a byte
+        nk_context ctx{};
+        nk_init_default(&ctx, &font);
+        float underline_w = -1;
+        nk_input_begin(&ctx);
+        nk_input_end(&ctx);
+        if (nk_begin(&ctx, "w", nk_rect(0, 0, 200, 100), NK_WINDOW_NO_SCROLLBAR) != 0) {
+            nkx::ui::draw_mnemonic_text(nkx::canvas(nkx::context_ref(&ctx)), &font, "\xD0\x9F&\xD1\x83" "ck", nk_vec2(10, 10),
+                                        nk_rgb(0, 0, 0)); // "П&уck"
+        }
+        nk_end(&ctx);
+        const struct nk_command* cmd = nullptr;
+        nk_foreach(cmd, &ctx) {
+            if (cmd->type == NK_COMMAND_RECT_FILLED) {
+                const auto* r = reinterpret_cast<const struct nk_command_rect_filled*>(cmd);
+                if (r->h == 1) {
+                    underline_w = static_cast<float>(r->w);
+                    CHECK(r->x == 10 + 16); // after "П", two bytes
+                }
+            }
+        }
+        CHECK(underline_w == doctest::Approx(16)); // "у": two bytes
+        CHECK(nkx::ui::mnemonic_text_width(&font, "\xD0\x9F&\xD1\x83" "ck") == doctest::Approx(48));
+        nk_free(&ctx);
+    }
+
+    TEST_CASE("a popup's band comes before its items and labels") {
+        nkx::ui::menu_metrics m{.font = nullptr, .border = 3, .item_height = 32, .separator_height = 9,
+                                .label_left = 45, .shortcut_gap = 0, .right_margin = 20, .title_padding = 0,
+                                .submenu_overlap = 6, .band = 21, .icon_size = 32};
+        const std::vector<nkx::ui::popup_item_desc> items{{.label = "", .shortcut = "", .kind = nkx::ui::item_kind::command},
+                                                          {.label = "", .shortcut = "", .kind = nkx::ui::item_kind::separator},
+                                                          {.label = "", .shortcut = "", .kind = nkx::ui::item_kind::command}};
+        const auto g = nkx::ui::lay_out_popup(items, m, nk_vec2(2, 217));
+        CHECK(g.bounds.w == doctest::Approx(3 + 21 + 45 + 20 + 3));
+        CHECK(g.bounds.h == doctest::Approx(3 + 32 + 9 + 32 + 3));
+        REQUIRE(g.items.size() == 3);
+        CHECK(g.items[0].x == doctest::Approx(2 + 3 + 21)); // after the border and the band
+        CHECK(g.items[0].w == doctest::Approx(45 + 20));
+        CHECK(g.items[2].y == doctest::Approx(217 + 3 + 32 + 9));
+        CHECK(g.label_x == doctest::Approx(2 + 3 + 21 + 45));
+    }
+
+    TEST_CASE("the default popup metrics make room for a style's icons") {
+        const nkx::ui::menu_metrics base{.font = nullptr, .border = 1, .item_height = 20, .separator_height = 7,
+                                         .label_left = 20};
+        const auto& painter = nkx::ui::default_menu_painter();
+        const auto plain = painter.popup_metrics(base, {});
+        CHECK(plain.item_height == doctest::Approx(20));
+        CHECK(plain.label_left == doctest::Approx(20));
+        const auto icons = painter.popup_metrics(base, {.item_height = 0, .icon_size = 32, .band = 21});
+        CHECK(icons.item_height == doctest::Approx(36));    // the icons' height and a little
+        CHECK(icons.label_left == doctest::Approx(20 + 32 + 4));
+        CHECK(icons.band == doctest::Approx(21));
+        CHECK(icons.icon_size == doctest::Approx(32));
+        const auto set = painter.popup_metrics(base, {.item_height = 22, .icon_size = 16, .band = 0});
+        CHECK(set.item_height == doctest::Approx(22));
+    }
+
+    TEST_CASE("a menu's and a submenu's styles and their items' icons reach the painter") {
+        menu_frames f;
+        recording_painter painter;
+        nkx::ui::set_menu_painter(*f.ui, &painter);
+        struct nk_image big = nk_image_id(7), small = nk_image_id(8);
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_menu_at(ui, "Start", nk_rect(2, 370, 54, 22),
+                           {.popup = {.item_height = 32, .icon_size = 32, .band = 21}}) {
+                nkx_ui_submenu(ui, "Programs", {.icon = big, .popup = {.item_height = 22, .icon_size = 16}}) {
+                    (void)nkx::ui::menu_item(ui, "Notepad", {.icon = small});
+                }
+                (void)nkx::ui::menu_item(ui, "Run...", {.icon = big});
+                (void)nkx::ui::menu_item(ui, "Plain");
+            }
+        };
+        f.run(move(20, 380), body);
+        f.run(press(20, 380), body);
+        f.run(release(20, 380), body);
+        REQUIRE(nkx::ui::is_menu_open(*f.ui, "Start"));
+        REQUIRE_FALSE(painter.popups.empty());
+        const auto top = painter.popups.back();
+        CHECK(top.metrics.item_height == doctest::Approx(32));
+        CHECK(top.metrics.band == doctest::Approx(21));
+        REQUIRE(top.items.size() == 3);
+        CHECK(top.items[0].bounds.h == doctest::Approx(32));
+        REQUIRE(top.items[1].icon != nullptr);
+        CHECK(top.items[1].icon->handle.id == 7);
+        CHECK(top.items[2].icon == nullptr);
+        CHECK(top.bounds.x == doctest::Approx(2)); // at the title's left
+
+        // The submenu, opened under the mouse, has its own style
+        painter.popups.clear();
+        const auto programs = f.where("Programs");
+        REQUIRE(programs.has_value());
+        for (int i = 0; i < 40 && painter.popups.size() < 2; ++i) {
+            painter.popups.clear();
+            f.run(at(*programs), body);
+        }
+        REQUIRE(painter.popups.size() == 2);
+        const auto sub = painter.popups[1];
+        CHECK(sub.metrics.item_height == doctest::Approx(22));
+        CHECK(sub.metrics.icon_size == doctest::Approx(16));
+        CHECK(sub.metrics.band == doctest::Approx(0));
+        REQUIRE(sub.items.size() == 1);
+        CHECK(sub.items[0].bounds.h == doctest::Approx(22));
+        REQUIRE(sub.items[0].icon != nullptr);
+        CHECK(sub.items[0].icon->handle.id == 8);
+        CHECK(sub.bounds.y == doctest::Approx(top.items[0].bounds.y - sub.metrics.border)); // beside its item
+        nkx::ui::set_menu_painter(*f.ui, nullptr);
+    }
+
     TEST_CASE("press on a title, drag to an item, release: chosen in that frame; nothing behind sees it") {
         menu_frames f;
         scene s;

@@ -273,6 +273,24 @@ must leave room for that.
 
 Context menus are the same tracker with no bar: `nkx_ui_context_menu(ui, trigger_rect) { items }`.
 
+**Icons and popup styles** (from the Windows 95 playground's Start menu, `win95_shell.md`):
+- An item may have an icon: `menu_item_options::icon`, an `nk_image` valid until the frame ends. It is recorded with
+  the item and passed to the painter in `item_view::icon`.
+- A popup may differ from its look's usual ones: `popup_style` gives its items' height, the size of the icons it
+  has room for, and a band inside its left border that the painter fills (the Start menu's banner). A title's popup
+  takes `title_options::popup`; a submenu's takes its item's `menu_item_options::popup`.
+- The painter turns a style into the popup's metrics: `menu_painter::popup_metrics(base, style)`. By default the
+  items are as tall as the style says (else tall enough for the icons) and the labels start after the icons;
+  `menu_metrics::band` and `icon_size` tell the layout and the painter. `lay_out_popup` puts the band before the
+  items.
+
+```cpp
+nkx_ui_menu_at(ui, "start", button, {.above_y = button.y, .popup = {.item_height = 32, .icon_size = 32, .band = 21}}) {
+    nkx_ui_submenu(ui, "&Programs", {.icon = programs_icon, .popup = {.item_height = 22, .icon_size = 16}}) { ... }
+    if (nkx::ui::menu_item(ui, "&Run...", {.icon = run_icon})) run();
+}
+```
+
 ### 5.3 Modality, dialogs and message boxes
 
 ```cpp
@@ -338,6 +356,7 @@ Each widget kind has a painter interface: the drawing and the metrics its layout
 ```cpp
 struct menu_painter {
     virtual menu_metrics metrics(const nk_user_font&) const = 0;  // item height, separator, margins, shortcut gap
+    virtual menu_metrics popup_metrics(const menu_metrics&, const popup_style&) const;  // a styled popup's (§5.2)
     virtual void popup(const nkx::canvas&, const popup_view&) const = 0;
     virtual void bar_title(const nkx::canvas&, const title_view&) const = 0;
     virtual ~menu_painter() = default;
@@ -837,6 +856,7 @@ Order, each step leaving the game working:
 | 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
 | 5 (done) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
 | 6 (done) | tree view (§7.3), property grid (§7.4), file selector (§7.5) |
+| (Windows 95 playground) | menu item icons and popup styles (§5.2), for the Start menu |
 
 Each phase updates the gallery with the new widgets.
 

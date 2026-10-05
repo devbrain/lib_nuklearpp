@@ -29,10 +29,22 @@ namespace nkx::ui {
     // Items
     // ===========================================================================================================
 
+    /// How a popup differs from its look's usual ones (all zero: it doesn't): Windows 95's Start menu has 32-pixel
+    /// items with large icons beside a banner, its submenus small icons
+    struct popup_style {
+        float item_height{0}; ///< its items' height (0: the look's, or the icons' if taller)
+        float icon_size{0};   ///< room for its items' icons, square (0: none)
+        float band{0};        ///< a band this wide inside its left border, which the painter fills (a banner)
+    };
+
     struct menu_item_options {
         bool grayed{false};  ///< shown, highlighted under the mouse, but not chosen
         bool checked{false}; ///< a check mark (or a radio mark with `radio`)
         bool radio{false};
+        /// Its icon, drawn in its popup's icon column (the popup's style gives it room). The image must stay valid
+        /// until the frame ends
+        std::optional<struct nk_image> icon{};
+        popup_style popup{}; ///< a submenu's (nkx_ui_submenu): its popup's style; an item's is unused
     };
 
     /// An item of the menu being built: true in the frame it is chosen
@@ -60,6 +72,7 @@ namespace nkx::ui {
         bool opens_on_press{true};
         /// A system menu box: Alt+Space opens it, and Alt (or F10) highlights the next title, not it
         bool system_box{false};
+        popup_style popup{}; ///< its popup's style (menu bar titles and context menus have the look's)
     };
 
     /// True while the menu of title `title` in `group` is open (to paint a title the application draws itself)
@@ -93,6 +106,8 @@ namespace nkx::ui {
         float right_margin{16};    ///< after the widest shortcut (or label), to the border
         float title_padding{8};    ///< a bar title's text from its left and right edges
         float submenu_overlap{0};  ///< a submenu overlapping its parent popup
+        float band{0};             ///< a band inside the left border, before the items (popup_style::band)
+        float icon_size{0};        ///< the items' icons, square (popup_style::icon_size); 0: none
     };
 
     enum class item_kind : std::uint8_t { command, separator, submenu };
@@ -105,7 +120,8 @@ namespace nkx::ui {
         bool checked{false};
         bool radio{false};
         bool highlighted{false};
-        struct nk_rect bounds{};   ///< the full inner width
+        struct nk_rect bounds{};   ///< the full inner width, after the band
+        const struct nk_image* icon{nullptr};
     };
 
     struct popup_view {
@@ -131,6 +147,10 @@ namespace nkx::ui {
             virtual ~menu_painter();
             /// The metrics, for the theme and the font in effect
             [[nodiscard]] virtual menu_metrics metrics(const resolved_theme& theme, const struct nk_user_font* font) const = 0;
+            /// The metrics of a popup of `style`, from the usual ones `m`. By default: the style's band and icons (what
+            /// it leaves at zero stays `m`'s); items as tall as the style says, else tall enough for the icons; the
+            /// labels after the icons
+            [[nodiscard]] virtual menu_metrics popup_metrics(const menu_metrics& m, const popup_style& style) const;
             virtual void popup(const nkx::canvas& c, const popup_view& view, const menu_metrics& m,
                                const resolved_theme& theme) const = 0;
             virtual void bar_title(const nkx::canvas& c, const title_view& view, const menu_metrics& m,
@@ -153,9 +173,9 @@ namespace nkx::ui {
     };
 
     /**
-     * The layout every popup gets, at top-left `at`: a border; items as tall as the metrics say; labels at
-     * `label_left` from the border; shortcut texts left-aligned in a column `shortcut_gap` after the widest label;
-     * `right_margin` after the widest shortcut (or label). For painters and their tests.
+     * The layout every popup gets, at top-left `at`: a border; the band; items as tall as the metrics say; labels at
+     * `label_left` from the band (or the border); shortcut texts left-aligned in a column `shortcut_gap` after the
+     * widest label; `right_margin` after the widest shortcut (or label). For painters and their tests.
      */
     [[nodiscard]] NKX_UI_EXPORT popup_geometry lay_out_popup(std::span<const popup_item_desc> items, const menu_metrics& m,
                                                            struct nk_vec2 at);

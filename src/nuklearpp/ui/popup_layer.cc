@@ -132,6 +132,7 @@ namespace nkx::ui {
         }
         m_opened_levels = m_chain.size();
         m_items.assign(m_chain.size(), {});
+        m_styles.assign(m_chain.size(), {});
         if (consume) {
             mask(ctx);
         }
@@ -172,8 +173,8 @@ namespace nkx::ui {
         const menu_painter& painter = ui.current_menu_painter();
         const menu_metrics m = painter.metrics(ui.current_theme(), ctx->style.font);
         draw_dropdown(ui);
-        lay_out(ui, m);
-        draw(ui, painter, m);
+        lay_out(ui, painter, m);
+        draw(ui, painter);
         unmask(ctx);
     }
 
@@ -573,11 +574,17 @@ namespace nkx::ui {
         m_triggers.push_back({id, trigger});
     }
 
-    bool popup_layer::push_menu(std::uint64_t path, std::size_t depth) {
+    bool popup_layer::push_menu(std::uint64_t path, std::size_t depth, const popup_style& style) {
         const bool open = depth < m_chain.size() && m_chain[depth].path == path;
         const bool closing = depth < m_closing.size() && m_closing[depth] == path;
         if (!open && !closing) {
             return false;
+        }
+        if (open) {
+            if (depth >= m_styles.size()) {
+                m_styles.resize(depth + 1);
+            }
+            m_styles[depth] = style;
         }
         m_building.push_back({path, depth});
         return true;
@@ -620,6 +627,7 @@ namespace nkx::ui {
         r.checked = options.checked;
         r.radio = options.radio;
         r.sub_path = sub_path;
+        r.icon = options.icon;
         m_items[b.level].push_back(std::move(r));
         return false;
     }
@@ -640,7 +648,7 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------------ layout, drawing
 
-    void popup_layer::lay_out(context& ui, const menu_metrics& m) {
+    void popup_layer::lay_out(context& ui, const menu_painter& painter, const menu_metrics& base) {
         const struct nk_rect vp = ui.viewport();
         std::vector<level_layout> layouts;
         for (std::size_t k = 0; k < m_chain.size(); ++k) {
@@ -653,6 +661,7 @@ namespace nkx::ui {
                 }
                 break;
             }
+            const menu_metrics m = painter.popup_metrics(base, k < m_styles.size() ? m_styles[k] : popup_style{});
             std::vector<popup_item_desc> descs;
             descs.reserve(recs.size());
             for (const item_rec& r : recs) {
@@ -713,6 +722,7 @@ namespace nkx::ui {
             l.shortcut_x = g.shortcut_x;
             l.items = std::move(g.items);
             l.recs = std::move(recs);
+            l.metrics = m;
             layouts.push_back(std::move(l));
         }
         m_layouts = std::move(layouts);
@@ -721,7 +731,7 @@ namespace nkx::ui {
         }
     }
 
-    void popup_layer::draw(context& ui, const menu_painter& painter, const menu_metrics& m) {
+    void popup_layer::draw(context& ui, const menu_painter& painter) {
         nk_context* ctx = ui.native();
         const resolved_theme theme = ui.current_theme();
         for (std::size_t k = 0; k < m_layouts.size() && k < m_chain.size(); ++k) {
@@ -737,13 +747,14 @@ namespace nkx::ui {
                                  .checked = r.checked,
                                  .radio = r.radio,
                                  .highlighted = static_cast<int>(i) == m_chain[k].highlighted,
-                                 .bounds = l.items[i]});
+                                 .bounds = l.items[i],
+                                 .icon = r.icon ? &*r.icon : nullptr});
             }
             const std::string name = window_name("##nkx.menu.", k);
             if (begin_bare_window(ctx, name, l.bounds)) {
                 painter.popup(nkx::canvas(context_ref(ctx)),
-                              {.bounds = l.bounds, .label_x = l.label_x, .shortcut_x = l.shortcut_x, .items = items}, m,
-                              theme);
+                              {.bounds = l.bounds, .label_x = l.label_x, .shortcut_x = l.shortcut_x, .items = items},
+                              l.metrics, theme);
             }
             nk_end(ctx);
         }

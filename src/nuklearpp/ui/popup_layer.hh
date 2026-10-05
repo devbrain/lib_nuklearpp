@@ -41,8 +41,9 @@ namespace nkx::ui {
                            bool system = false);
             void add_trigger(std::uint64_t id, struct nk_rect trigger);
 
-            /// Begins building menu `path` at chain level `depth` if it is open (or closing); false if not
-            bool push_menu(std::uint64_t path, std::size_t depth);
+            /// Begins building menu `path` at chain level `depth` if it is open (or closing); false if not. `style`:
+            /// its popup's
+            bool push_menu(std::uint64_t path, std::size_t depth, const popup_style& style = {});
             void pop_menu();
             /// The open menu being built: its path and level, or nullopt outside open menus
             struct building {
@@ -170,6 +171,7 @@ namespace nkx::ui {
                 bool checked{false};
                 bool radio{false};
                 std::uint64_t sub_path{0};
+                std::optional<struct nk_image> icon;
             };
 
             struct title_rec {
@@ -203,6 +205,7 @@ namespace nkx::ui {
                 float shortcut_x{0};
                 std::vector<struct nk_rect> items;
                 std::vector<item_rec> recs;
+                menu_metrics metrics;   ///< its style's
             };
 
             struct app_popup {
@@ -226,8 +229,8 @@ namespace nkx::ui {
             /// The deepest open popup's item under `p`: level and index, or {-1, -1}
             [[nodiscard]] std::pair<int, int> item_at(struct nk_vec2 p) const;
             [[nodiscard]] bool in_any_popup(struct nk_vec2 p) const;
-            void lay_out(context& ui, const menu_metrics& m);
-            void draw(context& ui, const menu_painter& painter, const menu_metrics& m);
+            void lay_out(context& ui, const menu_painter& painter, const menu_metrics& m);
+            void draw(context& ui, const menu_painter& painter);
             void mask(nk_context* ctx);
             void unmask(nk_context* ctx);
             void hide_mouse(nk_context* ctx);
@@ -251,6 +254,7 @@ namespace nkx::ui {
             std::size_t m_opened_levels{0}; ///< chain levels open when the frame began (others may lack items)
             std::vector<level_layout> m_layouts;
             std::vector<std::vector<item_rec>> m_items; ///< recorded this frame, per chain level
+            std::vector<popup_style> m_styles;          ///< this frame's, per chain level
 
             // Building
             std::vector<building> m_building;

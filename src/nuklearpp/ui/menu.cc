@@ -29,6 +29,12 @@ namespace nkx::ui {
             return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
         }
 
+        /// The length of the UTF-8 sequence that starts with `lead` (a marked letter may be any character)
+        [[nodiscard]] std::size_t utf8_length(char lead) noexcept {
+            const auto b = static_cast<unsigned char>(lead);
+            return b < 0xC0 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+        }
+
         /// Text without its `&` marks, and where the marked letter is (npos: none)
         struct plain_text {
             std::string text;
@@ -82,7 +88,8 @@ namespace nkx::ui {
         if (plain.underline != std::string::npos) {
             // The marked letter underlined on the text's last row
             const float x = at.x + width_of(font, std::string_view(plain.text).substr(0, plain.underline));
-            const float uw = width_of(font, std::string_view(plain.text).substr(plain.underline, 1));
+            const float uw = width_of(font, std::string_view(plain.text).substr(plain.underline,
+                                                                                utf8_length(plain.text[plain.underline])));
             c.fill_rect(nk_rect(x, at.y + font->height - 1, uw, 1), color);
         }
     }
@@ -90,6 +97,20 @@ namespace nkx::ui {
     // ------------------------------------------------------------------------------------------------ painters
 
     menu_painter::~menu_painter() = default;
+
+    menu_metrics menu_painter::popup_metrics(const menu_metrics& m, const popup_style& style) const {
+        // What the style doesn't set stays the look's
+        menu_metrics r = m;
+        if (style.band > 0) {
+            r.band = style.band;
+        }
+        if (style.icon_size > 0) {
+            r.icon_size = style.icon_size;
+            r.label_left = m.label_left + style.icon_size + 4; // the icon after the check mark's column
+        }
+        r.item_height = style.item_height > 0 ? style.item_height : std::max(m.item_height, style.icon_size + 4);
+        return r;
+    }
 
     namespace {
         class flat_painter final : public menu_painter {
@@ -124,6 +145,11 @@ namespace nkx::ui {
                         }
                         if (it.highlighted) {
                             c.fill_rect(r, t.menu_highlight);
+                        }
+                        if (it.icon != nullptr && m.icon_size > 0) {
+                            c.image(nk_rect(v.label_x - m.icon_size - 4, r.y + std::floor((r.h - m.icon_size) / 2),
+                                            m.icon_size, m.icon_size),
+                                    *it.icon);
                         }
                         const struct nk_color ink = it.grayed        ? t.disabled_text
                                                     : it.highlighted ? t.menu_highlight_text
@@ -190,13 +216,13 @@ namespace nkx::ui {
         const float inner_w = m.label_left + widest_label +
                               (widest_shortcut > 0 ? m.shortcut_gap + widest_shortcut : 0) + m.right_margin;
         popup_geometry g;
-        g.bounds = nk_rect(at.x, at.y, inner_w + 2 * m.border, inner_h + 2 * m.border);
-        g.label_x = at.x + m.border + m.label_left;
+        g.bounds = nk_rect(at.x, at.y, m.band + inner_w + 2 * m.border, inner_h + 2 * m.border);
+        g.label_x = at.x + m.border + m.band + m.label_left;
         g.shortcut_x = g.label_x + widest_label + m.shortcut_gap;
         float y = at.y + m.border;
         for (const popup_item_desc& it : items) {
             const float ih = it.kind == item_kind::separator ? m.separator_height : m.item_height;
-            g.items.push_back(nk_rect(at.x + m.border, y, inner_w, ih));
+            g.items.push_back(nk_rect(at.x + m.border + m.band, y, inner_w, ih));
             y += ih;
         }
         return g;
@@ -294,7 +320,7 @@ namespace nkx::ui {
         layer.add_title(id, group, hot, options.below.value_or(nk_vec2(hot.x, hot.y + hot.h)),
                         options.above_y.value_or(hot.y), options.opens_on_press, title, root_window(ui.native()),
                         options.system_box);
-        m_open = layer.push_menu(id, 0);
+        m_open = layer.push_menu(id, 0, options.popup);
     }
 
     menu::menu(submenu_tag, context& ui, std::string_view label, const menu_item_options& options)
@@ -306,7 +332,7 @@ namespace nkx::ui {
         }
         const std::uint64_t path = popup_layer::mix(parent->path, label_id(label));
         (void)layer.add_item(label_id(label), label, item_kind::submenu, options, path);
-        m_open = !options.grayed && layer.push_menu(path, parent->level + 1);
+        m_open = !options.grayed && layer.push_menu(path, parent->level + 1, options.popup);
     }
 
     menu::menu(context_tag, context& ui, std::string_view name, struct nk_rect trigger)
