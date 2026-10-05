@@ -1,0 +1,143 @@
+/**
+ * @file test_ui_tree.cc
+ * @brief Unit tests for the toolkit's tree view: expanding, selecting, activating, the keyboard
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/window.hh>
+
+#include <string>
+
+#include "ui_frames.hh"
+
+using namespace ui_test;
+using K = nkx::ui::key;
+
+namespace {
+    void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char ch = 0) {
+        ui.key_event(k, true, mods, ch);
+        ui.key_event(k, false, mods, ch);
+    }
+
+    /// Assets: Textures (stone, wood), Sounds (rain); Readme
+    struct assets {
+        nkx::ui::tree_state state;
+        bool textures_built = false;
+        void operator()(nkx::ui::context& ui) {
+            textures_built = false;
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_tree(ui, state, "assets", {.height = 250, .row_height = 20}) {
+                    nkx_ui_tree_node(ui, "Textures", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
+                        textures_built = true;
+                        nkx_ui_tree_node(ui, "stone", {.leaf = true}) {}
+                        nkx_ui_tree_node(ui, "wood", {.leaf = true}) {}
+                    }
+                    nkx_ui_tree_node(ui, "Sounds") {
+                        nkx_ui_tree_node(ui, "rain", {.leaf = true}) {}
+                    }
+                    nkx_ui_tree_node(ui, "Readme", {.leaf = true}) {}
+                }
+            }
+        }
+    };
+
+    const std::uint64_t textures = nkx::ui::tree_node_id(0, "Textures");
+    const std::uint64_t sounds = nkx::ui::tree_node_id(0, "Sounds");
+    const std::uint64_t stone = nkx::ui::tree_node_id(textures, "stone");
+    const std::uint64_t rain = nkx::ui::tree_node_id(sounds, "rain");
+}
+
+TEST_SUITE("ui::tree") {
+    TEST_CASE("initially expanded nodes build their children; a click on the expander toggles, on the row selects") {
+        menu_frames f;
+        assets a;
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.textures_built);
+        CHECK(f.where("stone").has_value());
+        CHECK_FALSE(f.where("rain").has_value());
+
+        const auto snd = f.where("Sounds");
+        REQUIRE(snd.has_value());
+        f.run(press_at(*snd), std::ref(a)); // on the label: selects
+        f.run(release_at(*snd), std::ref(a));
+        CHECK(a.state.selected == sounds);
+        CHECK_FALSE(a.state.is_expanded(sounds));
+        const struct nk_vec2 expander{snd->x - 20, snd->y}; // one indent left of the label
+        f.run(press_at(expander), std::ref(a));
+        f.run(release_at(expander), std::ref(a));
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.is_expanded(sounds));
+        CHECK(f.where("rain").has_value());
+    }
+
+    TEST_CASE("a double click toggles and activates") {
+        menu_frames f;
+        assets a;
+        f.run(move(0, 0), std::ref(a));
+        const auto tex = f.where("Textures");
+        REQUIRE(tex.has_value());
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(tex->x), static_cast<int>(tex->y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(tex->x), static_cast<int>(tex->y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(tex->x), static_cast<int>(tex->y), nk_true);
+        }, std::ref(a));
+        CHECK(a.state.activated == textures);
+        CHECK_FALSE(a.state.is_expanded(textures));
+        f.run(release_at(*tex), std::ref(a));
+        CHECK(a.state.activated == 0); // an event lasts one frame
+    }
+
+    TEST_CASE("keys: Down and Up move, Right expands then enters, Left collapses then goes to the parent, Enter activates") {
+        menu_frames f;
+        assets a;
+        f.run(move(0, 0), std::ref(a));
+        hit(*f.ui, K::tab); // the tree takes the focus
+        f.run(move(0, 0), std::ref(a));
+        hit(*f.ui, K::home);
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.selected == textures);
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.selected == stone);
+        hit(*f.ui, K::left); // a leaf: to its parent
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.selected == textures);
+        hit(*f.ui, K::left); // expanded: collapses
+        f.run(move(0, 0), std::ref(a));
+        CHECK_FALSE(a.state.is_expanded(textures));
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.selected == sounds);
+        hit(*f.ui, K::right); // expands
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.is_expanded(sounds));
+        hit(*f.ui, K::right); // to the first child
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.selected == rain);
+        hit(*f.ui, K::enter);
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.activated == rain);
+    }
+
+    TEST_CASE("the keyboard's selection scrolls into view") {
+        menu_frames f;
+        nkx::ui::tree_state state;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_tree(ui, state, "long", {.height = 100, .row_height = 20}) {
+                    for (int i = 0; i < 30; ++i) {
+                        nkx_ui_tree_node(ui, "item " + std::to_string(i), {.leaf = true}) {}
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::tab);
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::end);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("item 29").has_value());
+        CHECK_FALSE(f.where("item 0").has_value());
+    }
+}

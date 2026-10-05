@@ -51,13 +51,14 @@ namespace gallery {
                 nkx::ui::tool_separator(ui);
                 if (nkx::ui::tool_button(ui, "Wrap", {.checked = m_wrap, .tooltip = "Word wrap"})) m_wrap = !m_wrap;
             }
-            const int tab = nkx::ui::tab_bar(ui, "toolkit.tabs", {"&Menus", "&List", "&Splitter"});
+            const int tab = nkx::ui::tab_bar(ui, "toolkit.tabs", {"&Menus", "&List", "&Splitter", "T&ree"});
             const float page_h = nkx::ui::remaining_height(ui) - 30; // the status bar's
             nkx_ui_tab_page(ui, "toolkit.page", {.height = page_h}) {
                 switch (tab) {
                     case 0: menus_page(ui); break;
                     case 1: list_page(ui); break;
-                    default: splitter_page(ui); break;
+                    case 2: splitter_page(ui); break;
+                    default: tree_page(ui); break;
                 }
             }
             nkx_ui_statusbar(ui) {
@@ -127,6 +128,34 @@ namespace gallery {
                     m_last = "Opened " + r.name;
                 }
             }
+        }
+    }
+
+    void toolkit_window::tree_page(nkx::ui::context& ui) {
+        // A tree over a small model: nested node scopes, built only where expanded; the keys work when it has the
+        // focus (Tab to it)
+        nkx_ui_tree(ui, m_tree, "toolkit.tree") {
+            nkx_ui_tree_node(ui, "Project", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
+                nkx_ui_tree_node(ui, "src", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
+                    for (const char* file : {"main.cc", "app.cc", "app.hh", "theme.cc"}) {
+                        nkx_ui_tree_node(ui, file, {.leaf = true}) {}
+                    }
+                }
+                nkx_ui_tree_node(ui, "assets") {
+                    nkx_ui_tree_node(ui, "textures") {
+                        for (int i = 1; i <= 12; ++i) {
+                            nkx_ui_tree_node(ui, "texture_" + std::to_string(i) + ".png", {.leaf = true}) {}
+                        }
+                    }
+                    nkx_ui_tree_node(ui, "sounds") {
+                        nkx_ui_tree_node(ui, "rain.wav", {.leaf = true}) {}
+                    }
+                }
+                nkx_ui_tree_node(ui, "README.md", {.leaf = true}) {}
+            }
+        }
+        if (m_tree.activated != 0) {
+            m_last = "Activated a node";
         }
     }
 

@@ -606,6 +606,33 @@ mouse and the arrow keys move between them.
 Not done: application items added to the toolkit's own system menu. An application that needs them has its own
 system menu instead.
 
+### 7.3 Tree view (phase 6)
+
+```cpp
+nkx_ui_tree(ui, "assets") {                                         // or (ui, my_tree_state, "assets", {.height = 200})
+    nkx_ui_tree_node(ui, "Textures", {.initially_expanded = true}) { // the body (the children) runs while expanded
+        for (const auto& t : textures) {
+            nkx_ui_tree_node(ui, t.name, {.icon = &t.icon, .leaf = true}) {}
+        }
+    }
+}
+if (state.activated == nkx::ui::tree_node_id(textures_id, "stone.png")) { ... }
+```
+
+- **Over the caller's model.** The application builds the nodes it has every frame, nested as its model is.
+  Only expanded nodes build their children, so the tree is as cheap as what shows.
+- **IDs.** A node's ID is its parent's ID mixed with its label (`tree_node_id`), or an explicit
+  `nkx::ui::id` for labels that repeat or change.
+- **State.** `tree_state` is the expanded nodes, the selection and this frame's activation. It is kept by name in
+  the window (`tree_state_of`), or the caller passes its own.
+- **The mouse:** a press on the expander toggles; elsewhere on the row it selects. A double click toggles and
+  activates.
+- **The keys,** with the focus: Up, Down, Home, End move; Right expands, then goes to the first child; Left
+  collapses, then goes to the parent; + and − expand and collapse; Enter activates. The keys work on last
+  frame's rows and the selection scrolls into view.
+- **The painter.** `widget_painter::tree_row` draws a row: the expander, the icon, the label, the selection.
+- **Core's `nkx_tree` stays:** it is Nuklear's tree, for collapsible sections.
+
 ## 8. The keyboard (phase 4)
 
 **Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also
@@ -757,7 +784,7 @@ Order, each step leaving the game working:
 | 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
 | 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
 | 5 (done) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
-| 6 | tree view, property grid, file selector |
+| 6 | tree view (§7.3, done), property grid, file selector |
 
 Each phase updates the gallery with the new widgets.
 

@@ -1,0 +1,294 @@
+/**
+ * @file tree.cc
+ * @brief The tree view
+ */
+
+#include <nuklearpp/ui/tree.hh>
+
+#include <nuklearpp/input.hh>
+#include <nuklearpp/ui/keyboard.hh>
+
+#include "keyboard_state.hh"
+#include "popup_layer.hh"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace nkx::ui {
+    namespace {
+        [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
+            const struct nk_window* w = ctx->current;
+            while (w != nullptr && w->parent != nullptr) {
+                w = w->parent;
+            }
+            return w != nullptr ? w->name : 0;
+        }
+
+        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
+            return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+        }
+    }
+
+    void tree_state::expand(std::uint64_t node, bool open) {
+        if (open) {
+            expanded.insert(node);
+        } else {
+            expanded.erase(node);
+        }
+    }
+
+    std::uint64_t tree_node_id(std::uint64_t parent, std::string_view label) noexcept {
+        return popup_layer::mix(parent, popup_layer::hash(label));
+    }
+
+    tree_state& tree_state_of(context& ui, std::string_view name) {
+        return ui.state<tree_state>(name);
+    }
+
+    // ------------------------------------------------------------------------------------------------ the view
+
+    tree_view::tree_view(context& ui, std::string_view name, const tree_options& options)
+        : m_ui(ui),
+          m_state(&ui.state<tree_state>(name)) {
+        start(name, options);
+    }
+
+    tree_view::tree_view(context& ui, tree_state& state, std::string_view name, const tree_options& options)
+        : m_ui(ui),
+          m_state(&state) {
+        start(name, options);
+    }
+
+    void tree_view::start(std::string_view name, const tree_options& options) {
+        nk_context* ctx = m_ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_tree must be used inside a window");
+        if (ctx->current == nullptr) {
+            return;
+        }
+        m_name = std::string(name);
+        m_state->activated = 0;
+        const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
+        m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
+        m_id = focus_id(name);
+        m_focused = m_ui.keys().focused(root_window(ctx), m_id);
+        if (m_focused) {
+            keys(); // on last frame's rows: this frame shows the result
+        }
+        const float h = options.height > 0 ? options.height : remaining_height(m_ui);
+        nk_layout_row_dynamic(ctx, h, 1);
+        m_open = nk_group_begin(ctx, m_name.c_str(), NK_WINDOW_BORDER) != 0;
+        if (!m_open) {
+            return;
+        }
+        const struct nk_rect area = ctx->current->layout->bounds;
+        m_focused = focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
+                                                 .tab_stop = true, .push_button = false})
+                        .focused;
+        nk_uint sx = 0, sy = 0;
+        nk_group_get_scroll(ctx, m_name.c_str(), &sx, &sy);
+        m_content_top = ctx->current->layout->at_y - static_cast<float>(sy); // rows are drawn scrolled up by it
+        m_state->building.clear();
+        m_outer = m_ui.building().tree;
+        m_ui.building().tree = this;
+    }
+
+    void tree_view::built(const tree_state::row& r, struct nk_rect bounds) {
+        m_state->building.push_back(r);
+        if (r.id == m_state->selected) {
+            m_selected_top = bounds.y - m_content_top;
+        }
+    }
+
+    void tree_view::keys() {
+        tree_state& s = *m_state;
+        const auto& rows = s.rows;
+        if (rows.empty()) {
+            return;
+        }
+        auto at = std::ranges::find_if(rows, [&](const tree_state::row& r) { return r.id == s.selected; });
+        const int i = at == rows.end() ? -1 : static_cast<int>(at - rows.begin());
+        const int count = static_cast<int>(rows.size());
+        const auto select = [&](int k) {
+            k = std::max(0, std::min(count - 1, k));
+            s.selected = rows[static_cast<std::size_t>(k)].id;
+            s.scroll_to_selected = true;
+        };
+        if (take_key(m_ui, key::down)) select(i + 1);
+        if (take_key(m_ui, key::up)) select(i < 0 ? 0 : i - 1);
+        if (take_key(m_ui, key::home)) select(0);
+        if (take_key(m_ui, key::end)) select(count - 1);
+        if (i < 0) {
+            return;
+        }
+        const tree_state::row& r = rows[static_cast<std::size_t>(i)];
+        if (take_key(m_ui, key::right) || take_char(m_ui, '+')) {
+            if (r.expandable && !s.is_expanded(r.id)) {
+                s.expand(r.id);
+            } else if (r.expandable && i + 1 < count && rows[static_cast<std::size_t>(i + 1)].parent == r.id) {
+                select(i + 1); // to the first child
+            }
+        }
+        if (take_key(m_ui, key::left) || take_char(m_ui, '-')) {
+            if (r.expandable && s.is_expanded(r.id)) {
+                s.expand(r.id, false);
+            } else if (r.parent != 0) {
+                const auto parent = std::ranges::find_if(rows, [&](const tree_state::row& p) { return p.id == r.parent; });
+                if (parent != rows.end()) {
+                    select(static_cast<int>(parent - rows.begin()));
+                }
+            }
+        }
+        if (take_key(m_ui, key::enter)) {
+            s.activated = r.id;
+        }
+    }
+
+    tree_view::~tree_view() {
+        if (!m_open) {
+            return;
+        }
+        nk_context* ctx = m_ui.native();
+        m_ui.building().tree = m_outer;
+        tree_state& s = *m_state;
+        s.rows.swap(s.building);
+        s.building.clear();
+        const struct nk_rect area = ctx->current->layout->bounds;
+        nk_group_end(ctx);
+        // The selection scrolled into view (the keyboard moved it)
+        if (s.scroll_to_selected && m_selected_top >= 0) {
+            s.scroll_to_selected = false;
+            nk_uint sx = 0, sy = 0;
+            nk_group_get_scroll(ctx, m_name.c_str(), &sx, &sy);
+            float scroll = static_cast<float>(sy);
+            const float pitch = m_row_height + ctx->style.window.spacing.y;
+            if (m_selected_top < scroll) {
+                scroll = m_selected_top;
+            } else if (m_selected_top + pitch > scroll + area.h) {
+                scroll = m_selected_top + pitch - area.h;
+            }
+            nk_group_set_scroll(ctx, m_name.c_str(), sx, static_cast<nk_uint>(std::max(0.0f, scroll)));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the nodes
+
+    tree_node::tree_node(context& ui, std::string_view label, const tree_node_options& options)
+        : m_ui(ui) {
+        tree_view* tree = ui.building().tree;
+        DEBUG_ENFORCE(tree != nullptr && "nkx_ui_tree_node must be used inside nkx_ui_tree");
+        if (tree == nullptr) {
+            return;
+        }
+        const std::uint64_t parent = tree->parents().empty() ? 0 : tree->parents().back();
+        build(tree_node_id(parent, label), label, options);
+    }
+
+    tree_node::tree_node(context& ui, id identity, std::string_view label, const tree_node_options& options)
+        : m_ui(ui) {
+        build(popup_layer::mix(identity.value, 0x7E57EE5ull), label, options);
+    }
+
+    void tree_node::build(std::uint64_t id, std::string_view label, const tree_node_options& options) {
+        m_tree = m_ui.building().tree;
+        DEBUG_ENFORCE(m_tree != nullptr && "nkx_ui_tree_node must be used inside nkx_ui_tree");
+        if (m_tree == nullptr) {
+            return;
+        }
+        nk_context* ctx = m_ui.native();
+        tree_state& s = m_tree->state();
+        m_id = id;
+        const int depth = static_cast<int>(m_tree->parents().size());
+        const std::uint64_t parent = m_tree->parents().empty() ? 0 : m_tree->parents().back();
+        const bool expandable = !options.leaf;
+        if (s.seen.insert(id).second && options.initially_expanded && expandable) {
+            s.expand(id);
+        }
+
+        nk_layout_row_dynamic(ctx, m_tree->row_height(), 1);
+        struct nk_rect b{};
+        const enum nk_widget_layout_states visible = nk_widget(&b, ctx);
+        const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
+        const float indent = std::max(fh, 16.0f);
+        const struct nk_rect expander = expandable
+                                            ? nk_rect(b.x + static_cast<float>(depth) * indent, b.y, indent, b.h)
+                                            : nk_rect(0, 0, 0, 0);
+
+        // The mouse: the expander toggles; elsewhere on the row a press selects, a double click toggles and activates
+        const auto in = nkx::input(m_ui);
+        const struct nk_vec2 p = in.mouse_position();
+        const struct nk_rect clip = ctx->current->layout->clip;
+        const bool hovered = visible != NK_WIDGET_INVALID && inside(b, p) && inside(clip, p);
+        if (hovered && in.pressed(nkx::mouse_button::double_click)) {
+            if (expandable) {
+                s.expand(id, !s.is_expanded(id));
+            }
+            s.selected = id;
+            s.activated = id;
+        } else if (hovered && in.pressed(nkx::mouse_button::left)) {
+            if (expandable && inside(expander, p)) {
+                s.expand(id, !s.is_expanded(id));
+            }
+            s.selected = id;
+        }
+
+        const bool expanded = expandable && s.is_expanded(id);
+        m_tree->built({.id = id, .parent = parent, .expandable = expandable}, b);
+        if (visible != NK_WIDGET_INVALID) {
+            m_ui.current_widget_painter().tree_row(
+                nkx::canvas(m_ui.ref()),
+                {.bounds = b, .expander = expander, .depth = depth, .indent = indent, .label = label,
+                 .icon = options.icon, .expandable = expandable, .expanded = expanded, .selected = s.selected == id,
+                 .focused = m_tree->focused() && s.selected == id, .hovered = hovered, .font = ctx->style.font},
+                m_ui.current_theme());
+        }
+        m_open = expanded;
+        if (m_open) {
+            m_tree->parents().push_back(id);
+        }
+    }
+
+    tree_node::~tree_node() {
+        if (m_open && m_tree != nullptr) {
+            m_tree->parents().pop_back();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- the painter
+
+    void widget_painter::tree_row(const nkx::canvas& c, const tree_row_view& r, const resolved_theme& t) const {
+        // The default: a triangle for the expander (right closed, down open), the icon, the label; selected, the
+        // label in the selection colors
+        if (r.expandable) {
+            const struct nk_rect e = r.expander;
+            const float s = std::floor(std::min(e.w, e.h) / 3);
+            const float cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+            if (r.expanded) {
+                c.fill_triangle(nk_vec2(cx - s, cy - s / 2), nk_vec2(cx + s, cy - s / 2), nk_vec2(cx, cy + s / 2),
+                                t.list_text);
+            } else {
+                c.fill_triangle(nk_vec2(cx - s / 2, cy - s), nk_vec2(cx - s / 2, cy + s), nk_vec2(cx + s / 2, cy),
+                                t.list_text);
+            }
+        }
+        float x = r.bounds.x + static_cast<float>(r.depth + 1) * r.indent + 2;
+        if (r.icon != nullptr) {
+            const float size = std::min(16.0f, r.bounds.h);
+            c.image(nk_rect(x, r.bounds.y + (r.bounds.h - size) / 2, size, size), *r.icon);
+            x += size + 4;
+        }
+        if (r.font == nullptr) {
+            return;
+        }
+        const float w = r.font->width(r.font->userdata, r.font->height, r.label.data(), static_cast<int>(r.label.size()));
+        const struct nk_rect text = nk_rect(x - 2, r.bounds.y, w + 4, r.bounds.h);
+        if (r.selected) {
+            c.fill_rect(text, t.selection);
+        }
+        c.text({.font = r.font}, nk_rect(x, r.bounds.y + (r.bounds.h - r.font->height) / 2, w + 1, r.font->height),
+               r.selected ? t.selection_text : t.list_text, r.label);
+        if (r.focused) {
+            focus_ring(c, text, t);
+        }
+    }
+}

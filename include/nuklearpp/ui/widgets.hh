@@ -329,6 +329,8 @@ namespace nkx::ui {
                                   const resolved_theme& theme) const;
             virtual void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
                                     const struct nk_user_font* font, const resolved_theme& theme) const;
+            /// A tree view's row: its indent, expander, icon and label, the selection (docs/design/toolkit.md §7.3)
+            virtual void tree_row(const nkx::canvas& c, const tree_row_view& row, const resolved_theme& theme) const;
             /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
             virtual void focus_ring(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
     };

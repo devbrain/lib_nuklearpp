@@ -36,6 +36,8 @@ namespace nkx::ui {
     class statusbar;
     class toolbar;
     class list;
+    class tree_view;
+    struct tree_row_view;
 
     /// The containers being built, innermost (internal: their parts find them here)
     struct building_scopes {
@@ -43,6 +45,7 @@ namespace nkx::ui {
         statusbar* status{nullptr};
         toolbar* tools{nullptr};
         list* rows{nullptr};
+        tree_view* tree{nullptr};
     };
 
     /// The keys the toolkit understands (Nuklear's own key list has no Alt, Space, letters or function keys)
