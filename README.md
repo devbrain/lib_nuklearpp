@@ -118,17 +118,24 @@ fetched with CMake `FetchContent`; `-DFETCHCONTENT_SOURCE_DIR_SDLPP=<path>` buil
 
 ## Examples
 
+Every example derives from `examples::app` (`examples/common/example_app.hh`), which owns the window, the backend
+context and the frame loop, so an example holds only its UI. The bigger ones keep one window per file, each with its
+own state.
+
 - `examples/basic` (`example_nuklear_basic`): a small window with labels, buttons and a slider.
 - `examples/layout_demo` (`example_nuklear_layout`): every layout tool, groups, a tiny node editor in a layout space,
-  and styling (a skin, temporary overrides, disabled widgets).
+  and styling (a skin, temporary overrides, disabled widgets); one file per window.
 - `examples/gallery` (`example_nuklear_gallery`): Nuklear's official demos ported — the overview
   (`demo/common/overview.c`, section by section: every widget Nuklear has), the canvas (`canvas.c`), the calculator
   (`calculator.c`), the node editor (`node_editor.c`), the file browser (`file_browser.c`), and the image demos of
   `example/extended.c` (with the icons of the fetched Nuklear sources), and a Fonts window (the BIOS fonts, onyx_font's
-  test fonts and the system fonts, for one sample or the whole UI).
+  test fonts and the system fonts, for one sample or the whole UI). One file per window; the overview has a
+  directory, with one file per tab and one per section of its Widgets and Layout tabs.
 
 ```bash
 ./build/bin/example_nuklear_gallery
+# save a screenshot after a few frames and quit (NKX_EXAMPLE_SCREENSHOT_FRAME picks the frame, 5 by default)
+NKX_EXAMPLE_SCREENSHOT=gallery.bmp ./build/bin/example_nuklear_gallery
 ```
 
 ## Tests
@@ -147,6 +154,6 @@ cover behavior (clicks, drags, typing, popups opening and closing), not just com
 include/nuklearpp/          public headers (the table above), detail/ helpers, allocator/, backend/
 src/nuklearpp/              the library and Nuklear's implementation unit; backend/ for lib_sdlpp
 test/                       doctest suites, widget_frames.hh (frame and input harness)
-examples/                   basic, layout_demo, gallery
+examples/                   common/ (the shared app class), basic, layout_demo, gallery
 cmake/                      package config templates, the Nuklear UTF-8 patch
 ```
