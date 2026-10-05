@@ -58,6 +58,7 @@ namespace examples {
         float scale = 1.0f;          ///< window pixels per UI unit: 2 lays out 640x480 in a 1280x960 window
         bool anti_aliasing = true;   ///< off for pixel-exact shapes
         bool snap_to_pixels = false; ///< whole-pixel geometry (see nkx::sdlpp::context_options)
+        bool escape_quits = true;    ///< Escape with no toolkit menu, popup or modal open quits (else it is a key)
     };
 
     class app : public sdlpp::game_application {
@@ -113,7 +114,7 @@ namespace examples {
                 }
                 if (e.type() == sdlpp::event_type::key_down && e.raw().key.key == SDLK_ESCAPE) {
                     // Escape closes the toolkit's menu, popup or modal; with none open it quits
-                    if (m_toolkit && m_toolkit->wants_escape()) {
+                    if (m_toolkit && (m_toolkit->wants_escape() || !m_config.escape_quits)) {
                         m_toolkit->key_escape();
                     } else {
                         quit();
@@ -150,6 +151,7 @@ namespace examples {
                 else if (last == "Tab") k = key::tab;
                 else if (last == "Enter") k = key::enter;
                 else if (last == "Esc") k = key::escape;
+                else if (last == "Plus") { k = key::character; ch = '+'; }
                 else if (last == "Del") k = key::del;
                 else if (last == "Space") k = key::space;
                 else if (last == "Up") k = key::up;
@@ -164,6 +166,29 @@ namespace examples {
                 if (k != key::none && m_toolkit) {
                     m_toolkit->key_event(k, true, mods, ch);
                     m_toolkit->key_event(k, false, mods, ch);
+                }
+            }
+
+            /// The character of a symbol key or a keypad key (US layout), or 0
+            [[nodiscard]] static char symbol_of(SDL_Keycode key, bool shift) {
+                switch (key) {
+                    case SDLK_KP_PLUS: return '+';
+                    case SDLK_KP_MINUS: return '-';
+                    case SDLK_KP_MULTIPLY: return '*';
+                    case SDLK_KP_DIVIDE: return '/';
+                    case SDLK_KP_PERIOD: return '.';
+                    case SDLK_KP_EQUALS: return '=';
+                    case SDLK_EQUALS: return shift ? '+' : '=';
+                    case SDLK_MINUS: return shift ? '_' : '-';
+                    case SDLK_SLASH: return shift ? '?' : '/';
+                    case SDLK_PERIOD: return shift ? '>' : '.';
+                    case SDLK_COMMA: return shift ? '<' : ',';
+                    case SDLK_SEMICOLON: return shift ? ':' : ';';
+                    default:
+                        if (key >= SDLK_KP_1 && key <= SDLK_KP_9) {
+                            return static_cast<char>('1' + (key - SDLK_KP_1));
+                        }
+                        return key == SDLK_KP_0 ? '0' : 0;
                 }
             }
 
@@ -198,6 +223,12 @@ namespace examples {
                         } else if ((k.key >= SDLK_A && k.key <= SDLK_Z) || (k.key >= SDLK_0 && k.key <= SDLK_9)) {
                             which = key::character;
                             ch = static_cast<char>(std::toupper(static_cast<int>(k.key)));
+                            if (mods.shift && k.key >= SDLK_0 && k.key <= SDLK_9) {
+                                ch = ")!@#$%^&*("[k.key - SDLK_0]; // the symbols over the digits (US layout)
+                            }
+                        } else if (const char sym = symbol_of(k.key, mods.shift); sym != 0) {
+                            which = key::character;
+                            ch = sym;
                         }
                         break;
                 }
@@ -337,10 +368,12 @@ namespace examples {
                         // A click spans frames: press now, release next frame (and press again for a double click)
                         float x = 0, y = 0;
                         step >> x >> y;
-                        m_script.front() = verb == "dclick" ? "up2" : "up";
+                        // The second click's press and release carry a click count of 2, as SDL reports them (the
+                        // backend presses and releases Nuklear's double-click button with them)
+                        m_script.front() = "up";
                         m_script.insert(m_script.begin() + 1, verb == "dclick" ? "down2" : "wait 0");
                         if (verb == "dclick") {
-                            m_script.insert(m_script.begin() + 2, "up");
+                            m_script.insert(m_script.begin() + 2, "up2");
                         }
                         m_mouse_x = x;
                         m_mouse_y = y;
@@ -357,7 +390,8 @@ namespace examples {
                                    verb == "down2" ? 2 : 1);
                         return;
                     } else if (verb == "up" || verb == "rup" || verb == "up2") {
-                        send_mouse(SDL_EVENT_MOUSE_BUTTON_UP, verb == "rup" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT, 1);
+                        send_mouse(SDL_EVENT_MOUSE_BUTTON_UP, verb == "rup" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT,
+                                   verb == "up2" ? 2 : 1);
                         return;
                     } else if (verb == "tap") {
                         step >> m_mouse_x >> m_mouse_y;
