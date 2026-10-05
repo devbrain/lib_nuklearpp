@@ -37,6 +37,7 @@
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/backend/sdlpp.hh>
+#include <nuklearpp/ui/ui.hh>
 
 #include <algorithm>
 #include <cstdlib>
@@ -67,7 +68,7 @@ namespace examples {
             /// Once, after the context exists: load fonts, textures, cursors
             virtual void setup(nkx::sdlpp::context& ui) { (void)ui; }
 
-            /// Every frame: the whole UI
+            /// Every frame: the whole UI, inside the toolkit's frame (toolkit())
             virtual void build(nkx::context_ref ctx) = 0;
 
             /// Every frame, after the UI is built and before it is rendered (for example to set the cursor)
@@ -78,6 +79,10 @@ namespace examples {
 
             /// The backend context (valid from setup() to teardown())
             [[nodiscard]] nkx::sdlpp::context& ui() noexcept { return *m_ui; }
+
+            /// The toolkit's context (docs/design/toolkit.md; valid from setup() to teardown()): build() runs inside
+            /// its frame
+            [[nodiscard]] nkx::ui::context& toolkit() noexcept { return *m_toolkit; }
 
         private:
             sdlpp::window_config get_window_config() final {
@@ -95,6 +100,7 @@ namespace examples {
                     return;
                 }
                 m_ui = std::move(*made);
+                m_toolkit = std::make_unique<nkx::ui::context>(m_ui->ref());
                 setup(*m_ui);
                 m_ui->begin_input();
             }
@@ -117,7 +123,9 @@ namespace examples {
                     return;
                 }
                 m_ui->end_input();
-                build(m_ui->ref());
+                nkx_ui_frame(*m_toolkit) {
+                    build(m_ui->ref());
+                }
             }
 
             void on_render(sdlpp::renderer& r) final {
@@ -145,6 +153,7 @@ namespace examples {
                 if (m_ui) {
                     teardown();
                 }
+                m_toolkit.reset();
                 m_ui.reset(); // before lib_sdlpp destroys the renderer
             }
 
@@ -288,6 +297,7 @@ namespace examples {
 
             app_config m_config;
             std::unique_ptr<nkx::sdlpp::context> m_ui;
+            std::unique_ptr<nkx::ui::context> m_toolkit;
             int m_frames = 0;
             std::deque<std::string> m_script;
             bool m_script_loaded = false;
