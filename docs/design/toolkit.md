@@ -2,8 +2,8 @@
 
 Status: approved. Phases 0 to 6 done (§12): the context, state and theme; the popup layer, consumed input, menus,
 application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes;
-toolbars, tabs, splitters, list views, status bars; the keyboard. Phase 5, framed windows (§7.2), and phase 6, the tree view, property grid and file selector (§7.3 to
-§7.5), are done.
+toolbars, tabs, splitters, list views, status bars; the keyboard; framed windows (§7.2); the tree view, the
+property grid and the file selector (§7.3 to §7.5).
 
 ## 1. Goal
 
