@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -104,7 +105,7 @@ namespace nkx::ui {
             void key_escape() noexcept { m_escape_pending = true; }
             /// Something Escape closes is open: a menu, an application popup, a modal
             [[nodiscard]] bool wants_escape() const noexcept {
-                return !m_chain.empty() || !m_popups.empty() || !m_modals.empty();
+                return !m_chain.empty() || !m_popups.empty() || !m_modals.empty() || m_drop.has_value();
             }
 
             // ------------------------------------------------------------------------------- application popups
@@ -115,7 +116,49 @@ namespace nkx::ui {
             /// The popup's rectangle this frame (below its anchor, in the viewport), and remembers it
             [[nodiscard]] struct nk_rect place_popup(std::uint64_t id, struct nk_vec2 size, struct nk_rect viewport);
 
+            // ----------------------------------------------------------------- drop-down lists (combo boxes)
+
+            struct dropdown_desc {
+                struct nk_rect anchor{};      ///< the combo box
+                std::span<const std::string> items;
+                float row_height{0};
+                int rows{8};                  ///< at most
+                const struct nk_user_font* font{nullptr};
+            };
+            /// Drops combo box `id`'s list down, `selected` highlighted; `held`: the button that opened it is down
+            void open_dropdown(std::uint64_t id, int selected, bool held);
+            void close_dropdown() noexcept { m_drop.reset(); }
+            [[nodiscard]] bool dropdown_open(std::uint64_t id) const noexcept { return m_drop && m_drop->id == id; }
+            /// The open list's items and place, this frame (its combo box declares it while it is down)
+            void declare_dropdown(std::uint64_t id, const dropdown_desc& d, struct nk_rect viewport);
+            /// The keyboard in the open list: the highlight moves; Enter chooses it
+            void dropdown_step(std::uint64_t id, int delta);
+            void dropdown_choose(std::uint64_t id);
+            /// The item chosen in combo box `id`'s list since it last asked, if any
+            [[nodiscard]] std::optional<int> take_dropdown_choice(std::uint64_t id);
+
         private:
+            struct dropdown {
+                std::uint64_t id{0};
+                struct nk_rect anchor{};
+                struct nk_rect bounds{};
+                std::vector<std::string> items;
+                float row_height{0};
+                int rows{0};
+                const struct nk_user_font* font{nullptr};
+                int highlighted{-1};
+                int first{0};
+                bool held{false};     ///< the button is down since it opened, or since a press in the list
+                bool declared{false}; ///< its combo box declared it this frame
+            };
+            /// The mouse on the open list (at begin_frame)
+            void track_dropdown(nk_context* ctx);
+            void draw_dropdown(context& ui);
+            void scroll_to_highlight();
+
+            std::optional<dropdown> m_drop;
+            std::optional<std::pair<std::uint64_t, int>> m_drop_choice;
+
             struct item_rec {
                 std::uint64_t id{0};
                 std::string label;

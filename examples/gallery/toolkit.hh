@@ -43,5 +43,7 @@ namespace gallery {
             bool m_dialog{false};
             std::string m_name{"notes.txt"};
             std::string m_edited;
+            std::vector<std::string> m_kinds{"Document", "Picture", "Sound", "Spreadsheet", "Program", "Folder"};
+            int m_kind{0};
     };
 }

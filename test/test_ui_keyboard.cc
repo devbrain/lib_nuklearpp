@@ -8,6 +8,7 @@
 #include <nuklearpp/window.hh>
 
 #include <string>
+#include <vector>
 
 #include "ui_frames.hh"
 
@@ -330,5 +331,70 @@ TEST_SUITE("ui::keyboard") {
         step(K::escape);
         step(K::f10);
         CHECK(nkx::ui::is_menu_lit(*f.ui, "&File", "bar"));
+    }
+}
+
+TEST_SUITE("ui::combo_box") {
+    namespace {
+        struct combo_form {
+            std::vector<std::string> items{"Accessories", "Games", "Main", "StartUp"};
+            int selected = 0;
+            int changes = 0;
+            void operator()(nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 28, 1) {
+                        if (nkx::ui::combo_box(ui, "groups", items, selected, {.visible_rows = 3})) {
+                            ++changes;
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    TEST_CASE("a click drops the list down; a click on an item chooses it") {
+        menu_frames f;
+        combo_form s;
+        f.run(move(0, 0), std::ref(s));
+        f.run(press(100, 10), std::ref(s));
+        f.run(release(100, 10), std::ref(s));
+        f.run(move(100, 10), std::ref(s));
+        const auto games = f.where("Games");
+        REQUIRE(games.has_value());
+        CHECK_FALSE(f.where("StartUp").has_value()); // three rows show
+        f.run(at(*games), std::ref(s));
+        f.run(press_at(*games), std::ref(s));
+        f.run(release_at(*games), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.selected == 1);
+        CHECK(s.changes == 1);
+        CHECK_FALSE(f.where("Main").has_value()); // the list is up
+    }
+
+    TEST_CASE("keys: Down chooses in the box; Alt+Down drops it, Down and Enter choose; Escape takes it up") {
+        menu_frames f;
+        combo_form s;
+        f.run(move(0, 0), std::ref(s));
+        hit(*f.ui, K::tab);
+        f.run(move(0, 0), std::ref(s));
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.selected == 1);
+        hit(*f.ui, K::down, {.alt = true});
+        f.run(move(0, 0), std::ref(s));
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.selected == 1); // the highlight moved, not the choice
+        hit(*f.ui, K::enter);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.selected == 2);
+        hit(*f.ui, K::f4);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(f.ui->wants_escape());
+        f.ui->key_escape();
+        f.run(move(0, 0), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        CHECK_FALSE(f.ui->wants_escape());
+        CHECK(s.selected == 2);
     }
 }

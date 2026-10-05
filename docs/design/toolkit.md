@@ -626,6 +626,17 @@ the focus when it opens (where it was, else its first stop). The focused widget 
 - buttons, check boxes and radio buttons take `.tab_stop = false` (a template's control without WS_TABSTOP):
   Tab passes them by, a click or their mnemonic still focuses them.
 
+**Combo boxes** (`nkx::ui::combo_box`, a drop-down list that only chooses). The box shows the chosen item.
+- **The list** drops down below the box, as wide (above it when it doesn't fit), on a click, Alt+Down or F4. It
+  is the popup layer's, like a menu's: tracked at `begin_frame`, drawn above every window at `end_frame`, and it
+  closes when its box isn't built.
+- **In the list:** the mouse highlights a row, a click chooses it, the wheel scrolls; Up, Down and the page keys
+  move the highlight; Enter, Alt+Up or F4 choose; Escape takes the list up.
+- **Focused with the list up,** Up, Down, Home and End choose in the box.
+- **The control painter** draws the box and the list (`combo_box`, `drop_list`) and gives their heights. The
+  default uses Nuklear's combo and menu colors.
+- The gallery's Rename dialog has one.
+
 **Focusable controls.** Core widgets can't take part (they know nothing of the toolkit), so the toolkit has
 versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space or Enter presses it),
 `checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /

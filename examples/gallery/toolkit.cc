@@ -160,13 +160,17 @@ namespace gallery {
                 m_asking = false;
             }
         }
-        nkx_ui_dialog(ui, m_dialog, "Rename", {.size = {320, 150}}) {
+        nkx_ui_dialog(ui, m_dialog, "Rename", {.size = {320, 190}}) {
             // Focusable controls: the dialog starts on the field; Tab moves on, Alt+N comes back
             nkx_row(ui, 20, 1) {
                 nkx::ui::label(ui, "&New name:");
             }
             nkx_row(ui, 28, 1) {
                 (void)nkx::ui::edit(ui, "name", m_edited);
+            }
+            // A drop-down list: a click, Alt+Down or F4 drops it down above every window
+            nkx_row(ui, 28, 1) {
+                (void)nkx::ui::combo_box(ui, "kind", m_kinds, m_kind, {.visible_rows = 4});
             }
             switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
                 case 0:

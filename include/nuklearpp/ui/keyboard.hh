@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -128,6 +129,20 @@ namespace nkx::ui {
     /// A label whose `&` letter focuses the next focusable widget (`&Name:` before its text field)
     NKX_UI_EXPORT void label(context& ui, std::string_view text, const label_options& options = {});
 
+    struct combo_options {
+        int visible_rows{8};   ///< the drop-down list's height, in rows (it scrolls past them)
+        bool tab_stop{true};
+    };
+
+    /**
+     * A drop-down list (a combo box that only chooses): the chosen item in a box with a button; a click, Alt+Down
+     * or F4 drops the list down, above every window (the popup layer draws it). Up and Down choose in the box
+     * too. True when `selected` changed. The box is as tall as the painter says; the cell can be taller (a dialog
+     * template's combo box counts its list).
+     */
+    NKX_UI_EXPORT bool combo_box(context& ui, std::string_view name, std::span<const std::string> items, int& selected,
+                                 const combo_options& options = {});
+
     // ===========================================================================================================
     // Control painter: how the focusable controls look
     // ===========================================================================================================
@@ -143,6 +158,17 @@ namespace nkx::ui {
         bool is_default{false}; ///< a button drawn as the default one
         bool checked{false};    ///< a check box or radio button that is on
         const struct nk_user_font* font{nullptr}; ///< the font in effect (the style's)
+    };
+
+    /// What a control painter is told to draw a drop-down list
+    struct drop_list_view {
+        struct nk_rect bounds{};              ///< the list, its border included
+        std::span<const std::string> items;
+        int first{0};                          ///< the first item shown
+        int rows{0};                           ///< how many show
+        int highlighted{-1};
+        float row_height{0};
+        const struct nk_user_font* font{nullptr};
     };
 
     /**
@@ -163,6 +189,14 @@ namespace nkx::ui {
             virtual void edit_style(struct nk_style_edit& style) const;
             /// Drawn over a text field, after it (a frame, a focus mark)
             virtual void edit_frame(const nkx::canvas& c, const control_view& v) const;
+            /// A combo box's height for its font, and its rows' in the list
+            [[nodiscard]] virtual float combo_height(const struct nk_user_font* font) const;
+            [[nodiscard]] virtual float drop_row_height(const struct nk_user_font* font) const;
+            /// A drop-down list's box (v.text: the chosen item; v.pressed: its list is down); `style`: the style in
+            /// effect (the default draws with its combo and selectable colors)
+            virtual void combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const;
+            /// Its list
+            virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const control_painter& default_control_painter();

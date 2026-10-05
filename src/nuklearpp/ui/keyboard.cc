@@ -10,6 +10,7 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/toggle.hh>
 #include <nuklearpp/ui/widgets.hh>
+#include <nuklearpp/ui/window.hh>
 
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
@@ -377,6 +378,60 @@ namespace nkx::ui {
     void control_painter::edit_style(struct nk_style_edit&) const {}
     void control_painter::edit_frame(const nkx::canvas&, const control_view&) const {}
 
+    float control_painter::combo_height(const struct nk_user_font* font) const {
+        return (font != nullptr ? font->height : 13.0f) + 8;
+    }
+
+    float control_painter::drop_row_height(const struct nk_user_font* font) const {
+        return (font != nullptr ? font->height : 13.0f) + 4;
+    }
+
+    void control_painter::combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const {
+        // Nuklear's combo colors: the box, the chosen item, a triangle on the right
+        const struct nk_style_combo& s = style.combo;
+        const struct nk_color fill = s.normal.type == NK_STYLE_ITEM_COLOR ? s.normal.data.color : nk_rgb(60, 60, 60);
+        c.fill_rect(v.bounds, fill, {.thickness = 1, .rounding = s.rounding});
+        c.stroke_rect(v.bounds, v.focused ? style.text.color : s.border_color, {.thickness = 1, .rounding = s.rounding});
+        const float h = v.bounds.h;
+        const float arrow = std::floor(h / 3);
+        const float ax = v.bounds.x + v.bounds.w - h / 2 - arrow / 2;
+        const float ay = v.bounds.y + (h - arrow / 2) / 2;
+        c.fill_triangle(nk_vec2(ax, ay), nk_vec2(ax + arrow, ay), nk_vec2(ax + arrow / 2, ay + arrow / 2),
+                        s.symbol_normal);
+        if (v.font != nullptr && !v.text.empty()) {
+            const struct nk_rect text = nk_rect(v.bounds.x + s.content_padding.x, v.bounds.y,
+                                                v.bounds.w - s.content_padding.x - h, h);
+            c.text({.font = v.font}, nk_rect(text.x, text.y + (h - v.font->height) / 2, text.w, v.font->height),
+                   s.label_normal, v.text);
+        }
+    }
+
+    void control_painter::drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style) const {
+        // The menus' colors: a popup's background and border, the selectable's for the highlight
+        const struct nk_style_button& item = style.contextual_button;
+        const struct nk_color bg = item.normal.type == NK_STYLE_ITEM_COLOR ? item.normal.data.color
+                                                                          : style.window.background;
+        c.fill_rect(v.bounds, bg);
+        c.stroke_rect(v.bounds, style.window.menu_border_color);
+        for (int r = 0; r < v.rows; ++r) {
+            const int i = v.first + r;
+            if (i >= static_cast<int>(v.items.size())) {
+                break;
+            }
+            const struct nk_rect row = nk_rect(v.bounds.x + 1, v.bounds.y + 1 + static_cast<float>(r) * v.row_height,
+                                               v.bounds.w - 2, v.row_height);
+            const bool lit = i == v.highlighted;
+            if (lit) {
+                c.fill_rect(row, item.hover.type == NK_STYLE_ITEM_COLOR ? item.hover.data.color : item.text_hover);
+            }
+            if (v.font != nullptr) {
+                c.text({.font = v.font}, nk_rect(row.x + 4, row.y + (row.h - v.font->height) / 2, row.w - 8,
+                                                 v.font->height),
+                       lit ? item.text_hover : item.text_normal, v.items[static_cast<std::size_t>(i)]);
+            }
+        }
+    }
+
     const control_painter& default_control_painter() {
         static const control_painter painter;
         return painter;
@@ -570,6 +625,88 @@ namespace nkx::ui {
                                                    .pressed = false, .focused = f.focused, .disabled = false,
                                                    .is_default = false, .checked = false, .font = ctx->style.font});
         return r;
+    }
+
+    bool combo_box(context& ui, std::string_view name, std::span<const std::string> items, int& selected,
+                   const combo_options& options) {
+        nk_context* ctx = ui.native();
+        const control_painter& painter = ui.current_control_painter();
+        const nk_hash window = root_window(ctx);
+        const std::uint64_t id = focus_id(name);
+        popup_layer& layer = ui.layer();
+        const std::uint64_t list = popup_layer::mix(window, id);
+        const struct nk_user_font* font = ctx->style.font;
+        const int count = static_cast<int>(items.size());
+
+        struct nk_rect cell{};
+        (void)nk_widget(&cell, ctx);
+        const struct nk_rect box = nk_rect(cell.x, cell.y, cell.w, std::min(cell.h, painter.combo_height(font)));
+        const focus_result f = focusable(ui, id, box,
+                                         {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
+                                          .tab_stop = options.tab_stop, .push_button = false});
+        bool changed = false;
+        const auto choose = [&](int i) {
+            i = std::max(0, std::min(count - 1, i));
+            if (count > 0 && i != selected) {
+                selected = i;
+                changed = true;
+            }
+        };
+        if (const auto chosen = layer.take_dropdown_choice(list)) {
+            choose(*chosen);
+        }
+
+        // The mouse: a press on the box drops the list down, or takes it up
+        const auto in = nkx::input(ui);
+        const struct nk_vec2 p = in.mouse_position();
+        if (in.pressed(nkx::mouse_button::left) && in.hovering(box) && ctx->current != nullptr &&
+            !covered(ui, ctx->current->name_string, p)) {
+            if (layer.dropdown_open(list)) {
+                layer.close_dropdown();
+            } else if (count > 0) {
+                layer.open_dropdown(list, selected, true);
+            }
+        }
+
+        // The keys, focused: Up, Down, Home, End choose in the box; Alt+Down or F4 drop the list down; down, they
+        // move in it, Enter (or Alt+Up, F4) chooses
+        if (f.focused) {
+            if (layer.dropdown_open(list)) {
+                if (take_key(ui, key::up)) layer.dropdown_step(list, -1);
+                if (take_key(ui, key::down)) layer.dropdown_step(list, 1);
+                if (take_key(ui, key::page_up)) layer.dropdown_step(list, -options.visible_rows);
+                if (take_key(ui, key::page_down)) layer.dropdown_step(list, options.visible_rows);
+                if (take_key(ui, key::enter) || take_key(ui, key::up, {.alt = true}) || take_key(ui, key::f4)) {
+                    layer.dropdown_choose(list);
+                    if (const auto chosen = layer.take_dropdown_choice(list)) {
+                        choose(*chosen);
+                    }
+                }
+            } else {
+                if (take_key(ui, key::up)) choose(selected - 1);
+                if (take_key(ui, key::down)) choose(selected + 1);
+                if (take_key(ui, key::home)) choose(0);
+                if (take_key(ui, key::end)) choose(count - 1);
+                if ((take_key(ui, key::down, {.alt = true}) || take_key(ui, key::f4)) && count > 0) {
+                    layer.open_dropdown(list, selected, false);
+                }
+            }
+        }
+        const bool open = layer.dropdown_open(list);
+        if (open) {
+            layer.declare_dropdown(list,
+                                   {.anchor = box, .items = items, .row_height = painter.drop_row_height(font),
+                                    .rows = options.visible_rows, .font = font},
+                                   ui.viewport());
+        }
+        const std::string_view shown = selected >= 0 && selected < count ? std::string_view(items[static_cast<std::size_t>(selected)])
+                                                                          : std::string_view{};
+        painter.combo_box(nkx::canvas(ui.ref()),
+                          {.bounds = box, .text = shown, .hovered = in.hovering(box), .pressed = open,
+                           .focused = f.focused, .disabled = false, .is_default = false, .checked = false,
+                           .font = font},
+                          ctx->style);
+        return changed;
     }
 
     void label(context& ui, std::string_view text, const label_options& options) {

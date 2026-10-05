@@ -97,8 +97,10 @@ namespace nkx::ui {
         m_modal_building.clear();
         m_escaped_modal = 0;
         menu_keys(ui);
+        track_dropdown(ctx);
         // Escape is the layer's when something it closes is open; else it stays a key (an application's)
-        if ((!m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty()) && ui.keys().take(key::escape)) {
+        if ((!m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty() || m_drop) &&
+            ui.keys().take(key::escape)) {
             m_escape_pending = true;
         }
         take_escape();
@@ -144,7 +146,9 @@ namespace nkx::ui {
             return;
         }
         m_escape_pending = false;
-        if (!m_chain.empty()) {
+        if (m_drop) {
+            m_drop.reset(); // a combo box's list first
+        } else if (!m_chain.empty()) {
             close();
         } else if (!m_popups.empty()) {
             m_popups.pop_back();
@@ -157,7 +161,7 @@ namespace nkx::ui {
         if (m_prev_modals.empty()) {
             return true;
         }
-        if (inside(m_prev_modals.back().bounds, p) || in_any_popup(p)) {
+        if (inside(m_prev_modals.back().bounds, p) || in_any_popup(p) || (m_drop && inside(m_drop->bounds, p))) {
             return true;
         }
         return std::ranges::any_of(m_popups, [&](const app_popup& a) { return inside(a.bounds, p); });
@@ -167,6 +171,7 @@ namespace nkx::ui {
         nk_context* ctx = ui.native();
         const menu_painter& painter = ui.current_menu_painter();
         const menu_metrics m = painter.metrics(ui.current_theme(), ctx->style.font);
+        draw_dropdown(ui);
         lay_out(ui, m);
         draw(ui, painter, m);
         unmask(ctx);
@@ -799,6 +804,137 @@ namespace nkx::ui {
             return p.bounds;
         }
         return nk_rect(0, 0, 0, 0);
+    }
+
+    // ------------------------------------------------------------------------------------ drop-down lists
+
+    void popup_layer::open_dropdown(std::uint64_t id, int selected, bool held) {
+        m_drop = dropdown{};
+        m_drop->id = id;
+        m_drop->highlighted = selected;
+        m_drop->held = held;
+        m_drop->declared = true; // it shows from this frame: its combo box declares it after opening it
+    }
+
+    void popup_layer::declare_dropdown(std::uint64_t id, const dropdown_desc& d, struct nk_rect vp) {
+        if (!m_drop || m_drop->id != id) {
+            return;
+        }
+        dropdown& l = *m_drop;
+        l.anchor = d.anchor;
+        l.items.assign(d.items.begin(), d.items.end());
+        l.row_height = d.row_height;
+        l.font = d.font;
+        l.rows = std::max(1, std::min(d.rows, static_cast<int>(l.items.size())));
+        l.highlighted = std::min(l.highlighted, static_cast<int>(l.items.size()) - 1);
+        // Below the box, as wide; above it when it doesn't fit below
+        const float h = static_cast<float>(l.rows) * l.row_height + 2;
+        float y = d.anchor.y + d.anchor.h;
+        if (y + h > vp.y + vp.h && d.anchor.y - h >= vp.y) {
+            y = d.anchor.y - h;
+        }
+        l.bounds = nk_rect(d.anchor.x, y, d.anchor.w, h);
+        l.declared = true;
+        scroll_to_highlight();
+    }
+
+    void popup_layer::scroll_to_highlight() {
+        dropdown& l = *m_drop;
+        const int count = static_cast<int>(l.items.size());
+        if (l.highlighted >= 0) {
+            if (l.highlighted < l.first) {
+                l.first = l.highlighted;
+            } else if (l.highlighted >= l.first + l.rows) {
+                l.first = l.highlighted - l.rows + 1;
+            }
+        }
+        l.first = std::max(0, std::min(l.first, count - l.rows));
+    }
+
+    void popup_layer::dropdown_step(std::uint64_t id, int delta) {
+        if (!dropdown_open(id) || m_drop->items.empty()) {
+            return;
+        }
+        const int count = static_cast<int>(m_drop->items.size());
+        m_drop->highlighted = std::max(0, std::min(count - 1, m_drop->highlighted + delta));
+        scroll_to_highlight();
+    }
+
+    void popup_layer::dropdown_choose(std::uint64_t id) {
+        if (!dropdown_open(id)) {
+            return;
+        }
+        if (m_drop->highlighted >= 0) {
+            m_drop_choice = {id, m_drop->highlighted};
+        }
+        m_drop.reset();
+    }
+
+    std::optional<int> popup_layer::take_dropdown_choice(std::uint64_t id) {
+        if (m_drop_choice && m_drop_choice->first == id) {
+            const int chosen = m_drop_choice->second;
+            m_drop_choice.reset();
+            return chosen;
+        }
+        return std::nullopt;
+    }
+
+    void popup_layer::track_dropdown(nk_context* ctx) {
+        if (!m_drop) {
+            return;
+        }
+        if (!m_drop->declared) {
+            m_drop.reset(); // its combo box wasn't built
+            return;
+        }
+        m_drop->declared = false;
+        dropdown& l = *m_drop;
+        const struct nk_vec2 p = ctx->input.mouse.pos;
+        const bool over = inside(l.bounds, p);
+        const struct nk_rect rows = nk_rect(l.bounds.x + 1, l.bounds.y + 1, l.bounds.w - 2, l.bounds.h - 2);
+        if (inside(rows, p) && l.row_height > 0) {
+            // The row under the mouse is highlighted
+            const int row = static_cast<int>((p.y - rows.y) / l.row_height);
+            l.highlighted = std::min(static_cast<int>(l.items.size()) - 1, l.first + row);
+        }
+        if (over && ctx->input.mouse.scroll_delta.y != 0) {
+            l.first -= static_cast<int>(ctx->input.mouse.scroll_delta.y);
+            l.first = std::max(0, std::min(l.first, static_cast<int>(l.items.size()) - l.rows));
+            ctx->input.mouse.scroll_delta = nk_vec2(0, 0);
+        }
+        if (pressed(ctx, NK_BUTTON_LEFT)) {
+            if (over) {
+                l.held = true;
+                m_pending = true; // the list's, not the windows' under it
+            } else if (!inside(l.anchor, p)) {
+                m_drop.reset(); // a press elsewhere closes it, and goes on (the box's own press closes it there)
+                return;
+            }
+        }
+        if (l.held && !down(ctx, NK_BUTTON_LEFT)) {
+            l.held = false;
+            if (over && l.highlighted >= 0) {
+                m_drop_choice = {l.id, l.highlighted};
+                m_drop.reset();
+                m_pending = true;
+            }
+        }
+    }
+
+    void popup_layer::draw_dropdown(context& ui) {
+        if (!m_drop || m_drop->bounds.w <= 0) {
+            return;
+        }
+        nk_context* ctx = ui.native();
+        const dropdown& l = *m_drop;
+        if (begin_bare_window(ctx, "##nkx.dropdown", l.bounds)) {
+            ui.current_control_painter().drop_list(nkx::canvas(context_ref(ctx)),
+                                                   {.bounds = l.bounds, .items = l.items, .first = l.first,
+                                                    .rows = l.rows, .highlighted = l.highlighted,
+                                                    .row_height = l.row_height, .font = l.font},
+                                                   ctx->style);
+        }
+        nk_end(ctx);
     }
 
     // ---------------------------------------------------------------------------------------------- consumption
