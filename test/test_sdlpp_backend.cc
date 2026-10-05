@@ -151,6 +151,24 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         CHECK_FALSE(red(10, 12));
     }
 
+    TEST_CASE("translucent shapes blend with what is under them; the renderer's blend mode is restored") {
+        headless h(40, 40, {.anti_aliasing = false});
+        SDL_SetRenderDrawBlendMode(h.renderer->get(), SDL_BLENDMODE_NONE);
+        h.frame([](nkx::context_ref ctx) {
+            nkx_window(ctx, "W", nk_rect(0, 0, 40, 40), nkx::window_flags::no_scrollbar) {
+                const nkx::canvas c(ctx);
+                c.fill_rect(nk_rect(10, 10, 10, 10), nk_rgb(255, 255, 255));
+                c.fill_rect(nk_rect(10, 10, 10, 10), nk_rgba(0, 0, 0, 128)); // half black over white: gray
+            }
+        });
+        const nk_color p = h.pixel(15, 15);
+        CHECK(p.r > 100);
+        CHECK(p.r < 160);
+        SDL_BlendMode mode = SDL_BLENDMODE_BLEND;
+        SDL_GetRenderDrawBlendMode(h.renderer->get(), &mode);
+        CHECK(mode == SDL_BLENDMODE_NONE);
+    }
+
     TEST_CASE("render restores the renderer's clip rect and clears the frame") {
         headless h;
         const SDL_Rect clip{5, 5, 50, 50};

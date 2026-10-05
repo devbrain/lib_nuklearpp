@@ -365,6 +365,11 @@ namespace nkx::sdlpp {
         float saved_sx = 1.0f;
         float saved_sy = 1.0f;
         SDL_GetRenderScale(native, &saved_sx, &saved_sy);
+        // Untextured shapes are drawn with the renderer's draw blend mode (textures carry their own): blend, so the
+        // vertex colors' alpha counts (translucent fills, the color picker's transparent-to-black gradient)
+        SDL_BlendMode saved_blend = SDL_BLENDMODE_NONE;
+        SDL_GetRenderDrawBlendMode(native, &saved_blend);
+        SDL_SetRenderDrawBlendMode(native, SDL_BLENDMODE_BLEND);
         if (s.options.scale != 1.0f) {
             SDL_SetRenderScale(native, s.options.scale, s.options.scale);
         }
@@ -391,6 +396,7 @@ namespace nkx::sdlpp {
 
         SDL_SetRenderScale(native, saved_sx, saved_sy);
         SDL_SetRenderClipRect(native, clipping ? &saved_clip : nullptr);
+        SDL_SetRenderDrawBlendMode(native, saved_blend);
         nk_clear(ctx);
 
         if (converted != NK_CONVERT_SUCCESS) {
