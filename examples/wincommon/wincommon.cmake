@@ -9,6 +9,10 @@ if (NOT TARGET wincommon_res)
         ${CMAKE_CURRENT_LIST_DIR}/res/ini_file.cc
         ${CMAKE_CURRENT_LIST_DIR}/res/exe_module.hh
         ${CMAKE_CURRENT_LIST_DIR}/res/exe_module.cc
+        ${CMAKE_CURRENT_LIST_DIR}/res/registry.hh
+        ${CMAKE_CURRENT_LIST_DIR}/res/registry.cc
+        ${CMAKE_CURRENT_LIST_DIR}/res/shell_link.hh
+        ${CMAKE_CURRENT_LIST_DIR}/res/shell_link.cc
     )
     target_include_directories(wincommon_res PUBLIC ${CMAKE_CURRENT_LIST_DIR}/..)
     target_link_libraries(wincommon_res

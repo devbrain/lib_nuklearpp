@@ -1,6 +1,6 @@
 # Windows 95 shell playground (examples/win95)
 
-Status: in progress. Step 1 (the shared readers) is done.
+Status: in progress. Steps 1 (the shared readers) and 2 (the installation) are done.
 
 ## 1. Goal
 
@@ -40,12 +40,46 @@ and alias headers keep its names (`win311::res::ne_module` is `wincommon::res::e
 - **Dialogs** read as they are: SHELL32's #1003 is Run ("Запуск программы", MS Shell Dlg 8).
 - **Code page 1251** is in `ansi_to_utf8`, beside 1252.
 
-## 4. Plan
+## 4. The installation (`examples/win95/res`)
+
+`win95::res::installation` opens the WINDOWS directory. The things it reads:
+- **The code page:** from WIN.INI's language (`[intl] sLanguage`); Cyrillic languages are 1251.
+- **The registry:** USER.DAT and SYSTEM.DAT (`wincommon::res::registry`, read-only).
+- **Modules:** opened in that code page.
+- **Shell folders:** from the registry (`Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders`),
+  with their DOS paths mapped onto the disk, ignoring case (ASCII and Cyrillic).
+- **The Start Menu and the Desktop:** read as trees of entries, folders first, then items, each by name.
+  `win95_dump` prints all this.
+
+**The registry** (the CREG format) is a key tree, "RGKN" at 0x20. A node is 0x1C bytes: the parent, the first child,
+the next sibling (offsets from the tree's start), the key's record number and block. Then come data blocks
+("RGDB"), whose records hold the key's name and values. USER.DAT's root has one key, `.Default`, and paths start
+under it.
+
+What this installation's registry says:
+- **Window metrics** (`Control Panel\desktop\WindowMetrics`) are in twips, negative: the caption is −270 (18
+  pixels), the border −15 (1), the scroll bars −240 (16), the icon spacing −1485 (99 pixels at 96 dpi).
+- **Fonts** are LOGFONTs: MS Sans Serif 8 for menus, messages and status, bold (700) for captions, charset 204
+  (Cyrillic).
+- **The appearance scheme** is "Стандартная Windows" (Windows Standard). There is no `Control Panel\Colors` key,
+  so the colors are Windows' defaults.
+- **The wallpaper** is none: the desktop is plain.
+
+**Shell links** (`.lnk`, `wincommon::res::load_shell_link`):
+- A 0x4C-byte header holds the flags, the icon index, the show command and the hotkey.
+- The item ID list is skipped. The LinkInfo gives the local base path; its offsets are at +16, and the common
+  path suffix's at +24.
+- The strings follow: the name, the relative path, the working directory, the arguments, the icon location. They
+  are ANSI, or UTF-16 with the Unicode flag.
+
+The Start Menu's 49 shortcuts all resolve.
+
+## 5. Plan
 
 | Step | What |
 |---|---|
 | 1 (done) | The shared readers; PE resources, MENUEX, code page 1251 |
-| 2 | Shortcuts (`.lnk`), the registry (`USER.DAT`): colors, metrics, the wallpaper; the installation's layout (Start Menu, Desktop) |
+| 2 (done) | Shortcuts (`.lnk`), the registry (`USER.DAT`): colors, metrics, the wallpaper; the installation's layout (Start Menu, Desktop) |
 | 3 | The shell: the desktop and its icons; the taskbar (the Start button, task buttons, the clock); the Start menu, cascading from the folder tree, with the "Windows 95" banner |
 | 4 | Windows and dialogs: Windows 95 frames and captions (a toolkit window painter, Marlett glyphs); a folder window on the list view; Run, Shut Down, About from their templates |
 | 5 | What came out shared and what look-specific: the input to `engines.md` |
