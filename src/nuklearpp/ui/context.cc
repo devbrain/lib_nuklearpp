@@ -5,9 +5,11 @@
 
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/dialog.hh>
+#include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/widgets.hh>
 
+#include "keyboard_state.hh"
 #include "popup_layer.hh"
 
 #include <unordered_set>
@@ -16,7 +18,8 @@ namespace nkx::ui {
     context::context(context_ref ctx)
         : m_ctx(ctx),
           m_themes(1),
-          m_layer(std::make_unique<popup_layer>()) {
+          m_layer(std::make_unique<popup_layer>()),
+          m_keys(std::make_unique<keyboard>()) {
     }
 
     context::~context() = default;
@@ -29,7 +32,10 @@ namespace nkx::ui {
         ++m_frame;
         m_in_frame = true;
         sweep_windows();
+        // Keys first: Escape and the menus' keys go to the popup layer, then Tab and mnemonics to the focus
+        m_keys->begin_frame();
         m_layer->begin_frame(*this);
+        m_keys->navigate(*this);
     }
 
     void context::end_frame() {
@@ -37,6 +43,7 @@ namespace nkx::ui {
         DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::end_frame: inside a window");
         DEBUG_ENFORCE(m_themes.size() == 1 && "nkx::ui::context::end_frame: a theme override is still open");
         m_layer->end_frame(*this);
+        m_keys->end_frame();
         sweep_frame();
         m_in_frame = false;
     }
@@ -70,7 +77,7 @@ namespace nkx::ui {
     }
 
     context::entry& context::find_or_add(nk_hash window, std::uint64_t name, lifetime life) {
-        auto [it, added] = m_states.try_emplace(key{window, name});
+        auto [it, added] = m_states.try_emplace(state_key{window, name});
         entry& e = it->second;
         if (added) {
             e.life = life;
@@ -80,7 +87,7 @@ namespace nkx::ui {
     }
 
     void context::forget(std::string_view name) {
-        m_states.erase(key{pinned_window, hash(name)});
+        m_states.erase(state_key{pinned_window, hash(name)});
     }
 
     void context::sweep_windows() {
@@ -107,12 +114,21 @@ namespace nkx::ui {
         return m_message_box_painter != nullptr ? *m_message_box_painter : default_message_box_painter();
     }
 
+    const control_painter& context::current_control_painter() const noexcept {
+        return m_control_painter != nullptr ? *m_control_painter : default_control_painter();
+    }
+
     const widget_painter& context::current_widget_painter() const noexcept {
         return m_widget_painter != nullptr ? *m_widget_painter : default_widget_painter();
     }
 
     void context::key_escape() noexcept {
-        m_layer->key_escape();
+        key_event(key::escape, true);
+        key_event(key::escape, false);
+    }
+
+    void context::key_event(key k, bool down, modifiers mods, char ch) {
+        m_keys->event(k, down, mods, ch);
     }
 
     bool context::wants_escape() const noexcept {

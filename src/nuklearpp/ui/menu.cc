@@ -49,6 +49,14 @@ namespace nkx::ui {
             return out;
         }
 
+        [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
+            const struct nk_window* w = ctx->current;
+            while (w != nullptr && w->parent != nullptr) {
+                w = w->parent;
+            }
+            return w != nullptr ? w->name : 0;
+        }
+
         [[nodiscard]] std::uint64_t label_id(std::string_view text) {
             return popup_layer::hash(text.substr(0, text.find('\t')));
         }
@@ -219,6 +227,10 @@ namespace nkx::ui {
         return ui.layer().is_open(popup_layer::title_id(group, title));
     }
 
+    bool is_menu_lit(const context& ui, std::string_view title, std::string_view group) {
+        return ui.layer().is_lit(popup_layer::title_id(group, title));
+    }
+
     void open_menu(context& ui, std::string_view title, std::string_view group) {
         ui.layer().open_clicked(popup_layer::title_id(group, title), group.empty() ? 0 : popup_layer::hash(group));
     }
@@ -261,12 +273,13 @@ namespace nkx::ui {
         struct nk_rect bounds{};
         const enum nk_widget_layout_states state = nk_widget(&bounds, ctx);
         const std::uint64_t id = popup_layer::mix(bar->group, popup_layer::hash(title));
-        layer.add_title(id, bar->group, bounds, nk_vec2(bounds.x, bounds.y + bounds.h), bounds.y);
+        layer.add_title(id, bar->group, bounds, nk_vec2(bounds.x, bounds.y + bounds.h), bounds.y, true, title,
+                        root_window(ctx), false);
         if (state != NK_WIDGET_INVALID) {
             ui.current_menu_painter().bar_title(nkx::canvas(ui.ref()),
                                                 {.bounds = bounds,
                                                  .text = title,
-                                                 .open = layer.is_open(id),
+                                                 .open = layer.is_lit(id),
                                                  .hovered = inside(bounds, ctx->input.mouse.pos)},
                                                 m, ui.current_theme());
         }
@@ -279,7 +292,8 @@ namespace nkx::ui {
         const std::uint64_t id = popup_layer::title_id(options.group, title);
         const std::uint64_t group = options.group.empty() ? 0 : popup_layer::hash(options.group);
         layer.add_title(id, group, hot, options.below.value_or(nk_vec2(hot.x, hot.y + hot.h)),
-                        options.above_y.value_or(hot.y), options.opens_on_press);
+                        options.above_y.value_or(hot.y), options.opens_on_press, title, root_window(ui.native()),
+                        options.system_box);
         m_open = layer.push_menu(id, 0);
     }
 

@@ -1,0 +1,153 @@
+#pragma once
+
+/**
+ * @file keyboard.hh
+ * @brief The toolkit's keyboard: keys from the backend, focus and Tab order, focusable controls, mnemonics and
+ * shortcuts (docs/design/toolkit.md §8)
+ *
+ * Nuklear's keys have no Alt, Space, letters or function keys, so the backend (or the application) reports keys to
+ * the toolkit too: `ui.key_event(...)` (examples::app does it for SDL). The focused widget is an identity (the
+ * window and the widget's ID); focusable widgets register while they are built, in Tab order. Tab and Shift+Tab move
+ * the focus within the top modal, else the active window. Core widgets can't take part (they know nothing of the
+ * toolkit): the toolkit has focusable versions of the dialog controls.
+ */
+
+#include <nuklearpp/canvas.hh>
+#include <nuklearpp/edit.hh>
+#include <nuklearpp/ui/context.hh>
+
+#include <nuklearpp_ui_export.h>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace nkx::ui {
+    // ===========================================================================================================
+    // Focus
+    // ===========================================================================================================
+
+    /// What a mnemonic letter does to a focusable widget
+    enum class mnemonic_action : std::uint8_t {
+        none,
+        press,      ///< activate it (a button, a checkbox, a radio button) and focus it
+        focus,      ///< focus it (a text field, a list)
+        focus_next, ///< focus the next focusable widget (a label: `&Name:` before its field)
+    };
+
+    struct focus_options {
+        char mnemonic{0};                         ///< the letter (upper case), 0: none
+        mnemonic_action action{mnemonic_action::none};
+        bool takes_text{false};                   ///< a text field: plain letters type, they aren't mnemonics
+        bool tab_stop{true};                      ///< false: only a mnemonic or a click focuses it (labels)
+        bool push_button{false};                  ///< a push button (focused, it is the dialog's default)
+    };
+
+    struct focus_result {
+        bool focused{false};
+        bool gained{false};          ///< focused this frame
+        bool mnemonic{false};        ///< its mnemonic was pressed this frame
+    };
+
+    /**
+     * Registers the widget `id` (unique in its window) at `bounds` (screen) as focusable, in Tab order, and tells
+     * whether it has the focus. A click in `bounds` focuses it. For custom widgets; the toolkit's controls call it.
+     */
+    NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, struct nk_rect bounds,
+                                         const focus_options& options = {});
+
+    /// The ID focusable() wants for a name
+    [[nodiscard]] NKX_UI_EXPORT std::uint64_t focus_id(std::string_view name) noexcept;
+
+    /// Gives `id` in the current window the focus (from the next frame on)
+    NKX_UI_EXPORT void set_focus(context& ui, std::uint64_t id);
+
+    /// The letter a `&` marks in `text` (upper case), or 0
+    [[nodiscard]] NKX_UI_EXPORT char mnemonic_of(std::string_view text) noexcept;
+
+    /// Text with its `&` marks removed (`&&` stays one `&`)
+    [[nodiscard]] NKX_UI_EXPORT std::string without_mnemonic(std::string_view text);
+
+    // ===========================================================================================================
+    // Keys
+    // ===========================================================================================================
+
+    /// True in the frame `keys` is pressed: "Ctrl+O", "Shift+F5", "Alt+Enter", "Del", "F1", "Ctrl+Shift+Z" (then
+    /// it is used up). Modifiers must match exactly.
+    [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, std::string_view keys);
+
+    /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own
+    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {});
+
+    // ===========================================================================================================
+    // Focusable controls (a row cell each, as core's)
+    // ===========================================================================================================
+
+    struct button_options {
+        bool is_default{false}; ///< the dialog's default button (drawn so while no other button has the focus)
+        bool disabled{false};
+    };
+
+    /// A push button: true when clicked, or pressed with Space / Enter while focused, or by its mnemonic
+    [[nodiscard]] NKX_UI_EXPORT bool button(context& ui, std::string_view label, const button_options& options = {});
+
+    struct label_options {
+        bool wrap{false};                     ///< word-wrap within the cell (else one line)
+        nk_flags align{NK_TEXT_LEFT};         ///< NK_TEXT_LEFT, NK_TEXT_CENTERED or NK_TEXT_RIGHT
+    };
+
+    /// A check box: true when it changed
+    NKX_UI_EXPORT bool checkbox(context& ui, std::string_view label, bool& value);
+
+    /// A radio button of a group sharing `selected`: true when it became the selected one
+    NKX_UI_EXPORT bool radio(context& ui, std::string_view label, int& selected, int value);
+
+    /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
+    NKX_UI_EXPORT nkx::edit_result edit(context& ui, std::string_view name, std::string& text,
+                                        const nkx::edit_options& options = {});
+
+    /// A label whose `&` letter focuses the next focusable widget (`&Name:` before its text field)
+    NKX_UI_EXPORT void label(context& ui, std::string_view text, const label_options& options = {});
+
+    // ===========================================================================================================
+    // Control painter: how the focusable controls look
+    // ===========================================================================================================
+
+    /// What a control painter is told
+    struct control_view {
+        struct nk_rect bounds{};
+        std::string_view text;  ///< with `&` marks
+        bool hovered{false};
+        bool pressed{false};    ///< held down over it
+        bool focused{false};
+        bool disabled{false};
+        bool is_default{false}; ///< a button drawn as the default one
+        bool checked{false};    ///< a check box or radio button that is on
+        const struct nk_user_font* font{nullptr}; ///< the font in effect (the style's)
+    };
+
+    /**
+     * @brief How the toolkit's focusable controls look. The default draws nothing itself: Nuklear draws the
+     * controls with its style (and the toolkit its focus ring). A painter that draws_controls() takes over: Nuklear
+     * then only does the behavior, invisibly (docs/design/engines.md §5.1), and the painter draws everything,
+     * focus included. Until engines carry painters (docs/design/toolkit.md §6.3) the context holds one.
+     */
+    class NKX_UI_EXPORT control_painter {
+        public:
+            virtual ~control_painter();
+            [[nodiscard]] virtual bool draws_controls() const { return false; }
+            virtual void button(const nkx::canvas& c, const control_view& v) const;
+            virtual void check_box(const nkx::canvas& c, const control_view& v) const;
+            virtual void radio_button(const nkx::canvas& c, const control_view& v) const;
+            virtual void label(const nkx::canvas& c, const control_view& v, const label_options& options) const;
+            /// The style text fields get (Nuklear draws them: their text, cursor and selection)
+            virtual void edit_style(struct nk_style_edit& style) const;
+            /// Drawn over a text field, after it (a frame, a focus mark)
+            virtual void edit_frame(const nkx::canvas& c, const control_view& v) const;
+    };
+
+    [[nodiscard]] NKX_UI_EXPORT const control_painter& default_control_painter();
+    /// The painter the focusable controls use (null: the default); it must outlive its use
+    NKX_UI_EXPORT void set_control_painter(context& ui, const control_painter* painter);
+}

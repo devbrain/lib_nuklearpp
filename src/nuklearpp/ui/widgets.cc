@@ -7,7 +7,10 @@
 #include <nuklearpp/ui/widgets.hh>
 
 #include <nuklearpp/input.hh>
+#include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
+
+#include "keyboard_state.hh"
 
 #include <algorithm>
 #include <climits>
@@ -28,6 +31,14 @@ namespace nkx::ui {
 
         [[nodiscard]] bool inside(struct nk_rect r, struct nk_vec2 p) noexcept {
             return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
+        }
+
+        [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
+            const struct nk_window* w = ctx->current;
+            while (w != nullptr && w->parent != nullptr) {
+                w = w->parent;
+            }
+            return w != nullptr ? w->name : 0;
         }
 
         /// The current panel's content width
@@ -331,11 +342,25 @@ namespace nkx::ui {
     // Tabs
     // =========================================================================================================
 
+    namespace {
+        int tab_bar_with(context& ui, std::uint64_t id, std::initializer_list<std::string_view> labels, int& current);
+    }
+
     int tab_bar(context& ui, std::string_view name, std::initializer_list<std::string_view> labels) {
-        return tab_bar(ui, labels, ui.state<int>(name));
+        return tab_bar_with(ui, focus_id(name), labels, ui.state<int>(name));
     }
 
     int tab_bar(context& ui, std::initializer_list<std::string_view> labels, int& current) {
+        std::string all;
+        for (const std::string_view l : labels) {
+            all += l;
+            all += '\n';
+        }
+        return tab_bar_with(ui, focus_id(all), labels, current);
+    }
+
+    namespace {
+    int tab_bar_with(context& ui, std::uint64_t id, std::initializer_list<std::string_view> labels, int& current) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::tab_bar must be used inside a window");
         const int n = static_cast<int>(labels.size());
@@ -343,6 +368,17 @@ namespace nkx::ui {
             return -1;
         }
         current = std::clamp(current, 0, n - 1);
+        // Keys: Left and Right when focused; Ctrl+Tab and Ctrl+Shift+Tab anywhere in the window
+        const nk_hash window = root_window(ctx);
+        const bool focused = ui.keys().focused(window, id);
+        if (focused) {
+            if (take_key(ui, key::left)) current = std::max(0, current - 1);
+            if (take_key(ui, key::right)) current = std::min(n - 1, current + 1);
+        }
+        if (keyboard::scope(ui) == window) {
+            if (take_key(ui, key::tab, {.shift = false, .ctrl = true, .alt = false})) current = (current + 1) % n;
+            if (take_key(ui, key::tab, {.shift = true, .ctrl = true, .alt = false})) current = (current + n - 1) % n;
+        }
         const struct nk_user_font* font = ctx->style.font;
         const struct nk_vec2 pad = ctx->style.button.padding;
         const float h = font_height(ctx) + 2 * pad.y + 6;
@@ -370,8 +406,16 @@ namespace nkx::ui {
         }
         const struct nk_rect bar = nk_layout_space_bounds(ctx);
         nk_layout_space_end(ctx);
-        ui.current_widget_painter().tab_bar(nkx::canvas(ui.ref()), bar, views, font, ui.current_theme());
+        const widget_painter& painter = ui.current_widget_painter();
+        painter.tab_bar(nkx::canvas(ui.ref()), bar, views, font, ui.current_theme());
+        const focus_result f = focusable(ui, id, bar, {.mnemonic = 0, .action = mnemonic_action::focus,
+                                                       .takes_text = false, .tab_stop = true});
+        if (f.focused || focused) {
+            const struct nk_rect t = views[static_cast<std::size_t>(current)].bounds;
+            painter.focus_ring(nkx::canvas(ui.ref()), nk_rect(t.x + 3, t.y + 3, t.w - 6, t.h - 6), ui.current_theme());
+        }
         return current;
+    }
     }
 
     tab_page::tab_page(context& ui, std::string_view name, const tab_page_options& options)
@@ -460,6 +504,11 @@ namespace nkx::ui {
         if (has_header) {
             header(options, outer_w);
         }
+        m_id = focus_id(name);
+        m_focused = m_ui.keys().focused(root_window(ctx), m_id);
+        if (m_focused) {
+            keys(row_count, body_h, options.multi);
+        }
         nk_layout_row_dynamic(ctx, body_h, 1);
         const std::string id(name);
         m_open = nk_list_view_begin(ctx, &m_view, id.c_str(), NK_WINDOW_BORDER, static_cast<int>(m_row_height),
@@ -467,6 +516,22 @@ namespace nkx::ui {
         if (m_open) {
             m_outer = m_ui.building().rows;
             m_ui.building().rows = this;
+            const struct nk_rect area = ctx->current->layout->bounds;
+            m_focused = focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus,
+                                                     .takes_text = false, .tab_stop = true}).focused;
+            if (m_scroll_to_focus && m_view.scroll_pointer != nullptr && m_state->focus_row >= 0) {
+                // Keep the focus row in view (from the next frame)
+                const float pitch = m_row_height + ctx->style.window.spacing.y;
+                const float top = static_cast<float>(m_state->focus_row) * pitch;
+                const float visible = area.h;
+                float scroll = static_cast<float>(*m_view.scroll_pointer);
+                if (top < scroll) {
+                    scroll = top;
+                } else if (top + pitch > scroll + visible) {
+                    scroll = top + pitch - visible;
+                }
+                *m_view.scroll_pointer = static_cast<nk_uint>(std::max(0.0f, scroll));
+            }
         }
     }
 
@@ -532,6 +597,63 @@ namespace nkx::ui {
                                                   m_ui.current_theme());
     }
 
+    void list::keys(int row_count, float view_height, bool multi) {
+        if (row_count <= 0) {
+            return;
+        }
+        list_state& s = *m_state;
+        const int page = std::max(1, static_cast<int>(view_height / (m_row_height + m_ui->style.window.spacing.y)) - 1);
+        const int from = std::clamp(s.focus_row, 0, row_count - 1);
+        // Plain: move and select; Shift: extend from the anchor; Ctrl: move only
+        for (const bool shift : {false, true}) {
+            for (const bool ctrl : {false, true}) {
+                const modifiers mods{.shift = shift, .ctrl = ctrl, .alt = false};
+                std::optional<int> wanted;
+                if (take_key(m_ui, key::down, mods)) wanted = s.focus_row < 0 ? 0 : from + 1;
+                else if (take_key(m_ui, key::up, mods)) wanted = s.focus_row < 0 ? 0 : from - 1;
+                else if (take_key(m_ui, key::page_down, mods)) wanted = from + page;
+                else if (take_key(m_ui, key::page_up, mods)) wanted = from - page;
+                else if (take_key(m_ui, key::home, mods)) wanted = 0;
+                else if (take_key(m_ui, key::end, mods)) wanted = row_count - 1;
+                if (!wanted) {
+                    continue;
+                }
+                const int to = std::clamp(*wanted, 0, row_count - 1);
+                s.focus_row = to;
+                m_scroll_to_focus = true;
+                if (ctrl && multi) {
+                    continue;
+                }
+                if (shift && multi && s.anchor >= 0) {
+                    s.selection.clear();
+                    for (int r = std::min(s.anchor, to); r <= std::max(s.anchor, to); ++r) {
+                        s.selection.push_back(r);
+                    }
+                } else {
+                    s.select_only(to);
+                }
+            }
+        }
+        if (s.focus_row >= 0) {
+            if (take_key(m_ui, key::space) || take_key(m_ui, key::space, {.ctrl = true})) {
+                if (multi) {
+                    const auto it = std::ranges::lower_bound(s.selection, s.focus_row);
+                    if (it != s.selection.end() && *it == s.focus_row) {
+                        s.selection.erase(it);
+                    } else {
+                        s.selection.insert(it, s.focus_row);
+                    }
+                    s.anchor = s.focus_row;
+                } else {
+                    s.select_only(s.focus_row);
+                }
+            }
+            if (take_enter(m_ui)) {
+                s.activated = s.focus_row;
+            }
+        }
+    }
+
     list::~list() {
         if (m_open) {
             m_ui.building().rows = m_outer;
@@ -577,6 +699,7 @@ namespace nkx::ui {
         list_state& s = l->state();
         if (result.hovered && in.pressed(nkx::mouse_button::left)) {
             result.clicked = true;
+            s.focus_row = row;
             const bool ctrl = nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
             const bool shift = nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
             if (shift && s.anchor >= 0) {
@@ -600,12 +723,14 @@ namespace nkx::ui {
             result.activated = true;
             s.activated = row;
         }
+        result.activated = result.activated || s.activated == row; // double-clicked, or Enter on the focus row
         result.selected = s.selected(row);
 
         std::vector<std::string_view> texts(cells.begin(), cells.end());
         texts.resize(rects.size());
         ui.current_widget_painter().list_row(nkx::canvas(ui.ref()), result.bounds, rects, texts, options.icon,
-                                             result.selected, result.hovered, ctx->style.font, ui.current_theme());
+                                             result.selected, result.hovered, l->focused() && s.focus_row == row,
+                                             ctx->style.font, ui.current_theme());
         return result;
     }
 
@@ -695,7 +820,7 @@ namespace nkx::ui {
 
     void widget_painter::list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
                                   std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
-                                  bool, const struct nk_user_font* font, const resolved_theme& t) const {
+                                  bool, bool focused, const struct nk_user_font* font, const resolved_theme& t) const {
         const float fh = font != nullptr ? font->height : 0;
         if (selected) {
             c.fill_rect(row, t.selection);
@@ -713,6 +838,9 @@ namespace nkx::ui {
                        selected ? t.selection_text : t.list_text, texts[i]);
             }
         }
+        if (focused) {
+            focus_ring(c, row, t);
+        }
     }
 
     void widget_painter::status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
@@ -727,6 +855,10 @@ namespace nkx::ui {
                 c.line(nk_vec2(r.x + r.w + 1, r.y + 3), nk_vec2(r.x + r.w + 1, r.y + r.h - 2), t.divider);
             }
         }
+    }
+
+    void widget_painter::focus_ring(const nkx::canvas& c, struct nk_rect r, const resolved_theme& t) const {
+        c.stroke_rect(r, t.focus, {.thickness = 1, .rounding = 0});
     }
 
     const widget_painter& default_widget_painter() {

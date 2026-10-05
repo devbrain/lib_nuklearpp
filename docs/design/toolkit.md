@@ -1,8 +1,8 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved. Phases 0 to 3 done (§12): the context, state and theme; the popup layer, consumed input, menus,
+Status: approved. Phases 0 to 4 done (§12): the context, state and theme; the popup layer, consumed input, menus,
 application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes;
-toolbars, tabs, splitters, list views, status bars.
+toolbars, tabs, splitters, list views, status bars; the keyboard.
 
 ## 1. Goal
 
@@ -23,8 +23,8 @@ Requirements:
 - **R5. Immediate-mode feel.** Calling code reads like nkx core: widgets are calls inside scopes, results are return
   values. State the application doesn't care about is kept for it.
 
-Non-goals for the first version: keyboard focus and navigation (its own design, §8), docking, drag and drop
-between widgets, text layout beyond Nuklear's edit fields.
+Non-goals for the first version: docking, drag and drop between widgets, text layout beyond Nuklear's edit
+fields.
 
 ## 2. Layers
 
@@ -115,7 +115,7 @@ nkx_ui_frame(ui) {               // ui.begin_frame() ... ui.end_frame()
    window, must reach no other widget. The toolkit clears it from `ctx->input` (a public struct: no patching).
    It swallows the **whole click**: the press, every frame until the release, and the release, with the click
    positions. Widgets that read `ctx->input` themselves (a press inside, then a release) never see half a click.
-   Keys aren't consumed until the focus design (§8).
+   Keys are taken by whoever uses them (§8).
 3. Blocks input below the modal stack's top (same mechanism).
 4. Sweeps the state of windows Nuklear has freed (§4.3).
 
@@ -224,7 +224,7 @@ nkx_ui_frame(ui) {
 - **Placement.** `open_popup` records its anchor (a rectangle on the screen); the popup goes below it, moved to stay
   on the screen. A popup block run before the window that anchors it uses last frame's anchor.
 - **Nesting.** A popup opened from a popup is another `nkx_ui_popup` block after its parent's.
-- **Closing.** `close_popup`, a press outside it (consumed, as for menus), or Esc once there is focus (§8).
+- **Closing.** `close_popup`, a press outside it (consumed, as for menus), or Escape (§8).
 - **Checked.** `nkx_ui_popup` inside a window is a debug assertion.
 - **Reuse.** A reusable popup is a function called at top level (`color_popup(ui, editing)`); windows only open
   it.
@@ -461,15 +461,43 @@ nkx_ui_statusbar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_sec
   and Button Demo stay ports of Nuklear's demos (they show Nuklear's own menus, popups, image menus and pie menu),
   as do layout_demo and basic (nkx core).
 
-## 8. Keyboard focus (later, its own design)
+## 8. The keyboard (phase 4)
 
-Dialogs want Tab, Enter and Esc; menus want Alt, mnemonics and shortcuts (§5.2); list views want arrows. That needs a focus
-model: which widget has the keyboard, the order in which Tab visits widgets, and how core widgets (which Nuklear
-gives the keyboard by click only) take part. It's the toolkit's next big design after phase 3.
+**Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also
+reports keys to the toolkit: `ui.key_event(key, down, modifiers, ch)` (`nkx::ui::key`: Escape, Tab, Enter, Space,
+the arrows, Home, End, the page keys, F1 to F12, Shift, Ctrl, Alt, and letters and digits as `key::character`).
+Nuklear keeps getting its own keys (text fields type as before). Alt pressed and released alone, and F10, become
+`key::menu`. `examples::app` translates SDL's keys (its scripts gained `key KEYS`). Presses are used up by whoever
+takes them; Enter falls back to Nuklear's when no keys are reported.
 
-Until then:
-- dialogs take Enter and Esc for their default and cancel buttons;
-- menus are mouse-only.
+**Focus.** The focused widget is an identity: its window and an ID. Focusable widgets register while they are
+built (`nkx::ui::focusable(ui, id, bounds, options)`), so Tab order is build order. At `begin_frame` (after the
+popup layer took its keys) Tab and Shift+Tab move the focus along last frame's order, within the scope: the top
+modal, else Nuklear's active window. A click focuses what it hits; each window remembers its focus; a modal takes
+the focus when it opens (where it was, else its first stop). The focused widget gets a ring
+(`widget_painter::focus_ring`; theme slot `focus`).
+
+**Focusable controls.** Core widgets can't take part (they know nothing of the toolkit), so the toolkit has
+versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space or Enter presses it),
+`checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /
+`nk_edit_unfocus`; a click into the field focuses it), and `label`, whose `&` letter focuses the next control.
+`dialog_buttons` and message boxes use the focusable buttons: Enter presses the focused one, else the default.
+- **List view:** Up/Down move the focus row and select; Shift extends from the anchor; Ctrl moves only; Space
+  toggles (with `.multi`); Home/End and the page keys jump; Enter activates; the list scrolls the row into view.
+- **Tab bar:** Left/Right when it has the focus; Ctrl+Tab and Ctrl+Shift+Tab anywhere in its window.
+
+**Mnemonics.** Alt+letter presses the control whose label marks that letter (a label's focuses the field after
+it). In a modal, a plain letter does too, unless the focus is in a text field.
+
+**Shortcuts.** `nkx::ui::shortcut(ui, "Ctrl+O")` is true in the frame the keys are pressed, modifiers exact. It is
+declared outside menus (a closed menu's block doesn't run, §5.2): the text after a menu item's tab only shows it.
+
+**Menus.** Alt (alone) or F10 lights the scope window's first menu bar title that isn't a system box
+(`title_options::system_box`; Alt+Space opens that). Left/Right move along the titles, Down or Enter opens.
+In a menu: Up/Down move (over separators), Right opens a submenu (or the next title), Left closes it (or the
+previous title), Enter chooses, Escape goes back a level, then to the lit title, then off. Letters choose by
+mnemonic, Alt+letter opens a title. The mouse takes over when it moves. `nkx::ui::is_menu_lit` tells an
+application that paints its titles (Program Manager) to show the keyboard's highlight.
 
 ## 9. The Windows 3.11 playground
 
@@ -542,7 +570,7 @@ Order, each step leaving the game working:
 | 1 (done) | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; application popups; the playground switched to them through a Windows 3.11 painter; the gallery's Toolkit window |
 | 2 (done) | the modal stack, message boxes, dialogs (Enter / Esc); the gallery's Toolkit window shows them |
 | 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
-| 4 | keyboard focus design, then focus |
+| 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
 | 5 | tree view, property grid, file selector |
 
 Each phase updates the gallery with the new widgets.

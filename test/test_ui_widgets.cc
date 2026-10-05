@@ -48,9 +48,10 @@ namespace {
         }
         void list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
                       std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
-                      bool hovered, const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+                      bool hovered, bool focused, const struct nk_user_font* font,
+                      const nkx::ui::resolved_theme& t) const override {
             rows.push_back(row);
-            widget_painter::list_row(c, row, cells, texts, icon, selected, hovered, font, t);
+            widget_painter::list_row(c, row, cells, texts, icon, selected, hovered, focused, font, t);
         }
         void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::status_view> views,
                         const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {

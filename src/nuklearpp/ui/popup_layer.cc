@@ -6,6 +6,10 @@
 
 #include "popup_layer.hh"
 
+#include <nuklearpp/ui/keyboard.hh>
+
+#include "keyboard_state.hh"
+
 #include <nuklearpp/canvas.hh>
 
 #include <algorithm>
@@ -91,6 +95,10 @@ namespace nkx::ui {
         m_modals.clear();
         m_modal_building.clear();
         m_escaped_modal = 0;
+        menu_keys(ui);
+        if (ui.keys().take(key::escape)) {
+            m_escape_pending = true;
+        }
         take_escape();
 
         const bool any_down = down(ctx, NK_BUTTON_LEFT) || down(ctx, NK_BUTTON_RIGHT) || down(ctx, NK_BUTTON_MIDDLE);
@@ -237,6 +245,9 @@ namespace nkx::ui {
         const bool release = (released(ctx, NK_BUTTON_LEFT) || released(ctx, NK_BUTTON_RIGHT)) &&
                              !down(ctx, NK_BUTTON_LEFT) && !down(ctx, NK_BUTTON_RIGHT);
 
+        if (press) {
+            m_kbd_bar = false; // the mouse takes over from the keyboard
+        }
         if (m_chain.empty()) {
             if (pressed(ctx, NK_BUTTON_LEFT)) {
                 if (const title_rec* t = title_at(p)) {
@@ -289,12 +300,16 @@ namespace nkx::ui {
             }
         }
 
-        // Follow the mouse: along the group's titles, over the open popups' items
-        if (const title_rec* t = title_at(p); t != nullptr && t->id != m_chain.front().path) {
+        // Follow the mouse (when it moves: a still mouse leaves the keyboard's highlight alone): along the group's
+        // titles, over the open popups' items
+        const bool moved = ctx->input.mouse.delta.x != 0 || ctx->input.mouse.delta.y != 0 || press || release;
+        if (const title_rec* t = title_at(p); moved && t != nullptr && t->id != m_chain.front().path) {
             open_title(*t, m_held);
         }
         const auto [k, i] = item_at(p);
-        if (k >= 0 && i >= 0) {
+        if (!moved) {
+            // nothing to follow
+        } else if (k >= 0 && i >= 0) {
             m_chain.resize(static_cast<std::size_t>(k) + 1);
             const item_rec& it = m_layouts[static_cast<std::size_t>(k)].recs[static_cast<std::size_t>(i)];
             m_chain.back().highlighted = it.kind == item_kind::separator ? -1 : i;
@@ -303,6 +318,9 @@ namespace nkx::ui {
             }
         } else if (k < 0 && !m_chain.empty()) {
             m_chain.back().highlighted = -1;
+        }
+        if (moved) {
+            m_kbd_first = false;
         }
 
         if (m_held && release) {
@@ -330,11 +348,214 @@ namespace nkx::ui {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ keyboard
+
+    std::vector<const popup_layer::title_rec*> popup_layer::group_titles(std::uint64_t group) const {
+        std::vector<const title_rec*> out;
+        for (const title_rec& t : m_prev_titles) {
+            if (group != 0 && t.group == group) {
+                out.push_back(&t);
+            }
+        }
+        return out;
+    }
+
+    void popup_layer::open_by_keyboard(const title_rec& t) {
+        open_title(t, false);
+        m_kbd_bar = false;
+        m_kbd_first = true;
+    }
+
+    void popup_layer::choose(std::size_t k, const item_rec& item) {
+        for (const level& l : m_chain) {
+            m_closing.push_back(l.path);
+        }
+        m_chosen_path = m_chain[k].path;
+        m_chosen_item = item.id;
+        close();
+    }
+
+    void popup_layer::menu_keys(context& ui) {
+        keyboard& kb = ui.keys();
+        const nk_hash scope = keyboard::scope(ui);
+        const auto in_scope = [&](const title_rec& t) { return t.window == 0 || t.window == scope; };
+
+        // The deepest popup laid out: its first item highlighted when the keyboard opened it
+        if (m_kbd_first && !m_chain.empty()) {
+            const std::size_t d = m_chain.size() - 1;
+            if (d < m_layouts.size() && m_layouts[d].path == m_chain[d].path) {
+                const auto& recs = m_layouts[d].recs;
+                for (std::size_t i = 0; i < recs.size(); ++i) {
+                    if (recs[i].kind != item_kind::separator) {
+                        m_chain[d].highlighted = static_cast<int>(i);
+                        break;
+                    }
+                }
+                m_kbd_first = false;
+            }
+        }
+
+        if (m_chain.empty()) {
+            // Alt (alone) or F10: the scope's menu bar, its first title highlighted; again: off
+            if (kb.take(key::menu)) {
+                if (m_kbd_bar) {
+                    m_kbd_bar = false;
+                } else {
+                    for (const title_rec& t : m_prev_titles) {
+                        if (t.group != 0 && !t.system && in_scope(t)) {
+                            m_kbd_bar = true;
+                            m_kbd_title = t.id;
+                            m_group = t.group;
+                            break;
+                        }
+                    }
+                }
+            }
+            // Alt+Space: the system menu
+            if (kb.take(key::space, {.shift = false, .ctrl = false, .alt = true})) {
+                for (const title_rec& t : m_prev_titles) {
+                    if (t.system && in_scope(t)) {
+                        open_by_keyboard(t);
+                        return;
+                    }
+                }
+            }
+            // Alt+letter (or a letter while the bar is highlighted): the title with that mnemonic
+            for (keyboard::press& p : kb.presses()) {
+                if (p.used || p.k != key::character || p.mods.ctrl || !(p.mods.alt || m_kbd_bar)) {
+                    continue;
+                }
+                for (const title_rec& t : m_prev_titles) {
+                    if (t.group != 0 && in_scope(t) && mnemonic_of(t.text) == p.ch) {
+                        p.used = true;
+                        open_by_keyboard(t);
+                        return;
+                    }
+                }
+            }
+            if (!m_kbd_bar) {
+                return;
+            }
+            // The bar highlighted: along it, open, or leave
+            const auto titles = group_titles(m_group);
+            const auto at = std::ranges::find_if(titles, [&](const title_rec* t) { return t->id == m_kbd_title; });
+            if (titles.empty() || at == titles.end()) {
+                m_kbd_bar = false;
+                return;
+            }
+            const std::size_t i = static_cast<std::size_t>(at - titles.begin());
+            const std::size_t n = titles.size();
+            if (kb.take(key::right)) {
+                m_kbd_title = titles[(i + 1) % n]->id;
+            } else if (kb.take(key::left)) {
+                m_kbd_title = titles[(i + n - 1) % n]->id;
+            } else if (kb.take(key::down) || kb.take(key::enter)) {
+                open_by_keyboard(**at);
+            } else if (kb.take(key::escape)) {
+                m_kbd_bar = false;
+            }
+            return;
+        }
+
+        // A menu is open: the keys move in it
+        const std::size_t d = m_chain.size() - 1;
+        const level_layout* l = d < m_layouts.size() && m_layouts[d].path == m_chain[d].path ? &m_layouts[d] : nullptr;
+        const auto step = [&](int dir) {
+            if (l == nullptr || l->recs.empty()) {
+                return;
+            }
+            const int n = static_cast<int>(l->recs.size());
+            int i = m_chain[d].highlighted;
+            for (int tries = 0; tries < n; ++tries) {
+                i = i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n;
+                if (l->recs[static_cast<std::size_t>(i)].kind != item_kind::separator) {
+                    m_chain[d].highlighted = i;
+                    return;
+                }
+            }
+        };
+        const auto next_title = [&](int dir) {
+            const auto titles = group_titles(m_group);
+            const auto at = std::ranges::find_if(titles, [&](const title_rec* t) { return t->id == m_chain.front().path; });
+            if (!m_context && !titles.empty() && at != titles.end()) {
+                const std::size_t n = titles.size();
+                const std::size_t i = static_cast<std::size_t>(at - titles.begin());
+                open_by_keyboard(*titles[(i + static_cast<std::size_t>(n) + static_cast<std::size_t>(dir)) % n]);
+            }
+        };
+        const item_rec* lit = l != nullptr && m_chain[d].highlighted >= 0 &&
+                                      static_cast<std::size_t>(m_chain[d].highlighted) < l->recs.size()
+                                  ? &l->recs[static_cast<std::size_t>(m_chain[d].highlighted)]
+                                  : nullptr;
+        if (kb.take(key::down)) {
+            step(1);
+        } else if (kb.take(key::up)) {
+            step(-1);
+        } else if (kb.take(key::right)) {
+            if (lit != nullptr && lit->kind == item_kind::submenu && !lit->grayed) {
+                m_chain.push_back(level{lit->sub_path, -1});
+                m_kbd_first = true;
+            } else if (d == 0) {
+                next_title(1);
+            }
+        } else if (kb.take(key::left)) {
+            if (d > 0) {
+                m_chain.pop_back();
+            } else {
+                next_title(-1);
+            }
+        } else if (kb.take(key::enter)) {
+            if (lit != nullptr && lit->kind == item_kind::command && !lit->grayed) {
+                choose(d, *lit);
+            } else if (lit != nullptr && lit->kind == item_kind::submenu && !lit->grayed) {
+                m_chain.push_back(level{lit->sub_path, -1});
+                m_kbd_first = true;
+            }
+        } else if (kb.take(key::escape)) {
+            // One level back; from a bar's menu, back to its highlighted title
+            if (d > 0) {
+                m_chain.pop_back();
+            } else {
+                const std::uint64_t title = m_chain.front().path;
+                const std::uint64_t group = m_group;
+                const bool context = m_context;
+                close();
+                if (!context && group != 0) {
+                    m_kbd_bar = true;
+                    m_kbd_title = title;
+                    m_group = group;
+                }
+            }
+        } else if (l != nullptr) {
+            // A letter: the item with that mnemonic
+            for (keyboard::press& p : kb.presses()) {
+                if (p.used || p.k != key::character || p.mods.ctrl) {
+                    continue;
+                }
+                for (std::size_t i = 0; i < l->recs.size(); ++i) {
+                    const item_rec& it = l->recs[i];
+                    if (it.kind == item_kind::separator || it.grayed || mnemonic_of(it.label) != p.ch) {
+                        continue;
+                    }
+                    p.used = true;
+                    m_chain[d].highlighted = static_cast<int>(i);
+                    if (it.kind == item_kind::submenu) {
+                        m_chain.push_back(level{it.sub_path, -1});
+                        m_kbd_first = true;
+                    } else {
+                        choose(d, it);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
     // --------------------------------------------------------------------------------------------- the record
 
     void popup_layer::add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below,
-                                float above_y, bool opens_on_press) {
-        m_titles.push_back({id, group, hot, below, above_y, opens_on_press});
+                                float above_y, bool opens_on_press, std::string_view text, nk_hash window, bool system) {
+        m_titles.push_back({id, group, hot, below, above_y, opens_on_press, std::string(text), window, system});
     }
 
     void popup_layer::add_trigger(std::uint64_t id, struct nk_rect trigger) {

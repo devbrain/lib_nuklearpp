@@ -7,6 +7,7 @@
 
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/dialog.hh>
+#include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/popup.hh>
 #include <nuklearpp/ui/theme.hh>

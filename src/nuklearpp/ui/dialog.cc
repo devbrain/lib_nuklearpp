@@ -5,6 +5,9 @@
 
 #include <nuklearpp/ui/dialog.hh>
 
+#include <nuklearpp/ui/keyboard.hh>
+
+#include "keyboard_state.hh"
 #include "popup_layer.hh"
 
 #include <algorithm>
@@ -66,7 +69,11 @@ namespace nkx::ui {
         const std::string window(name);
         const std::string title(options.title.empty() ? name : options.title);
         struct nk_rect r = nk_rect(0, 0, options.size.x, options.size.y);
-        if (nk_window_find(ctx, window.c_str()) == nullptr) {
+        if (options.position) {
+            r.x = options.position->x;
+            r.y = options.position->y;
+            nk_window_set_bounds(ctx, window.c_str(), r); // the application places it
+        } else if (nk_window_find(ctx, window.c_str()) == nullptr) {
             // Centered when it first opens; afterwards where it was moved
             const struct nk_rect vp = m_ui.viewport();
             const bool known = vp.w < 1.0e5f && vp.h < 1.0e5f;
@@ -74,12 +81,21 @@ namespace nkx::ui {
             r.y = known ? vp.y + std::max(0.0f, (vp.h - r.h) / 2) : 40;
         }
         nk_window_set_focus(ctx, window.c_str());
-        nk_flags flags = NK_WINDOW_TITLE | NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR;
-        if (options.movable) {
-            flags |= NK_WINDOW_MOVABLE;
-        }
-        if (options.closable) {
-            flags |= NK_WINDOW_CLOSABLE;
+        nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
+        if (options.chrome) {
+            flags |= NK_WINDOW_TITLE | NK_WINDOW_BORDER;
+            if (options.movable) {
+                flags |= NK_WINDOW_MOVABLE;
+            }
+            if (options.closable) {
+                flags |= NK_WINDOW_CLOSABLE;
+            }
+        } else {
+            // The application draws all of it: no padding, border or background (for the window's whole build)
+            nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(0, 0));
+            nk_style_push_float(ctx, &ctx->style.window.border, 0.0f);
+            nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_hide());
+            m_bare = true;
         }
         m_begun = true;
         m_shown = nk_begin_titled(ctx, window.c_str(), title.c_str(), r, flags) != 0;
@@ -87,7 +103,7 @@ namespace nkx::ui {
             open = false; // its close button
             m_shown = false;
         }
-        layer.add_modal(id, ctx->current->bounds);
+        layer.add_modal(id, ctx->current->bounds, ctx->current->name);
         layer.push_modal(id);
     }
 
@@ -96,6 +112,22 @@ namespace nkx::ui {
             m_ui.layer().pop_modal();
             nk_end(m_ui.native());
         }
+        if (m_bare) {
+            nk_context* ctx = m_ui.native();
+            nk_style_pop_style_item(ctx);
+            nk_style_pop_float(ctx);
+            nk_style_pop_vec2(ctx);
+        }
+    }
+
+    bool dialog_enter(context& ui) {
+        const popup_layer& layer = ui.layer();
+        const std::uint64_t me = layer.current_modal();
+        return me != 0 && me == layer.top_modal() && take_enter(ui);
+    }
+
+    bool dialog_escape(const context& ui) {
+        return ui.layer().escaped(ui.layer().current_modal());
     }
 
     int dialog_buttons(context& ui, std::initializer_list<std::string_view> labels,
@@ -118,7 +150,7 @@ namespace nkx::ui {
         int i = 0;
         for (const std::string_view label : labels) {
             nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
-            if (nk_button_text(ctx, label.data(), static_cast<int>(label.size())) != 0) {
+            if (button(ui, label)) { // focusable: Space or Enter presses the focused one, its mnemonic too
                 result = i;
             }
             ++i;
@@ -126,8 +158,7 @@ namespace nkx::ui {
         nk_layout_space_end(ctx);
 
         const std::uint64_t me = layer.current_modal();
-        if (result < 0 && options.default_index >= 0 && me != 0 && me == layer.top_modal() &&
-            nk_input_is_key_pressed(&ctx->input, NK_KEY_ENTER) != 0) {
+        if (result < 0 && options.default_index >= 0 && me != 0 && me == layer.top_modal() && take_enter(ui)) {
             result = options.default_index;
         }
         if (result < 0 && options.cancel_index >= 0 && layer.escaped(me)) {
@@ -269,8 +300,7 @@ namespace nkx::ui {
                 const float by = m.margin + body_h + m.margin;
                 for (std::size_t i = 0; i < choices.size(); ++i) {
                     nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), by, bw, bh));
-                    const std::string_view label = choices[i].label;
-                    if (nk_button_text(ctx, label.data(), static_cast<int>(label.size())) != 0) {
+                    if (button(ui, choices[i].label)) {
                         result = choices[i].value;
                     }
                 }
@@ -278,7 +308,7 @@ namespace nkx::ui {
 
                 popup_layer& layer = ui.layer();
                 const std::uint64_t me = layer.current_modal();
-                if (!result && me == layer.top_modal() && nk_input_is_key_pressed(&ctx->input, NK_KEY_ENTER) != 0) {
+                if (!result && me == layer.top_modal() && take_enter(ui)) {
                     result = choices.front().value;
                 }
                 if (!result && on_escape && layer.escaped(me)) {

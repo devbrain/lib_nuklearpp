@@ -31,6 +31,8 @@ namespace nkx::ui {
         std::string_view title{};  ///< default: the name
         bool closable{true};       ///< a close button (it sets `open` to false)
         bool movable{true};
+        bool chrome{true};         ///< false: no title, border, padding or background (the application draws them)
+        std::optional<struct nk_vec2> position{}; ///< the window's top-left, every frame (else centered once)
     };
 
     /// nkx_ui_modal and nkx_ui_dialog's scope
@@ -52,7 +54,13 @@ namespace nkx::ui {
             context& m_ui;
             bool m_begun{false};
             bool m_shown{false};
+            bool m_bare{false};
     };
+
+    /// In a dialog: Enter this frame, unless a focused button took it (for dialogs that lay out their own buttons)
+    [[nodiscard]] NKX_UI_EXPORT bool dialog_enter(context& ui);
+    /// In a dialog: Escape this frame (its cancel)
+    [[nodiscard]] NKX_UI_EXPORT bool dialog_escape(const context& ui);
 
     struct dialog_buttons_options {
         int default_index{0};      ///< Enter presses it (-1: none)

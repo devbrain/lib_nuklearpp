@@ -40,6 +40,7 @@ namespace nkx::ui {
         take(t.header_background, over.header_background);
         take(t.header_text, over.header_text);
         take(t.divider, over.divider);
+        take(t.focus, over.focus);
         take(t.info, over.info);
         take(t.warning, over.warning);
         take(t.error, over.error);
@@ -73,6 +74,7 @@ namespace nkx::ui {
         r.header_background = o.header_background.value_or(item_color(s.button.normal, window_bg));
         r.header_text = o.header_text.value_or(s.button.text_normal);
         r.divider = o.divider.value_or(s.window.border_color);
+        r.focus = o.focus.value_or(s.text.color);
         r.info = o.info.value_or(nk_rgb(40, 110, 220));
         r.warning = o.warning.value_or(nk_rgb(230, 160, 20));
         r.error = o.error.value_or(nk_rgb(210, 40, 40));

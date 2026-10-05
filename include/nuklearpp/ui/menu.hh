@@ -58,10 +58,16 @@ namespace nkx::ui {
         /// False: a press doesn't open it (open_menu does, e.g. on an icon's click, which a drag mustn't); the
         /// rectangle still takes double clicks and closes the open menu when clicked
         bool opens_on_press{true};
+        /// A system menu box: Alt+Space opens it, and Alt (or F10) highlights the next title, not it
+        bool system_box{false};
     };
 
     /// True while the menu of title `title` in `group` is open (to paint a title the application draws itself)
     [[nodiscard]] NKX_UI_EXPORT bool is_menu_open(const context& ui, std::string_view title, std::string_view group = {});
+
+    /// True while the title's menu is open, or the keyboard highlights the title (Alt or F10 pressed: the menu bar
+    /// is active, its menus closed): for applications that paint their titles
+    [[nodiscard]] NKX_UI_EXPORT bool is_menu_lit(const context& ui, std::string_view title, std::string_view group = {});
 
     /// Opens the menu of a title declared with nkx_ui_menu_at, as a click would (it stays open; for icons that
     /// open their menu when clicked rather than pressed)

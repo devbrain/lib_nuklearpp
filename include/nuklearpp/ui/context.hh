@@ -27,7 +27,9 @@ namespace nkx::ui {
     class menu_painter;
     class message_box_painter;
     class widget_painter;
+    class control_painter;
     class popup_layer;
+    class keyboard;
     class splitter;
     class statusbar;
     class toolbar;
@@ -39,6 +41,23 @@ namespace nkx::ui {
         statusbar* status{nullptr};
         toolbar* tools{nullptr};
         list* rows{nullptr};
+    };
+
+    /// The keys the toolkit understands (Nuklear's own key list has no Alt, Space, letters or function keys)
+    enum class key : std::uint8_t {
+        none, escape, tab, enter, space, backspace, del, insert,
+        up, down, left, right, home, end, page_up, page_down,
+        f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12,
+        shift, ctrl, alt,
+        character, ///< a letter or digit: the char given with it (letters upper case)
+        menu,      ///< the toolkit's own: Alt pressed and released alone, or F10 (opens the menu bar)
+    };
+
+    struct modifiers {
+        bool shift{false};
+        bool ctrl{false};
+        bool alt{false};
+        friend bool operator==(const modifiers&, const modifiers&) = default;
     };
 
     /// How long a widget's state is kept (docs/design/toolkit.md §4.3)
@@ -151,6 +170,10 @@ namespace nkx::ui {
             void set_message_box_painter(const message_box_painter* painter) noexcept { m_message_box_painter = painter; }
             [[nodiscard]] const message_box_painter& current_message_box_painter() const noexcept;
 
+            /// The focusable controls' painter (null: the default)
+            void set_control_painter(const control_painter* painter) noexcept { m_control_painter = painter; }
+            [[nodiscard]] const control_painter& current_control_painter() const noexcept;
+
             /// The containers' and lists' painter (null: the default)
             void set_widget_painter(const widget_painter* painter) noexcept { m_widget_painter = painter; }
             [[nodiscard]] const widget_painter& current_widget_painter() const noexcept;
@@ -167,6 +190,17 @@ namespace nkx::ui {
              * dialog takes it as its cancel button).
              */
             void key_escape() noexcept;
+
+            /**
+             * A key going down or up, from the backend or the application; `ch` is the letter (upper case) or digit
+             * of key::character. Modifier keys are reported too (key::shift, ...), and `mods` is the state with the
+             * key. Used from the next frame on.
+             */
+            void key_event(key k, bool down, modifiers mods = {}, char ch = 0);
+
+            /// The keyboard (internal: the toolkit's widgets use it)
+            [[nodiscard]] keyboard& keys() noexcept { return *m_keys; }
+            [[nodiscard]] const keyboard& keys() const noexcept { return *m_keys; }
             /// Something Escape would close is open (an application that quits on Escape asks first)
             [[nodiscard]] bool wants_escape() const noexcept;
 
@@ -188,13 +222,13 @@ namespace nkx::ui {
                 T value{};
             };
 
-            struct key {
+            struct state_key {
                 nk_hash window;
                 std::uint64_t name;
-                friend bool operator==(const key&, const key&) = default;
+                friend bool operator==(const state_key&, const state_key&) = default;
             };
             struct key_hash {
-                std::size_t operator()(const key& k) const noexcept {
+                std::size_t operator()(const state_key& k) const noexcept {
                     return static_cast<std::size_t>(k.name ^ (static_cast<std::uint64_t>(k.window) * 0x9E3779B97F4A7C15ull));
                 }
             };
@@ -231,14 +265,16 @@ namespace nkx::ui {
             context_ref m_ctx;
             std::uint64_t m_frame{0};
             bool m_in_frame{false};
-            std::unordered_map<key, entry, key_hash> m_states;
+            std::unordered_map<state_key, entry, key_hash> m_states;
             std::vector<theme> m_themes; ///< [0]: the application's; then one per open override scope
             struct nk_rect m_viewport{0, 0, 1.0e6f, 1.0e6f};
             const menu_painter* m_menu_painter{nullptr};
             const message_box_painter* m_message_box_painter{nullptr};
             const widget_painter* m_widget_painter{nullptr};
+            const control_painter* m_control_painter{nullptr};
             building_scopes m_building;
             std::unique_ptr<popup_layer> m_layer;
+            std::unique_ptr<keyboard> m_keys;
     };
 
     /// nkx_ui_frame's scope: begin_frame now, end_frame at the scope's end

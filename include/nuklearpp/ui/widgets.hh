@@ -217,7 +217,8 @@ namespace nkx::ui {
         std::vector<float> widths;    ///< column widths (as dragged); empty: from the options
         int sort_column{-1};          ///< the header last clicked; -1: none
         bool sort_ascending{true};
-        int activated{-1};            ///< the row double-clicked this frame, or -1
+        int activated{-1};            ///< the row double-clicked (or Entered) this frame, or -1
+        int focus_row{-1};            ///< the row the keyboard is on
         int dragging_divider{-1};
 
         [[nodiscard]] bool selected(int row) const noexcept;
@@ -240,9 +241,13 @@ namespace nkx::ui {
             [[nodiscard]] std::span<const float> widths() const noexcept { return m_widths; }
             [[nodiscard]] float row_height() const noexcept { return m_row_height; }
             [[nodiscard]] context& toolkit() noexcept { return m_ui; }
+            /// The list has the keyboard's focus
+            [[nodiscard]] bool focused() const noexcept { return m_focused; }
 
         private:
             void start(std::string_view name, int row_count, const list_options& options);
+            /// The keys of a focused list: moving the focus row, selecting, activating
+            void keys(int row_count, float view_height, bool multi);
             void header(const list_options& options, float width);
 
             context& m_ui;
@@ -251,6 +256,9 @@ namespace nkx::ui {
             std::vector<float> m_widths;
             float m_row_height{0};
             bool m_open{false};
+            bool m_focused{false};
+            bool m_scroll_to_focus{false};
+            std::uint64_t m_id{0};
             list* m_outer{nullptr};
     };
 
@@ -317,9 +325,12 @@ namespace nkx::ui {
             /// A row's background, its icon (or null) and its cells' text
             virtual void list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
                                   std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
-                                  bool hovered, const struct nk_user_font* font, const resolved_theme& theme) const;
+                                  bool hovered, bool focused, const struct nk_user_font* font,
+                                  const resolved_theme& theme) const;
             virtual void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
                                     const struct nk_user_font* font, const resolved_theme& theme) const;
+            /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
+            virtual void focus_ring(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const widget_painter& default_widget_painter();

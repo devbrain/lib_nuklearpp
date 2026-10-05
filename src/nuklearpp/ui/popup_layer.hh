@@ -36,7 +36,8 @@ namespace nkx::ui {
 
             /// Records a title for next frame's tracking
             void add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below, float above_y,
-                           bool opens_on_press = true);
+                           bool opens_on_press = true, std::string_view text = {}, nk_hash window = 0,
+                           bool system = false);
             void add_trigger(std::uint64_t id, struct nk_rect trigger);
 
             /// Begins building menu `path` at chain level `depth` if it is open (or closing); false if not
@@ -54,6 +55,10 @@ namespace nkx::ui {
                           std::uint64_t sub_path = 0);
 
             [[nodiscard]] bool is_open(std::uint64_t title) const noexcept;
+            /// Open, or highlighted by the keyboard (Alt pressed: the menu bar's title, its menu closed)
+            [[nodiscard]] bool is_lit(std::uint64_t title) const noexcept {
+                return is_open(title) || (m_chain.empty() && m_kbd_bar && m_kbd_title == title);
+            }
             void open_clicked(std::uint64_t title, std::uint64_t group);
             [[nodiscard]] bool double_clicked(std::uint64_t title) const noexcept { return m_double_clicked == title; }
             [[nodiscard]] bool menu_active() const noexcept { return !m_chain.empty(); }
@@ -72,7 +77,9 @@ namespace nkx::ui {
             // ------------------------------------------------------------------------------------- modals, keys
 
             /// Records a modal window shown this frame (in the order shown: the last is on top)
-            void add_modal(std::uint64_t id, struct nk_rect bounds) { m_modals.push_back({id, bounds}); }
+            void add_modal(std::uint64_t id, struct nk_rect bounds, nk_hash window) {
+                m_modals.push_back({id, bounds, window});
+            }
             void push_modal(std::uint64_t id) { m_modal_building.push_back(id); }
             void pop_modal() {
                 if (!m_modal_building.empty()) {
@@ -86,6 +93,10 @@ namespace nkx::ui {
             /// The modal on top as the frame began (the one that gets input), or 0
             [[nodiscard]] std::uint64_t top_modal() const noexcept {
                 return m_prev_modals.empty() ? 0 : m_prev_modals.back().id;
+            }
+            /// The top modal's Nuklear window (its name's hash), or 0
+            [[nodiscard]] nk_hash top_modal_window() const noexcept {
+                return m_prev_modals.empty() ? 0 : m_prev_modals.back().window;
             }
             /// True once, in the frame Escape went to modal `id` (it then closes, or a dialog cancels)
             [[nodiscard]] bool escaped(std::uint64_t id) const noexcept { return id != 0 && m_escaped_modal == id; }
@@ -123,6 +134,9 @@ namespace nkx::ui {
                 struct nk_vec2 below{};
                 float above_y{0};
                 bool opens_on_press{true};
+                std::string text;     ///< with `&` marks (for mnemonics)
+                nk_hash window{0};    ///< the window it was declared in (0: none: any window's)
+                bool system{false};   ///< a system menu box (Alt+Space; not Alt's first title)
             };
 
             struct trigger_rec {
@@ -153,6 +167,12 @@ namespace nkx::ui {
             };
 
             void track(context& ui);
+            /// The keyboard: Alt and F10, the bar's titles, the open menu's items, mnemonics
+            void menu_keys(context& ui);
+            /// The scope window's titles of `group`, in order
+            [[nodiscard]] std::vector<const title_rec*> group_titles(std::uint64_t group) const;
+            void open_by_keyboard(const title_rec& t);
+            void choose(std::size_t level, const item_rec& item);
             void track_popups(context& ui, bool pressed, struct nk_vec2 p);
             void open_title(const title_rec& t, bool held);
             void close() noexcept;
@@ -180,6 +200,9 @@ namespace nkx::ui {
             bool m_context{false};          ///< level 0 is a context menu, at m_context_at
             struct nk_vec2 m_context_at{};
             bool m_held{false};             ///< the button that opened or chose is still down
+            bool m_kbd_bar{false};          ///< a menu bar title is highlighted by the keyboard (Alt), its menu closed
+            std::uint64_t m_kbd_title{0};
+            bool m_kbd_first{false};        ///< highlight the deepest popup's first item once it is laid out
             std::size_t m_opened_levels{0}; ///< chain levels open when the frame began (others may lack items)
             std::vector<level_layout> m_layouts;
             std::vector<std::vector<item_rec>> m_items; ///< recorded this frame, per chain level
@@ -202,6 +225,7 @@ namespace nkx::ui {
             struct modal_rec {
                 std::uint64_t id{0};
                 struct nk_rect bounds{};
+                nk_hash window{0};
             };
             std::vector<modal_rec> m_modals, m_prev_modals;
             std::vector<std::uint64_t> m_modal_building;

@@ -43,6 +43,7 @@ namespace nkx::ui {
         std::optional<struct nk_color> header_background{}; ///< list headers <- button.normal
         std::optional<struct nk_color> header_text{};       ///< <- button.text_normal
         std::optional<struct nk_color> divider{};           ///< splitter grips, separators, header lines <- window.border_color
+        std::optional<struct nk_color> focus{};             ///< the focus ring <- text.color
 
         // Message box icons: fixed defaults (nk_style has nothing alike)
         std::optional<struct nk_color> info{};    ///< blue
@@ -77,6 +78,7 @@ namespace nkx::ui {
         struct nk_color header_background;
         struct nk_color header_text;
         struct nk_color divider;
+        struct nk_color focus;
         struct nk_color info;
         struct nk_color warning;
         struct nk_color error;
