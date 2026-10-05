@@ -11,6 +11,8 @@ namespace win311::wm {
     namespace {
         constexpr int first_repeat = 12; ///< frames before a held arrow repeats
         constexpr int next_repeat = 3;
+        /// The thumb's first offset: it overlaps the back arrow's black edge, and (at the end) the forward one's
+        constexpr int first_thumb = scrollbar::thickness - 1;
 
         /// A blank raised button the size of `r`: the scroll arrows' look without the arrow
         void raised_box(const nkx::canvas& c, const look::theme& t, irect r) {
@@ -20,7 +22,9 @@ namespace win311::wm {
             look::fill(c, {r.x + 1, r.y + 1, r.w - 3, 1}, t.color(sys_color::btn_highlight));
             look::fill(c, {r.x + 1, r.y + 2, 1, r.h - 4}, t.color(sys_color::btn_highlight));
             look::fill(c, {r.right() - 3, r.y + 2, 2, r.h - 3}, t.color(sys_color::btn_shadow));
-            look::fill(c, {r.x + 1, r.bottom() - 3, r.w - 2, 2}, t.color(sys_color::btn_shadow));
+            // The shadow's upper row leaves the highlight's last pixel, as the arrow bitmaps do
+            look::fill(c, {r.x + 2, r.bottom() - 3, r.w - 3, 1}, t.color(sys_color::btn_shadow));
+            look::fill(c, {r.x + 1, r.bottom() - 2, r.w - 2, 1}, t.color(sys_color::btn_shadow));
             look::fill(c, {r.right() - 2, r.y + 1, 1, 1}, t.color(sys_color::btn_shadow));
         }
     }
@@ -37,24 +41,29 @@ namespace win311::wm {
 
     int scrollbar::length(irect r) const noexcept { return m_orientation == orientation::vertical ? r.h : r.w; }
 
+    int scrollbar::thumb_track(irect r) const noexcept {
+        // From the first offset to the last, where the thumb's far edge is the forward arrow's black edge
+        return length(r) - 3 * thickness + 2;
+    }
+
     int scrollbar::along(irect r, struct nk_vec2 p) const noexcept {
         return m_orientation == orientation::vertical ? static_cast<int>(p.y) - r.y : static_cast<int>(p.x) - r.x;
     }
 
     int scrollbar::thumb_offset(irect r) const noexcept {
-        const int track = length(r) - 3 * thickness; // between the arrows, less the thumb
+        const int track = thumb_track(r);
         if (m_maximum == m_minimum || track <= 0) {
-            return thickness;
+            return first_thumb;
         }
-        return thickness + static_cast<int>(static_cast<long>(m_position - m_minimum) * track / (m_maximum - m_minimum));
+        return first_thumb + static_cast<int>(static_cast<long>(m_position - m_minimum) * track / (m_maximum - m_minimum));
     }
 
     int scrollbar::position_for_thumb(irect r, int offset) const noexcept {
-        const int track = length(r) - 3 * thickness;
+        const int track = thumb_track(r);
         if (track <= 0) {
             return m_minimum;
         }
-        const int at = std::clamp(offset - thickness, 0, track);
+        const int at = std::clamp(offset - first_thumb, 0, track);
         return m_minimum + static_cast<int>((static_cast<long>(at) * (m_maximum - m_minimum) + track / 2) / track);
     }
 
@@ -93,7 +102,7 @@ namespace win311::wm {
             return m_position != before;
         }
         if (m_hold == hold::thumb) {
-            m_thumb_at = std::clamp(a - m_drag_offset, thickness, len - 2 * thickness);
+            m_thumb_at = std::clamp(a - m_drag_offset, first_thumb, first_thumb + std::max(0, thumb_track(r)));
             return false;
         }
         // Held arrows and track parts repeat while the mouse stays over them

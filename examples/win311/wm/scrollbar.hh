@@ -36,6 +36,10 @@ namespace win311::wm {
             /// Handles the mouse for the bar at `r` (screen coordinates); returns true if the position changed
             bool update(irect r, struct nk_vec2 mouse, bool pressed, bool down);
 
+            /// The thumb's offset from the start of the bar at `r`: from `thickness - 1` to `length - 2 * thickness + 1`
+            /// (it overlaps the arrows' black edges)
+            [[nodiscard]] int thumb_offset(irect r) const noexcept;
+
             /// True while a press that started on the bar is held
             [[nodiscard]] bool captured() const noexcept { return m_hold != hold::none; }
 
@@ -46,7 +50,7 @@ namespace win311::wm {
 
             [[nodiscard]] int length(irect r) const noexcept;
             [[nodiscard]] int along(irect r, struct nk_vec2 p) const noexcept; ///< from the bar's start
-            [[nodiscard]] int thumb_offset(irect r) const noexcept;             ///< from the bar's start
+            [[nodiscard]] int thumb_track(irect r) const noexcept;              ///< the thumb offsets' span
             [[nodiscard]] int position_for_thumb(irect r, int offset) const noexcept;
 
             orientation m_orientation;

@@ -161,3 +161,9 @@ Program Manager's desktop icon.
 **Testing.** `examples::app` plays scripted input (`NKX_EXAMPLE_INPUT`: move, down, up, click, dclick, wait, shot):
 moving and sizing with the halftone outline, minimize / maximize / restore, a maximized group's menu bar buttons,
 scrolling, double-clicks on icons, were checked that way. The window manager's geometry has unit tests.
+
+**Checked later.** A scroll bar crop (Commons, "VirtualBox Windows 3.1 ... Bildlaufleiste senkrecht") shows the
+thumb as the arrows' button without the arrow: its bottom-left pixel stays highlight (the shadow's upper row
+starts 2 pixels in), and it overlaps the arrows' black edges (offsets 16 to length - 33). Our thumb was a pixel
+off in both; fixed, and now matches the crop. In the same series a disabled bar's track is white; ours isn't
+checked (Program Manager's bars are only shown when there is something to scroll).

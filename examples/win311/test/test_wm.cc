@@ -4,6 +4,7 @@
  * 512x336, BorderWidth=3)
  */
 
+#include "wm/scrollbar.hh"
 #include "wm/window.hh"
 
 #include <doctest/doctest.h>
@@ -82,5 +83,21 @@ TEST_SUITE("win311 wm") {
         CHECK(dragged_rect(d, at(-500, -500), 100, 50) == irect{64, 48, 100, 50});
         d.grip = part::top;
         CHECK(dragged_rect(d, at(300, 80), 100, 50) == irect{64, 68, 512, 316});
+    }
+
+    TEST_CASE("scroll bar thumb: it overlaps the arrows' black edges at both ends; a drag to the end scrolls there") {
+        // As in a Windows 3.1 screenshot: a 106-pixel vertical bar, its thumb at rows 16-32 at the top
+        scrollbar bar(scrollbar::orientation::vertical);
+        const irect r{0, 0, scrollbar::thickness, 106};
+        bar.set_range(0, 10, 3, 1);
+        CHECK(bar.thumb_offset(r) == 16);
+        bar.set_position(10);
+        CHECK(bar.thumb_offset(r) == 73); // rows 73-89: the down arrow starts at 89
+
+        bar.set_position(0);
+        CHECK_FALSE(bar.update(r, at(8, 20), true, true)); // grab the thumb
+        CHECK_FALSE(bar.update(r, at(8, 200), false, true));
+        CHECK(bar.update(r, at(8, 200), false, false));
+        CHECK(bar.position() == 10);
     }
 }
