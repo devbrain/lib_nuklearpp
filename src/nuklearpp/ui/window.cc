@@ -380,6 +380,12 @@ namespace nkx::ui {
         }
     }
 
+    bool covered(const context& ui, std::string_view name, struct nk_vec2 p) {
+        const std::string n(name);
+        const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
+        return w != nullptr && covered(w, p);
+    }
+
     cursor_shape cursor_hint(const context& ui) {
         return ui.windows().cursor();
     }

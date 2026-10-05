@@ -172,6 +172,12 @@ namespace nkx::ui {
     /// Makes framed window `name` active and brings it to the front
     NKX_UI_EXPORT void activate(context& ui, std::string_view name);
 
+    /**
+     * A window above Nuklear window `name` covers `p` (a framed window, a menu, any window begun after it in the
+     * stacking order). For applications that read the mouse themselves: a press there isn't theirs.
+     */
+    [[nodiscard]] NKX_UI_EXPORT bool covered(const context& ui, std::string_view name, struct nk_vec2 p);
+
     enum class cursor_shape : std::uint8_t { arrow, size_we, size_ns, size_nwse, size_nesw };
 
     /// The cursor the frame under the mouse (or the drag going on) wants; after the windows are built
