@@ -1,0 +1,86 @@
+/**
+ * @file test_wm.cc
+ * @brief The window manager's geometry, checked against a Windows 3.1 screenshot (Program Manager at 64,48,
+ * 512x336, BorderWidth=3)
+ */
+
+#include "wm/window.hh"
+
+#include <doctest/doctest.h>
+
+using namespace win311::wm;
+
+namespace {
+    const metrics m = metrics::from(3);
+    const frame_style progman{.sizable = true, .minimize_box = true, .maximize_box = true, .menu_bar = true};
+    const irect outer{64, 48, 512, 336};
+
+    struct nk_vec2 at(int x, int y) { return nk_vec2(static_cast<float>(x), static_cast<float>(y)); }
+}
+
+TEST_SUITE("win311 wm") {
+    TEST_CASE("a framed window's layout: frame, caption, buttons, menu bar, client") {
+        CHECK(m.frame == 4);
+        CHECK(m.corner() == 22);
+        const frame_layout l = layout_frame(outer, progman, m);
+        CHECK(l.caption == irect{68, 52, 504, 18});
+        CHECK(l.sysmenu == irect{68, 52, 18, 18});
+        CHECK(l.title == irect{87, 52, 447, 18});      // after the system menu box's line, up to the buttons
+        CHECK(l.minimize == irect{534, 52, 19, 18});
+        CHECK(l.maximize == irect{553, 52, 19, 18});
+        CHECK(l.menu_bar == irect{68, 71, 504, 18});
+        CHECK(l.client == irect{68, 90, 504, 290});
+        CHECK(outer_for_client(l.client, progman, m) == outer);
+
+        const frame_style child{.sizable = true, .minimize_box = true, .maximize_box = true, .mdi_child = true};
+        const frame_layout c = layout_frame({68, 90, 416, 202}, child, m);
+        CHECK(c.menu_bar.empty());
+        CHECK(c.client == irect{72, 113, 408, 175});
+        CHECK(outer_for_client(c.client, child, m) == irect{68, 90, 416, 202});
+    }
+
+    TEST_CASE("hit testing: corner zones reach the system menu box; the caption's line belongs to it") {
+        const frame_layout l = layout_frame(outer, progman, m);
+        CHECK(hit_test(l, progman, m, at(63, 48)) == part::none);
+        CHECK(hit_test(l, progman, m, at(64, 48)) == part::top_left);
+        CHECK(hit_test(l, progman, m, at(65, 69)) == part::top_left);  // left border, within 22 of the top
+        CHECK(hit_test(l, progman, m, at(65, 70)) == part::left);
+        CHECK(hit_test(l, progman, m, at(85, 49)) == part::top_left);  // top border, within 22 of the left
+        CHECK(hit_test(l, progman, m, at(86, 49)) == part::top);
+        CHECK(hit_test(l, progman, m, at(575, 383)) == part::bottom_right);
+        CHECK(hit_test(l, progman, m, at(573, 200)) == part::right);
+        CHECK(hit_test(l, progman, m, at(300, 382)) == part::bottom);
+        CHECK(hit_test(l, progman, m, at(70, 60)) == part::sysmenu);
+        CHECK(hit_test(l, progman, m, at(200, 60)) == part::caption);
+        CHECK(hit_test(l, progman, m, at(200, 70)) == part::caption);
+        CHECK(hit_test(l, progman, m, at(540, 60)) == part::minimize);
+        CHECK(hit_test(l, progman, m, at(560, 60)) == part::maximize);
+        CHECK(hit_test(l, progman, m, at(200, 80)) == part::menu_bar);
+        CHECK(hit_test(l, progman, m, at(200, 89)) == part::menu_bar);
+        CHECK(hit_test(l, progman, m, at(200, 90)) == part::client);
+
+        const frame_style dialog{.sizable = false, .minimize_box = false, .maximize_box = false};
+        const frame_layout d = layout_frame(outer, dialog, m);
+        CHECK(hit_test(d, dialog, m, at(65, 200)) == part::frame);
+        CHECK(d.minimize.empty());
+        CHECK(d.title.right() == d.caption.right()); // no buttons: the title reaches the right edge
+    }
+
+    TEST_CASE("drags: moving follows the mouse; sizing keeps the minimum and the opposite edges") {
+        drag d;
+        d.start = outer;
+        d.press = at(300, 60);
+        d.what = drag::kind::move;
+        CHECK(dragged_rect(d, at(310, 50), 100, 50) == irect{74, 38, 512, 336});
+
+        d.what = drag::kind::size;
+        d.grip = part::left;
+        CHECK(dragged_rect(d, at(320, 60), 100, 50) == irect{84, 48, 492, 336});
+        CHECK(dragged_rect(d, at(900, 60), 100, 50) == irect{476, 48, 100, 336}); // the right edge stays
+        d.grip = part::bottom_right;
+        CHECK(dragged_rect(d, at(290, 40), 100, 50) == irect{64, 48, 502, 316});
+        CHECK(dragged_rect(d, at(-500, -500), 100, 50) == irect{64, 48, 100, 50});
+        d.grip = part::top;
+        CHECK(dragged_rect(d, at(300, 80), 100, 50) == irect{64, 68, 512, 316});
+    }
+}

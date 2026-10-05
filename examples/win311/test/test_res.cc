@@ -4,6 +4,7 @@
  */
 
 #include "res/installation.hh"
+#include "res/system.hh"
 
 #include <doctest/doctest.h>
 
@@ -149,7 +150,7 @@ TEST_SUITE("win311 res") {
         REQUIRE(item.icon.height == 2);
         CHECK(item.icon.at(0, 0) == 0xFF0000FFu); // 9: red
         CHECK(item.icon.at(3, 0) == 0xFF0000FFu);
-        CHECK(item.icon.at(4, 0) == 0x808080FFu); // 8: dark gray
+        CHECK(item.icon.at(4, 0) == 0xC0C0C0FFu); // 8: light gray in the VGA driver's order
         CHECK(item.icon.at(0, 1) == 0xFFFFFFFFu); // 15: white
         CHECK((item.icon.at(4, 1) & 0xFF) == 0);  // AND set: transparent
     }
@@ -162,6 +163,19 @@ TEST_SUITE("win311 res") {
         auto truncated = grp_builder{}.build();
         truncated.resize(60); // the item's offset now points past the end
         CHECK_FALSE(parse_grp(truncated).has_value());
+    }
+
+    TEST_CASE("system colors: WIN.INI [colors] entries replace the defaults by name") {
+        system_settings s;
+        const ini_file ini = ini_file::parse("[colors]\nActiveTitle=164 200 240\nbuttonhilight = 1 2 3\n"
+                                             "Window=300 0 0\nMenu=1 2\n");
+        s.apply_colors(*ini.find("colors"));
+        CHECK(s.color(sys_color::active_caption) == rgb{164, 200, 240});
+        CHECK(s.color(sys_color::btn_highlight) == rgb{1, 2, 3});
+        CHECK(s.color(sys_color::window) == rgb{});  // out of range: ignored
+        CHECK(s.color(sys_color::menu) == rgb{});    // two numbers: ignored
+        CHECK(std::string(color_key(sys_color::app_workspace)) == "AppWorkspace");
+        CHECK(std::string(color_key(sys_color::btn_highlight)) == "ButtonHilight");
     }
 
     TEST_CASE("the installation: groups, Program Manager's resources, the display driver, fonts") {
@@ -250,6 +264,22 @@ TEST_SUITE("win311 res") {
         const auto wait = driver->cursor(32514);  // IDC_WAIT
         REQUIRE(wait.has_value());
         CHECK(wait->hot_x > 0);
+
+        // No [colors] in this WIN.INI: the VGA driver's defaults
+        const auto settings = load_system_settings(*inst);
+        REQUIRE_MESSAGE(settings.has_value(), (settings ? "" : settings.error()));
+        if (!inst->win_ini().find("colors")) {
+            CHECK(settings->color(sys_color::background) == rgb{192, 192, 192});
+            CHECK(settings->color(sys_color::active_caption) == rgb{0, 0, 128});
+            CHECK(settings->color(sys_color::inactive_caption) == rgb{255, 255, 255});
+            CHECK(settings->color(sys_color::app_workspace) == rgb{255, 255, 255});
+            CHECK(settings->color(sys_color::btn_shadow) == rgb{128, 128, 128});
+            CHECK(settings->color(sys_color::btn_text) == rgb{0, 0, 0});
+            CHECK(settings->color(sys_color::btn_highlight) == rgb{255, 255, 255});
+        }
+        CHECK(settings->border_width == 3);
+        CHECK(settings->icon_spacing == 75);
+        CHECK_FALSE(settings->desktop_pattern.has_value()); // Pattern=(None)
 
         const auto helv = inst->font("Helv", 8);
         REQUIRE(helv.has_value());

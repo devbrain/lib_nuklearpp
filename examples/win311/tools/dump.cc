@@ -3,11 +3,20 @@
  * @brief win311_dump: prints what the playground reads from a Windows 3.x installation (groups, Program
  * Manager's menus, dialogs and strings, the display driver's bitmaps and cursors, the dialog and system fonts)
  *
- * Usage: win311_dump [WINDOWS directory]   (default: $NKX_WIN311_DIR)
+ * Usage: win311_dump [WINDOWS directory] [--strings MODULE]   (default directory: $NKX_WIN311_DIR)
+ *        --strings prints only the string table of MODULE (e.g. MAIN.CPL)
+ *        --glyphs FACE POINTS TEXT prints each character's spacing in the font Windows picks for FACE
+ *        --bitmap ID... prints display driver bitmaps as text (# black, o dark gray, . light gray, space white)
  */
 
 #include "res/installation.hh"
 
+#include <onyx_font/font_factory.hh>
+
+#include <fstream>
+#include <iterator>
+
+#include <cctype>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -66,15 +75,97 @@ namespace {
 }
 
 int main(int argc, char** argv) {
-    const char* dir = argc > 1 ? argv[1] : std::getenv("NKX_WIN311_DIR");
+    const char* dir = std::getenv("NKX_WIN311_DIR");
+    const char* strings_of = nullptr;
+    const char* glyph_face = nullptr;
+    int glyph_points = 0;
+    std::string glyph_text;
+    std::vector<std::uint16_t> bitmaps;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--bitmap") {
+            while (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0]))) {
+                bitmaps.push_back(static_cast<std::uint16_t>(std::atoi(argv[++i])));
+            }
+            continue;
+        }
+        if (std::string(argv[i]) == "--glyphs" && i + 3 < argc) {
+            glyph_face = argv[++i];
+            glyph_points = std::atoi(argv[++i]);
+            glyph_text = argv[++i];
+        } else if (std::string(argv[i]) == "--strings" && i + 1 < argc) {
+            strings_of = argv[++i];
+        } else {
+            dir = argv[i];
+        }
+    }
     if (dir == nullptr) {
-        std::cerr << "usage: win311_dump <WINDOWS directory> (or set NKX_WIN311_DIR)\n";
+        std::cerr << "usage: win311_dump <WINDOWS directory> [--strings MODULE] (or set NKX_WIN311_DIR)\n";
         return 2;
     }
     auto inst = installation::open(dir);
     if (!inst) {
         std::cerr << inst.error() << "\n";
         return 1;
+    }
+    if (!bitmaps.empty()) {
+        const auto driver = inst->display_driver();
+        if (!driver) {
+            std::cerr << driver.error() << "\n";
+            return 1;
+        }
+        for (const std::uint16_t id : bitmaps) {
+            const auto b = driver->bitmap(id);
+            if (!b) {
+                std::cout << id << ": " << b.error() << "\n";
+                continue;
+            }
+            std::cout << id << ": " << b->width << "x" << b->height << "\n";
+            for (int y = 0; y < b->height; ++y) {
+                for (int x = 0; x < b->width; ++x) {
+                    const std::uint32_t rgb = b->at(x, y) >> 8;
+                    std::cout << (rgb == 0 ? '#' : rgb == 0x808080 ? 'o' : rgb == 0xC0C0C0 ? '.' : rgb == 0xFFFFFF ? ' ' : '?');
+                }
+                std::cout << "\n";
+            }
+        }
+        return 0;
+    }
+    if (glyph_face != nullptr) {
+        const auto where = inst->font(glyph_face, glyph_points);
+        if (!where) {
+            std::cerr << where.error() << "\n";
+            return 1;
+        }
+        std::ifstream in(where->path, std::ios::binary);
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const auto font = onyx_font::font_factory::load_bitmap(bytes, where->index);
+        int total = 0;
+        for (const char ch : glyph_text) {
+            const auto code = static_cast<std::uint8_t>(ch);
+            const auto& sp = font.get_spacing(code);
+            const int width = font.get_glyph(code).width();
+            const int advance = sp.a_space.value_or(0) + (sp.b_space ? *sp.b_space : width) + sp.c_space.value_or(0);
+            std::cout << "'" << ch << "' image " << width << " a=" << (sp.a_space ? std::to_string(*sp.a_space) : "-")
+                      << " b=" << (sp.b_space ? std::to_string(*sp.b_space) : "-")
+                      << " c=" << (sp.c_space ? std::to_string(*sp.c_space) : "-") << " advance " << advance << "\n";
+            total += advance;
+        }
+        std::cout << "total " << total << ", average width " << font.get_metrics().avg_width << ", max width "
+                  << font.get_metrics().max_width << "\n";
+        return 0;
+    }
+    if (strings_of != nullptr) {
+        const auto module = inst->module(strings_of);
+        if (!module) {
+            std::cerr << module.error() << "\n";
+            return 1;
+        }
+        for (unsigned id = 0; id < 65536; ++id) {
+            if (const auto s = module->string(static_cast<std::uint16_t>(id))) {
+                std::cout << id << ": " << *s << "\n";
+            }
+        }
+        return 0;
     }
 
     std::cout << "== Groups\n";

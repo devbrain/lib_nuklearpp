@@ -241,6 +241,15 @@ namespace win311::res {
         return decode<onyx_image::bmp_decoder>(file);
     }
 
+    std::optional<std::vector<std::uint8_t>> ne_module::raw(std::uint16_t type_id, std::uint16_t id) const {
+        const auto found = m_impl->resources->resources_by_type_id(type_id).filter_by_id(id);
+        if (found.empty()) {
+            return std::nullopt;
+        }
+        const auto data = found[0].data();
+        return std::vector<std::uint8_t>(data.begin(), data.end());
+    }
+
     nkx::expected<cursor_image, std::string> ne_module::cursor(std::uint16_t id) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_CURSOR).filter_by_id(id);
         if (groups.empty()) {

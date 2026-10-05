@@ -90,6 +90,9 @@ namespace win311::res {
             /// The cursor group `id` (e.g. the display driver's OCR_* cursors)
             [[nodiscard]] nkx::expected<cursor_image, std::string> cursor(std::uint16_t id) const;
 
+            /// The bytes of resource `id` of type `type_id` (for types no parser knows, like a driver's OEMBIN)
+            [[nodiscard]] std::optional<std::vector<std::uint8_t>> raw(std::uint16_t type_id, std::uint16_t id) const;
+
         private:
             struct impl;
             std::shared_ptr<const impl> m_impl;

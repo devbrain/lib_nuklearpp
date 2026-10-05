@@ -14,6 +14,8 @@ add_library(win311_res STATIC
     win311/res/ne_module.cc
     win311/res/installation.hh
     win311/res/installation.cc
+    win311/res/system.hh
+    win311/res/system.cc
 )
 target_include_directories(win311_res PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/win311)
 target_link_libraries(win311_res
@@ -26,9 +28,34 @@ target_link_libraries(win311_res
 )
 neutrino_target_warnings(win311_res)
 
+# ui/: painting (look), the window manager (wm) and Program Manager (progman), on nkx and the sdlpp backend
+add_library(win311_ui STATIC
+    win311/look/theme.hh
+    win311/look/theme.cc
+    win311/look/paint.hh
+    win311/look/paint.cc
+    win311/look/cursors.hh
+    win311/look/cursors.cc
+    win311/wm/frame.hh
+    win311/wm/frame.cc
+    win311/wm/window.hh
+    win311/wm/scrollbar.hh
+    win311/wm/scrollbar.cc
+    win311/progman/group_window.hh
+    win311/progman/group_window.cc
+    win311/progman/program_manager.hh
+    win311/progman/program_manager.cc
+)
+target_link_libraries(win311_ui PUBLIC win311_res nuklearpp_sdlpp)
+neutrino_target_warnings(win311_ui)
+
+# The program: Program Manager on the desktop
+nuklearpp_add_example(example_win311_progman win311/main.cc)
+target_link_libraries(example_win311_progman PRIVATE win311_ui)
+
 # win311_dump: prints what is read from an installation
 add_executable(win311_dump win311/tools/dump.cc)
-target_link_libraries(win311_dump PRIVATE win311_res)
+target_link_libraries(win311_dump PRIVATE win311_res neutrino::onyx_font)
 neutrino_target_warnings(win311_dump)
 
 # The readers' tests; the installation tests run when NKX_WIN311_DIR names a Windows directory
@@ -36,8 +63,9 @@ if (TARGET doctest::doctest)
     add_executable(win311_tests
         win311/test/main.cc
         win311/test/test_res.cc
+        win311/test/test_wm.cc
     )
-    target_link_libraries(win311_tests PRIVATE win311_res doctest::doctest)
+    target_link_libraries(win311_tests PRIVATE win311_ui doctest::doctest)
     neutrino_target_warnings(win311_tests)
     add_test(NAME win311_tests COMMAND win311_tests)
 endif ()

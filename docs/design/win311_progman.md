@@ -4,7 +4,7 @@ A faithful recreation of Windows 3.11's Program Manager, written with nkx only, 
 Windows 3.11 engine (`engines.md`): its painting is worked out here, then moved into the engine. Whatever nkx
 lacks gets a short design note and goes into nkx (with tests) before the playground uses it.
 
-Status: approved; phase 0 done.
+Status: approved; phases 0 and 1 done.
 
 ## 1. Scope
 
@@ -128,8 +128,36 @@ Each phase is a working program, compared with screenshots of the real Windows 3
 | Phase | Deliverable |
 |---|---|
 | **0. Resources** (done) | res/: the readers and their tests; the libexe and onyx_image fixes upstream; win311_dump |
-| **1. Desktop and windows** | the desktop, Program Manager's frame, group windows (MDI) with their icons, minimize / maximize / restore, Cascade / Tile / Arrange Icons |
+| **1. Desktop and windows** (done) | the desktop, Program Manager's frame, group windows (MDI) with their icons, minimize / maximize / restore, Cascade / Tile / Arrange Icons |
 | **2. Menus** | the menubar and menus from the template, with the nkx menu additions |
 | **3. Dialogs** | the template dialogs, message boxes, About (SHELL.DLL), launching (stub message, Calculator) |
 | **4. Program Manager behavior** | dragging icons between groups (Ctrl copies), Auto Arrange, Minimize on Use, Save Settings on Exit |
 | **5. Keyboard** | after the focus design in nkx |
+
+## 10. Phase 1 notes
+
+**Checked against Windows 3.1.** A 640x480 screenshot of Program Manager (English Wikipedia's fair-use
+"Windows 3.11 workspace.png", kept out of the repository) is reproduced pixel for pixel: same window position,
+groups and color scheme (256-color mode's), only its extra "Applications" group and the mouse pointer masked.
+What that took, beyond the frame metrics in wm/frame.hh:
+
+- **Colors.** Without WIN.INI [colors], USER takes the display driver's defaults (VGA.DRV's OEMBIN #1, type 1028:
+  navy captions, white workspace, silver desktop); the screenshot's light blue scheme comes from Control Panel.
+- **The VGA driver's 16 colors** in .GRP icons: Windows' palette order with 7 and 8 swapped (7 dark gray, 8 light
+  gray).
+- **Menu bar items** are their text width rounded to the system font's average character width (8, USER's
+  52-letter average, as for dialog units), plus one such width on each side; the text sits on the bar's top row.
+- **Item icons** are 2 pixels in from their .GRP position; their titles start 1 pixel under the icon, the highlight
+  starting with the text. Minimized windows' icons are also 2 pixels in, their titles (USER's) 2 pixels under the
+  icon, centered on column 15. A wrapped line keeps its trailing space when it is centered.
+- **Half pixels.** Without anti-aliasing Nuklear grows filled rectangles by half a pixel up and left; at scale 2
+  that moves thin lines by a pixel. nkx's sdlpp backend gained `context_options::snap_to_pixels` (vertices rounded
+  to whole UI pixels), on for the playground.
+
+**Not yet checked** (no reference): scroll bars (the arrows are the driver's bitmaps; the track, the thumb as a
+blank raised button and the bars' overlap with the frame lines follow Windows' usual layout), maximized groups,
+Program Manager's desktop icon.
+
+**Testing.** `examples::app` plays scripted input (`NKX_EXAMPLE_INPUT`: move, down, up, click, dclick, wait, shot):
+moving and sizing with the halftone outline, minimize / maximize / restore, a maximized group's menu bar buttons,
+scrolling, double-clicks on icons, were checked that way. The window manager's geometry has unit tests.

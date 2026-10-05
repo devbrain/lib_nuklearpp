@@ -57,10 +57,12 @@ namespace win311::res {
                 bool m_ok = true;
         };
 
-        // VGA's 16 colors in Windows' palette order; plane p of a scanline gives bit p of the color index
+        // The VGA driver's 16 colors, by the index the planes spell (plane p gives bit p). Windows' logical palette
+        // order, except 7 and 8: here 7 is dark gray and 8 light gray (the driver's physical order, checked
+        // against a Windows 3.1 screenshot)
         constexpr std::array<std::array<std::uint8_t, 3>, 16> vga_palette{{
             {0, 0, 0}, {128, 0, 0}, {0, 128, 0}, {128, 128, 0}, {0, 0, 128}, {128, 0, 128}, {0, 128, 128},
-            {192, 192, 192}, {128, 128, 128}, {255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {0, 0, 255},
+            {128, 128, 128}, {192, 192, 192}, {255, 0, 0}, {0, 255, 0}, {255, 255, 0}, {0, 0, 255},
             {255, 0, 255}, {0, 255, 255}, {255, 255, 255},
         }};
 
