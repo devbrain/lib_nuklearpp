@@ -18,6 +18,8 @@ nuklearpp_add_example(example_nuklear_gallery
     gallery/fonts.cc
     gallery/node_editor.hh
     gallery/node_editor.cc
+    gallery/toolkit.hh
+    gallery/toolkit.cc
 
     gallery/overview/overview.hh
     gallery/overview/overview.cc

@@ -14,5 +14,6 @@ namespace gallery {
         bool basic_demo{false};
         bool file_browser{false};
         bool fonts{false};
+        bool toolkit{true};
     };
 }

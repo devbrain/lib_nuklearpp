@@ -31,6 +31,7 @@ namespace gallery::overview {
                 nkx::checkbox(ctx, shown.basic_demo, "Basic Demo");
                 nkx::checkbox(ctx, shown.file_browser, "File Browser");
                 nkx::checkbox(ctx, shown.fonts, "Fonts");
+                nkx::checkbox(ctx, shown.toolkit, "Toolkit");
             }
             // style.c's themes, for every window (a theme rebuilds the whole style, so no overrides are active here)
             nkx_row(ctx, 25, nkx::px(60), nkx::fill) {

@@ -11,6 +11,7 @@
  * - "File Browser" (file_browser.cc, file_browser.c): std::filesystem listings, with the same icons.
  * - "Fonts" (fonts.cc): the backend's fonts, for a sample or the whole UI.
  * - "Node Editor" (node_editor.cc, node_editor.c): nodes in an nkx::space, dragged, linked and panned.
+ * - "Toolkit" (toolkit.cc): the toolkit's menus, context menu and popup (docs/design/toolkit.md).
  *
  * Overview's Window tab shows and hides the others, and picks one of style.c's themes for all windows.
  */
@@ -24,6 +25,7 @@
 #include "media.hh"
 #include "node_editor.hh"
 #include "overview/overview.hh"
+#include "toolkit.hh"
 #include "windows.hh"
 
 #include <sdlpp/app/entry_point.hh>
@@ -59,6 +61,8 @@ class gallery_app : public examples::app {
             m_file_browser.draw(ctx, m_shown.file_browser, m_media);
             m_fonts.draw(ctx, m_shown.fonts, ui());
             m_node_editor.draw(ctx, m_shown.node_editor);
+            m_toolkit.draw(toolkit(), m_shown.toolkit);
+            m_toolkit.popup(toolkit()); // application popups come after every window
         }
 
         void before_render(nkx::context_ref ctx) override {
@@ -77,6 +81,7 @@ class gallery_app : public examples::app {
         gallery::media m_media;
         std::unique_ptr<nkx::sdlpp::system_cursors> m_cursors;
 
+        gallery::toolkit_window m_toolkit;
         gallery::overview_window m_overview;
         gallery::calculator_window m_calculator;
         gallery::button_demo_window m_button_demo;

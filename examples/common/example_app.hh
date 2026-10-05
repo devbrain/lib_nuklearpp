@@ -123,6 +123,12 @@ namespace examples {
                     return;
                 }
                 m_ui->end_input();
+                // Popups stay on the screen
+                int w = 0, h = 0;
+                if (SDL_GetRenderOutputSize(get_renderer().get(), &w, &h)) {
+                    m_toolkit->set_viewport(nk_rect(0, 0, static_cast<float>(w) / m_config.scale,
+                                                    static_cast<float>(h) / m_config.scale));
+                }
                 nkx_ui_frame(*m_toolkit) {
                     build(m_ui->ref());
                 }
