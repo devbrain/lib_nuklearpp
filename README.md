@@ -111,10 +111,15 @@ fetched with CMake `FetchContent`; `-DFETCHCONTENT_SOURCE_DIR_SDLPP=<path>` buil
 | Option | Default | Meaning |
 |---|---|---|
 | `NUKLEARPP_BUILD_SDLPP_BACKEND` | `ON` | Build the `nuklearpp_sdlpp` backend target (`nuklearpp::sdlpp`). The core `nuklearpp` target never depends on SDL. |
-| `NUKLEARPP_SDLPP_DEFAULT_FONT` | `bios8x16` | The backend's built-in font: `bios8x16`, `bios8x14`, `bios8x8`, `proggy` (Nuklear's ProggyClean) or `none` (set one with `context::set_font` before the first frame). |
+| `NUKLEARPP_SDLPP_DEFAULT_FONT` | `bios8x16` | The backend's built-in font: `bios8x16`, `bios8x14`, `bios8x8`, `proggy` (Nuklear's ProggyClean, which turns on `NUKLEARPP_NUKLEAR_FONT_BAKING`) or `none` (set one with `context::set_font` before the first frame). |
+| `NUKLEARPP_NUKLEAR_FONT_BAKING` | `OFF` | Compile Nuklear's own font baker (`nk_font_atlas`, the embedded ProggyClean, TTF loading), about 85 KB of code. Not needed with the sdlpp backend's fonts. |
 | `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE` | `ON` | Buttons and other clickable widgets fire on mouse release after a press over them, like most desktop toolkits. `OFF` makes them fire on press. Single buttons can still choose with `{.trigger = nkx::trigger::press}`. |
 | `NEUTRINO_NUKLEARPP_BUILD_EXAMPLES` | `ON` at top level | Build the examples. |
 | `NEUTRINO_NUKLEARPP_BUILD_TESTS` | `ON` at top level | Build the tests. |
+
+Nuklear's code is compiled one section per function. Link your program with `-Wl,--gc-sections`
+(`-Wl,-dead_strip` on Apple; MSVC's `/OPT:REF` does it in Release builds) to keep only the Nuklear code it calls:
+Nuklear is a single object file, otherwise linked whole. The examples do this.
 
 ## Examples
 

@@ -141,9 +141,11 @@ namespace nkx::sdlpp {
         struct nk_buffer elements{};
         std::vector <font::impl*> fonts; ///< fonts to upload before drawing
         std::unique_ptr <font> default_bios_font;
+#ifdef NK_INCLUDE_FONT_BAKING
         bool baked_atlas = false;
-        struct nk_font_atlas atlas{};
+        struct nk_font_atlas atlas{}; ///< the proggy default font's, baked by Nuklear
         ::sdlpp::texture atlas_texture;
+#endif
         const struct nk_user_font* default_font = nullptr;
         bool text_input = false;
         bool insert_mode = false;

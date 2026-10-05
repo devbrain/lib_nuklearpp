@@ -48,6 +48,9 @@ target_link_libraries(nuklearpp_unittest
 if (NUKLEARPP_BUILD_SDLPP_BACKEND)
     target_sources(nuklearpp_unittest PRIVATE test_sdlpp_backend.cc)
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_sdlpp)
+    # The built-in font the backend was configured with, for the tests that measure it
+    target_compile_definitions(nuklearpp_unittest PRIVATE
+        NUKLEARPP_TEST_DEFAULT_FONT="${NUKLEARPP_SDLPP_DEFAULT_FONT}")
     # onyx_font's test fonts (TTF, Windows FON), read where the fetch put them
     FetchContent_GetProperties(onyx_font SOURCE_DIR _nuklearpp_onyx_font_dir)
     if (_nuklearpp_onyx_font_dir)

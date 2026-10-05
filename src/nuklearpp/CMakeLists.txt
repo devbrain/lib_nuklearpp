@@ -86,11 +86,18 @@ if (NOT NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE)
     target_compile_definitions(nuklearpp PUBLIC NUKLEARPP_BUTTON_TRIGGER_ON_PRESS)
 endif ()
 
-# Suppress warnings on third-party Nuklear C implementation
+# The font baker changes Nuklear's API (nk_font_atlas and friends), so users must see the same setting: PUBLIC
+if (NUKLEARPP_FONT_BAKING_ENABLED)
+    target_compile_definitions(nuklearpp PUBLIC NUKLEARPP_FONT_BAKING)
+endif ()
+
+# Nuklear's implementation: no warnings (third-party code), and one section per function and object, so a
+# program linked with --gc-sections (-dead_strip on Apple, /OPT:REF with MSVC) keeps only the Nuklear code it
+# calls; Nuklear is a single object, linked whole otherwise
 if (MSVC)
-    set_source_files_properties(nuklear_impl.c PROPERTIES COMPILE_FLAGS "/W0")
+    set_source_files_properties(nuklear_impl.c PROPERTIES COMPILE_FLAGS "/W0 /Gy")
 else ()
-    set_source_files_properties(nuklear_impl.c PROPERTIES COMPILE_FLAGS "-w")
+    set_source_files_properties(nuklear_impl.c PROPERTIES COMPILE_FLAGS "-w -ffunction-sections -fdata-sections")
 endif ()
 
 target_compile_features(nuklearpp PUBLIC cxx_std_20)

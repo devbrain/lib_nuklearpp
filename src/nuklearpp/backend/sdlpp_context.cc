@@ -27,6 +27,9 @@
 #ifndef NKX_SDLPP_DEFAULT_FONT
 #define NKX_SDLPP_DEFAULT_FONT NKX_SDLPP_FONT_BIOS8X16
 #endif
+#if NKX_SDLPP_DEFAULT_FONT == NKX_SDLPP_FONT_PROGGY && !defined(NK_INCLUDE_FONT_BAKING)
+#error "the proggy default font needs Nuklear's font baker (NUKLEARPP_FONT_BAKING)"
+#endif
 
 namespace nkx::sdlpp {
     namespace {
@@ -91,9 +94,11 @@ namespace nkx::sdlpp {
         for (font::impl* f : m_impl->fonts) {
             f->owner = nullptr; // fonts outliving the context no longer upload
         }
+#ifdef NK_INCLUDE_FONT_BAKING
         if (m_impl->baked_atlas) {
             nk_font_atlas_clear(&m_impl->atlas);
         }
+#endif
         if (m_impl->initialized) {
             nk_buffer_free(&m_impl->cmds);
             nk_buffer_free(&m_impl->vertices);

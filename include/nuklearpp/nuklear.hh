@@ -49,26 +49,6 @@
 #endif
 
 /**
- * @def NK_INCLUDE_STANDARD_IO
- * @brief Includes `<stdio.h>` to provide file-loading and formatted I/O functions.
- *
- * Enables font file loading and string formatting helper utilities.
- */
-#ifndef NK_INCLUDE_STANDARD_IO
-#define NK_INCLUDE_STANDARD_IO
-#endif
-
-/**
- * @def NK_INCLUDE_STANDARD_VARARGS
- * @brief Includes `<stdarg.h>` to provide variadic argument text formatting functions.
- *
- * Enables printf-style formatting widgets such as `nk_labelf` and `nk_valuef`.
- */
-#ifndef NK_INCLUDE_STANDARD_VARARGS
-#define NK_INCLUDE_STANDARD_VARARGS
-#endif
-
-/**
  * @def NK_INCLUDE_DEFAULT_ALLOCATOR
  * @brief Includes `<stdlib.h>` and provides default memory allocator implementations.
  *
@@ -80,25 +60,29 @@
 #endif
 
 /**
- * @def NK_INCLUDE_FONT_BAKING
- * @brief Includes `stb_truetype` and `stb_rect_pack` for font baking and atlas generation.
+ * @def NUKLEARPP_FONT_BAKING
+ * @brief Nuklear's own font baker: NK_INCLUDE_FONT_BAKING (stb_truetype, stb_rect_pack, nk_font_atlas),
+ *        NK_INCLUDE_DEFAULT_FONT (the embedded ProggyClean) and NK_INCLUDE_STANDARD_IO (loading TTF files).
  *
- * Allows loading and rasterizing TrueType (.ttf) fonts directly into a texture atlas
- * for rendering text with hardware backends.
+ * Off by default: about 85 KB of code that nuklearpp doesn't need, since fonts are plain nk_user_font from the
+ * backend (the sdlpp backend draws onyx_font's fonts). The CMake option `NUKLEARPP_NUKLEAR_FONT_BAKING` turns it
+ * on, and so does choosing the sdlpp backend's `proggy` default font; it defines `NUKLEARPP_FONT_BAKING` for
+ * nuklearpp and everything that uses it, since every translation unit must see the same Nuklear API.
+ *
+ * Also left out: NK_INCLUDE_STANDARD_VARARGS (nk_labelf, nk_tooltipf, nk_value_*: nuklearpp formats text itself).
+ * Code calling those raw C functions can add the macro to nuklearpp's public compile definitions:
+ * `target_compile_definitions(nuklearpp PUBLIC NK_INCLUDE_STANDARD_VARARGS)`.
  */
+#ifdef NUKLEARPP_FONT_BAKING
 #ifndef NK_INCLUDE_FONT_BAKING
 #define NK_INCLUDE_FONT_BAKING
 #endif
-
-/**
- * @def NK_INCLUDE_DEFAULT_FONT
- * @brief Embeds the ProggyClean bitmap font as a fallback font.
- *
- * Allows Nuklear to render readable text out of the box without requiring external
- * TTF font files to be loaded or bundled with the application.
- */
 #ifndef NK_INCLUDE_DEFAULT_FONT
 #define NK_INCLUDE_DEFAULT_FONT
+#endif
+#ifndef NK_INCLUDE_STANDARD_IO
+#define NK_INCLUDE_STANDARD_IO
+#endif
 #endif
 
 /**

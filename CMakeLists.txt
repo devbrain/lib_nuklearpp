@@ -54,6 +54,14 @@ set(NUKLEARPP_SDLPP_DEFAULT_FONT "bios8x16" CACHE STRING
     "Built-in font of the sdlpp backend: bios8x16, bios8x14, bios8x8, proggy or none")
 set_property(CACHE NUKLEARPP_SDLPP_DEFAULT_FONT PROPERTY STRINGS bios8x16 bios8x14 bios8x8 proggy none)
 
+# Nuklear's own font baker (nk_font_atlas, the embedded ProggyClean, TTF loading): not needed with the sdlpp
+# backend's fonts, so off unless asked for; the sdlpp backend's `proggy` default font turns it on
+option(NUKLEARPP_NUKLEAR_FONT_BAKING "Compile Nuklear's font baker and default font (nk_font_atlas)" OFF)
+set(NUKLEARPP_FONT_BAKING_ENABLED ${NUKLEARPP_NUKLEAR_FONT_BAKING})
+if (NUKLEARPP_BUILD_SDLPP_BACKEND AND NUKLEARPP_SDLPP_DEFAULT_FONT STREQUAL "proggy")
+    set(NUKLEARPP_FONT_BAKING_ENABLED ON)
+endif ()
+
 # Buttons fire on release (after a press that started over them); OFF makes them fire on press
 option(NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE "Buttons fire on mouse release instead of press" ON)
 
@@ -148,6 +156,7 @@ if (_nuklearpp_is_top_level)
     message(STATUS "  Build tests:     ${NEUTRINO_NUKLEARPP_BUILD_TESTS}")
     message(STATUS "  Build examples:  ${NEUTRINO_NUKLEARPP_BUILD_EXAMPLES}")
     message(STATUS "  Build docs:      ${NEUTRINO_NUKLEARPP_BUILD_DOCS}")
+    message(STATUS "  Font baking:     ${NUKLEARPP_FONT_BAKING_ENABLED}")
     message(STATUS "  sdlpp backend:   ${NUKLEARPP_BUILD_SDLPP_BACKEND}")
     if (NUKLEARPP_BUILD_SDLPP_BACKEND)
         message(STATUS "  Default font:    ${NUKLEARPP_SDLPP_DEFAULT_FONT}")

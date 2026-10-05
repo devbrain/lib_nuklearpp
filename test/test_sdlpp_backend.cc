@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <sdlpp/video/surface.hh>
@@ -78,13 +79,24 @@ namespace {
     }
 }
 
+namespace {
+    /// The height of the built-in font the build chose (NUKLEARPP_SDLPP_DEFAULT_FONT)
+    [[nodiscard]] float default_font_height() {
+        const std::string_view name = NUKLEARPP_TEST_DEFAULT_FONT;
+        if (name == "bios8x14") return 14.0f;
+        if (name == "bios8x8") return 8.0f;
+        if (name == "proggy") return 13.0f;
+        return 16.0f; // bios8x16
+    }
+}
+
 TEST_SUITE("nuklearpp_sdlpp_backend") {
 
     TEST_CASE("a context owns its nk_context and starts with the built-in font") {
         headless h;
         REQUIRE(h.ui->default_font() != nullptr);
         CHECK(h.ui->native()->style.font == h.ui->default_font());
-        CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(16.0f)); // VGA BIOS 8x16 (the default build)
+        CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(default_font_height()));
         CHECK(h.ui->ref().native() == h.ui->native());
         CHECK(h.ui->native()->userdata.ptr == nullptr); // left to the application
     }
@@ -243,7 +255,7 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
             }
         });
         CHECK(inside == doctest::Approx(8.0f));
-        CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(16.0f)); // back to the default
+        CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(default_font_height())); // back to the default
     }
 
     TEST_CASE("fonts: files of onyx_font's test data (TTF, Windows FON) and errors") {
