@@ -91,6 +91,11 @@ if (NUKLEARPP_FONT_BAKING_ENABLED)
     target_compile_definitions(nuklearpp PUBLIC NUKLEARPP_FONT_BAKING)
 endif ()
 
+# Varargs add functions to Nuklear's API, so users must see the same setting: PUBLIC
+if (NUKLEARPP_NUKLEAR_STANDARD_VARARGS)
+    target_compile_definitions(nuklearpp PUBLIC NK_INCLUDE_STANDARD_VARARGS)
+endif ()
+
 # Nuklear's implementation: no warnings (third-party code), and one section per function and object, so a
 # program linked with --gc-sections (-dead_strip on Apple, /OPT:REF with MSVC) keeps only the Nuklear code it
 # calls; Nuklear is a single object, linked whole otherwise

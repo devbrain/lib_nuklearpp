@@ -70,8 +70,8 @@
  * nuklearpp and everything that uses it, since every translation unit must see the same Nuklear API.
  *
  * Also left out: NK_INCLUDE_STANDARD_VARARGS (nk_labelf, nk_tooltipf, nk_value_*: nuklearpp formats text itself).
- * Code calling those raw C functions can add the macro to nuklearpp's public compile definitions:
- * `target_compile_definitions(nuklearpp PUBLIC NK_INCLUDE_STANDARD_VARARGS)`.
+ * Code calling those raw C functions turns on the CMake option `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, which defines
+ * the macro for nuklearpp and everything that uses it.
  */
 #ifdef NUKLEARPP_FONT_BAKING
 #ifndef NK_INCLUDE_FONT_BAKING

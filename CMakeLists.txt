@@ -65,6 +65,10 @@ endif ()
 # Buttons fire on release (after a press that started over them); OFF makes them fire on press
 option(NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE "Buttons fire on mouse release instead of press" ON)
 
+# Nuklear's printf-style functions (nk_labelf, nk_tooltipf, nk_value_*): nuklearpp formats text itself, so off;
+# for applications that call them
+option(NUKLEARPP_NUKLEAR_STANDARD_VARARGS "Compile Nuklear's printf-style functions (NK_INCLUDE_STANDARD_VARARGS)" OFF)
+
 # =============================================================================
 # C++ Standard
 # =============================================================================
