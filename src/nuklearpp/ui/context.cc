@@ -8,9 +8,11 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/widgets.hh>
+#include <nuklearpp/ui/window.hh>
 
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
+#include "window_tracker.hh"
 
 #include <unordered_set>
 
@@ -19,7 +21,8 @@ namespace nkx::ui {
         : m_ctx(ctx),
           m_themes(1),
           m_layer(std::make_unique<popup_layer>()),
-          m_keys(std::make_unique<keyboard>()) {
+          m_keys(std::make_unique<keyboard>()),
+          m_windows(std::make_unique<window_tracker>()) {
     }
 
     context::~context() = default;
@@ -34,6 +37,7 @@ namespace nkx::ui {
         sweep_windows();
         // Keys first: Escape and the menus' keys go to the popup layer, then Tab and mnemonics to the focus
         m_keys->begin_frame();
+        m_windows->begin_frame(*this); // a keyboard move or size takes its keys (Escape) before the popup layer
         m_layer->begin_frame(*this);
         m_keys->navigate(*this);
     }
@@ -42,6 +46,7 @@ namespace nkx::ui {
         DEBUG_ENFORCE(m_in_frame && "nkx::ui::context::end_frame: no frame begun");
         DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::end_frame: inside a window");
         DEBUG_ENFORCE(m_themes.size() == 1 && "nkx::ui::context::end_frame: a theme override is still open");
+        m_windows->end_frame(*this);   // a move outline, under the menus
         m_layer->end_frame(*this);
         m_keys->end_frame();
         sweep_frame();
@@ -116,6 +121,10 @@ namespace nkx::ui {
 
     const control_painter& context::current_control_painter() const noexcept {
         return m_control_painter != nullptr ? *m_control_painter : default_control_painter();
+    }
+
+    const window_painter& context::current_window_painter() const noexcept {
+        return m_window_painter != nullptr ? *m_window_painter : default_window_painter();
     }
 
     const widget_painter& context::current_widget_painter() const noexcept {

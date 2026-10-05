@@ -169,6 +169,7 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/dialog.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/widgets.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/keyboard.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/window.hh
         PRIVATE
             ui/keyboard.cc
             ui/keyboard_state.hh
@@ -179,6 +180,9 @@ if (NUKLEARPP_BUILD_UI)
             ui/menu.cc
             ui/popup_layer.hh
             ui/popup_layer.cc
+            ui/window_tracker.hh
+            ui/window_frame.hh
+            ui/window.cc
     )
 
     generate_export_header(nuklearpp_ui

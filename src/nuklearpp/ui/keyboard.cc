@@ -330,6 +330,26 @@ namespace nkx::ui {
         return ui.keys().take(k, mods);
     }
 
+    std::optional<key_press> next_key(context& ui) {
+        for (keyboard::press& p : ui.keys().presses()) {
+            if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt) {
+                p.used = true;
+                return key_press{p.k, p.mods, p.ch};
+            }
+        }
+        return std::nullopt;
+    }
+
+    bool take_char(context& ui, char ch) {
+        for (keyboard::press& p : ui.keys().presses()) {
+            if (!p.used && p.k == key::character && p.ch == ch && !p.mods.ctrl && !p.mods.alt) {
+                p.used = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // =========================================================================================================
     // Focusable controls
     // =========================================================================================================

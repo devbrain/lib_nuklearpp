@@ -45,6 +45,13 @@ namespace nkx::ui {
         std::optional<struct nk_color> divider{};           ///< splitter grips, separators, header lines <- window.border_color
         std::optional<struct nk_color> focus{};             ///< the focus ring <- text.color
 
+        // Framed windows
+        std::optional<struct nk_color> caption_active{};        ///< <- window.header.active (a color item, else header.normal)
+        std::optional<struct nk_color> caption_inactive{};      ///< <- window.header.normal (a color item, else window.background)
+        std::optional<struct nk_color> caption_text{};          ///< <- window.header.label_active
+        std::optional<struct nk_color> caption_text_inactive{}; ///< <- window.header.label_normal
+        std::optional<struct nk_color> frame{};                 ///< frame lines and move outlines <- window.border_color
+
         // Message box icons: fixed defaults (nk_style has nothing alike)
         std::optional<struct nk_color> info{};    ///< blue
         std::optional<struct nk_color> warning{}; ///< amber
@@ -79,6 +86,11 @@ namespace nkx::ui {
         struct nk_color header_text;
         struct nk_color divider;
         struct nk_color focus;
+        struct nk_color caption_active;
+        struct nk_color caption_inactive;
+        struct nk_color caption_text;
+        struct nk_color caption_text_inactive;
+        struct nk_color frame;
         struct nk_color info;
         struct nk_color warning;
         struct nk_color error;

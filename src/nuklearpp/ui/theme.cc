@@ -41,6 +41,11 @@ namespace nkx::ui {
         take(t.header_text, over.header_text);
         take(t.divider, over.divider);
         take(t.focus, over.focus);
+        take(t.caption_active, over.caption_active);
+        take(t.caption_inactive, over.caption_inactive);
+        take(t.caption_text, over.caption_text);
+        take(t.caption_text_inactive, over.caption_text_inactive);
+        take(t.frame, over.frame);
         take(t.info, over.info);
         take(t.warning, over.warning);
         take(t.error, over.error);
@@ -75,6 +80,11 @@ namespace nkx::ui {
         r.header_text = o.header_text.value_or(s.button.text_normal);
         r.divider = o.divider.value_or(s.window.border_color);
         r.focus = o.focus.value_or(s.text.color);
+        r.caption_inactive = o.caption_inactive.value_or(item_color(s.window.header.normal, window_bg));
+        r.caption_active = o.caption_active.value_or(item_color(s.window.header.active, r.caption_inactive));
+        r.caption_text = o.caption_text.value_or(s.window.header.label_active);
+        r.caption_text_inactive = o.caption_text_inactive.value_or(s.window.header.label_normal);
+        r.frame = o.frame.value_or(s.window.border_color);
         r.info = o.info.value_or(nk_rgb(40, 110, 220));
         r.warning = o.warning.value_or(nk_rgb(230, 160, 20));
         r.error = o.error.value_or(nk_rgb(210, 40, 40));

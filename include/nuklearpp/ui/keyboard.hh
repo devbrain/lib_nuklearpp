@@ -80,6 +80,21 @@ namespace nkx::ui {
     /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own
     [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {});
 
+    /// A key press of this frame
+    struct key_press {
+        key k{key::none};
+        modifiers mods{};
+        char ch{0}; ///< key::character's
+    };
+
+    /// The next key press of this frame not used yet, in the order pressed (then used up): for widgets that take
+    /// all typing, like a calculator's keypad
+    [[nodiscard]] NKX_UI_EXPORT std::optional<key_press> next_key(context& ui);
+
+    /// True in the frame the character `ch` is typed (Shift as it takes; not with Ctrl or Alt), then used up: a
+    /// letter (upper case), a digit or a symbol ('+', '*', '%', ...)
+    [[nodiscard]] NKX_UI_EXPORT bool take_char(context& ui, char ch);
+
     // ===========================================================================================================
     // Focusable controls (a row cell each, as core's)
     // ===========================================================================================================

@@ -1,0 +1,216 @@
+#pragma once
+
+/**
+ * @file window.hh
+ * @brief Framed windows: a frame and caption drawn by a painter, caption buttons, moving, sizing, minimize and
+ * maximize policies, a system menu, activation (docs/design/toolkit.md §7.2)
+ *
+ * A framed window is a Nuklear window whose frame the toolkit runs: Nuklear keeps the window (its stacking order,
+ * clipping and scrolling), the toolkit does the frame's behavior before the window's widgets see the mouse, and a
+ * window_painter draws all of the frame. Its content goes in the client area, as in any window.
+ */
+
+#include <nuklearpp/canvas.hh>
+#include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/theme.hh>
+
+#include <nuklearpp_ui_export.h>
+
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+namespace nkx::ui {
+    // ===========================================================================================================
+    // Options and state
+    // ===========================================================================================================
+
+    /// Caption buttons (combine with |)
+    enum class caption : std::uint8_t {
+        none = 0,
+        close = 1,
+        minimize = 2,
+        maximize = 4,
+    };
+
+    [[nodiscard]] constexpr caption operator|(caption a, caption b) noexcept {
+        return static_cast<caption>(static_cast<std::uint8_t>(a) | static_cast<std::uint8_t>(b));
+    }
+    [[nodiscard]] constexpr bool has(caption set, caption b) noexcept {
+        return (static_cast<std::uint8_t>(set) & static_cast<std::uint8_t>(b)) != 0;
+    }
+
+    /// What kind of frame: a hint to the painter, which sets the metrics
+    enum class frame_kind : std::uint8_t {
+        window, ///< a top-level window (a sizing border when sizable)
+        dialog, ///< a fixed frame: modals and dialogs
+        tool,   ///< a small caption: palettes, HUD panels
+        none,   ///< no frame (options.drag_area makes part of the content drag it)
+    };
+
+    enum class show_state : std::uint8_t { normal, minimized, maximized, hidden };
+
+    /// What the minimize button does
+    enum class on_minimize : std::uint8_t {
+        collapse, ///< the window shrinks to its caption (the button again restores it)
+        hide,     ///< the window is hidden (show_state::hidden); the application shows it again
+        report,   ///< only window_state::minimize_pressed is set: the application decides (a dock, a desktop icon)
+    };
+
+    enum class move_mode : std::uint8_t {
+        live,    ///< the window follows the mouse
+        outline, ///< an outline follows the mouse; the window moves (or is sized) on release
+    };
+
+    /**
+     * @brief A framed window's state: plain data, so a game can save its layout. The events are this frame's: the
+     * toolkit clears them when the window is built and sets those that happen.
+     */
+    struct window_state {
+        struct nk_rect bounds{40, 40, 320, 240}; ///< the restored outer rectangle
+        show_state show{show_state::normal};
+        // This frame's events
+        bool closed{false};           ///< the close button, the system menu's Close, Alt+F4 (the window stays: hide it)
+        bool minimize_pressed{false};
+        bool maximize_pressed{false}; ///< maximize or restore (the toolkit has changed `show`)
+        bool activated{false};        ///< it became the active window
+    };
+
+    struct window_options {
+        std::string_view title{};      ///< default: the name
+        frame_kind kind{frame_kind::window};
+        caption buttons{caption::close};
+        bool system_box{false};        ///< a box at the caption's left opening the system menu
+        bool movable{true};
+        bool sizable{false};
+        struct nk_vec2 min_size{80, 40};
+        struct nk_vec2 max_size{0, 0}; ///< 0: unlimited
+        on_minimize minimize{on_minimize::collapse};
+        move_mode move{move_mode::live};
+        float keep_visible{24};        ///< how much of the caption stays inside the viewport
+        float snap{0};                 ///< snap to the viewport's and other framed windows' edges within this
+        std::optional<struct nk_rect> maximize_area{}; ///< default: the viewport
+        bool close_keys{true};         ///< Alt+F4 closes it (when it is active and closable)
+        bool scrollbar{false};         ///< the client area scrolls
+        std::optional<struct nk_vec2> padding{}; ///< inside the client area; default: the style's window padding
+        std::optional<struct nk_rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)
+    };
+
+    // ===========================================================================================================
+    // The window painter
+    // ===========================================================================================================
+
+    /// The parts of a framed window
+    enum class frame_part : std::uint8_t {
+        none, client, caption, system_box, close, minimize, maximize, frame,
+        left, right, top, bottom, top_left, top_right, bottom_left, bottom_right,
+    };
+
+    [[nodiscard]] constexpr bool is_sizing(frame_part p) noexcept { return p >= frame_part::left; }
+
+    /// What a window painter is told
+    struct window_view {
+        struct nk_rect bounds{};
+        std::string_view title;
+        frame_kind kind{frame_kind::window};
+        caption buttons{caption::none};
+        bool system_box{false};
+        bool sizable{false};
+        bool active{false};
+        bool maximized{false};      ///< the maximize button shows "restore"
+        bool collapsed{false};      ///< minimized to its caption
+        frame_part hovered{frame_part::none};
+        frame_part pressed{frame_part::none}; ///< a caption button held down with the mouse over it
+        bool system_open{false};    ///< its system menu is open
+        const struct nk_user_font* font{nullptr};
+    };
+
+    /// Where a frame's parts are (screen coordinates); empty rectangles for parts it hasn't
+    struct window_layout {
+        struct nk_rect caption{};    ///< the caption bar, buttons included
+        struct nk_rect title{};      ///< where the title goes
+        struct nk_rect system_box{};
+        struct nk_rect close{};
+        struct nk_rect minimize{};
+        struct nk_rect maximize{};
+        struct nk_rect client{};
+        float grip{0};               ///< sizing: how far in from the outer edge a border takes the mouse
+        float corner{0};             ///< sizing: how far along an edge from a corner the corner takes the mouse
+    };
+
+    /**
+     * @brief How framed windows look. The painter lays the frame out (the toolkit hit-tests that layout) and draws
+     * all of it: Nuklear draws none of the frame. The default is flat and derived from nk_style's window header.
+     */
+    class NKX_UI_EXPORT window_painter {
+        public:
+            virtual ~window_painter();
+            [[nodiscard]] virtual window_layout lay_out(const window_view& v, const resolved_theme& t) const;
+            virtual void frame(const nkx::canvas& c, const window_view& v, const window_layout& l,
+                               const resolved_theme& t) const;
+            /// A move or size outline (move_mode::outline), drawn above every window
+            virtual void outline(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const;
+    };
+
+    [[nodiscard]] NKX_UI_EXPORT const window_painter& default_window_painter();
+    /// The painter framed windows use (null: the default); it must outlive its use
+    NKX_UI_EXPORT void set_window_painter(context& ui, const window_painter* painter);
+
+    /// The part of a laid-out frame under `p` (the toolkit's hit test, for painters' tests)
+    [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const window_view& v, const window_layout& l, struct nk_vec2 p);
+
+    /// The outer size a frame needs around a client area of `client` (the painter's insets)
+    [[nodiscard]] NKX_UI_EXPORT struct nk_vec2 outer_size(const context& ui, struct nk_vec2 client,
+                                                          const window_options& options = {});
+
+    // ===========================================================================================================
+    // Activation and the cursor
+    // ===========================================================================================================
+
+    /// The framed window `name` is the active one (under a modal: the top modal is)
+    [[nodiscard]] NKX_UI_EXPORT bool is_active(const context& ui, std::string_view name);
+    /// Makes framed window `name` active and brings it to the front
+    NKX_UI_EXPORT void activate(context& ui, std::string_view name);
+
+    enum class cursor_shape : std::uint8_t { arrow, size_we, size_ns, size_nwse, size_nesw };
+
+    /// The cursor the frame under the mouse (or the drag going on) wants; after the windows are built
+    [[nodiscard]] NKX_UI_EXPORT cursor_shape cursor_hint(const context& ui);
+
+    // ===========================================================================================================
+    // The scope (use the macro)
+    // ===========================================================================================================
+
+    /// nkx_ui_window's scope: open while its client area is built
+    class NKX_UI_EXPORT [[nodiscard]] framed_window {
+        public:
+            framed_window(context& ui, std::string_view name, window_state& state, const window_options& options = {});
+            /// The state kept by the toolkit (pinned under the name)
+            framed_window(context& ui, std::string_view name, const window_options& options = {});
+            ~framed_window();
+            framed_window(const framed_window&) = delete;
+            framed_window& operator=(const framed_window&) = delete;
+
+            explicit operator bool() const noexcept { return m_shown; }
+
+        private:
+            void begin(std::string_view name, window_state& state, const window_options& options);
+
+            context& m_ui;
+            bool m_begun{false};
+            bool m_shown{false};
+            int m_pushed{0}; ///< style pushes to pop: [0] vec2s, then items
+    };
+
+    /// The state of a framed window that keeps its own (nkx_ui_window without a state)
+    [[nodiscard]] NKX_UI_EXPORT window_state& window_state_of(context& ui, std::string_view name);
+}
+
+/**
+ * @brief A framed window; its body builds the client area while the window is shown and not collapsed.
+ *
+ * Forms: `nkx_ui_window(ui, "Inventory", state, {.title = "Inventory", .sizable = true}) { ... }` (the caller's
+ * window_state) and `nkx_ui_window(ui, "Console", {.kind = nkx::ui::frame_kind::tool}) { ... }` (kept by name)
+ */
+#define nkx_ui_window(toolkit, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::framed_window, nkx_ui_window_, toolkit, __VA_ARGS__)

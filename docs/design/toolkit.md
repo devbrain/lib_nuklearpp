@@ -2,7 +2,8 @@
 
 Status: approved. Phases 0 to 4 done (§12): the context, state and theme; the popup layer, consumed input, menus,
 application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes;
-toolbars, tabs, splitters, list views, status bars; the keyboard.
+toolbars, tabs, splitters, list views, status bars; the keyboard. Phase 5, framed windows (§7.2), is in
+progress.
 
 ## 1. Goal
 
@@ -23,7 +24,7 @@ Requirements:
 - **R5. Immediate-mode feel.** Calling code reads like nkx core: widgets are calls inside scopes, results are return
   values. State the application doesn't care about is kept for it.
 
-Non-goals for the first version: docking, drag and drop between widgets, text layout beyond Nuklear's edit
+Non-goals for the first version: docking (framed windows only snap, §7.2), drag and drop between widgets, text layout beyond Nuklear's edit
 fields.
 
 ## 2. Layers
@@ -309,7 +310,8 @@ restores it. One mechanism serves menus, popups and modals.
 **Escape.** Nuklear has no Escape key. The backend or the application reports it, `ui.key_escape()`, and the
 next frame closes the innermost thing open: a menu, else the last application popup, else the top modal. A
 dialog takes it as its cancel button (`dialog_buttons`), and a message box as Cancel, else No, else a lone OK.
-`ui.wants_escape()` tells an application that quits on Escape whether to (`examples::app` asks first). Enter is
+`ui.wants_escape()` tells an application that quits on Escape whether to (`examples::app` asks first). With
+nothing open, Escape stays an ordinary key (`take_key(ui, key::escape)`): an application's own. Enter is
 Nuklear's `NK_KEY_ENTER`: it presses a dialog's default button, a message box's first, in the top modal only.
 
 **Message boxes** lay out an icon on the left, the text wrapped at a maximum width (`nkx::ui::wrap_text`) beside it
@@ -410,6 +412,7 @@ fallback.
 | List view (rows, single and multi-select, columns, scrolling) | 2 | state | gallery `layout/list_view.cc` |
 | Splitter (two panes, the split kept) | 2 | state | gallery `layout/splitter.cc` |
 | Toolbar, status bar | 2 | — | new |
+| Framed windows: a painted frame, caption buttons, moving, sizing, minimize and maximize policies (§7.2) | 2 | state, popup layer (system menu), window painter | playground `wm/frame`, `wm/window` |
 | Tree view with selection (over a caller's model) | 3 | state | new (core's nkx_tree stays) |
 | Property grid | 3 | list view | new |
 | File selector (directories, filter, name field; std::filesystem) | 3 | dialog, list view, combo | new |
@@ -461,6 +464,135 @@ nkx_ui_statusbar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_sec
   and Button Demo stay ports of Nuklear's demos (they show Nuklear's own menus, popups, image menus and pie menu),
   as do layout_demo and basic (nkx core).
 
+### 7.2 Framed windows (phase 5)
+
+Games are full of floating windows: an inventory, a character sheet, a chat log, a minimap, an editor's tool
+palettes, a debug console. Desktop-style applications have the same thing as top-level windows. Each has a
+styled frame, a caption that drags it, a few caption buttons, and maybe sizing borders. Nuklear has windows with a
+title bar, but no way to give them a frame of their own:
+
+| | Nuklear | What applications need |
+|---|---|---|
+| Frame and caption | drawn from `nk_style.window.header`: a colored bar, a title, two symbol buttons | any look: bevels, textures, a system menu box, inactive colors |
+| Caption buttons | close and minimize; act on the press | close, minimize, maximize, application buttons (help, pin); pressed while held, act on release over them |
+| Moving | live, by the header | live, or by an outline (moves on release); the caption kept reachable on screen |
+| Sizing | the bottom-right scaler only | any edge or corner, within a minimum and maximum size, with the matching cursor |
+| Minimize | collapses to the header | the application's choice: collapse, hide, a dock, a desktop icon |
+| Maximize | none | fill the viewport (or an area the application gives), restore to the last bounds |
+| Activation | the clicked window comes to the front | that too, and the painter is told which window is active |
+
+So applications paint over Nuklear's header (and race its button handling) or hide it and redo dragging by
+hand. The toolkit's framed window does it once: Nuklear keeps the window (its stacking order, clipping and
+scrolling), the toolkit does the frame's behavior, and a painter draws all of the frame.
+
+```cpp
+nkx::ui::window_state inventory{.bounds = {40, 40, 300, 400}};       // caller's: saved with the game's layout
+
+nkx_ui_window(ui, "Inventory", inventory, {.title = "Inventory",
+                                           .buttons = nkx::ui::caption::close | nkx::ui::caption::minimize,
+                                           .sizable = true, .min_size = {200, 150}}) {
+    ...widgets, in the client area...
+}
+if (inventory.closed) { ... }                                         // the close button, Alt+F4, the system menu
+
+nkx_ui_window(ui, "Console", {.title = "Console", .kind = nkx::ui::frame_kind::tool}) { ... }  // state kept by name
+```
+
+- **State.** `window_state` is plain data: `bounds` (the restored rectangle), `show` (normal, minimized,
+  maximized, hidden), and this frame's events (`closed`, `minimize_pressed`, `maximize_pressed`, `activated`).
+  The caller's form is for layouts a game saves and restores. The named form keeps it pinned (§4.3), not per window,
+  since the window is what it describes.
+- **Frame kinds.** `window` (a sizable border if `.sizable`), `dialog` (a fixed frame; what modals use), `tool`
+  (a small caption: palettes, HUD panels) and `none` (no frame; `.drag_area` makes part of the content drag it).
+  A kind is a hint to the painter, which sets the metrics.
+- **Minimize is the application's.** `.on_minimize`: `collapse` (to the caption, as Nuklear does), `hide`, or
+  `report` (the toolkit only sets `minimize_pressed`; the application shows a dock entry, a desktop icon, ...).
+  Close only reports, too: the window is built while the application builds it.
+- **Moving.** `.move = live` (the default) or `outline`: an outline follows the mouse and the window moves on
+  release (the painter draws the outline at the frame's top level). The caption always keeps `.keep_visible`
+  pixels inside the viewport. `.snap` (0 by default) snaps the frame to the viewport's edges and to other framed
+  windows within that many pixels.
+- **Sizing** from any edge or corner when `.sizable`, within `.min_size` and `.max_size`. The toolkit doesn't own
+  the mouse cursor: `nkx::ui::cursor_hint(ui)` says which shape the frame under the mouse (or the drag) wants, and
+  the application sets it.
+- **Caption buttons** are pressed while the mouse is held over them and act on release over them. A double click on
+  the caption maximizes and restores (when `.buttons` has maximize). `.system_box` puts a box at the caption's left
+  that opens a menu through the popup layer (§5.1): Restore, Move, Size, Minimize, Maximize, Close as allowed,
+  then the application's items (`nkx_ui_window_menu(ui) { ... }` inside the window). Move and Size from that menu
+  work by the arrow keys.
+- **Activation.** A press anywhere in the window brings it to the front and makes it active. The painter gets
+  `active` (inactive captions are usually dimmed); `nkx::ui::active_window(ui)` names it; `nkx::ui::activate(ui,
+  name)` brings one forward. Keys go to the active window (§8): Alt+F4 closes it when it is closable (`.close_keys`
+  sets which keys, or none).
+- **A menu bar** in a framed window is `nkx_ui_menubar` at the top of its content, as now. The painter draws the
+  frame and caption only.
+- **Scale.** The frame's metrics come from the painter (from the font, for the default one), so a game's UI scale
+  reaches them as it reaches the rest.
+
+**The window painter.** Like `control_painter` (§8), the painter draws everything and Nuklear does no drawing of
+its own for the frame:
+
+```cpp
+class window_painter {
+    public:
+        // caption, buttons, system box, client area, sizing grip and corner
+        virtual window_layout lay_out(const window_view&, const resolved_theme&) const;
+        virtual void frame(const nkx::canvas&, const window_view&, const window_layout&, const resolved_theme&) const;
+        virtual void outline(const nkx::canvas&, struct nk_rect bounds, const resolved_theme&) const;
+};
+```
+
+`nkx::ui::outer_size(ui, client, options)` gives the outer size for a client size: the painter's insets.
+
+`window_view` carries what's observable: bounds, title, kind, active, maximized, which button is hovered or held,
+whether the system menu is open. Hit testing follows from `lay_out`: the toolkit asks where the caption, buttons and
+borders are, so a painter with a different layout (buttons on the left, a caption at the bottom) needs no
+behavior of its own. The default painter is minimal and derived from `nk_style` (§6.2): new theme slots
+`caption_active` (← `window.header.active`), `caption_inactive` (← `header.normal`), `caption_text`
+(← `header.label_active`), `frame` (← `window.border_color`), with the border width from `window.border`. The
+context holds the painter until engines do (§6.3): `nkx::ui::set_window_painter(ui, p)`.
+
+**Modals and dialogs use it.** `nkx_ui_modal` and `nkx_ui_dialog` become framed windows of kind `dialog`,
+centered, closable when the modal is. The `chrome = false` option goes away: today it gives a bare window (no
+padding, border or background) at a given `position` that the application frames itself, which is how the
+playground paints Windows 3.1 dialogs.
+
+**Not in the toolkit.** Desktop icons, MDI (windows clipped inside another window's client area), task switching
+and docking. They are window managers built on framed windows. The Windows 3.11 playground has one (§9).
+
+**How it is built** (`window.hh`, `window.cc`).
+- **The Nuklear window.** A framed window is a Nuklear window whose bounds are the frame's outer rectangle, with
+  no scrollbar (unless `.scrollbar`), border or scaler flags.
+- **Reserving the frame.** Nuklear's own header reserves the caption: the window has a title flag and an empty
+  title, the header's backgrounds are hidden, and its padding makes it as tall as the painter's top inset. The
+  window padding reserves the side borders. The panel's bounds and clip are cut at the bottom border.
+- **So the content needs nothing special.** Its rows start in the client area, Nuklear's scrolling and clipping
+  apply, and `nkx_ui_menubar` still works as the first thing in it.
+- **The frame's behavior.** It runs as the window begins, before its widgets: hit testing against the painter's
+  layout, drags, the caption buttons and keys. A window above the point (`win->next`) covers it.
+- **Changing it.** Bounds change through `nk_window_set_bounds`; the frame is painted after `nk_begin`.
+- **The outline** of a move or size is a window of its own at `end_frame`, without input, on top.
+- **Hidden windows** (hidden, or minimized under `report` or `hide`) are still begun hidden, so they and their
+  state stay. Nuklear's `nk_clear` drops a hidden window from its list when it is the active one, so a window
+  being hidden stops being Nuklear's active window first.
+- **Activation.** A press on any other window, ordinary or framed, deactivates the framed window that was active.
+  Presses on background windows (a desktop) and on input-less windows (the toolkit's popups) don't. When the
+  active window goes, the topmost framed window becomes active.
+- **Under a modal** the popup layer hides the mouse from the windows below. While a frame drag is going on
+  (the modal's own) it leaves the mouse alone.
+
+**Done** (phase 5, first part):
+- framed windows, the default painter and the theme slots;
+- modals and dialogs as framed windows;
+- 14 unit tests;
+- in the playground: `wm::window_look` paints Windows 3.1 frames, `dialog_box` is on `nkx_ui_dialog`, and
+  Calculator is the first application on `nkx_ui_window` (`win311_progman.md` §13).
+
+**Still to do:**
+- Program Manager's own frame on `nkx_ui_window`;
+- `wm::desktop` (desktop icons for every application);
+- application items in the system menu.
+
 ## 8. The keyboard (phase 4)
 
 **Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also
@@ -482,12 +614,24 @@ versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space 
 `checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /
 `nk_edit_unfocus`; a click into the field focuses it), and `label`, whose `&` letter focuses the next control.
 `dialog_buttons` and message boxes use the focusable buttons: Enter presses the focused one, else the default.
+A dialog built from its own controls asks the same with `nkx::ui::dialog_enter(ui)` and `dialog_escape(ui)`.
+
+**The control painter.** By default Nuklear draws the focusable controls with its style and the toolkit adds the
+focus ring. A `control_painter` whose `draws_controls()` is true takes over: Nuklear then does only the behavior,
+invisibly (its styles hidden for the call, `engines.md` §5.1), and the painter draws the button, check box, radio
+button, label and the text field's frame, focus included (the text field's text, cursor and selection stay
+Nuklear's, in the style `edit_style` gives). The context holds it until engines do: `nkx::ui::set_control_painter`.
 - **List view:** Up/Down move the focus row and select; Shift extends from the anchor; Ctrl moves only; Space
   toggles (with `.multi`); Home/End and the page keys jump; Enter activates; the list scrolls the row into view.
 - **Tab bar:** Left/Right when it has the focus; Ctrl+Tab and Ctrl+Shift+Tab anywhere in its window.
 
 **Mnemonics.** Alt+letter presses the control whose label marks that letter (a label's focuses the field after
 it). In a modal, a plain letter does too, unless the focus is in a text field.
+
+**Typing.** `nkx::ui::take_char(ui, '+')` takes a typed character (letters upper case, digits, symbols; Shift
+as it takes). `nkx::ui::next_key(ui)` takes the frame's presses one by one in the order typed, for widgets that
+take all typing (a calculator's keypad). `examples::app` reports symbol and keypad keys as characters (US
+layout).
 
 **Shortcuts.** `nkx::ui::shortcut(ui, "Ctrl+O")` is true in the frame the keys are pressed, modifiers exact. It is
 declared outside menus (a closed menu's block doesn't run, §5.2): the text after a menu item's tab only shows it.
@@ -505,7 +649,11 @@ The playground (`examples/win311`, `win311_progman.md`) becomes the toolkit's se
 
 - its menu tracker moves into the toolkit (phase 1);
 - its `paint_popup` and the VGA metrics become a Windows 3.11 `menu_painter`;
-- Program Manager then uses the toolkit's menus (`nkx_ui_menubar`, `nkx_ui_menu`), with its group windows keeping caller-owned state.
+- Program Manager then uses the toolkit's menus (`nkx_ui_menubar`, `nkx_ui_menu`), with its group windows keeping caller-owned state;
+- its frames become a Windows 3.11 `window_painter` (`paint_frame`, `paint_dialog_frame`), and its top-level windows
+  framed windows (§7.2) with outline moves and `on_minimize = report`. A small window manager in the playground,
+  `wm::desktop`, adds what Windows 3.1 has and games don't: icons on the desktop, activation between applications,
+  Switch To. Program Manager's group windows (MDI) stay its own. Calculator is its second application.
 
 When its pixel comparisons still pass, the split is proved.
 
@@ -525,6 +673,7 @@ toolkit by hand, some of it on Nuklear's internals.
 | `list_row.hh`, the selector dialog | list view | |
 | folder picker (`std::filesystem`, a drive combo) | file selector | |
 | `win31_skin`, `win31_palette`, `button.hh`, `caption_overlay.hh`, `group_box`, `bevel_frame`, `separator` | the Windows 3.11 engine (`engines.md`): its style and painters | the playground is the pixel reference |
+| `dialog_frame()` (Nuklear's movable, closable, minimizable window), `caption_overlay.hh` (caption buttons painted over Nuklear's header) | framed windows (§7.2) with the Windows 3.11 window painter | the toolkit's buttons act on release; no painting over Nuklear's header |
 | `strategic_map`, `marble_panel`, `sidebar`, `city_panel`, `vslider`, `signpost_popup` | stay | game-specific |
 
 What the move needs:
@@ -552,8 +701,9 @@ Order, each step leaving the game working:
 | 2 | `nkx::ui::context` in `nuklear_scene`; the menu bar on `nkx_ui_menubar` with the Windows 3.11 painter | toolkit phases 0, 1 |
 | 3 | `modal_layer` an adapter over the modal stack; message boxes; dialogs | phase 2 |
 | 4 | tabs, list view | phase 3 |
-| 5 | the file selector | phase 5 |
-| 6 | the Windows 3.11 engine replaces `win31_skin` and its widgets' painting | `engines.md` |
+| 5 | its dialogs and panels as framed windows with the Windows 3.11 window painter | phase 5 |
+| 6 | the file selector | phase 6 |
+| 7 | the Windows 3.11 engine replaces `win31_skin` and its widgets' painting | `engines.md` |
 
 ## 11. Testing
 
@@ -571,7 +721,8 @@ Order, each step leaving the game working:
 | 2 (done) | the modal stack, message boxes, dialogs (Enter / Esc); the gallery's Toolkit window shows them |
 | 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
 | 4 (done) | the keyboard (§8): keys, focus and Tab order, focusable controls, list and tab keys, mnemonics, shortcuts, menus by keyboard |
-| 5 | tree view, property grid, file selector |
+| 5 (in progress) | framed windows and the window painter (§7.2); modals and dialogs on them; the playground's frames as a Windows 3.11 window painter, its top-level windows on `wm::desktop`, Calculator |
+| 6 | tree view, property grid, file selector |
 
 Each phase updates the gallery with the new widgets.
 

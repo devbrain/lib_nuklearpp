@@ -5,6 +5,7 @@
  */
 
 #include "popup_layer.hh"
+#include "window_tracker.hh"
 
 #include <nuklearpp/ui/keyboard.hh>
 
@@ -96,7 +97,8 @@ namespace nkx::ui {
         m_modal_building.clear();
         m_escaped_modal = 0;
         menu_keys(ui);
-        if (ui.keys().take(key::escape)) {
+        // Escape is the layer's when something it closes is open; else it stays a key (an application's)
+        if ((!m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty()) && ui.keys().take(key::escape)) {
             m_escape_pending = true;
         }
         take_escape();
@@ -104,8 +106,10 @@ namespace nkx::ui {
         const bool any_down = down(ctx, NK_BUTTON_LEFT) || down(ctx, NK_BUTTON_RIGHT) || down(ctx, NK_BUTTON_MIDDLE);
         const bool was_pending = m_pending;
         const bool was_active = !m_chain.empty();
-        // Under a modal, the mouse reaches only the top modal and the popups above it
-        const bool blocked = !allowed(ctx->input.mouse.pos);
+        // Under a modal, the mouse reaches only the top modal and the popups above it (a framed window's drag,
+        // the modal's own, follows it anywhere)
+        const bool frame_drag = ui.windows().dragging().kind != window_tracker::drag_kind::none;
+        const bool blocked = !frame_drag && !allowed(ctx->input.mouse.pos);
         if (blocked) {
             if (pressed(ctx, NK_BUTTON_LEFT) || pressed(ctx, NK_BUTTON_RIGHT) || pressed(ctx, NK_BUTTON_MIDDLE)) {
                 m_pending = true;

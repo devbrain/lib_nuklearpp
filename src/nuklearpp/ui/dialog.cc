@@ -9,6 +9,7 @@
 
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
+#include "window_frame.hh"
 
 #include <algorithm>
 #include <cmath>
@@ -67,57 +68,51 @@ namespace nkx::ui {
             return;
         }
         const std::string window(name);
-        const std::string title(options.title.empty() ? name : options.title);
-        struct nk_rect r = nk_rect(0, 0, options.size.x, options.size.y);
-        if (options.position) {
-            r.x = options.position->x;
-            r.y = options.position->y;
-            nk_window_set_bounds(ctx, window.c_str(), r); // the application places it
-        } else if (nk_window_find(ctx, window.c_str()) == nullptr) {
-            // Centered when it first opens; afterwards where it was moved
-            const struct nk_rect vp = m_ui.viewport();
-            const bool known = vp.w < 1.0e5f && vp.h < 1.0e5f;
-            r.x = known ? vp.x + std::max(0.0f, (vp.w - r.w) / 2) : 40;
-            r.y = known ? vp.y + std::max(0.0f, (vp.h - r.h) / 2) : 40;
-        }
-        nk_window_set_focus(ctx, window.c_str());
-        nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
-        if (options.chrome) {
-            flags |= NK_WINDOW_TITLE | NK_WINDOW_BORDER;
-            if (options.movable) {
-                flags |= NK_WINDOW_MOVABLE;
+        window_state& state = m_ui.keep<window_state>("##nkx.modal." + window);
+        if (nk_window_find(ctx, window.c_str()) == nullptr) {
+            // Where it opens: given, else centered; afterwards where it is moved
+            struct nk_rect r = nk_rect(0, 0, options.size.x, options.size.y);
+            if (options.position) {
+                r.x = options.position->x;
+                r.y = options.position->y;
+            } else {
+                const struct nk_rect vp = m_ui.viewport();
+                const bool known = vp.w < 1.0e5f && vp.h < 1.0e5f;
+                r.x = known ? vp.x + std::max(0.0f, (vp.w - r.w) / 2) : 40;
+                r.y = known ? vp.y + std::max(0.0f, (vp.h - r.h) / 2) : 40;
             }
-            if (options.closable) {
-                flags |= NK_WINDOW_CLOSABLE;
-            }
+            state.bounds = r;
+            state.show = show_state::normal;
         } else {
-            // The application draws all of it: no padding, border or background (for the window's whole build)
-            nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(0, 0));
-            nk_style_push_float(ctx, &ctx->style.window.border, 0.0f);
-            nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_hide());
-            m_bare = true;
+            nk_window_set_focus(ctx, window.c_str()); // stays above the windows
         }
-        m_begun = true;
-        m_shown = nk_begin_titled(ctx, window.c_str(), title.c_str(), r, flags) != 0;
-        if (ctx->current->layout != nullptr && (ctx->current->layout->flags & NK_WINDOW_HIDDEN) != 0) {
-            open = false; // its close button
+        const window_options wo{.title = options.title,
+                                .kind = frame_kind::dialog,
+                                .buttons = options.closable ? caption::close : caption::none,
+                                .system_box = options.system_box,
+                                .movable = options.movable,
+                                .move = options.move,
+                                .close_keys = options.closable};
+        const frame_begin b = begin_window_frame(m_ui, name, state, wo);
+        m_begun = b.begun;
+        m_pushed = b.pushed;
+        m_shown = b.shown;
+        if (!m_begun) {
+            return;
+        }
+        if (state.closed) {
+            open = false; // its close button, Close, Alt+F4
             m_shown = false;
         }
-        layer.add_modal(id, ctx->current->bounds, ctx->current->name);
+        layer.add_modal(id, b.bounds, ctx->current->name);
         layer.push_modal(id);
     }
 
     modal::~modal() {
         if (m_begun) {
             m_ui.layer().pop_modal();
-            nk_end(m_ui.native());
         }
-        if (m_bare) {
-            nk_context* ctx = m_ui.native();
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_float(ctx);
-            nk_style_pop_vec2(ctx);
-        }
+        end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed, .shown = m_shown, .bounds = {}});
     }
 
     bool dialog_enter(context& ui) {
@@ -268,9 +263,10 @@ namespace nkx::ui {
         const float content_w = std::max(text_x + text_w + m.margin, buttons_w + 2 * m.margin);
         const float content_h = m.margin + body_h + m.margin + bh + m.margin;
         const struct nk_style_window& ws = ctx->style.window;
-        const float header_h = fh + 2 * ws.header.padding.y + 2 * ws.header.label_padding.y;
-        const struct nk_vec2 size{content_w + 2 * ws.padding.x + 2 * ws.border,
-                                  header_h + content_h + 2 * ws.padding.y + 2 * ws.border + ws.spacing.y};
+        // The frame's insets are the window painter's; the client area has the style's padding
+        const struct nk_vec2 size = outer_size(ui, nk_vec2(content_w + 2 * ws.padding.x,
+                                                           content_h + 2 * ws.padding.y + ws.spacing.y),
+                                               {.kind = frame_kind::dialog, .buttons = caption::none});
 
         bool open = true;
         std::optional<answer> result;

@@ -28,6 +28,8 @@ namespace nkx::ui {
     class message_box_painter;
     class widget_painter;
     class control_painter;
+    class window_painter;
+    class window_tracker;
     class popup_layer;
     class keyboard;
     class splitter;
@@ -49,7 +51,7 @@ namespace nkx::ui {
         up, down, left, right, home, end, page_up, page_down,
         f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12,
         shift, ctrl, alt,
-        character, ///< a letter or digit: the char given with it (letters upper case)
+        character, ///< a letter, digit or symbol: the char given with it (letters upper case)
         menu,      ///< the toolkit's own: Alt pressed and released alone, or F10 (opens the menu bar)
     };
 
@@ -174,6 +176,10 @@ namespace nkx::ui {
             void set_control_painter(const control_painter* painter) noexcept { m_control_painter = painter; }
             [[nodiscard]] const control_painter& current_control_painter() const noexcept;
 
+            /// The framed windows' painter (null: the default)
+            void set_window_painter(const window_painter* painter) noexcept { m_window_painter = painter; }
+            [[nodiscard]] const window_painter& current_window_painter() const noexcept;
+
             /// The containers' and lists' painter (null: the default)
             void set_widget_painter(const widget_painter* painter) noexcept { m_widget_painter = painter; }
             [[nodiscard]] const widget_painter& current_widget_painter() const noexcept;
@@ -203,6 +209,10 @@ namespace nkx::ui {
             [[nodiscard]] const keyboard& keys() const noexcept { return *m_keys; }
             /// Something Escape would close is open (an application that quits on Escape asks first)
             [[nodiscard]] bool wants_escape() const noexcept;
+
+            /// The framed windows' tracker (internal)
+            [[nodiscard]] window_tracker& windows() noexcept { return *m_windows; }
+            [[nodiscard]] const window_tracker& windows() const noexcept { return *m_windows; }
 
             /// The popup layer (internal: the toolkit's widgets use it)
             [[nodiscard]] popup_layer& layer() noexcept { return *m_layer; }
@@ -272,9 +282,11 @@ namespace nkx::ui {
             const message_box_painter* m_message_box_painter{nullptr};
             const widget_painter* m_widget_painter{nullptr};
             const control_painter* m_control_painter{nullptr};
+            const window_painter* m_window_painter{nullptr};
             building_scopes m_building;
             std::unique_ptr<popup_layer> m_layer;
             std::unique_ptr<keyboard> m_keys;
+            std::unique_ptr<window_tracker> m_windows;
     };
 
     /// nkx_ui_frame's scope: begin_frame now, end_frame at the scope's end

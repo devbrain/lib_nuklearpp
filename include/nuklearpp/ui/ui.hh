@@ -12,3 +12,4 @@
 #include <nuklearpp/ui/popup.hh>
 #include <nuklearpp/ui/theme.hh>
 #include <nuklearpp/ui/widgets.hh>
+#include <nuklearpp/ui/window.hh>

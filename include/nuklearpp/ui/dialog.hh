@@ -13,6 +13,7 @@
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/theme.hh>
+#include <nuklearpp/ui/window.hh>
 
 #include <nuklearpp_ui_export.h>
 
@@ -26,13 +27,15 @@ namespace nkx::ui {
     // Modal windows and dialogs
     // ===========================================================================================================
 
+    /// A modal is a framed window of kind dialog (window.hh): the window painter draws its frame
     struct modal_options {
-        struct nk_vec2 size{320, 160};
+        struct nk_vec2 size{320, 160}; ///< the outer size, when it opens
         std::string_view title{};  ///< default: the name
-        bool closable{true};       ///< a close button (it sets `open` to false)
+        bool closable{true};       ///< a close button, and Alt+F4 (they set `open` to false)
         bool movable{true};
-        bool chrome{true};         ///< false: no title, border, padding or background (the application draws them)
-        std::optional<struct nk_vec2> position{}; ///< the window's top-left, every frame (else centered once)
+        bool system_box{false};    ///< a system menu box (Move, Close)
+        move_mode move{move_mode::live};
+        std::optional<struct nk_vec2> position{}; ///< the top-left when it opens (else centered)
     };
 
     /// nkx_ui_modal and nkx_ui_dialog's scope
@@ -53,8 +56,8 @@ namespace nkx::ui {
 
             context& m_ui;
             bool m_begun{false};
+            bool m_pushed{false};
             bool m_shown{false};
-            bool m_bare{false};
     };
 
     /// In a dialog: Enter this frame, unless a focused button took it (for dialogs that lay out their own buttons)
