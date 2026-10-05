@@ -1,0 +1,276 @@
+/**
+ * @file test_ui_widgets.cc
+ * @brief Unit tests for the toolkit's splitter, status bar, toolbar, tab bar and list view
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/window.hh>
+
+#include <string>
+#include <vector>
+
+#include "ui_frames.hh"
+
+using namespace ui_test;
+
+namespace {
+    /// The default painter, remembering where it was asked to draw
+    struct recorder final : nkx::ui::widget_painter {
+        mutable std::vector<struct nk_rect> tabs;
+        mutable struct nk_rect gap{};
+        mutable struct nk_rect status{};
+        mutable std::vector<struct nk_rect> sections;
+        mutable std::vector<struct nk_rect> headers;
+        mutable std::vector<struct nk_rect> rows;
+
+        void tab_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::tab_view> views,
+                     const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+            tabs.clear();
+            for (const auto& v : views) {
+                tabs.push_back(v.bounds);
+            }
+            widget_painter::tab_bar(c, bar, views, font, t);
+        }
+        void splitter_gap(const nkx::canvas& c, struct nk_rect g, nkx::ui::split d, bool active,
+                          const nkx::ui::resolved_theme& t) const override {
+            gap = g;
+            widget_painter::splitter_gap(c, g, d, active, t);
+        }
+        void list_header(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::header_view> cells,
+                         const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+            headers.clear();
+            for (const auto& h : cells) {
+                headers.push_back(h.bounds);
+            }
+            widget_painter::list_header(c, bar, cells, font, t);
+        }
+        void list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
+                      std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
+                      bool hovered, const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+            rows.push_back(row);
+            widget_painter::list_row(c, row, cells, texts, icon, selected, hovered, font, t);
+        }
+        void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::status_view> views,
+                        const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+            status = bar;
+            sections.clear();
+            for (const auto& v : views) {
+                sections.push_back(v.bounds);
+            }
+            widget_painter::status_bar(c, bar, views, font, t);
+        }
+    };
+
+    struct nk_vec2 center(struct nk_rect r) { return nk_vec2(r.x + r.w / 2, r.y + r.h / 2); }
+
+    constexpr auto flags = nkx::window_flags::no_scrollbar;
+}
+
+TEST_SUITE("ui::widgets") {
+    TEST_CASE("splitter: two panes; dragging the gap moves the share, within the minimum") {
+        menu_frames f;
+        recorder paint;
+        nkx::ui::set_widget_painter(*f.ui, &paint);
+        nkx::ui::splitter_state split;
+        int panes = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            panes = 0;
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
+                nkx_ui_splitter(ui, split, "s", {.height = 200, .initial = 0.5f, .min_pane = 50}) {
+                    nkx_ui_pane(ui) { ++panes; }
+                    nkx_ui_pane(ui) { ++panes; }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(panes == 2);
+        CHECK(paint.gap.h == doctest::Approx(200));
+        const float before = paint.gap.x;
+        const struct nk_vec2 g = center(paint.gap);
+        f.run(press(g.x, g.y), body);
+        f.run(move(g.x + 40, g.y), body);
+        f.run(move(g.x + 40, g.y), body);
+        CHECK(paint.gap.x == doctest::Approx(before + 40));
+        f.run(move(g.x + 400, g.y), body); // past the end: the second pane keeps its minimum
+        f.run(release(g.x + 400, g.y), body);
+        CHECK(paint.gap.x + paint.gap.w <= 400 - 50);
+        CHECK_FALSE(split.dragging);
+    }
+
+    TEST_CASE("status bar: at the window's bottom; fixed sections, the others share the rest") {
+        menu_frames f;
+        recorder paint;
+        nkx::ui::set_widget_painter(*f.ui, &paint);
+        const auto body = [](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
+                nkx_row(ui, 20, 1) { nkx::label(ui, "content"); }
+                nkx_ui_statusbar(ui) {
+                    nkx::ui::status_section(ui, "Ready");
+                    nkx::ui::status_section(ui, "Ln 1", 80);
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(paint.status.y + paint.status.h > 300 - 12); // within the window's padding of its bottom
+        CHECK(paint.status.y + paint.status.h <= 300);
+        REQUIRE(paint.sections.size() == 2);
+        CHECK(paint.sections[1].w == doctest::Approx(80));
+        CHECK(paint.sections[0].w > 200);
+        CHECK(f.where("Ready").has_value());
+    }
+
+    TEST_CASE("toolbar: buttons left to right; grayed ones don't fire") {
+        menu_frames f;
+        bool open = false, save = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
+                nkx_ui_toolbar(ui) {
+                    if (nkx::ui::tool_button(ui, "Open")) open = true;
+                    nkx::ui::tool_separator(ui);
+                    if (nkx::ui::tool_button(ui, "Save", {.grayed = true})) save = true;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        const auto o = f.where("Open");
+        const auto s = f.where("Save");
+        REQUIRE(o.has_value());
+        REQUIRE(s.has_value());
+        CHECK(s->x > o->x);
+        CHECK(s->y == doctest::Approx(o->y));
+        f.run(press_at(*o), body);
+        f.run(release_at(*o), body);
+        CHECK(open);
+        f.run(press_at(*s), body);
+        f.run(release_at(*s), body);
+        CHECK_FALSE(save);
+    }
+
+    TEST_CASE("tab bar: a press on a tab makes it current, kept under the bar's name; only its page is built") {
+        menu_frames f;
+        recorder paint;
+        nkx::ui::set_widget_painter(*f.ui, &paint);
+        int tab = -1;
+        std::string page;
+        const auto body = [&](nkx::ui::context& ui) {
+            page.clear();
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
+                tab = nkx::ui::tab_bar(ui, "tabs", {"&General", "&Display"});
+                nkx_ui_tab_page(ui, "page") {
+                    page = tab == 0 ? "general" : "display";
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(tab == 0);
+        CHECK(page == "general");
+        REQUIRE(paint.tabs.size() == 2);
+        const struct nk_vec2 second = center(paint.tabs[1]);
+        f.run(press(second.x, second.y), body);
+        f.run(release(second.x, second.y), body);
+        CHECK(tab == 1);
+        CHECK(page == "display");
+        f.run(move(0, 0), body);
+        CHECK(tab == 1); // kept
+    }
+
+    TEST_CASE("list view: visible rows only; click, Ctrl and Shift selection; double click; header sorting") {
+        menu_frames f;
+        recorder paint;
+        nkx::ui::set_widget_painter(*f.ui, &paint);
+        int built = 0, activated = -1;
+        std::vector<int> selection;
+        int sort = -2;
+        const auto body = [&](nkx::ui::context& ui) {
+            built = 0;
+            paint.rows.clear();
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
+                nkx_ui_list(ui, "files", 1000, {.height = 200, .columns = {{"Name", 0}, {"Size", 80}}, .multi = true}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        ++built;
+                        const std::string name = "row" + std::to_string(i);
+                        if (nkx::ui::list_row(ui, i, {name, "1"}).activated) activated = i;
+                    }
+                }
+                selection = nkx::ui::list_state_of(ui, "files").selection;
+                sort = nkx::ui::list_state_of(ui, "files").sort_column;
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(built > 3);
+        CHECK(built < 20); // 1000 rows, only those in view
+        REQUIRE(paint.rows.size() >= 3);
+        const struct nk_vec2 r0 = center(paint.rows[0]);
+        const struct nk_vec2 r2 = center(paint.rows[2]);
+        f.run(press(r0.x, r0.y), body);
+        f.run(release(r0.x, r0.y), body);
+        f.run([&](nk_context* c) {
+            nk_input_key(c, NK_KEY_SHIFT, nk_true);
+            nk_input_motion(c, static_cast<int>(r2.x), static_cast<int>(r2.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(r2.x), static_cast<int>(r2.y), nk_true);
+        }, body);
+        f.run([&](nk_context* c) {
+            nk_input_key(c, NK_KEY_SHIFT, nk_false);
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(r2.x), static_cast<int>(r2.y), nk_false);
+        }, body);
+        const auto read = body;
+        f.run(move(r2.x, r2.y), read);
+        CHECK(selection == std::vector<int>{0, 1, 2});
+
+        // Ctrl toggles one row out
+        const struct nk_vec2 r1 = center(paint.rows[1]);
+        f.run([&](nk_context* c) {
+            nk_input_key(c, NK_KEY_CTRL, nk_true);
+            nk_input_motion(c, static_cast<int>(r1.x), static_cast<int>(r1.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(r1.x), static_cast<int>(r1.y), nk_true);
+        }, body);
+        f.run([&](nk_context* c) {
+            nk_input_key(c, NK_KEY_CTRL, nk_false);
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(r1.x), static_cast<int>(r1.y), nk_false);
+        }, read);
+        CHECK(selection == std::vector<int>{0, 2});
+
+        // A double click activates
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(r1.x), static_cast<int>(r1.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(r1.x), static_cast<int>(r1.y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(r1.x), static_cast<int>(r1.y), nk_true);
+        }, body);
+        CHECK(activated == 1);
+        f.run(release(r1.x, r1.y), body);
+
+        // A click on the Size header sorts by it
+        REQUIRE(paint.headers.size() == 2);
+        const struct nk_vec2 h = center(paint.headers[1]);
+        f.run(press(h.x, h.y), body);
+        f.run(release(h.x, h.y), read);
+        CHECK(sort == 1);
+    }
+
+    TEST_CASE("list view: dragging a header divider resizes the column") {
+        menu_frames f;
+        recorder paint;
+        nkx::ui::set_widget_painter(*f.ui, &paint);
+        nkx::ui::list_state files;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
+                nkx_ui_list(ui, files, "files", 10, {.height = 200, .columns = {{"Name", 120}, {"Size", 0}}}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        (void)nkx::ui::list_row(ui, i, {"a", "b"});
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        REQUIRE(paint.headers.size() == 2);
+        const float edge = paint.headers[0].x + paint.headers[0].w;
+        const float y = paint.headers[0].y + 4;
+        f.run(press(edge, y), body);
+        f.run(move(edge + 30, y), body);
+        f.run(release(edge + 30, y), body);
+        CHECK(files.widths[0] == doctest::Approx(150));
+        CHECK(files.sort_column == -1); // a divider drag isn't a click on the header
+    }
+}

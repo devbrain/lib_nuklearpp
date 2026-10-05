@@ -46,7 +46,7 @@ target_link_libraries(nuklearpp_unittest
 )
 
 if (NUKLEARPP_BUILD_UI)
-    target_sources(nuklearpp_unittest PRIVATE test_ui_context.cc test_ui_menu.cc test_ui_dialog.cc ui_frames.hh)
+    target_sources(nuklearpp_unittest PRIVATE test_ui_context.cc test_ui_menu.cc test_ui_dialog.cc test_ui_widgets.cc ui_frames.hh)
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_ui)
 endif ()
 

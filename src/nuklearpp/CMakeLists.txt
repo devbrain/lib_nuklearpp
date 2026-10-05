@@ -167,8 +167,10 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/menu.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/popup.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/dialog.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/widgets.hh
         PRIVATE
             ui/dialog.cc
+            ui/widgets.cc
             ui/context.cc
             ui/theme.cc
             ui/menu.cc

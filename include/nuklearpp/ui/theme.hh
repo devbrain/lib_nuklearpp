@@ -33,6 +33,17 @@ namespace nkx::ui {
         std::optional<struct nk_color> separator{};           ///< <- window.border_color
         std::optional<struct nk_color> popup_border{};        ///< <- window.menu_border_color
 
+        // Tabs, lists, dividers
+        std::optional<struct nk_color> tab_active{};        ///< the current tab, joined to its page <- window.background
+        std::optional<struct nk_color> tab_inactive{};      ///< <- tab.background (a color item, else button.normal)
+        std::optional<struct nk_color> tab_text{};          ///< <- tab.text
+        std::optional<struct nk_color> selection{};         ///< selected list rows <- selectable.normal_active
+        std::optional<struct nk_color> selection_text{};    ///< <- selectable.text_normal_active
+        std::optional<struct nk_color> list_text{};         ///< <- text.color
+        std::optional<struct nk_color> header_background{}; ///< list headers <- button.normal
+        std::optional<struct nk_color> header_text{};       ///< <- button.text_normal
+        std::optional<struct nk_color> divider{};           ///< splitter grips, separators, header lines <- window.border_color
+
         // Message box icons: fixed defaults (nk_style has nothing alike)
         std::optional<struct nk_color> info{};    ///< blue
         std::optional<struct nk_color> warning{}; ///< amber
@@ -57,6 +68,15 @@ namespace nkx::ui {
         struct nk_color disabled_text;
         struct nk_color separator;
         struct nk_color popup_border;
+        struct nk_color tab_active;
+        struct nk_color tab_inactive;
+        struct nk_color tab_text;
+        struct nk_color selection;
+        struct nk_color selection_text;
+        struct nk_color list_text;
+        struct nk_color header_background;
+        struct nk_color header_text;
+        struct nk_color divider;
         struct nk_color info;
         struct nk_color warning;
         struct nk_color error;

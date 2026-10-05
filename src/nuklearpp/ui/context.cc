@@ -6,6 +6,7 @@
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/dialog.hh>
 #include <nuklearpp/ui/menu.hh>
+#include <nuklearpp/ui/widgets.hh>
 
 #include "popup_layer.hh"
 
@@ -104,6 +105,10 @@ namespace nkx::ui {
 
     const message_box_painter& context::current_message_box_painter() const noexcept {
         return m_message_box_painter != nullptr ? *m_message_box_painter : default_message_box_painter();
+    }
+
+    const widget_painter& context::current_widget_painter() const noexcept {
+        return m_widget_painter != nullptr ? *m_widget_painter : default_widget_painter();
     }
 
     void context::key_escape() noexcept {

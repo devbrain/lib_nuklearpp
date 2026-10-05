@@ -1,7 +1,8 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: approved. Phases 0 to 2 done (§12): the context, state and theme; the popup layer, consumed input, menus,
-application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes.
+Status: approved. Phases 0 to 3 done (§12): the context, state and theme; the popup layer, consumed input, menus,
+application popups, the default painter, the Windows 3.11 playground on them; modals, dialogs, message boxes;
+toolbars, tabs, splitters, list views, status bars.
 
 ## 1. Goal
 
@@ -416,6 +417,50 @@ fallback.
 All in `nkx::ui` with `nkx_ui_*` macros (§2.1). Where core has a widget of the same kind (menus, context menus,
 trees), both remain: core's is Nuklear's, the toolkit's the full one.
 
+### 7.1 Containers and lists (phase 3)
+
+Each keeps its state under a name (window lifetime, §4.3) or takes the caller's state object instead.
+
+```cpp
+nkx_ui_toolbar(ui) {                                               // buttons left to right
+    if (nkx::ui::tool_button(ui, "Open", {.tooltip = "Open a file"})) open();
+    nkx::ui::tool_separator(ui);
+    if (nkx::ui::tool_button(ui, "Wrap", {.checked = wrap})) wrap = !wrap;   // also an nk_image; .grayed
+}
+const int tab = nkx::ui::tab_bar(ui, "settings", {"&General", "&Display"});  // or (ui, labels, my_int)
+nkx_ui_tab_page(ui, "settings.page") { switch (tab) { ... } }      // framed; only the current page is built
+nkx_ui_splitter(ui, "main", {.direction = nkx::ui::split::horizontal, .initial = 0.35f}) {
+    nkx_ui_pane(ui) { ... }
+    nkx_ui_pane(ui) { ... }
+}
+nkx_ui_list(ui, "files", rows.size(), {.columns = {{"Name", 0}, {"Size", 80}}, .multi = true}) {
+    for (const int i : nkx::ui::visible_rows(ui)) {              // Nuklear's virtualized list: only these
+        if (nkx::ui::list_row(ui, i, {rows[i].name, rows[i].size}).activated) open(rows[i]);
+    }
+}
+nkx_ui_statusbar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }
+```
+
+- **Heights.** A height of 0 takes the rest of the window: `nkx::ui::remaining_height(ui)`, the panel's bounds
+  under the rows so far, less its bottom padding (a panel's clip stops short of its bounds by it). The status bar
+  goes to the window's bottom whatever was above it, its sections drawn when its scope ends (fixed widths, the
+  others sharing the rest).
+- **Lists.** A click selects one row; with `.multi`, Ctrl+click toggles and Shift+click selects from the anchor. A
+  double click activates (`list_row(...).activated`, `list_state::activated`). Clicking a header sets
+  `sort_column` / `sort_ascending`: the application sorts its rows. Dragging a header divider resizes the column;
+  a 0-width column shares what the others leave. `list_state_of(ui, name)` reads the state outside the scope.
+- **One painter interface for these, `widget_painter`,** rather than one per kind: every method (tab bar,
+  splitter gap, toolbar separator, list header, list row, status bar) has the flat default, so an engine overrides
+  only what it changes. The context holds it until engines do (§6.3). New theme slots, derived like the others:
+  tab_active / tab_inactive / tab_text, selection / selection_text, list_text, header_background / header_text,
+  divider.
+- **List rows take an icon** (`list_row(ui, i, cells, {.icon = &image})`), drawn at the first column's start.
+- **The examples.** The gallery's Toolkit window shows everything (a toolbar, tabs, a 200-row sortable list, a
+  splitter, a status bar). The File Browser is on the toolkit (a path toolbar, a splitter, a sortable list with
+  the file icons, a status bar) and the Node Editor's right-click menu is the toolkit's. The Overview, Basic Demo
+  and Button Demo stay ports of Nuklear's demos (they show Nuklear's own menus, popups, image menus and pie menu),
+  as do layout_demo and basic (nkx core).
+
 ## 8. Keyboard focus (later, its own design)
 
 Dialogs want Tab, Enter and Esc; menus want Alt, mnemonics and shortcuts (§5.2); list views want arrows. That needs a focus
@@ -496,7 +541,7 @@ Order, each step leaving the game working:
 | 0 (done) | core: `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, so applications with their own configuration (Warlords, §10) can share nuklearpp's Nuklear; `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; the toolkit theme and its derivation; `examples::app` integration; tests |
 | 1 (done) | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; application popups; the playground switched to them through a Windows 3.11 painter; the gallery's Toolkit window |
 | 2 (done) | the modal stack, message boxes, dialogs (Enter / Esc); the gallery's Toolkit window shows them |
-| 3 | tabs, list view, splitter (promoted from the gallery), toolbar, status bar |
+| 3 (done) | tabs, list view, splitter, toolbar, status bar (§7.1) |
 | 4 | keyboard focus design, then focus |
 | 5 | tree view, property grid, file selector |
 

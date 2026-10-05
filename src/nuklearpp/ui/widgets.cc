@@ -1,0 +1,740 @@
+/**
+ * @file widgets.cc
+ * @brief The toolkit's containers and lists: splitter, status bar, toolbar, tab bar, list view; their default
+ * painter
+ */
+
+#include <nuklearpp/ui/widgets.hh>
+
+#include <nuklearpp/input.hh>
+#include <nuklearpp/ui/menu.hh>
+
+#include <algorithm>
+#include <climits>
+#include <cmath>
+
+namespace nkx::ui {
+    namespace {
+        [[nodiscard]] float width_of(const struct nk_user_font* font, std::string_view s) {
+            if (font == nullptr || s.empty()) {
+                return 0;
+            }
+            return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
+        }
+
+        [[nodiscard]] float font_height(const nk_context* ctx) {
+            return ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
+        }
+
+        [[nodiscard]] bool inside(struct nk_rect r, struct nk_vec2 p) noexcept {
+            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
+        }
+
+        /// The current panel's content width
+        [[nodiscard]] float content_width(const nk_context* ctx) {
+            return ctx->current != nullptr && ctx->current->layout != nullptr ? ctx->current->layout->bounds.w : 0;
+        }
+    }
+
+    float remaining_height(const context& ui) {
+        const nk_context* ctx = ui.native();
+        if (ctx->current == nullptr || ctx->current->layout == nullptr) {
+            return 0;
+        }
+        // The next row starts after the current one (its height includes the row spacing); the panel's bounds run
+        // to its bottom edge, its clip stops short of it by the panel's padding
+        const struct nk_panel* p = ctx->current->layout;
+        const struct nk_style_window& ws = ctx->style.window;
+        float padding = ws.padding.y;
+        switch (p->type) {
+            case NK_PANEL_GROUP: padding = ws.group_padding.y; break;
+            case NK_PANEL_POPUP: padding = ws.popup_padding.y; break;
+            case NK_PANEL_CONTEXTUAL: padding = ws.contextual_padding.y; break;
+            case NK_PANEL_COMBO: padding = ws.combo_padding.y; break;
+            case NK_PANEL_MENU: padding = ws.menu_padding.y; break;
+            case NK_PANEL_TOOLTIP: padding = ws.tooltip_padding.y; break;
+            default: break;
+        }
+        const float next = p->at_y + p->row.height;
+        const float bottom = p->bounds.y + p->bounds.h;
+        return std::max(0.0f, std::floor(bottom - next - ws.spacing.y - padding));
+    }
+
+    // =========================================================================================================
+    // Splitter
+    // =========================================================================================================
+
+    splitter::splitter(context& ui, std::string_view name, const splitter_options& options)
+        : m_ui(ui),
+          m_state(&ui.state<splitter_state>(name)),
+          m_name(name),
+          m_options(options) {
+        start();
+    }
+
+    splitter::splitter(context& ui, splitter_state& state, std::string_view name, const splitter_options& options)
+        : m_ui(ui),
+          m_state(&state),
+          m_name(name),
+          m_options(options) {
+        start();
+    }
+
+    void splitter::start() {
+        nk_context* ctx = m_ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_splitter must be used inside a window or group");
+        m_outer = m_ui.building().split;
+        m_ui.building().split = this;
+        m_height = m_options.height > 0 ? m_options.height : remaining_height(m_ui);
+        const bool across = m_options.direction == split::horizontal;
+        const struct nk_vec2 spacing = ctx->style.window.spacing;
+        // The row's two spacings come out of the panes
+        const float total = (across ? content_width(ctx) - 2 * spacing.x : m_height - 2 * spacing.y) - m_options.gap;
+        const float ratio = m_state->ratio < 0 ? m_options.initial : m_state->ratio;
+        const float low = std::min(m_options.min_pane, total / 2);
+        m_first = std::clamp(std::round(total * ratio), low, std::max(low, total - low));
+        m_second = std::max(0.0f, total - m_first);
+        if (across) {
+            nk_layout_row_begin(ctx, NK_STATIC, m_height, 3);
+        }
+    }
+
+    bool splitter::begin_pane() {
+        nk_context* ctx = m_ui.native();
+        const bool across = m_options.direction == split::horizontal;
+        if (m_pane > 1) {
+            return false;
+        }
+        if (m_pane == 1) {
+            // The gap: dragged, it moves the share
+            if (across) {
+                nk_layout_row_push(ctx, m_options.gap);
+            } else {
+                nk_layout_row_dynamic(ctx, m_options.gap, 1);
+            }
+            struct nk_rect gap{};
+            (void)nk_widget(&gap, ctx);
+            const auto in = nkx::input(m_ui);
+            const bool over = in.hovering(gap);
+            if (in.pressed(nkx::mouse_button::left) && over) {
+                m_state->dragging = true;
+            }
+            if (m_state->dragging) {
+                if (in.down(nkx::mouse_button::left)) {
+                    const float total = m_first + m_second;
+                    const float delta = across ? in.mouse_delta().x : in.mouse_delta().y;
+                    if (total > 0) {
+                        const float low = std::min(m_options.min_pane, total / 2);
+                        const float first = std::clamp(m_first + delta, low, std::max(low, total - low));
+                        m_state->ratio = first / total;
+                    }
+                } else {
+                    m_state->dragging = false;
+                }
+            }
+            m_ui.current_widget_painter().splitter_gap(nkx::canvas(m_ui.ref()), gap, m_options.direction,
+                                                       m_state->dragging || over, m_ui.current_theme());
+        }
+        const float size = m_pane == 0 ? m_first : m_second;
+        if (across) {
+            nk_layout_row_push(ctx, size);
+        } else {
+            nk_layout_row_dynamic(ctx, size, 1);
+        }
+        const std::string group = m_name + (m_pane == 0 ? "#1" : "#2");
+        ++m_pane;
+        const nk_flags flags = m_options.pane_scrollbars ? 0 : NK_WINDOW_NO_SCROLLBAR;
+        m_group_open = nk_group_begin(ctx, group.c_str(), flags) != 0;
+        return m_group_open;
+    }
+
+    void splitter::end_pane() {
+        if (m_group_open) {
+            nk_group_end(m_ui.native());
+            m_group_open = false;
+        }
+    }
+
+    splitter::~splitter() {
+        if (m_options.direction == split::horizontal) {
+            nk_layout_row_end(m_ui.native());
+        }
+        m_ui.building().split = m_outer;
+    }
+
+    pane::pane(context& ui)
+        : m_splitter(ui.building().split) {
+        DEBUG_ENFORCE(m_splitter != nullptr && "nkx_ui_pane must be used inside nkx_ui_splitter");
+        if (m_splitter != nullptr) {
+            m_open = m_splitter->begin_pane();
+        }
+    }
+
+    pane::~pane() {
+        if (m_splitter != nullptr) {
+            m_splitter->end_pane();
+        }
+    }
+
+    // =========================================================================================================
+    // Status bar
+    // =========================================================================================================
+
+    statusbar::statusbar(context& ui, const statusbar_options& options)
+        : m_ui(ui) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_statusbar must be used inside a window");
+        m_height = options.height > 0 ? options.height : font_height(ctx) + 6;
+        // Down to the window's bottom
+        const float rest = remaining_height(ui) - m_height - ctx->style.window.spacing.y;
+        if (rest > 0) {
+            // An empty cell (nk_spacing would complete the row and start another as tall)
+            nk_layout_row_dynamic(ctx, rest, 1);
+            struct nk_rect unused{};
+            (void)nk_widget(&unused, ctx);
+        }
+        m_outer = ui.building().status;
+        ui.building().status = this;
+    }
+
+    void statusbar::add(std::string_view text, float width) {
+        m_sections.push_back({std::string(text), width});
+    }
+
+    statusbar::~statusbar() {
+        nk_context* ctx = m_ui.native();
+        m_ui.building().status = m_outer;
+        nk_layout_row_dynamic(ctx, m_height, 1);
+        struct nk_rect bar{};
+        if (nk_widget(&bar, ctx) == NK_WIDGET_INVALID) {
+            return;
+        }
+        constexpr float gap = 4;
+        float fixed = 0;
+        int fills = 0;
+        for (const section& s : m_sections) {
+            if (s.width > 0) {
+                fixed += s.width;
+            } else {
+                ++fills;
+            }
+        }
+        const float gaps = gap * static_cast<float>(std::max<std::size_t>(1, m_sections.size()) - 1);
+        const float fill = fills > 0 ? std::max(0.0f, (bar.w - fixed - gaps) / static_cast<float>(fills)) : 0;
+        std::vector<status_view> views;
+        float x = bar.x;
+        for (const section& s : m_sections) {
+            const float w = s.width > 0 ? s.width : fill;
+            views.push_back({s.text, nk_rect(x, bar.y, w, bar.h)});
+            x += w + gap;
+        }
+        m_ui.current_widget_painter().status_bar(nkx::canvas(m_ui.ref()), bar, views, ctx->style.font,
+                                                 m_ui.current_theme());
+    }
+
+    void status_section(context& ui, std::string_view text, float width) {
+        statusbar* bar = ui.building().status;
+        DEBUG_ENFORCE(bar != nullptr && "nkx::ui::status_section must be used inside nkx_ui_statusbar");
+        if (bar != nullptr) {
+            bar->add(text, width);
+        }
+    }
+
+    // =========================================================================================================
+    // Toolbar
+    // =========================================================================================================
+
+    toolbar::toolbar(context& ui, const toolbar_options& options)
+        : m_ui(ui),
+          m_height(options.height) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_toolbar must be used inside a window");
+        nk_layout_space_begin(ctx, NK_STATIC, m_height, INT_MAX);
+        m_outer = ui.building().tools;
+        ui.building().tools = this;
+    }
+
+    struct nk_rect toolbar::next(float width) {
+        const struct nk_rect r = nk_rect(m_x, 0, width, m_height);
+        m_x += width + 2;
+        nk_layout_space_push(m_ui.native(), r);
+        return r;
+    }
+
+    toolbar::~toolbar() {
+        m_ui.building().tools = m_outer;
+        nk_layout_space_end(m_ui.native());
+    }
+
+    namespace {
+        template<typename Draw>
+        bool tool(context& ui, float width, const tool_button_options& options, Draw&& draw) {
+            toolbar* bar = ui.building().tools;
+            DEBUG_ENFORCE(bar != nullptr && "nkx::ui::tool_button must be used inside nkx_ui_toolbar");
+            if (bar == nullptr) {
+                return false;
+            }
+            nk_context* ctx = ui.native();
+            const struct nk_rect slot = bar->next(width);
+            if (options.checked) {
+                nk_style_push_style_item(ctx, &ctx->style.button.normal, ctx->style.button.active);
+                nk_style_push_style_item(ctx, &ctx->style.button.hover, ctx->style.button.active);
+            }
+            if (options.grayed) {
+                nk_widget_disable_begin(ctx);
+            }
+            const bool clicked = draw(ctx);
+            if (options.grayed) {
+                nk_widget_disable_end(ctx);
+            }
+            if (options.checked) {
+                nk_style_pop_style_item(ctx);
+                nk_style_pop_style_item(ctx);
+            }
+            if (!options.tooltip.empty() && nkx::input(ui).hovering(nk_layout_space_rect_to_screen(ctx, slot))) {
+                const std::string tip(options.tooltip);
+                nk_tooltip(ctx, tip.c_str());
+            }
+            return clicked && !options.grayed;
+        }
+    }
+
+    bool tool_button(context& ui, std::string_view text, const tool_button_options& options) {
+        nk_context* ctx = ui.native();
+        const float w = options.width > 0 ? options.width
+                                          : width_of(ctx->style.font, text) + 2 * ctx->style.button.padding.x + 8;
+        return tool(ui, w, options, [&](nk_context* c) {
+            return nk_button_text(c, text.data(), static_cast<int>(text.size())) != 0;
+        });
+    }
+
+    bool tool_button(context& ui, const struct nk_image& image, const tool_button_options& options) {
+        toolbar* bar = ui.building().tools;
+        const float w = options.width > 0 ? options.width : (bar != nullptr ? bar->height() : 28);
+        return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
+    }
+
+    void tool_separator(context& ui) {
+        toolbar* bar = ui.building().tools;
+        DEBUG_ENFORCE(bar != nullptr && "nkx::ui::tool_separator must be used inside nkx_ui_toolbar");
+        if (bar == nullptr) {
+            return;
+        }
+        (void)bar->next(8);
+        struct nk_rect r{};
+        if (nk_widget(&r, ui.native()) != NK_WIDGET_INVALID) {
+            ui.current_widget_painter().tool_separator(nkx::canvas(ui.ref()), r, ui.current_theme());
+        }
+    }
+
+    // =========================================================================================================
+    // Tabs
+    // =========================================================================================================
+
+    int tab_bar(context& ui, std::string_view name, std::initializer_list<std::string_view> labels) {
+        return tab_bar(ui, labels, ui.state<int>(name));
+    }
+
+    int tab_bar(context& ui, std::initializer_list<std::string_view> labels, int& current) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::tab_bar must be used inside a window");
+        const int n = static_cast<int>(labels.size());
+        if (ctx->current == nullptr || n == 0) {
+            return -1;
+        }
+        current = std::clamp(current, 0, n - 1);
+        const struct nk_user_font* font = ctx->style.font;
+        const struct nk_vec2 pad = ctx->style.button.padding;
+        const float h = font_height(ctx) + 2 * pad.y + 6;
+        const auto in = nkx::input(ui);
+
+        nk_layout_space_begin(ctx, NK_STATIC, h, n);
+        std::vector<tab_view> views;
+        float x = 0;
+        int i = 0;
+        for (const std::string_view label : labels) {
+            const float w = mnemonic_text_width(font, label) + 2 * pad.x + 12;
+            nk_layout_space_push(ctx, nk_rect(x, 0, w, h));
+            struct nk_rect r{};
+            (void)nk_widget(&r, ctx);
+            const bool over = in.hovering(r);
+            if (over && in.pressed(nkx::mouse_button::left)) {
+                current = i;
+            }
+            views.push_back({label, r, false, over});
+            x += w;
+            ++i;
+        }
+        for (std::size_t k = 0; k < views.size(); ++k) {
+            views[k].current = static_cast<int>(k) == current;
+        }
+        const struct nk_rect bar = nk_layout_space_bounds(ctx);
+        nk_layout_space_end(ctx);
+        ui.current_widget_painter().tab_bar(nkx::canvas(ui.ref()), bar, views, font, ui.current_theme());
+        return current;
+    }
+
+    tab_page::tab_page(context& ui, std::string_view name, const tab_page_options& options)
+        : m_ui(ui) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_tab_page must be used inside a window");
+        const float h = options.height > 0 ? options.height : remaining_height(ui);
+        nk_layout_row_dynamic(ctx, h, 1);
+        const std::string group(name);
+        m_open = nk_group_begin(ctx, group.c_str(), NK_WINDOW_BORDER | (options.scrollbar ? 0 : NK_WINDOW_NO_SCROLLBAR)) != 0;
+    }
+
+    tab_page::~tab_page() {
+        if (m_open) {
+            nk_group_end(m_ui.native());
+        }
+    }
+
+    // =========================================================================================================
+    // List view
+    // =========================================================================================================
+
+    bool list_state::selected(int row) const noexcept {
+        return std::ranges::binary_search(selection, row);
+    }
+
+    void list_state::select_only(int row) {
+        selection.assign(1, row);
+        anchor = row;
+    }
+
+    list::list(context& ui, std::string_view name, int row_count, const list_options& options)
+        : m_ui(ui),
+          m_state(&ui.state<list_state>(name)) {
+        start(name, row_count, options);
+    }
+
+    list::list(context& ui, list_state& state, std::string_view name, int row_count, const list_options& options)
+        : m_ui(ui),
+          m_state(&state) {
+        start(name, row_count, options);
+    }
+
+    void list::start(std::string_view name, int row_count, const list_options& options) {
+        nk_context* ctx = m_ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_list must be used inside a window");
+        if (ctx->current == nullptr) {
+            return;
+        }
+        m_state->activated = -1;
+        m_row_height = options.row_height > 0 ? options.row_height : font_height(ctx) + 4;
+        const float total_h = options.height > 0 ? options.height : remaining_height(m_ui);
+        const float outer_w = content_width(ctx);
+        const struct nk_style_window& ws = ctx->style.window;
+        const bool has_header = !options.columns.empty();
+        const float header_h = has_header ? font_height(ctx) + 8 : 0;
+        const float body_h = std::max(m_row_height, total_h - (has_header ? header_h + ws.spacing.y : 0));
+
+        // The columns' widths inside the list's group (its padding, border and, when the rows overflow, scrollbar)
+        const std::size_t n = std::max<std::size_t>(1, options.columns.size());
+        if (m_state->widths.size() != n) {
+            m_state->widths.assign(n, 0);
+            for (std::size_t i = 0; i < options.columns.size(); ++i) {
+                m_state->widths[i] = options.columns[i].width;
+            }
+        }
+        const float row_pitch = m_row_height + ws.spacing.y;
+        const bool scrolls = static_cast<float>(row_count) * row_pitch > body_h - 2 * ws.group_padding.y;
+        const float inner_w = outer_w - 2 * ws.group_padding.x - 2 * ws.group_border - (scrolls ? ws.scrollbar_size.x : 0);
+        float fixed = 0;
+        int fills = 0;
+        for (const float w : m_state->widths) {
+            if (w > 0) {
+                fixed += w;
+            } else {
+                ++fills;
+            }
+        }
+        const float spacings = ws.spacing.x * static_cast<float>(n - 1);
+        const float fill = fills > 0 ? std::max(20.0f, (inner_w - fixed - spacings) / static_cast<float>(fills)) : 0;
+        m_widths.clear();
+        for (const float w : m_state->widths) {
+            m_widths.push_back(w > 0 ? w : fill);
+        }
+
+        if (has_header) {
+            header(options, outer_w);
+        }
+        nk_layout_row_dynamic(ctx, body_h, 1);
+        const std::string id(name);
+        m_open = nk_list_view_begin(ctx, &m_view, id.c_str(), NK_WINDOW_BORDER, static_cast<int>(m_row_height),
+                                    row_count) != 0;
+        if (m_open) {
+            m_outer = m_ui.building().rows;
+            m_ui.building().rows = this;
+        }
+    }
+
+    void list::header(const list_options& options, float width) {
+        nk_context* ctx = m_ui.native();
+        const struct nk_style_window& ws = ctx->style.window;
+        const float h = font_height(ctx) + 8;
+        nk_layout_space_begin(ctx, NK_STATIC, h, 1);
+        nk_layout_space_push(ctx, nk_rect(0, 0, width, h));
+        struct nk_rect bar{};
+        (void)nk_widget(&bar, ctx);
+        nk_layout_space_end(ctx);
+
+        // Cells line up with the rows' columns (inside the group's border and padding)
+        const auto in = nkx::input(m_ui);
+        const struct nk_vec2 mouse = in.mouse_position();
+        std::vector<header_view> cells;
+        float x = bar.x + ws.group_border + ws.group_padding.x;
+        for (std::size_t i = 0; i < m_widths.size(); ++i) {
+            const float w = i + 1 == m_widths.size() ? std::max(0.0f, bar.x + bar.w - x) : m_widths[i] + ws.spacing.x;
+            const struct nk_rect cell = nk_rect(i == 0 ? bar.x : x, bar.y, i == 0 ? w + (x - bar.x) : w, bar.h);
+            cells.push_back({i < options.columns.size() ? options.columns[i].title : std::string_view{}, cell,
+                             m_state->sort_column == static_cast<int>(i), m_state->sort_ascending});
+            x += m_widths[i] + ws.spacing.x;
+        }
+
+        // A divider's grip: 3 pixels either side of a cell's right edge; dragged, it resizes the column
+        if (in.pressed(nkx::mouse_button::left)) {
+            for (std::size_t i = 0; i + 1 < cells.size(); ++i) {
+                const float edge = cells[i].bounds.x + cells[i].bounds.w;
+                if (std::abs(mouse.x - edge) <= 3 && mouse.y >= bar.y && mouse.y < bar.y + bar.h) {
+                    m_state->dragging_divider = static_cast<int>(i);
+                }
+            }
+            if (m_state->dragging_divider < 0) {
+                for (std::size_t i = 0; i < cells.size(); ++i) {
+                    if (inside(cells[i].bounds, mouse)) {
+                        // A click on a header sorts by it; again, the other way
+                        if (m_state->sort_column == static_cast<int>(i)) {
+                            m_state->sort_ascending = !m_state->sort_ascending;
+                        } else {
+                            m_state->sort_column = static_cast<int>(i);
+                            m_state->sort_ascending = true;
+                        }
+                    }
+                }
+            }
+        }
+        if (m_state->dragging_divider >= 0) {
+            if (in.down(nkx::mouse_button::left)) {
+                const std::size_t i = static_cast<std::size_t>(m_state->dragging_divider);
+                const float dx = in.mouse_delta().x;
+                if (m_state->widths[i] > 0) {
+                    m_state->widths[i] = std::max(20.0f, m_state->widths[i] + dx);
+                } else if (i + 1 < m_state->widths.size() && m_state->widths[i + 1] > 0) {
+                    m_state->widths[i + 1] = std::max(20.0f, m_state->widths[i + 1] - dx);
+                }
+            } else {
+                m_state->dragging_divider = -1;
+            }
+        }
+        m_ui.current_widget_painter().list_header(nkx::canvas(m_ui.ref()), bar, cells, ctx->style.font,
+                                                  m_ui.current_theme());
+    }
+
+    list::~list() {
+        if (m_open) {
+            m_ui.building().rows = m_outer;
+            nk_list_view_end(&m_view);
+        }
+    }
+
+    std::ranges::iota_view<int, int> visible_rows(const context& ui) {
+        const list* l = ui.building().rows;
+        DEBUG_ENFORCE(l != nullptr && "nkx::ui::visible_rows must be used inside nkx_ui_list");
+        if (l == nullptr) {
+            return std::views::iota(0, 0);
+        }
+        return std::views::iota(l->first_visible(), std::max(l->first_visible(), l->end_visible()));
+    }
+
+    list_row_result list_row(context& ui, int row, std::initializer_list<std::string_view> cells,
+                             const list_row_options& options) {
+        list* l = ui.building().rows;
+        DEBUG_ENFORCE(l != nullptr && "nkx::ui::list_row must be used inside nkx_ui_list");
+        if (l == nullptr) {
+            return {};
+        }
+        nk_context* ctx = ui.native();
+        const std::span<const float> widths = l->widths();
+        nk_layout_row_begin(ctx, NK_STATIC, l->row_height(), static_cast<int>(widths.size()));
+        std::vector<struct nk_rect> rects;
+        for (const float w : widths) {
+            nk_layout_row_push(ctx, w);
+            struct nk_rect r{};
+            (void)nk_widget(&r, ctx);
+            rects.push_back(r);
+        }
+        nk_layout_row_end(ctx);
+
+        list_row_result result;
+        const struct nk_rect first = rects.front();
+        const struct nk_rect last = rects.back();
+        result.bounds = nk_rect(first.x, first.y, last.x + last.w - first.x, first.h);
+        const auto in = nkx::input(ui);
+        result.hovered = in.hovering(result.bounds);
+
+        list_state& s = l->state();
+        if (result.hovered && in.pressed(nkx::mouse_button::left)) {
+            result.clicked = true;
+            const bool ctrl = nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
+            const bool shift = nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
+            if (shift && s.anchor >= 0) {
+                s.selection.clear();
+                for (int r = std::min(s.anchor, row); r <= std::max(s.anchor, row); ++r) {
+                    s.selection.push_back(r);
+                }
+            } else if (ctrl) {
+                const auto it = std::ranges::lower_bound(s.selection, row);
+                if (it != s.selection.end() && *it == row) {
+                    s.selection.erase(it);
+                } else {
+                    s.selection.insert(it, row);
+                }
+                s.anchor = row;
+            } else {
+                s.select_only(row);
+            }
+        }
+        if (result.hovered && in.pressed(nkx::mouse_button::double_click)) {
+            result.activated = true;
+            s.activated = row;
+        }
+        result.selected = s.selected(row);
+
+        std::vector<std::string_view> texts(cells.begin(), cells.end());
+        texts.resize(rects.size());
+        ui.current_widget_painter().list_row(nkx::canvas(ui.ref()), result.bounds, rects, texts, options.icon,
+                                             result.selected, result.hovered, ctx->style.font, ui.current_theme());
+        return result;
+    }
+
+    list_state& list_state_of(context& ui, std::string_view name) {
+        return ui.state<list_state>(name);
+    }
+
+    // =========================================================================================================
+    // The default painter: flat, from the toolkit theme
+    // =========================================================================================================
+
+    widget_painter::~widget_painter() = default;
+
+    void widget_painter::tab_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const tab_view> tabs,
+                                 const struct nk_user_font* font, const resolved_theme& t) const {
+        const float fh = font != nullptr ? font->height : 0;
+        const float base = bar.y + bar.h - 1;
+        for (const tab_view& tab : tabs) {
+            const struct nk_rect r = tab.current ? tab.bounds : nk_rect(tab.bounds.x, tab.bounds.y + 2, tab.bounds.w,
+                                                                        tab.bounds.h - 2);
+            c.fill_rect(r, tab.current ? t.tab_active : t.tab_inactive);
+            c.line(nk_vec2(r.x, r.y + r.h), nk_vec2(r.x, r.y), t.divider);
+            c.line(nk_vec2(r.x, r.y), nk_vec2(r.x + r.w - 1, r.y), t.divider);
+            c.line(nk_vec2(r.x + r.w - 1, r.y), nk_vec2(r.x + r.w - 1, r.y + r.h), t.divider);
+            draw_mnemonic_text(c, font, tab.label,
+                               nk_vec2(r.x + std::floor((r.w - mnemonic_text_width(font, tab.label)) / 2),
+                                       r.y + std::floor((r.h - fh) / 2)),
+                               t.tab_text);
+        }
+        // The line the page hangs from, open under the current tab
+        float x = bar.x;
+        for (const tab_view& tab : tabs) {
+            if (tab.current) {
+                c.line(nk_vec2(x, base), nk_vec2(tab.bounds.x, base), t.divider);
+                x = tab.bounds.x + tab.bounds.w;
+            }
+        }
+        c.line(nk_vec2(x, base), nk_vec2(bar.x + bar.w, base), t.divider);
+    }
+
+    void widget_painter::splitter_gap(const nkx::canvas& c, struct nk_rect gap, split direction, bool active,
+                                      const resolved_theme& t) const {
+        if (active) {
+            c.fill_rect(gap, t.divider);
+            return;
+        }
+        // A short grip in the middle
+        if (direction == split::horizontal) {
+            const float x = gap.x + std::floor(gap.w / 2);
+            const float y = gap.y + gap.h / 2;
+            c.line(nk_vec2(x, y - 12), nk_vec2(x, y + 12), t.divider, 2);
+        } else {
+            const float y = gap.y + std::floor(gap.h / 2);
+            const float x = gap.x + gap.w / 2;
+            c.line(nk_vec2(x - 12, y), nk_vec2(x + 12, y), t.divider, 2);
+        }
+    }
+
+    void widget_painter::tool_separator(const nkx::canvas& c, struct nk_rect r, const resolved_theme& t) const {
+        const float x = r.x + std::floor(r.w / 2);
+        c.line(nk_vec2(x, r.y + 4), nk_vec2(x, r.y + r.h - 4), t.divider);
+    }
+
+    void widget_painter::list_header(const nkx::canvas& c, struct nk_rect bar, std::span<const header_view> cells,
+                                     const struct nk_user_font* font, const resolved_theme& t) const {
+        const float fh = font != nullptr ? font->height : 0;
+        c.fill_rect(bar, t.header_background);
+        for (const header_view& cell : cells) {
+            const struct nk_rect r = cell.bounds;
+            c.text({.font = font}, nk_rect(r.x + 6, r.y + std::floor((r.h - fh) / 2), std::max(0.0f, r.w - 18), fh),
+                   t.header_text, cell.title);
+            if (cell.sorted) {
+                const float s = std::max(4.0f, std::floor(fh * 0.3f));
+                const float ax = r.x + r.w - 10;
+                const float ay = r.y + r.h / 2;
+                if (cell.ascending) {
+                    c.fill_triangle(nk_vec2(ax - s, ay + s / 2), nk_vec2(ax + s, ay + s / 2), nk_vec2(ax, ay - s / 2),
+                                    t.header_text);
+                } else {
+                    c.fill_triangle(nk_vec2(ax - s, ay - s / 2), nk_vec2(ax + s, ay - s / 2), nk_vec2(ax, ay + s / 2),
+                                    t.header_text);
+                }
+            }
+            c.line(nk_vec2(r.x + r.w - 1, r.y + 3), nk_vec2(r.x + r.w - 1, r.y + r.h - 3), t.divider);
+        }
+    }
+
+    void widget_painter::list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
+                                  std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
+                                  bool, const struct nk_user_font* font, const resolved_theme& t) const {
+        const float fh = font != nullptr ? font->height : 0;
+        if (selected) {
+            c.fill_rect(row, t.selection);
+        }
+        for (std::size_t i = 0; i < cells.size() && i < texts.size(); ++i) {
+            struct nk_rect r = cells[i];
+            if (i == 0 && icon != nullptr) {
+                const float s = std::max(0.0f, r.h - 2);
+                c.image(nk_rect(r.x + 2, r.y + 1, s, s), *icon);
+                r.x += s + 4;
+                r.w = std::max(0.0f, r.w - s - 4);
+            }
+            if (!texts[i].empty()) {
+                c.text({.font = font}, nk_rect(r.x + 2, r.y + std::floor((r.h - fh) / 2), std::max(0.0f, r.w - 4), fh),
+                       selected ? t.selection_text : t.list_text, texts[i]);
+            }
+        }
+    }
+
+    void widget_painter::status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
+                                    const struct nk_user_font* font, const resolved_theme& t) const {
+        const float fh = font != nullptr ? font->height : 0;
+        c.line(nk_vec2(bar.x, bar.y), nk_vec2(bar.x + bar.w, bar.y), t.divider);
+        for (std::size_t i = 0; i < sections.size(); ++i) {
+            const struct nk_rect r = sections[i].bounds;
+            c.text({.font = font}, nk_rect(r.x + 4, r.y + std::floor((r.h - fh) / 2) + 1, std::max(0.0f, r.w - 8), fh),
+                   t.list_text, sections[i].text);
+            if (i + 1 < sections.size()) {
+                c.line(nk_vec2(r.x + r.w + 1, r.y + 3), nk_vec2(r.x + r.w + 1, r.y + r.h - 2), t.divider);
+            }
+        }
+    }
+
+    const widget_painter& default_widget_painter() {
+        static const widget_painter painter;
+        return painter;
+    }
+
+    void set_widget_painter(context& ui, const widget_painter* painter) {
+        ui.set_widget_painter(painter);
+    }
+}

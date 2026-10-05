@@ -26,7 +26,20 @@
 namespace nkx::ui {
     class menu_painter;
     class message_box_painter;
+    class widget_painter;
     class popup_layer;
+    class splitter;
+    class statusbar;
+    class toolbar;
+    class list;
+
+    /// The containers being built, innermost (internal: their parts find them here)
+    struct building_scopes {
+        splitter* split{nullptr};
+        statusbar* status{nullptr};
+        toolbar* tools{nullptr};
+        list* rows{nullptr};
+    };
 
     /// How long a widget's state is kept (docs/design/toolkit.md §4.3)
     enum class lifetime : std::uint8_t {
@@ -138,6 +151,14 @@ namespace nkx::ui {
             void set_message_box_painter(const message_box_painter* painter) noexcept { m_message_box_painter = painter; }
             [[nodiscard]] const message_box_painter& current_message_box_painter() const noexcept;
 
+            /// The containers' and lists' painter (null: the default)
+            void set_widget_painter(const widget_painter* painter) noexcept { m_widget_painter = painter; }
+            [[nodiscard]] const widget_painter& current_widget_painter() const noexcept;
+
+            /// The containers being built (internal)
+            [[nodiscard]] building_scopes& building() noexcept { return m_building; }
+            [[nodiscard]] const building_scopes& building() const noexcept { return m_building; }
+
             // ---------------------------------------------------------------------------------------------- keys
 
             /**
@@ -215,6 +236,8 @@ namespace nkx::ui {
             struct nk_rect m_viewport{0, 0, 1.0e6f, 1.0e6f};
             const menu_painter* m_menu_painter{nullptr};
             const message_box_painter* m_message_box_painter{nullptr};
+            const widget_painter* m_widget_painter{nullptr};
+            building_scopes m_building;
             std::unique_ptr<popup_layer> m_layer;
     };
 
