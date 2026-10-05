@@ -28,6 +28,8 @@ namespace win311::wm {
 
             [[nodiscard]] int position() const noexcept { return m_position; }
             void set_position(int p) noexcept;
+            /// Scrolls `n` lines (negative: back), as the arrows do
+            void scroll_lines(int n) noexcept { set_position(m_position + n * m_line); }
             [[nodiscard]] bool enabled() const noexcept { return m_maximum > m_minimum; }
 
             /// The bar's thickness: the arrow bitmaps' size

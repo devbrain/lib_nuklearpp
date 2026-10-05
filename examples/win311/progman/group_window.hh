@@ -51,6 +51,10 @@ namespace win311::progman {
             /// Feeds the mouse to the scroll bars; returns true while one of them holds it
             bool scroll(struct nk_vec2 mouse, bool pressed, bool down);
 
+            /// Scrolls for the mouse wheel: `notches` up (positive) or down; the vertical bar, else the horizontal one
+            /// (`horizontal` asks for the horizontal bar). Returns true if the view moved.
+            bool wheel(float notches, bool horizontal);
+
             /// Paints the client area: background, items (the selected title highlighted when `active`), scroll bars
             void paint_client(const nkx::canvas& c, const look::theme& t, bool active) const;
 

@@ -55,6 +55,7 @@ namespace win311::progman {
             [[nodiscard]] int top_child_at(struct nk_vec2 p) const;
             void activate(int index);
             void handle_mouse(nkx::context_ref ctx);
+            void wheel(struct nk_vec2 mouse, struct nk_vec2 delta, bool shift);
             void press(nkx::context_ref ctx, struct nk_vec2 mouse, bool double_click);
             void finish_drag(struct nk_vec2 mouse);
             void place_icon(group_window& g);

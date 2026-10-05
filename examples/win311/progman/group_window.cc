@@ -109,6 +109,22 @@ namespace win311::progman {
         return m_vertical.captured() || m_horizontal.captured();
     }
 
+    bool group_window::wheel(float notches, bool horizontal) {
+        constexpr int lines_per_notch = 3; // Windows' default since wheels came (Windows 3.1 had none)
+        const int lines = -static_cast<int>(notches * lines_per_notch);
+        if (lines == 0) {
+            return false;
+        }
+        const bool use_v = !horizontal && m_vertical.enabled() && !m_vbar.empty();
+        wm::scrollbar& bar = use_v ? m_vertical : m_horizontal;
+        if (!bar.enabled() || (use_v ? m_vbar : m_hbar).empty()) {
+            return false;
+        }
+        const int before = bar.position();
+        bar.scroll_lines(lines);
+        return bar.position() != before;
+    }
+
     int group_window::item_at(const look::theme& t, struct nk_vec2 p) const {
         if (!m_view.contains(p)) {
             return -1;

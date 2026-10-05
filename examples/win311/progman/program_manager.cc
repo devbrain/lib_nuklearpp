@@ -302,10 +302,34 @@ namespace win311::progman {
             }
             return;
         }
+        if (const struct nk_vec2 w = in.wheel(); w.x != 0 || w.y != 0) {
+            wheel(mouse, w, in.key_down(nkx::key::shift));
+        }
         if (in.pressed(nkx::mouse_button::double_click)) {
             press(ctx, mouse, true);
         } else if (in.pressed(nkx::mouse_button::left)) {
             press(ctx, mouse, false);
+        }
+    }
+
+    void program_manager::wheel(struct nk_vec2 mouse, struct nk_vec2 delta, bool shift) {
+        // The group window under the mouse (not an icon); its frame counts too
+        if (m_place.state == wm::show::minimized || !client().contains(mouse)) {
+            return;
+        }
+        const int index = top_child_at(mouse);
+        if (index < 0) {
+            return;
+        }
+        group_window& g = m_groups[static_cast<std::size_t>(index)];
+        if (g.place().state == wm::show::minimized) {
+            return;
+        }
+        if (delta.y != 0) {
+            g.wheel(delta.y, shift);
+        }
+        if (delta.x != 0) {
+            g.wheel(-delta.x, true); // right is positive: scroll toward the end
         }
     }
 
