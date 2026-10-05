@@ -42,7 +42,8 @@ namespace win311::ui {
           m_caption(m_template.caption),
           m_in_pixels(in_pixels) {
         for (const res::dialog_control& c : m_template.controls) {
-            m_controls.push_back({c.text, false, false, nullptr});
+            m_controls.push_back({.text = c.text, .checked = false, .hidden = false, .icon = nullptr, .items = {},
+                                  .selected = 0});
         }
     }
 
@@ -72,6 +73,26 @@ namespace win311::ui {
             }
         }
         static bool none = false;
+        return none;
+    }
+
+    void dialog_box::set_items(std::uint16_t id, std::vector<std::string> items) {
+        for (std::size_t i = 0; i < m_template.controls.size(); ++i) {
+            if (m_template.controls[i].id == id) {
+                m_controls[i].items = std::move(items);
+                return;
+            }
+        }
+    }
+
+    int& dialog_box::selected(std::uint16_t id) {
+        for (std::size_t i = 0; i < m_template.controls.size(); ++i) {
+            if (m_template.controls[i].id == id) {
+                return m_controls[i].selected;
+            }
+        }
+        static int none = -1;
+        none = -1;
         return none;
     }
 
@@ -262,6 +283,17 @@ namespace win311::ui {
                         case res::control_kind::edit:
                             (void)nkx::ui::edit(ui, m_name + ".edit." + std::to_string(ctl.id), text);
                             break;
+                        case res::control_kind::combo_box: {
+                            // The template's height counts the drop-down list: the rows below the box
+                            const nkx::ui::control_painter& painter = ui.current_control_painter();
+                            const float row = painter.drop_row_height(&font.native());
+                            const int rows = static_cast<int>((static_cast<float>(r.h) -
+                                                               painter.combo_height(&font.native())) / row);
+                            (void)nkx::ui::combo_box(ui, m_name + ".combo." + std::to_string(ctl.id), state.items,
+                                                     state.selected, {.visible_rows = std::max(1, rows),
+                                                                      .tab_stop = (ctl.style & ws_tabstop) != 0});
+                            break;
+                        }
                         case res::control_kind::custom:
                             if (ctl.class_name == "pmhotkey") {
                                 hotkey(ui, t, ctl.id, text);

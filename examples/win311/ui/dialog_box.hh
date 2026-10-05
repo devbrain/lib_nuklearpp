@@ -49,6 +49,9 @@ namespace win311::ui {
             /// Sets the text of every control with `id` (templates repeat IDs: statics are often all 99 or -1)
             void set_text(std::uint16_t id, const std::string& text);
             [[nodiscard]] bool& checked(std::uint16_t id);
+            /// A combo box's items, and its chosen one (-1: none)
+            void set_items(std::uint16_t id, std::vector<std::string> items);
+            [[nodiscard]] int& selected(std::uint16_t id);
             /// The radio button on (its ID; one group of radio buttons), or -1
             void set_radio(int id) noexcept { m_radio = id; }
             [[nodiscard]] int radio() const noexcept { return m_radio; }
@@ -85,6 +88,8 @@ namespace win311::ui {
                 bool checked{false};
                 bool hidden{false};
                 const nkx::sdlpp::texture* icon{nullptr};
+                std::vector<std::string> items; ///< a combo box's
+                int selected{0};
             };
             std::vector<control_state> m_controls;
             int m_radio{-1};            ///< the checked radio button's ID in its group (one group so far)

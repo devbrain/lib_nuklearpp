@@ -148,6 +148,7 @@ namespace win311::progman {
         load(pm->m_item_props, 7, "progman.item");
         load(pm->m_group_props, 5, "progman.group");
         load(pm->m_run, 9, "progman.run");
+        load(pm->m_move, 8, "progman.move");
         pm->m_auto_arrange = ini_flag(inst.progman_ini(), "AutoArrange", false);
         pm->m_minimize_on_use = ini_flag(inst.progman_ini(), "MinOnRun", false);
         pm->m_save_settings = ini_flag(inst.progman_ini(), "SaveSettings", true);
@@ -393,7 +394,7 @@ namespace win311::progman {
     // ---------------------------------------------------------------------------------- New, Properties, Run
 
     bool program_manager::any_dialog_open() const {
-        for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run}) {
+        for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run, &m_move}) {
             if (*d && (*d)->is_open()) {
                 return true;
             }
@@ -487,7 +488,84 @@ namespace win311::progman {
         d.open(*m_theme, owner_origin());
     }
 
+    std::vector<std::string> program_manager::sorted_group_names() const {
+        std::vector<std::string> names;
+        for (const group_window& g : m_groups) {
+            names.push_back(g.name());
+        }
+        std::ranges::sort(names); // the combo box is CBS_SORT
+        return names;
+    }
+
+    void program_manager::move_or_copy(bool copy) {
+        if (!m_move || m_groups.empty()) {
+            return;
+        }
+        const group_window& g = m_groups.back();
+        if (g.place().state == wm::show::minimized || g.selected() < 0) {
+            return;
+        }
+        m_move_target = {.copy = copy, .group = g.number(), .item = g.selected()};
+        ui::dialog_box& d = *m_move;
+        d.set_caption(copy ? "Copy Program Item" : "Move Program Item");
+        d.set_text(115, copy ? "Copy Program Item:" : "Move Program Item:");
+        d.set_text(117, g.items()[static_cast<std::size_t>(g.selected())].title);
+        d.set_text(116, g.name());
+        const std::vector<std::string> names = sorted_group_names();
+        d.selected(118) = static_cast<int>(std::ranges::find(names, g.name()) - names.begin());
+        d.set_items(118, names);
+        d.open(*m_theme, owner_origin());
+    }
+
+    void program_manager::apply_move() {
+        ui::dialog_box& d = *m_move;
+        d.close();
+        const std::vector<std::string> names = sorted_group_names();
+        const int chosen = d.selected(118);
+        const int from = group_by_number(m_move_target.group);
+        if (from < 0 || chosen < 0 || chosen >= static_cast<int>(names.size())) {
+            return;
+        }
+        int to = -1;
+        for (std::size_t i = 0; i < m_groups.size(); ++i) {
+            if (m_groups[i].name() == names[static_cast<std::size_t>(chosen)]) {
+                to = static_cast<int>(i);
+            }
+        }
+        group_window& source = m_groups[static_cast<std::size_t>(from)];
+        if (to < 0 || m_move_target.item >= static_cast<int>(source.items().size()) || (to == from && !m_move_target.copy)) {
+            return;
+        }
+        group_window& target = m_groups[static_cast<std::size_t>(to)];
+        group_window::item& it = source.items()[static_cast<std::size_t>(m_move_target.item)];
+        if (m_move_target.copy) {
+            group_window::item twin{.title = it.title, .command = it.command, .icon = {}, .position = {},
+                                    .working_directory = it.working_directory, .shortcut = it.shortcut,
+                                    .run_minimized = it.run_minimized, .icon_path = it.icon_path,
+                                    .icon_index = it.icon_index};
+            twin.icon = icon_for(it.command, twin.icon_path, twin.icon_index);
+            target.add_item(*m_theme, std::move(twin));
+        } else {
+            // The item itself goes: its texture moves with it (the frame drawn so far keeps the same SDL texture)
+            group_window::item moved = std::move(it);
+            source.remove_item(m_move_target.item);
+            target.add_item(*m_theme, std::move(moved));
+        }
+    }
+
     void program_manager::program_dialogs(nkx::ui::context& ui) {
+        if (m_move) {
+            if (const auto pressed = m_move->run(ui, *m_theme)) {
+                if (*pressed == ui::id_ok) {
+                    apply_move();
+                } else if (*pressed == ui::id_cancel) {
+                    m_move->close();
+                } else if (*pressed == help_button) {
+                    show_message("Program Manager", "Help isn't in this playground yet.", ui::icon_asterisk,
+                                 ui::mb_buttons::ok);
+                }
+            }
+        }
         const auto not_yet = [&](const char* what) {
             show_message("Program Manager", std::string(what) + " isn't in this playground yet.",
                          ui::icon_asterisk, ui::mb_buttons::ok);
@@ -644,6 +722,10 @@ namespace win311::progman {
         if (!any_dialog_open()) {
             if (nkx::ui::shortcut(ui, "Del")) {
                 confirm_delete();
+            } else if (nkx::ui::shortcut(ui, "F7")) {
+                move_or_copy(false);
+            } else if (nkx::ui::shortcut(ui, "F8")) {
+                move_or_copy(true);
             } else if (nkx::ui::shortcut(ui, "Alt+Enter")) {
                 properties();
             } else if (nkx::ui::take_key(ui, nkx::ui::key::enter)) {
@@ -915,6 +997,8 @@ namespace win311::progman {
                 return;
             case pm::del: confirm_delete(); return;
             case pm::new_object: new_object(); return;
+            case pm::move: move_or_copy(false); return;
+            case pm::copy: move_or_copy(true); return;
             case pm::open: open_selected(); return;
             case pm::properties: properties(); return;
             case pm::run:

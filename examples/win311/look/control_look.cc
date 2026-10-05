@@ -135,4 +135,69 @@ namespace win311::look {
                     static_cast<int>(v.bounds.h)},
                 m_theme->color(sys_color::window_frame));
     }
+
+    float control_look::combo_height(const struct nk_user_font* font) const {
+        return (font != nullptr ? font->height : 13.0f) + 7; // VGA: 20 in Helv 8
+    }
+
+    float control_look::drop_row_height(const struct nk_user_font* font) const {
+        return font != nullptr ? font->height : 13.0f;
+    }
+
+    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&) const {
+        // Measured at VGA (COMMDLG's List Files of Type): a black outline; the button behind a black line, 15 pixels
+        // inside: white on its top and left, a staggered 2-pixel shadow on its right and bottom, OBM_COMBO centered
+        const theme& t = *m_theme;
+        const irect r = pixels(v.bounds);
+        const struct nk_color black = t.color(sys_color::window_frame);
+        const struct nk_color white = t.color(sys_color::btn_highlight);
+        const struct nk_color shadow = t.color(sys_color::btn_shadow);
+        outline(c, r, black);
+        const int sep = r.right() - 17;
+        fill(c, {r.x + 1, r.y + 1, sep - r.x - 1, r.h - 2}, t.color(sys_color::window));
+        fill(c, {sep, r.y + 1, 1, r.h - 2}, black);
+        const irect b{sep + 1, r.y + 1, r.right() - 1 - (sep + 1), r.h - 2};
+        fill(c, b, t.color(sys_color::btn_face));
+        fill(c, {b.x, b.y, b.w - 1, 1}, white);
+        fill(c, {b.x, b.y, 1, b.h - 1}, white);
+        fill(c, {b.right() - 1, b.y, 1, b.h}, shadow);
+        fill(c, {b.right() - 2, b.y + 1, 1, b.h - 1}, shadow);
+        fill(c, {b.x, b.bottom() - 1, b.w, 1}, shadow);
+        fill(c, {b.x + 1, b.bottom() - 2, b.w - 1, 1}, shadow);
+        bitmap(c, t, obm::combo_arrow, b.x + 4, b.y + (b.h - 9) / 2);
+        // The chosen item; focused, highlighted (not measured)
+        const nkx::sdlpp::font& font = font_of(v);
+        const int fh = static_cast<int>(font.height());
+        const irect field{r.x + 1, r.y + 1, sep - r.x - 1, r.h - 2};
+        if (v.focused) {
+            fill(c, field.inset(1), t.color(sys_color::highlight));
+        }
+        const auto clip = c.clip(field.nk());
+        text(c, font, std::string(v.text), r.x + 3, r.y + (r.h - fh) / 2,
+             t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
+    }
+
+    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&) const {
+        // A black outline round white rows; the highlighted one in the highlight colors (not measured)
+        const theme& t = *m_theme;
+        const irect r = pixels(v.bounds);
+        fill(c, r, t.color(sys_color::window));
+        outline(c, r, t.color(sys_color::window_frame));
+        const nkx::sdlpp::font& font = v.font == &m_theme->system_font().native() ? m_theme->system_font()
+                                                                                  : m_theme->dialog_font();
+        const int rh = static_cast<int>(v.row_height);
+        for (int row = 0; row < v.rows; ++row) {
+            const int i = v.first + row;
+            if (i >= static_cast<int>(v.items.size())) {
+                break;
+            }
+            const irect line{r.x + 1, r.y + 1 + row * rh, r.w - 2, rh};
+            const bool lit = i == v.highlighted;
+            if (lit) {
+                fill(c, line, t.color(sys_color::highlight));
+            }
+            text(c, font, v.items[static_cast<std::size_t>(i)], line.x + 2, line.y,
+                 t.color(lit ? sys_color::highlight_text : sys_color::window_text));
+        }
+    }
 }

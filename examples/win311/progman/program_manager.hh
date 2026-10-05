@@ -115,6 +115,10 @@ namespace win311::progman {
             void program_dialogs(nkx::ui::context& ui);
             void apply_item();
             void apply_group();
+            /// File > Move (F7), Copy (F8): the selected item to the group chosen
+            void move_or_copy(bool copy);
+            void apply_move();
+            [[nodiscard]] std::vector<std::string> sorted_group_names() const;
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
             /// "Program Manager", with a maximized group's name
@@ -178,6 +182,13 @@ namespace win311::progman {
                 int item{-1};
             };
             props_target m_props;
+            std::optional<ui::dialog_box> m_move;         ///< Move (or Copy) Program Item
+            struct move_target {
+                bool copy{false};
+                int group{0};  ///< the group's number
+                int item{-1};
+            };
+            move_target m_move_target;
             std::vector<nkx::sdlpp::texture> m_retired; ///< replaced icons, freed at the next update
             nkx::ui::context* m_ui{nullptr}; ///< the toolkit's context (update() gives it)
             bool m_auto_arrange{false};

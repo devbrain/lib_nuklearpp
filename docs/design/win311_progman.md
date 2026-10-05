@@ -345,6 +345,19 @@ would. What the comparison settled:
 - **Run** (#9) starts what the playground has. Anything else gets PROGMAN's string 63 ("Cannot find file ...").
 - **Enter** opens the selected item, or restores a minimized group.
 - **Still to come:** Browse... and Change Icon... say they aren't here yet.
+- **Move** (F7) and **Copy** (F8), dialog #8, take the selected item to the group chosen in a drop-down list.
+  The template sorts it (CBS_SORT), so the groups are in alphabetical order. A moved item takes its texture with
+  it; a copy gets a new one.
+
+**Combo boxes** are the toolkit's, drawn by `look::control_look` as measured on COMMDLG's List Files of Type
+(ToastyTech's `win31comdlg.png`):
+- **The box:** the font's height plus 7 pixels (20 in Helv 8), a black outline.
+- **The button:** behind a black line 17 pixels from the right edge. It is 15 pixels wide inside, white on its
+  top and left, with a staggered 2-pixel shadow on its right and bottom, and OBM_COMBO (7 × 9) 4 pixels in,
+  centered vertically.
+- **The list's rows** are the font's height. A template's combo box height counts its list, so the rows are what
+  fits below the box.
+- **Not measured:** how the focused box is highlighted, and how the open list looks.
 - Launching an item says it isn't available, unless the playground has the program (Calculator, §13).
 - File > Delete and Del confirm with PROGMAN's strings 40 to 42.
 
