@@ -64,6 +64,7 @@ class win311_app : public examples::app {
                 return;
             }
             m_progman = std::move(*pm);
+            nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
             auto cursors = win311::look::cursors::load(*m_installation, 2);
             if (cursors) {
                 m_cursors = std::move(*cursors);
@@ -81,7 +82,7 @@ class win311_app : public examples::app {
                 }
                 return;
             }
-            m_progman->update(ctx);
+            m_progman->update(toolkit());
             if (m_cursors) {
                 m_cursors->show(m_progman->cursor_at(nkx::input(ctx).mouse_position()));
             }
@@ -97,17 +98,12 @@ class win311_app : public examples::app {
                     m_progman->paint(ctx);
                 }
             }
-            // An open menu is a window of its own above the others: it may reach past Program Manager's
-            if (const win311::look::irect r = m_progman->popup_rect(); !r.empty()) {
-                nkx::set_window_bounds(ctx, "##menu", r.nk());
-                nkx_window(ctx, "##menu", r.nk(), window_flags::no_scrollbar) {
-                    m_progman->paint_popup(ctx);
-                }
-                nkx::focus_window(ctx, "##menu");
-            }
+            // The menus: the toolkit draws them above every window, with Windows 3.1's painter
+            m_progman->declare_menus(toolkit());
         }
 
         void teardown() noexcept override {
+            nkx::ui::set_menu_painter(toolkit(), nullptr);
             m_cursors.reset();
             m_progman.reset();
             if (m_theme) {

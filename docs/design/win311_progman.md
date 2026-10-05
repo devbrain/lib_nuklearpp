@@ -4,7 +4,7 @@ A faithful recreation of Windows 3.11's Program Manager, written with nkx only, 
 Windows 3.11 engine (`engines.md`): its painting is worked out here, then moved into the engine. Whatever nkx
 lacks gets a short design note and goes into nkx (with tests) before the playground uses it.
 
-Status: approved; phases 0 and 1 done; phase 2 (§11) working in the playground, where it lives still to be decided.
+Status: approved; phases 0, 1 and 2 done. Menus are the toolkit's (toolkit.md), with this playground's painter.
 
 ## 1. Scope
 
@@ -237,20 +237,29 @@ This is the code the engine takes.
 
 B would end up as A wrapped in nkx::menu's name.
 
-### Implemented (in the playground, pending the decision above)
+### Implemented
 
-`wm/menu` (layout, painting, tracking) and Program Manager's menus: the menu bar, Program Manager's and the
-groups' system menus (a maximized group's in the menu bar), icons' system menus on a click, the Window menu's
-group list.
+**Decided:** menus are the toolkit's (`toolkit.md`). The tracker and the popup layout moved there; this
+playground keeps the look. The painter is `look::menu_look` (VGA metrics, the popup painting above).
 
-The open popup is a Nuklear window of its own, focused every frame. An open system menu inverts its box: the
-display driver's bitmap with its 16-color palette indexes inverted (theme::inverted).
+Program Manager declares its menus each frame with `nkx_ui_menu_at` (`program_manager::declare_menus`):
+- one group ("progman") for its system menu box, a maximized group's box and the menu bar titles;
+- the active group's box;
+- icons' menus, opened by a click (`open_menu`), not a press, which drags (`opens_on_press = false`).
+
+Commands chosen are collected and carried out after the declarations. An inactive group's box activates the group
+and opens its menu. A double click on Program Manager's box is Close; on an icon, Restore. The toolkit keeps the
+mouse from Program Manager while a menu is open, so its own mouse handling needs no menu case.
+
+An open system menu inverts its box: the display driver's bitmap with its 16-color palette indexes inverted
+(theme::inverted).
 
 **Checked against the VGA screenshot.** The minimized Program Manager's system menu matches it pixel for pixel
 (the shapes of the highlight row's text too; that scheme's HilightText is white, ours black). The only other
 differences are where the screenshot's mouse pointer is.
 
-Unit tests cover the layout (its numbers) and the tracking.
+Unit tests cover the layout (its numbers, through `nkx::ui::lay_out_popup` with the VGA metrics); the toolkit's
+tests cover the tracking. After the move to the toolkit the comparison with the VGA screenshot is unchanged.
 
 **Also fixed on the way.**
 - nkx::input_view::pressed / released see a press and release within one frame (a touchpad tap), which

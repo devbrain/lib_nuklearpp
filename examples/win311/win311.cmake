@@ -36,19 +36,19 @@ add_library(win311_ui STATIC
     win311/look/paint.cc
     win311/look/cursors.hh
     win311/look/cursors.cc
+    win311/look/menu_look.hh
+    win311/look/menu_look.cc
     win311/wm/frame.hh
     win311/wm/frame.cc
     win311/wm/window.hh
     win311/wm/scrollbar.hh
     win311/wm/scrollbar.cc
-    win311/wm/menu.hh
-    win311/wm/menu.cc
     win311/progman/group_window.hh
     win311/progman/group_window.cc
     win311/progman/program_manager.hh
     win311/progman/program_manager.cc
 )
-target_link_libraries(win311_ui PUBLIC win311_res nuklearpp_sdlpp)
+target_link_libraries(win311_ui PUBLIC win311_res nuklearpp_sdlpp nuklearpp_ui)
 neutrino_target_warnings(win311_ui)
 
 # The program: Program Manager on the desktop

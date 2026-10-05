@@ -7,12 +7,13 @@
  */
 
 #include "look/cursors.hh"
+#include "look/menu_look.hh"
 #include "progman/group_window.hh"
-#include "wm/menu.hh"
 #include "res/installation.hh"
 #include "res/ne_module.hh"
 
 #include <nuklearpp/nuklearpp.hh>
+#include <nuklearpp/ui/context.hh>
 
 #include <memory>
 #include <string>
@@ -24,8 +25,15 @@ namespace win311::progman {
             [[nodiscard]] static nkx::expected<std::unique_ptr<program_manager>, std::string>
             create(const res::installation& inst, const look::theme& t, ::sdlpp::renderer& renderer);
 
-            /// Reads the mouse and acts on it (call once a frame, before painting)
-            void update(nkx::context_ref ctx);
+            /// Reads the mouse and acts on it (once a frame, in the toolkit's frame, before painting)
+            void update(nkx::ui::context& ui);
+
+            /// Declares the menus (the toolkit draws and tracks them) and carries out the chosen commands: after
+            /// the windows, at the frame's top level
+            void declare_menus(nkx::ui::context& ui);
+
+            /// Windows 3.1's look for the toolkit's menus
+            [[nodiscard]] const look::menu_look& menu_painter() const noexcept { return *m_menu_look; }
 
             /// The Nuklear window Program Manager draws in (its outer rectangle), or empty when it is minimized
             [[nodiscard]] irect window_rect() const;
@@ -35,12 +43,6 @@ namespace win311::progman {
 
             /// Paints what Program Manager puts on the desktop: its icon when minimized
             void paint_desktop(nkx::context_ref ctx) const;
-
-            /// The open menu's popup on the screen (its Nuklear window, above every other), or empty
-            [[nodiscard]] irect popup_rect() const;
-
-            /// Paints the open menu's popup (inside nkx_window at popup_rect())
-            void paint_popup(nkx::context_ref ctx) const;
 
             /// The cursor for the mouse at `mouse`: a sizing arrow over a sizing border or while sizing, else the arrow
             [[nodiscard]] look::cursor_shape cursor_at(struct nk_vec2 mouse) const;
@@ -55,15 +57,9 @@ namespace win311::progman {
             void command(std::uint16_t id, int owner);
 
         private:
-            /// Which titles an open menu switches between while the mouse is held: Program Manager's (its system
-            /// menu box, a maximized group's box, the menu bar), a group window's system menu box, or an icon
-            enum class menu_session : std::uint8_t { window, child, icon };
-
-            /// The titles of `session` for `owner`, their items enabled and checked for the current state
-            [[nodiscard]] std::vector<wm::menu_title> menu_titles(menu_session session, int owner) const;
-            /// Opens the menu of `session`'s title owned by `owner` (`bar_index`: a menu bar title, -1: a system
-            /// menu); `held`: the button is down (a press), else it stays open (a click on an icon)
-            void open_menu(menu_session session, int owner, int bar_index, bool held, struct nk_vec2 mouse);
+            /// The toolkit's titles of system menu boxes and icons (`owner`: -1 Program Manager, else a group's index)
+            [[nodiscard]] std::string box_title(int owner) const;
+            [[nodiscard]] std::string icon_title(int owner) const;
             /// The menu bar titles' rectangles
             [[nodiscard]] std::vector<irect> bar_titles() const;
             [[nodiscard]] std::vector<res::menu_item> system_menu(int owner) const;
@@ -102,11 +98,8 @@ namespace win311::progman {
             std::vector<res::menu_item> m_menu;
             std::vector<res::menu_item> m_system_menu;       ///< USER.EXE's #1: top-level windows
             std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
-            wm::menu_metrics m_menu_metrics;
-            wm::menu_tracker m_menus;
-            menu_session m_session{menu_session::window};
-            int m_session_owner{-1};
-            std::vector<wm::menu_title> m_titles;   ///< the open session's, this frame
+            std::unique_ptr<look::menu_look> m_menu_look;
+            nkx::ui::context* m_ui{nullptr}; ///< the toolkit's context (update() gives it)
             bool m_auto_arrange{false};
             bool m_minimize_on_use{false};
             bool m_save_settings{true};

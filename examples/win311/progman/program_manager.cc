@@ -5,6 +5,8 @@
 
 #include "progman/program_manager.hh"
 
+#include <nuklearpp/ui/menu.hh>
+
 #include <sdlpp/core/sdl.hh> // SDL_Log
 
 #include <algorithm>
@@ -102,12 +104,7 @@ namespace win311::progman {
         }
         pm->m_system_menu = std::move(system_menu->front().children);
         pm->m_child_system_menu = std::move(child_system_menu->front().children);
-        const nkx::sdlpp::font* font = &t.system_font();
-        pm->m_menu_metrics = {.text_width = [font](std::string_view s) { return look::text_width(*font, s); },
-                              .average_char = look::average_char_width(*font),
-                              .check = t.bitmap(look::obm::check).width(),
-                              .item_height = pm->m_metrics.bar,
-                              .separator_height = 7};
+        pm->m_menu_look = std::make_unique<look::menu_look>(t, pm->m_metrics.bar);
         pm->m_auto_arrange = ini_flag(inst.progman_ini(), "AutoArrange", false);
         pm->m_minimize_on_use = ini_flag(inst.progman_ini(), "MinOnRun", false);
         pm->m_save_settings = ini_flag(inst.progman_ini(), "SaveSettings", true);
@@ -371,54 +368,89 @@ namespace win311::progman {
         return items;
     }
 
-    std::vector<wm::menu_title> program_manager::menu_titles(menu_session session, int owner) const {
-        std::vector<wm::menu_title> out;
-        switch (session) {
-            case menu_session::window: {
-                const wm::frame_layout l = layout();
-                out.push_back({.hot = l.sysmenu, .items = system_menu(-1), .below = {l.sysmenu.x, l.caption.bottom()},
-                               .above_y = l.caption.y, .owner = -1, .system = true});
-                if (const int max = maximized_child(); max >= 0) {
-                    const irect box{l.menu_bar.x, l.menu_bar.y, m_metrics.box, m_metrics.bar};
-                    out.push_back({.hot = box, .items = system_menu(max), .below = {box.x, l.menu_bar.bottom()},
-                                   .above_y = box.y, .owner = max, .system = true});
-                }
-                const std::vector<irect> titles = bar_titles();
-                for (std::size_t i = 0; i < titles.size(); ++i) {
-                    out.push_back({.hot = titles[i], .items = bar_menu(i), .below = {titles[i].x, l.menu_bar.bottom()},
-                                   .above_y = titles[i].y, .owner = -1});
-                }
-                break;
-            }
-            case menu_session::child: {
-                const wm::frame_layout cl = child_layout(m_groups[static_cast<std::size_t>(owner)]);
-                out.push_back({.hot = cl.sysmenu, .items = system_menu(owner),
-                               .below = {cl.sysmenu.x, cl.caption.bottom()}, .above_y = cl.caption.y,
-                               .owner = owner, .system = true});
-                break;
-            }
-            case menu_session::icon: {
-                const irect icon = owner < 0 ? desktop_icon() : child_icon(m_groups[static_cast<std::size_t>(owner)]);
-                out.push_back({.hot = icon, .items = system_menu(owner),
-                               .below = {icon.x - icon_inset, icon.bottom() + icon_inset},
-                               .above_y = icon.y - icon_inset, .owner = owner, .system = true});
-                break;
-            }
-        }
-        return out;
+    std::string program_manager::box_title(int owner) const {
+        return owner < 0 ? std::string("progman.box")
+                         : "group." + std::to_string(m_groups[static_cast<std::size_t>(owner)].number()) + ".box";
     }
 
-    void program_manager::open_menu(menu_session session, int owner, int bar_index, bool held, struct nk_vec2 mouse) {
-        m_session = session;
-        m_session_owner = owner;
-        m_titles = menu_titles(session, owner);
-        int index = 0;
-        if (session == menu_session::window) {
-            const int first_bar = maximized_child() >= 0 ? 2 : 1;
-            index = bar_index >= 0 ? first_bar + bar_index : owner < 0 ? 0 : 1;
+    std::string program_manager::icon_title(int owner) const {
+        return owner < 0 ? std::string("progman.icon")
+                         : "group." + std::to_string(m_groups[static_cast<std::size_t>(owner)].number()) + ".icon";
+    }
+
+    void program_manager::declare_menus(nkx::ui::context& ui) {
+        // Commands run after every menu is declared: they reorder and reshape the groups
+        std::vector<std::pair<std::uint16_t, int>> chosen;
+        const auto items = [&](const std::vector<res::menu_item>& list, int owner) {
+            for (const res::menu_item& it : list) {
+                if (it.separator) {
+                    nkx::ui::menu_separator(ui);
+                } else if (nkx::ui::menu_item(ui, it.text, {.grayed = it.grayed, .checked = it.checked, .radio = false})) {
+                    chosen.emplace_back(it.id, owner);
+                }
+            }
+        };
+        // An icon's menu opens on a click (open_menu), not a press: a press drags the icon
+        const auto icon_menu = [&](int owner, irect icon) {
+            nkx_ui_menu_at(ui, icon_title(owner), icon.nk(),
+                           {.below = nk_vec2(static_cast<float>(icon.x - icon_inset),
+                                             static_cast<float>(icon.bottom() + icon_inset)),
+                            .above_y = static_cast<float>(icon.y - icon_inset),
+                            .opens_on_press = false}) {
+                items(system_menu(owner), owner);
+            }
+            if (nkx::ui::menu_double_clicked(ui, icon_title(owner))) {
+                chosen.emplace_back(sc::restore, owner);
+            }
+        };
+
+        if (m_place.state == wm::show::minimized) {
+            icon_menu(-1, desktop_icon());
+        } else {
+            // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
+            const wm::frame_layout l = layout();
+            const auto bar_title = [&](const std::string& title, irect hot, float below_y, const auto& body) {
+                nkx_ui_menu_at(ui, title, hot.nk(),
+                               {.group = "progman",
+                                .below = nk_vec2(static_cast<float>(hot.x), below_y),
+                                .above_y = static_cast<float>(hot.y),
+                                .opens_on_press = true}) {
+                    body();
+                }
+            };
+            bar_title(box_title(-1), l.sysmenu, static_cast<float>(l.caption.bottom()), [&] { items(system_menu(-1), -1); });
+            if (nkx::ui::menu_double_clicked(ui, box_title(-1), "progman")) {
+                chosen.emplace_back(sc::close, -1);
+            }
+            if (const int max = maximized_child(); max >= 0) {
+                const irect box{l.menu_bar.x, l.menu_bar.y, m_metrics.box, m_metrics.bar};
+                bar_title(box_title(max), box, static_cast<float>(l.menu_bar.bottom()), [&] { items(system_menu(max), max); });
+            }
+            const std::vector<irect> titles = bar_titles();
+            for (std::size_t i = 0; i < titles.size(); ++i) {
+                bar_title(m_menu[i].text, titles[i], static_cast<float>(l.menu_bar.bottom()), [&] { items(bar_menu(i), -1); });
+            }
+            // The active group's system menu box (another group's activates it first: press())
+            if (!m_groups.empty() && m_groups.back().place().state == wm::show::normal) {
+                const int top = static_cast<int>(m_groups.size()) - 1;
+                const wm::frame_layout cl = child_layout(m_groups.back());
+                nkx_ui_menu_at(ui, box_title(top), cl.sysmenu.nk(),
+                               {.below = nk_vec2(static_cast<float>(cl.sysmenu.x), static_cast<float>(cl.caption.bottom())),
+                                .above_y = static_cast<float>(cl.caption.y)}) {
+                    items(system_menu(top), top);
+                }
+            }
+            for (std::size_t i = 0; i < m_groups.size(); ++i) {
+                if (m_groups[i].place().state == wm::show::minimized) {
+                    icon_menu(static_cast<int>(i), child_icon(m_groups[i]));
+                }
+            }
         }
-        m_menus.open(index, held);
-        (void)m_menus.update(m_titles, m_menu_metrics, {look::screen_width, look::screen_height}, mouse, false, held);
+        for (const auto& [id, owner] : chosen) {
+            if (owner < static_cast<int>(m_groups.size())) {
+                command(id, owner);
+            }
+        }
     }
 
     int program_manager::group_by_number(int number) const {
@@ -491,18 +523,6 @@ namespace win311::progman {
         SDL_Log("menu command %u (owner %d): not available yet", static_cast<unsigned>(id), owner);
     }
 
-    irect program_manager::popup_rect() const {
-        return m_menus.active() ? m_menus.layout().outer : irect{};
-    }
-
-    void program_manager::paint_popup(nkx::context_ref ctx) const {
-        if (!m_menus.active() || m_menus.open_title() >= static_cast<int>(m_titles.size())) {
-            return;
-        }
-        wm::paint_popup(nkx::canvas(ctx), *m_theme, m_titles[static_cast<std::size_t>(m_menus.open_title())].items,
-                        m_menus.layout(), m_menus.highlighted());
-    }
-
     // --------------------------------------------------------------------------------------------------- mouse
 
     void program_manager::layout_groups() {
@@ -515,43 +535,22 @@ namespace win311::progman {
         }
     }
 
-    void program_manager::update(nkx::context_ref ctx) {
+    void program_manager::update(nkx::ui::context& ui) {
+        m_ui = &ui;
         layout_groups();
-        handle_mouse(ctx);
+        handle_mouse(ui);
         layout_groups();
     }
 
     void program_manager::handle_mouse(nkx::context_ref ctx) {
         const auto in = nkx::input(ctx);
         const struct nk_vec2 mouse = in.mouse_position();
-        if (m_menus.active()) {
-            m_titles = menu_titles(m_session, m_session_owner);
-            // A double click on a system menu box is Close, on an icon Restore (the first click opened the menu)
-            const wm::menu_title& open = m_titles[static_cast<std::size_t>(m_menus.open_title())];
-            if (in.pressed(nkx::mouse_button::double_click) && open.system && open.hot.contains(mouse)) {
-                const int owner = open.owner;
-                const bool icon = m_session == menu_session::icon;
-                m_menus.close();
-                if (icon) {
-                    command(sc::restore, owner);
-                } else if (owner < 0) {
-                    command(sc::close, owner);
-                }
-                return;
-            }
-            const auto chosen = m_menus.update(m_titles, m_menu_metrics, {look::screen_width, look::screen_height},
-                                               mouse, in.pressed(nkx::mouse_button::left),
-                                               in.down(nkx::mouse_button::left));
-            if (chosen.command != 0) {
-                command(chosen.command, chosen.owner);
-            }
-            return;
-        }
+        // While a menu is open the toolkit keeps the buttons from everything else: nothing to do here
         if (m_desktop_icon_pressed) {
             // A click on Program Manager's icon opens its system menu when the button comes up
             if (!in.down(nkx::mouse_button::left)) {
                 m_desktop_icon_pressed = false;
-                open_menu(menu_session::icon, -1, -1, false, mouse);
+                nkx::ui::open_menu(*m_ui, icon_title(-1));
             }
             return;
         }
@@ -641,8 +640,7 @@ namespace win311::progman {
         m_drag_is_child = false;
 
         if (where == wm::part::sysmenu) {
-            m_drag = {};
-            open_menu(menu_session::window, -1, -1, true, mouse);
+            m_drag = {}; // the toolkit opens its menu (declare_menus)
             return;
         }
         if (where == wm::part::caption && double_click) {
@@ -678,18 +676,7 @@ namespace win311::progman {
                 m_drag_is_child = true;
                 return;
             }
-            m_drag = {};
-            if (max >= 0 && irect{layout().menu_bar.x, layout().menu_bar.y, m_metrics.box, m_metrics.bar}.contains(mouse)) {
-                open_menu(menu_session::window, max, -1, true, mouse);
-                return;
-            }
-            const std::vector<irect> titles = bar_titles();
-            for (std::size_t i = 0; i < titles.size(); ++i) {
-                if (titles[i].contains(mouse)) {
-                    open_menu(menu_session::window, -1, static_cast<int>(i), true, mouse);
-                    return;
-                }
-            }
+            m_drag = {}; // the titles are the toolkit's (declare_menus)
             return;
         }
         if (where != wm::part::client) {
@@ -742,8 +729,9 @@ namespace win311::progman {
         m_drag.start = cl.outer;
         m_drag.outline = cl.outer;
         if (part == wm::part::sysmenu) {
+            // An inactive group's box (the active one's is the toolkit's title): activated, its menu opened
             m_drag = {};
-            open_menu(menu_session::child, top, -1, true, mouse);
+            nkx::ui::open_menu(*m_ui, box_title(top));
             return;
         }
         if (part == wm::part::caption) {
@@ -777,7 +765,7 @@ namespace win311::progman {
         }
     }
 
-    void program_manager::finish_drag(struct nk_vec2 mouse) {
+    void program_manager::finish_drag(struct nk_vec2) {
         const wm::drag d = m_drag;
         m_drag = {};
         if (!m_drag_is_child) {
@@ -804,7 +792,7 @@ namespace win311::progman {
                 break;
             case wm::drag::kind::icon:
                 if (!d.moved) {
-                    open_menu(menu_session::icon, d.window, -1, false, mouse); // a click opens its system menu
+                    nkx::ui::open_menu(*m_ui, icon_title(d.window)); // a click opens its system menu
                     break;
                 }
                 g.place().icon_at = wm::ipoint{d.outline.x - c.x - icon_inset, d.outline.y - c.y - icon_inset};
@@ -842,7 +830,7 @@ namespace win311::progman {
         if (m_drag.what == wm::drag::kind::size) {
             return shape_for(m_drag.grip);
         }
-        if (m_menus.active() || m_drag.active() || m_place.state != wm::show::normal) {
+        if ((m_ui != nullptr && nkx::ui::any_menu_open(*m_ui)) || m_drag.active() || m_place.state != wm::show::normal) {
             return look::cursor_shape::arrow;
         }
         const wm::part own = wm::hit_test(layout(), m_style, m_metrics, mouse);
@@ -869,19 +857,18 @@ namespace win311::progman {
         const int max = maximized_child();
         const std::string title = max >= 0 ? "Program Manager - [" + m_groups[static_cast<std::size_t>(max)].name() + "]"
                                            : std::string("Program Manager");
-        // The open menu's title: Program Manager's box (0), a maximized group's box (1), the menu bar's titles
-        const bool window_menu = m_menus.active() && m_session == menu_session::window;
-        const int open = window_menu ? m_menus.open_title() : -1;
-        const int first_bar = max >= 0 ? 2 : 1;
+        const auto open = [&](const std::string& menu) {
+            return m_ui != nullptr && nkx::ui::is_menu_open(*m_ui, menu, "progman");
+        };
         const bool pressing_own = m_drag.what == wm::drag::kind::button && !m_drag_is_child && m_drag.inside;
         wm::paint_frame(c, t, l, m_style, m_metrics,
                         {.title = title, .active = true, .maximized = m_place.state == wm::show::maximized,
-                         .pressed = open == 0 ? wm::part::sysmenu : pressing_own ? m_drag.grip : wm::part::none});
+                         .pressed = open(box_title(-1)) ? wm::part::sysmenu : pressing_own ? m_drag.grip : wm::part::none});
 
         // Menu titles (a maximized group puts its system menu box first and its restore button last)
         if (max >= 0) {
             look::bitmap_part(c, t, look::obm::sysmenu, {m_metrics.box, 0, m_metrics.box, m_metrics.bar},
-                              l.menu_bar.x, l.menu_bar.y, open == 1);
+                              l.menu_bar.x, l.menu_bar.y, open(box_title(max)));
             const bool down = m_drag.what == wm::drag::kind::button && m_drag_is_child && m_drag.inside &&
                               m_drag.window == max;
             const irect restore = menu_restore_button();
@@ -891,7 +878,7 @@ namespace win311::progman {
         const int unit = look::average_char_width(font);
         const std::vector<irect> titles = bar_titles();
         for (std::size_t i = 0; i < titles.size(); ++i) {
-            const bool lit = open == first_bar + static_cast<int>(i);
+            const bool lit = open(m_menu[i].text);
             if (lit) {
                 look::fill(c, titles[i], t.color(sys_color::highlight));
             }
@@ -919,8 +906,7 @@ namespace win311::progman {
                     const wm::frame_layout cl = child_layout(g);
                     const bool pressing = m_drag.what == wm::drag::kind::button && m_drag_is_child && m_drag.inside &&
                                           m_drag.window == static_cast<int>(i);
-                    const bool menu_open = m_menus.active() && m_session == menu_session::child &&
-                                           m_session_owner == static_cast<int>(i);
+                    const bool menu_open = m_ui != nullptr && nkx::ui::is_menu_open(*m_ui, box_title(static_cast<int>(i)));
                     wm::paint_frame(c, t, cl, m_child_style, m_metrics,
                                     {.title = g.name(), .active = active, .maximized = false,
                                      .pressed = menu_open ? wm::part::sysmenu
