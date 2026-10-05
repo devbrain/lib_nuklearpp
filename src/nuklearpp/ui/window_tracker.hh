@@ -22,9 +22,23 @@ namespace nkx::ui {
             struct record {
                 nk_hash window{0};
                 struct nk_rect bounds{};
+                struct nk_rect system_box{};
+                bool outline{false}; ///< it moves by an outline
+                bool sizable{false};
             };
             /// Records a framed window shown this frame
-            void add(nk_hash window, struct nk_rect bounds) { m_frames.push_back({window, bounds}); }
+            void add(const record& r) { m_frames.push_back(r); }
+            /// This frame's record of `window`, else last frame's, or null
+            [[nodiscard]] const record* find(nk_hash window) const noexcept {
+                for (const auto* list : {&m_frames, &m_prev_frames}) {
+                    for (const record& r : *list) {
+                        if (r.window == window) {
+                            return &r;
+                        }
+                    }
+                }
+                return nullptr;
+            }
             /// Last frame's framed windows (snapping targets)
             [[nodiscard]] const std::vector<record>& previous() const noexcept { return m_prev_frames; }
 

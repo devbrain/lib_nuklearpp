@@ -386,6 +386,27 @@ namespace nkx::ui {
         return w != nullptr && covered(w, p);
     }
 
+    void begin_keyboard_move(context& ui, std::string_view name, bool size) {
+        const std::string n(name);
+        const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
+        window_tracker& tr = ui.windows();
+        const window_tracker::record* r = w != nullptr ? tr.find(w->name) : nullptr;
+        if (r == nullptr || (size && !r->sizable)) {
+            return;
+        }
+        const struct nk_vec2 p = ui.native()->input.mouse.pos;
+        tr.dragging() = {.kind = size ? window_tracker::drag_kind::keyboard_size : window_tracker::drag_kind::keyboard_move,
+                         .window = w->name, .start = r->bounds, .press = p, .current = r->bounds,
+                         .outline = r->outline, .last_mouse = p};
+    }
+
+    struct nk_rect window_system_box(const context& ui, std::string_view name) {
+        const std::string n(name);
+        const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
+        const window_tracker::record* r = w != nullptr ? ui.windows().find(w->name) : nullptr;
+        return r != nullptr ? r->system_box : nk_rect(0, 0, 0, 0);
+    }
+
     cursor_shape cursor_hint(const context& ui) {
         return ui.windows().cursor();
     }
@@ -696,7 +717,8 @@ namespace nkx::ui {
 
         // ---- Where it is now
         l = target_bounds();
-        view.system_open = options.system_box && is_menu_open(ui, sys_title);
+        view.system_open = options.system_box && (options.own_system_menu ? options.system_menu_open
+                                                                          : is_menu_open(ui, sys_title));
         const insets in = insets_of(l, view.bounds);
         const struct nk_vec2 pad = options.padding.value_or(ctx->style.window.padding);
 
@@ -744,10 +766,11 @@ namespace nkx::ui {
                 const auto clip = c.clip(view.bounds);
                 painter.frame(c, view, l, theme);
             }
-            tr.add(w->name, view.bounds);
+            tr.add({.window = w->name, .bounds = view.bounds, .system_box = l.system_box,
+                    .outline = options.move == move_mode::outline, .sizable = view.sizable});
 
-            // The system menu
-            if (options.system_box && l.system_box.w > 0) {
+            // The system menu (unless the application has its own)
+            if (options.system_box && !options.own_system_menu && l.system_box.w > 0) {
                 const bool normal = state.show == show_state::normal;
                 nkx_ui_menu_at(ui, sys_title, l.system_box,
                                {.group = {},

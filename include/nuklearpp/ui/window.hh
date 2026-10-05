@@ -81,6 +81,10 @@ namespace nkx::ui {
         frame_kind kind{frame_kind::window};
         caption buttons{caption::close};
         bool system_box{false};        ///< a box at the caption's left opening the system menu
+        /// The application declares the system box's menu itself (nkx_ui_menu_at on window_system_box()): the
+        /// toolkit lays the box out and paints it, and leaves presses on it alone
+        bool own_system_menu{false};
+        bool system_menu_open{false};  ///< with own_system_menu: the menu is open (the box is drawn so)
         bool movable{true};
         bool sizable{false};
         struct nk_vec2 min_size{80, 40};
@@ -171,6 +175,14 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT bool is_active(const context& ui, std::string_view name);
     /// Makes framed window `name` active and brings it to the front
     NKX_UI_EXPORT void activate(context& ui, std::string_view name);
+
+    /// Starts moving (or sizing) framed window `name` by the keyboard, as its system menu's Move (Size) does: the
+    /// arrow keys move it (the first one picks the border to size), the mouse too when moving; Enter or a click ends,
+    /// Escape goes back. For applications with their own system menu.
+    NKX_UI_EXPORT void begin_keyboard_move(context& ui, std::string_view name, bool size = false);
+
+    /// Where framed window `name`'s system box was laid out last frame (empty without one)
+    [[nodiscard]] NKX_UI_EXPORT struct nk_rect window_system_box(const context& ui, std::string_view name);
 
     /**
      * A window above Nuklear window `name` covers `p` (a framed window, a menu, any window begun after it in the
