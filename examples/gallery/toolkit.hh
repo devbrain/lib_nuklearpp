@@ -4,13 +4,14 @@
  * @file toolkit.hh
  * @brief "Toolkit": the toolkit's menus (docs/design/toolkit.md) with the default painter: a menu bar with
  * shortcuts, check and radio marks, grayed items and a submenu; a context menu; an application popup; a message box
- * and a dialog
+ * and a dialog; a toolbar, tabs, a list view, a splitter and a status bar
  */
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/ui/ui.hh>
 
 #include <string>
+#include <vector>
 
 namespace gallery {
     class toolkit_window {
@@ -21,6 +22,18 @@ namespace gallery {
             void top_level(nkx::ui::context& ui);
 
         private:
+            void menus_page(nkx::ui::context& ui);
+            void list_page(nkx::ui::context& ui);
+            void splitter_page(nkx::ui::context& ui);
+
+            struct row {
+                std::string name;
+                int size;
+                std::string type;
+            };
+            std::vector<row> m_rows;
+            int m_sorted_by{-1};
+            bool m_sorted_ascending{true};
             std::string m_last{"(nothing chosen yet)"};
             bool m_wrap{true};
             bool m_status_bar{false};

@@ -5,11 +5,13 @@
 
 #include "toolkit.hh"
 
+#include <algorithm>
+
 namespace gallery {
     void toolkit_window::draw(nkx::ui::context& ui, bool& open) {
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::title |
                                nkx::window_flags::closable | nkx::window_flags::scalable;
-        nkx_window(ui, open, "Toolkit", nk_rect(660, 570, 360, 300), flags) {
+        nkx_window(ui, open, "Toolkit", nk_rect(660, 440, 560, 440), flags) {
             nkx_ui_menubar(ui) {
                 nkx_ui_menu(ui, "&File") {
                     if (nkx::ui::menu_item(ui, "&New\tCtrl+N")) m_last = "New";
@@ -39,31 +41,108 @@ namespace gallery {
                     if (nkx::ui::menu_item(ui, "&About")) m_last = "About";
                 }
             }
-            nkx_row(ui, 20, 1) {
-                nkx::label(ui, "Last chosen: " + m_last);
+            nkx_ui_toolbar(ui) {
+                if (nkx::ui::tool_button(ui, "New", {.tooltip = "A new file"})) m_last = "New (toolbar)";
+                if (nkx::ui::tool_button(ui, "Open", {.tooltip = "Open a file"})) m_last = "Open (toolbar)";
+                if (nkx::ui::tool_button(ui, "Save", {.grayed = true})) m_last = "Save (toolbar)";
+                nkx::ui::tool_separator(ui);
+                if (nkx::ui::tool_button(ui, "Wrap", {.checked = m_wrap, .tooltip = "Word wrap"})) m_wrap = !m_wrap;
             }
-            nkx_row(ui, 20, 1) {
-                nkx::label(ui, std::string("Wrap ") + (m_wrap ? "on" : "off") + ", status bar " +
-                                   (m_status_bar ? "on" : "off") + ", zoom " + std::to_string(m_zoom) + " %");
-            }
-            nkx_row(ui, 60, 1) {
-                const auto area = nkx::label(ui, "Right-click here for a context menu");
-                nkx_ui_context_menu(ui, "area", area.bounds) {
-                    if (nkx::ui::menu_item(ui, "Cu&t")) m_last = "Cut";
-                    if (nkx::ui::menu_item(ui, "&Copy")) m_last = "Copy";
-                    if (nkx::ui::menu_item(ui, "&Paste", {.grayed = true})) m_last = "Paste";
+            const int tab = nkx::ui::tab_bar(ui, "toolkit.tabs", {"&Menus", "&List", "&Splitter"});
+            const float page_h = nkx::ui::remaining_height(ui) - 30; // the status bar's
+            nkx_ui_tab_page(ui, "toolkit.page", {.height = page_h}) {
+                switch (tab) {
+                    case 0: menus_page(ui); break;
+                    case 1: list_page(ui); break;
+                    default: splitter_page(ui); break;
                 }
             }
-            nkx_row(ui, 28, 3) {
-                if (const auto b = nkx::button(ui, "Color...")) {
-                    nkx::ui::open_popup(ui, "toolkit.colors", b.bounds);
+            nkx_ui_statusbar(ui) {
+                nkx::ui::status_section(ui, m_last);
+                const auto& files = nkx::ui::list_state_of(ui, "toolkit.files");
+                nkx::ui::status_section(ui, std::to_string(files.selection.size()) + " selected", 100);
+                nkx::ui::status_section(ui, "Zoom " + std::to_string(m_zoom) + " %", 90);
+            }
+        }
+    }
+
+    void toolkit_window::menus_page(nkx::ui::context& ui) {
+        nkx_row(ui, 20, 1) {
+            nkx::label(ui, "Last chosen: " + m_last);
+        }
+        nkx_row(ui, 20, 1) {
+            nkx::label(ui, std::string("Wrap ") + (m_wrap ? "on" : "off") + ", status bar " +
+                               (m_status_bar ? "on" : "off") + ", zoom " + std::to_string(m_zoom) + " %");
+        }
+        nkx_row(ui, 60, 1) {
+            const auto area = nkx::label(ui, "Right-click here for a context menu");
+            nkx_ui_context_menu(ui, "area", area.bounds) {
+                if (nkx::ui::menu_item(ui, "Cu&t")) m_last = "Cut";
+                if (nkx::ui::menu_item(ui, "&Copy")) m_last = "Copy";
+                if (nkx::ui::menu_item(ui, "&Paste", {.grayed = true})) m_last = "Paste";
+            }
+        }
+        nkx_row(ui, 28, 3) {
+            if (const auto b = nkx::button(ui, "Color...")) {
+                nkx::ui::open_popup(ui, "toolkit.colors", b.bounds);
+            }
+            if (nkx::button(ui, "Message...")) {
+                m_asking = true;
+            }
+            if (nkx::button(ui, "Rename...")) {
+                m_edited = m_name;
+                m_dialog = true;
+            }
+        }
+    }
+
+    void toolkit_window::list_page(nkx::ui::context& ui) {
+        auto& files = nkx::ui::list_state_of(ui, "toolkit.files");
+        if (m_rows.empty()) {
+            for (int i = 0; i < 200; ++i) {
+                m_rows.push_back({"file" + std::to_string(i) + (i % 3 == 0 ? ".txt" : i % 3 == 1 ? ".md" : ".png"),
+                                  (i * 7919) % 100000, i % 3 == 0 ? "Text" : i % 3 == 1 ? "Markdown" : "Image"});
+            }
+        }
+        // The list sorts nothing itself: the application sorts by the header clicked
+        if (files.sort_column != m_sorted_by || files.sort_ascending != m_sorted_ascending) {
+            m_sorted_by = files.sort_column;
+            m_sorted_ascending = files.sort_ascending;
+            std::ranges::stable_sort(m_rows, [&](const row& a, const row& b) {
+                const bool less = m_sorted_by == 1 ? a.size < b.size : m_sorted_by == 2 ? a.type < b.type : a.name < b.name;
+                const bool more = m_sorted_by == 1 ? b.size < a.size : m_sorted_by == 2 ? b.type < a.type : b.name < a.name;
+                return m_sorted_ascending ? less : more;
+            });
+            files.selection.clear();
+        }
+        nkx_ui_list(ui, "toolkit.files", static_cast<int>(m_rows.size()),
+                    {.columns = {{"Name", 0}, {"Size", 80}, {"Type", 90}}, .multi = true}) {
+            for (const int i : nkx::ui::visible_rows(ui)) {
+                const row& r = m_rows[static_cast<std::size_t>(i)];
+                const std::string size = std::to_string(r.size);
+                if (nkx::ui::list_row(ui, i, {r.name, size, r.type}).activated) {
+                    m_last = "Opened " + r.name;
                 }
-                if (nkx::button(ui, "Message...")) {
-                    m_asking = true;
+            }
+        }
+    }
+
+    void toolkit_window::splitter_page(nkx::ui::context& ui) {
+        nkx_ui_splitter(ui, "toolkit.split", {.direction = nkx::ui::split::horizontal, .initial = 0.35f}) {
+            nkx_ui_pane(ui) {
+                for (const char* name : {"Inbox", "Drafts", "Sent", "Archive", "Trash"}) {
+                    nkx_row(ui, 20, 1) {
+                        nkx::label(ui, name);
+                    }
                 }
-                if (nkx::button(ui, "Rename...")) {
-                    m_edited = m_name;
-                    m_dialog = true;
+            }
+            nkx_ui_pane(ui) {
+                nkx_row(ui, 20, 1) {
+                    nkx::label(ui, "Drag the gap between the panes.");
+                }
+                nkx_row(ui, 100, 1) {
+                    nkx::label_wrap(ui, "The split is kept by the toolkit under the splitter's name, for as long as the "
+                                        "window lives; pass a splitter_state to keep it yourself.");
                 }
             }
         }
