@@ -327,6 +327,9 @@ point at it. Uploading uses `nkx::sdlpp::texture::from_pixels`.
 
 ## 10. Warlords migration (after phase 5)
 
+This covers the look. The widgets Warlords built by hand (menu bar, modal layer, message boxes, dialogs, tabs,
+list rows, folder picker) move to the toolkit, and the whole order is in `toolkit.md` §10.
+
 | Warlords today | After |
 |---|---|
 | `nuklear/win31_skin.cc` (`apply_win31_skin`) | `win311->apply(ctx)` |
@@ -334,7 +337,9 @@ point at it. Uploading uses `nkx::sdlpp::texture::from_pixels`.
 | `widgets/button.hh` (`button_label`, `disabled_button_label`) | `nkx::button` inside `nkx_disabled` |
 | `widgets/vslider.hh` | `nkx::slider` (a vertical slider is a separate wrapper question) |
 | `widgets/group_box.hh`, `bevel_frame.hh` | stay. They draw frames around arbitrary areas; they could become `nkx::engine` helpers later (`bevel(canvas, rect, kind)`) |
-| `widgets/tab_strip.hh`, `list_row.hh`, `marble_panel.hh` | stay. They are game-specific |
+| `widgets/tab_strip.hh`, `list_row.hh` | the toolkit's tabs and list view (`toolkit.md` §10); this engine paints them |
+| `widgets/caption_overlay.hh` | this engine's title bar buttons, if it paints the title bar (open question 5); else it stays |
+| `widgets/marble_panel.hh` | stays. It is game-specific |
 
 ## 11. Implementation plan
 

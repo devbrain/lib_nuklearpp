@@ -1,6 +1,6 @@
 # The nkx toolkit: application widgets on top of the wrapper
 
-Status: design, for review. Nothing here is implemented yet.
+Status: approved, not implemented yet.
 
 ## 1. Goal
 
@@ -98,28 +98,36 @@ nkx_ui_frame(ui) {               // ui.begin_frame() ... ui.end_frame()
   the application's. `ui` converts to `context_ref`, so core functions and macros take it unchanged.
 - **Not copyable**, not a `context_ref` subclass: a function asking for `nkx::ui::context&` can't be given a plain context by
   mistake.
-- **Frame scope.** `begin_frame` runs after the backend's input and before any window; `end_frame` runs after the
-  last window and before rendering. `examples::app` gains a `ui` and calls both.
+- **Frame scope.** `begin_frame` runs after `nk_input_end` and before the first window; `end_frame` runs after
+  the last window and before rendering. Input and building may happen in different phases of an application's
+  frame (Warlords reads input in its physics update and builds in its render): only that order matters.
+  `examples::app` gains a `ui` and calls both.
 
 ### 3.3 What a frame does
 
 `begin_frame`:
 
 1. Runs the trackers (menus, later focus) on this frame's input against **last frame's** recorded layout (titles,
-   popups, items). A choice made here is reported during this frame's building (§5.2).
+   popups, items): what was on the screen. A choice made here is reported during this frame's building (§5.2).
 2. **Consumes input** that belongs to the toolkit. A press that closes an open menu, or one outside a modal
    window, must reach no other widget. The toolkit clears it from `ctx->input` (a public struct: no patching).
+   It swallows the **whole click**: the press, every frame until the release, and the release, with the click
+   positions. Widgets that read `ctx->input` themselves (a press inside, then a release) never see half a click.
+   Keys aren't consumed until the focus design (§8).
 3. Blocks input below the modal stack's top (same mechanism).
+4. Sweeps the state of windows Nuklear has freed (§4.3).
 
 During the frame, widgets record what they show (bar titles, the open menu's items, requested popups) and read
 results.
 
 `end_frame`:
 
-1. Draws the **popup layer**: each requested popup as a top-level Nuklear window of its own (`##nkx.popup.N`) at its
-   bounds, focused so it stays above everything. Nuklear already gives the mouse only to the topmost window under
-   it, so windows below are shielded.
-2. Drops state that wasn't touched this frame and the last (§4.3).
+1. Draws the **popup layer**: each toolkit-drawn popup (menus, combo lists, tooltips) as a top-level Nuklear
+   window of its own (`##nkx.popup.N`) at its bounds, and keeps every popup window, these and the application's
+   `nkx_ui_popup` blocks (§5.1), focused above everything. Nuklear already gives the mouse only to the topmost
+   window under it, so windows below are shielded.
+2. Drops frame-lifetime state that wasn't touched this frame (§4.3). Window-lifetime state is swept at
+   `begin_frame`, once Nuklear has freed the windows not begun last frame.
 
 ## 4. State
 
@@ -139,16 +147,39 @@ looks the state up in `ui`.
 ### 4.2 IDs
 
 A state's ID is its window and a name: `ui.state<T>(name)` inside a window hashes the window's name with `name`
-(as Nuklear hashes widget names). `nkx::id{...}` gives an explicit one where names repeat (rows of a table).
+(as Nuklear hashes widget names). `nkx::ui::id{...}` gives an explicit one where names repeat (rows of a table).
 The type is part of the key: the same name with a different `T` is a different entry (debug builds assert, since
 it's almost always a mistake).
 
 ### 4.3 Lifetime
 
-An entry untouched for a whole frame is dropped at the next `end_frame`. That keeps closed dialogs and removed
-widgets from leaking, at the cost that a widget not drawn for a frame forgets its state. Where that's wrong (a
-file selector that should reopen in its last directory), the caller keeps the state (§4.1), or calls
-`ui.keep<T>(name)` to pin an entry until `ui.forget`.
+State lives as long as its **window**. Counting untouched frames would be wrong: an inactive tab's page, a
+collapsed section, conditional UI (`if (show_advanced)`) or a minimized window's body aren't built, for as long
+as the user likes, and their state must survive that.
+
+This is deliberately longer than Nuklear's own widget state. Nuklear keeps a window's values (tree nodes' open
+state, ...) in pages of about 50, and `nk_clear` drops a page none of whose values was used that frame. So a tree
+node's state survives a frame unused only when another value on its page was used. Nuklear frees the window
+itself, and its pages, when the window isn't begun for a frame; the toolkit's window lifetime follows that.
+
+| Lifetime | How | For |
+|---|---|---|
+| **Window** (default) | `ui.state<T>(name)` | most widget state: selections, scroll positions, the current tab, splits |
+| **Frame** | `ui.state<T>(name, nkx::ui::lifetime::frame)` | transient state of generated items (per-row state in long, changing lists): dropped at the first `end_frame` it wasn't touched |
+| **Pinned** | `ui.keep<T>(name)`, until `ui.forget(name)` | what outlives a window: the file selector's last directory, a dialog's last values; lives as long as the context |
+| **Caller's** | the caller's own state object (§4.1) | anything saved, shared or inspected |
+
+- **The sweep.** Each entry records the hash of the Nuklear window it was created in. `begin_frame` walks Nuklear's
+  window list (`ctx->begin`, each window carrying its name's hash) and drops the entries of windows that are gone.
+  Nuklear frees a window that wasn't begun for a frame, so a closed dialog's state goes with it: right for a
+  transient dialog. A dialog that reopens with its last values pins them or takes the caller's state.
+- **Context state.** The popup layer's and the trackers' state (the open menu, the modal stack) belongs to the
+  context, not to a window.
+- **Popup content.** State created in an `nkx_ui_popup` block (§5.1) is keyed on the popup's own window and lives as
+  long as the popup.
+- **Costs.** A long-lived window that generates IDs for changing rows keeps stale entries until it closes;
+  the frame lifetime, or `ui.forget(name)`, is the remedy, and the docs
+  say when to use which. A window renamed between frames is a new window, its state fresh, as in Nuklear.
 
 ## 5. Popups and menus
 
@@ -162,9 +193,45 @@ Two kinds of content:
 
 - **Toolkit-drawn** (menus, combo lists, tooltips): recorded during the frame, drawn by the toolkit's painter at
   `end_frame`.
-- **Application content** (a popup with arbitrary widgets): it can't be built inside the window that asks for it
-  (Nuklear windows don't nest), so it's given as a callback, run at `end_frame` inside the popup's window:
-  `nkx::ui::popup(ui, "colors", anchor, [&](nkx::ui::context& ui) { ... });`
+- **Application content** (a color picker dropdown, a date picker, a rich tooltip, a popover): built by the
+  application at top level, after the windows (below).
+
+**Application content is built at top level.** It can't be built inside the window that asks for it. Nuklear
+windows don't nest (`nk_begin` asserts no window is current), and a window can't be suspended and resumed: every
+window's commands go into one shared buffer, chained on the assumption that they're contiguous, and Nuklear's own
+popups splice theirs in with static functions. So the window only opens the popup, and its content is a block of
+its own in the frame:
+
+```cpp
+nkx_ui_frame(ui) {
+    nkx_window(ui, "Editor", ...) {
+        if (nkx::ui::button(ui, "Color...")) {
+            nkx::ui::open_popup(ui, "colors", button_rect);   // remembers its anchor
+            editing = &layers[i];
+        }
+    }
+    nkx_ui_popup(ui, "colors") {                              // runs only while open: its own window, unclipped
+        nkx::color_picker(ui, editing->color);
+        if (nkx::ui::button(ui, "OK")) nkx::ui::close_popup(ui);
+    }
+}
+```
+
+- **Plain immediate mode.** Return values, locals and the code's order work as everywhere else; state is keyed on
+  the popup's own window (§4.3).
+- **Placement.** `open_popup` records its anchor (a rectangle on the screen); the popup goes below it, moved to stay
+  on the screen. A popup block run before the window that anchors it uses last frame's anchor.
+- **Nesting.** A popup opened from a popup is another `nkx_ui_popup` block after its parent's.
+- **Closing.** `close_popup`, a press outside it (consumed, as for menus), or Esc once there is focus (§8).
+- **Checked.** `nkx_ui_popup` inside a window is a debug assertion.
+- **Reuse.** A reusable popup is a function called at top level (`color_popup(ui, editing)`); windows only open
+  it.
+
+Why not a callback given where the popup is opened, run at `end_frame`: it would run after the window's body has
+ended, so references it captured to that body's locals (loop variables, temporaries, structured bindings) would
+dangle. That compiles and fails only sometimes. It also couldn't return results to the code around it, and its
+side effects would land after every window, not where the code reads. Callbacks can come later on top of this (a
+stored body that `end_frame` runs in an `nkx_ui_popup`) if the separation turns out to hurt.
 
 ### 5.2 Menus: record, then replay
 
@@ -173,9 +240,33 @@ Two kinds of content:
   `&` mnemonic and tab-separated shortcut, separators, check and radio marks, grayed, submenus.
 - `begin_frame`'s tracker works on that record. It does Windows' tracking, from the playground (`wm/menu`):
   press, drag along the titles, release on an item, click mode, and closing on outside presses.
-- When an item is chosen, `nkx::menu_item` returns true for it in the next frame's building, so code stays
-  `if (nkx::ui::menu_item(ui, "Open")) open();`. That is one frame later than the release, like Nuklear's own
-  release-triggered buttons.
+- When an item is chosen, `nkx::ui::menu_item` returns true for it while the same frame is built, so code stays
+  `if (nkx::ui::menu_item(ui, "Open")) open();`.
+
+**Same-frame results.** A release in frame N is tracked at frame N's `begin_frame`, against the layout recorded in
+frame N - 1: what was on the screen when the mouse came up, as Nuklear's own widgets hit-test against what they
+drew. The item reports during frame N's building. Nothing is delayed, and nothing is built twice.
+
+**The closing pass.** A choice closes the menu, yet its block has to run once more for the chosen item to return
+true. In the frame of a choice the menu counts as closing: its block runs, items are neither recorded nor
+drawn, and only the chosen item returns true. Calling code doesn't see the difference.
+
+**Items are matched by identity**, not position: the label's hash, or an explicit `nkx::ui::id` for repeated labels
+and generated lists. Between frame N - 1 (where the item was chosen) and frame N (where it reports), a list can
+change: a recent-files entry removed, an item hidden. If the chosen item isn't in frame N, the choice is dropped
+(debug builds log it). Nothing fires rather than the wrong thing.
+
+**Commands run while the frame is built**, inside the menu's block, as a core button's action does. Most
+commands don't care. One that tears down what is being built (closing the window being drawn, switching
+documents) sets a flag and acts after the frame; the docs say so.
+
+**Low-level form.** `ui.chosen()` gives the frame's chosen item's identity, for code that dispatches commands
+itself (tables of commands, scripting). It needs no closing pass.
+
+**Shortcuts are separate.** The text after the tab is only shown: Ctrl+O must work while the menu is closed,
+when its block doesn't run. Shortcuts get their own call (`nkx::ui::shortcut(ui, "Ctrl+O")`, true when pressed),
+part of the keyboard design (§8). An item may later be bound to one so that it reports either way. The menu API
+must leave room for that.
 
 Context menus are the same tracker with no bar: `nkx_ui_context_menu(ui, trigger_rect) { items }`.
 
@@ -183,6 +274,12 @@ Context menus are the same tracker with no bar: `nkx_ui_context_menu(ui, trigger
 
 `nkx_ui_modal(ui, "Delete") { ... }` puts its window on the modal stack while its scope runs each frame. Input below
 is blocked (§3.3) and the window is centered on its owner when it first opens.
+
+**The modal stack owns read-only flags and focus.** It is the only code that makes windows read-only and forces
+focus, and it knows the popup layer: a popup opened from a modal stays live and on top. An application with a
+modal manager of its own (one that makes unknown windows read-only and forces focus every frame) would freeze the
+toolkit's popups. So such an application adopts the toolkit's modals and popups together, or keeps its manager and
+opens no toolkit popups from its modals. A manager can be kept as a thin adapter over the stack (§10).
 
 `nkx::ui::message_box(ui, id, text, {.title, .icon, .buttons})` returns `std::optional<nkx::ui::answer>`: empty while open,
 the button once pressed. It's a modal with a painter-drawn layout (icon, wrapped text, a centered button row).
@@ -205,10 +302,44 @@ struct menu_painter {
 The views carry what's observable: rectangles, texts, states (highlighted, grayed, checked), never tracker
 internals. That is what lets the Windows 3.11 painter be pixel-exact while the tracker stays shared.
 
-### 6.2 Default painter
+### 6.2 Default painter and the toolkit theme
 
-It draws from the current `nk_style`: menus with `contextual_button` colors, dialogs with the window style,
-message boxes with the button style. A toolkit widget in a plain nkx app looks like the rest of that app.
+The default painter draws what an engine doesn't. Its look is **minimal**: flat and Nuklear-like, so a toolkit
+menu next to core widgets doesn't look foreign. It adds nothing Nuklear doesn't have: no drop shadows, no rounded
+highlights, no extra lines. Distinctive looks are what engines are for.
+
+Its colors and metrics come from a **toolkit theme whose every slot is derived from the current `nk_style` unless
+set**:
+
+```cpp
+namespace nkx::ui {
+    struct theme {                                   // unset: derived from the nk_style in effect when painting
+        std::optional<nk_color> menu_background;     // <- contextual_button.normal
+        std::optional<nk_color> menu_highlight;      // <- contextual_button.hover
+        std::optional<nk_color> menu_text;           // <- contextual_button.text_normal
+        std::optional<nk_color> disabled_text;       // <- menu_text faded by Nuklear's disabled factor
+        std::optional<nk_color> separator;           // <- window.border_color
+        std::optional<nk_color> info, warning, error; // message box icons: fixed defaults (blue, amber, red)
+        std::optional<float> menu_item_height;       // <- font height + contextual_button.padding.y * 2
+        // ... one slot per thing the toolkit draws that nk_style can't name
+    };
+}
+```
+
+- **Why a mix.** `nk_style` alone has no slots for separators, shortcut text, check columns, disabled text, message
+  box icons, tab bars, list headers or toolbar backgrounds, so those would be constants guessed in code. A theme
+  of its own would drift from `nk_style`: change Nuklear's theme and the menus would keep their old colors.
+  Deriving the defaults and allowing overrides avoids both.
+- **Derived when painting**, not copied once. `nkx::set_theme` and a window's `nkx_style_override` reach toolkit
+  widgets with no extra step, and the two themes can't drift apart.
+- **Layered overrides.** The context holds the application's overrides (`ui.set_theme(t)`); a scope changes them
+  for one window or part of it (`nkx_ui_theme_override(ui, t) { ... }`), as core's style overrides do.
+- **Metrics from the font.** Item heights, margins and the check column follow the font height and Nuklear's
+  paddings, so HiDPI scales and bitmap fonts need no separate settings.
+- **Icons are drawn**, not loaded: the default painter draws message box icons with the canvas (a circle with
+  "i", a triangle with "!", an octagon) in the `info`, `warning` and `error` colors. No assets to ship.
+- **Engines above it.** An engine's toolkit painters (Windows 3.11) may ignore the theme and use their own exact
+  metrics; the theme is what the default painter uses.
 
 ### 6.3 Engines
 
@@ -237,7 +368,7 @@ trees), both remain: core's is Nuklear's, the toolkit's the full one.
 
 ## 8. Keyboard focus (later, its own design)
 
-Dialogs want Tab, Enter and Esc; menus want Alt and mnemonics; list views want arrows. That needs a focus
+Dialogs want Tab, Enter and Esc; menus want Alt, mnemonics and shortcuts (§5.2); list views want arrows. That needs a focus
 model: which widget has the keyboard, the order in which Tab visits widgets, and how core widgets (which Nuklear
 gives the keyboard by click only) take part. It's the toolkit's next big design after phase 3.
 
@@ -255,18 +386,64 @@ The playground (`examples/win311`, `win311_progman.md`) becomes the toolkit's se
 
 When its pixel comparisons still pass, the split is proved.
 
-## 10. Testing
+## 10. Warlords
+
+Warlords (`../warlords`) is the toolkit's first real application. Today it uses raw Nuklear (about 500 calls in
+44 files under `src/bane/`) through an RAII layer of its own (`bane::ui::nk`), and it has built much of the
+toolkit by hand, some of it on Nuklear's internals.
+
+| Warlords today | Becomes | Notes |
+|---|---|---|
+| `strategic_menu_bar.hh`: Nuklear's menubar plus writes to `ctx->current->popup.*` for hover-follow and one-click switching | `nkx_ui_menubar` / `nkx_ui_menu` | the tracker does this properly; the Windows 3.11 painter comes from the playground |
+| `modal_layer`: render lambdas on a stack, a dimming window, read-only flags, forced focus | the modal stack (§5.3), with `modal_layer` as a thin adapter at first | the two can't both own read-only flags and focus |
+| `confirm`, `error` dialogs, message geometry | `nkx::ui::message_box` | |
+| `dialog_frame()`, `footer_buttons.hh` | dialogs and their button row | `wizard_buttons.hh` stays, a small helper on top |
+| `tab_strip.hh` (caller-owned `tab_strip_state`) | tabs | the caller-owned form (§4.1) keeps its state as is |
+| `list_row.hh`, the selector dialog | list view | |
+| folder picker (`std::filesystem`, a drive combo) | file selector | |
+| `win31_skin`, `win31_palette`, `button.hh`, `caption_overlay.hh`, `group_box`, `bevel_frame`, `separator` | the Windows 3.11 engine (`engines.md`): its style and painters | the playground is the pixel reference |
+| `strategic_map`, `marble_panel`, `sidebar`, `city_panel`, `vslider`, `signpost_popup` | stay | game-specific |
+
+What the move needs:
+
+- **One Nuklear.** Warlords fetches Nuklear's unpinned `master` with its own configuration
+  (`NK_BUTTON_TRIGGER_ON_RELEASE`, `NK_INCLUDE_STANDARD_VARARGS`, `NK_INCLUDE_COMMAND_USERDATA`, fixed types,
+  standard IO). A program has one Nuklear implementation, so Warlords drops its fetch and uses nuklearpp's pinned
+  one (v4.13.3). nuklearpp covers that configuration: trigger on release is an option (on by default), fixed types
+  and command user data are always on, varargs are the option `NUKLEARPP_NUKLEAR_STANDARD_VARARGS` (phase 0).
+  Standard IO matters only to Nuklear's font baker (loading TTF files): without it the macro changes nothing.
+  What's left is checking Warlords' Nuklear calls against v4.13.3.
+- **Its frame split works.** `begin_frame` goes at the top of its `render_ui()`, after the physics update's
+  `nk_input_end` (§3.2).
+- **Its own input readers keep working.** Consumption swallows whole clicks (§3.3).
+- **Its RAII layer can stay.** `bane::ui::nk` and nkx core both wrap a raw `nk_context`, so they coexist; nkx core
+  can replace it file by file, or never. The toolkit only needs the `nk_context`.
+- **One scale.** Its `dp` unit and the toolkit's font-derived metrics (§6.2) must come from one setting: the
+  font Warlords loads at its UI scale.
+
+Order, each step leaving the game working:
+
+| Step | Warlords | Needs |
+|---|---|---|
+| 1 | nuklearpp's pinned Nuklear with matching options; no UI change | Warlords' calls checked against v4.13.3 |
+| 2 | `nkx::ui::context` in `nuklear_scene`; the menu bar on `nkx_ui_menubar` with the Windows 3.11 painter | toolkit phases 0, 1 |
+| 3 | `modal_layer` an adapter over the modal stack; message boxes; dialogs | phase 2 |
+| 4 | tabs, list view | phase 3 |
+| 5 | the file selector | phase 5 |
+| 6 | the Windows 3.11 engine replaces `win31_skin` and its widgets' painting | `engines.md` |
+
+## 11. Testing
 
 - **Headless frames** (as `test/test_input.cc` does): the trackers, consumed input, modal blocking, state
-  lifetime, the one-frame-later results.
+  lifetime, same-frame results with the closing pass, a choice dropped when its item is gone.
 - **Painters through draw commands:** what the default painter emits for a given view.
 - **Pixel comparisons** for the Windows 3.11 painter: the playground's reference diffs.
 
-## 11. Implementation plan
+## 12. Implementation plan
 
 | Phase | Deliverable |
 |---|---|
-| 0 | `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; `examples::app` integration; tests |
+| 0 | core: `NUKLEARPP_NUKLEAR_STANDARD_VARARGS`, so applications with their own configuration (Warlords, §10) can share nuklearpp's Nuklear; `nuklearpp_ui` target; `nkx::ui::context` with frames, the state store and its lifetime; the toolkit theme and its derivation; `examples::app` integration; tests |
 | 1 | the popup layer and input consumption; menus (bar, popup, context, submenus) with the default painter; the playground switched to them through a Windows 3.11 painter |
 | 2 | the modal stack, message boxes, dialogs (Enter / Esc) |
 | 3 | tabs, list view, splitter (promoted from the gallery), toolbar, status bar |
@@ -275,13 +452,7 @@ When its pixel comparisons still pass, the split is proved.
 
 Each phase updates the gallery with the new widgets.
 
-## 12. Open questions
+## 13. Open questions
 
-1. **One-frame-later results** (§5.2): acceptable everywhere? The alternative is building the frame twice when a
-   menu choice happens.
-2. **State lifetime**: one untouched frame, or a few (a widget hidden for a frame by an animation would lose its
-   state)?
-3. **Application content in popups** as callbacks (§5.1): fine, or should the popup layer also accept content
-   built at top level after the windows (no callback, but out of the window's flow)?
-4. **Engines and the default painter**: should a toolkit widget without an engine follow core's style (as
-   planned), or should the toolkit have a theme of its own?
+None at the moment. Settled in review: distinct names (§2.1), the default look (§6.2), same-frame menu results
+(§5.2), window-based state lifetime (§4.3), application popups built at top level (§5.1).
