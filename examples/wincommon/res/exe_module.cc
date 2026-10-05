@@ -5,6 +5,8 @@
 
 #include "wincommon/res/exe_module.hh"
 
+#include <algorithm>
+
 
 #include <libexe/libexe.hpp>
 #include <onyx_image/codecs/bmp.hpp>
@@ -303,6 +305,19 @@ namespace wincommon::res {
                            name, texts());
     }
 
+    std::vector<std::uint16_t> exe_module::string_ids() const {
+        std::vector<std::uint16_t> ids;
+        for (const auto& block : m_impl->resources->resources_by_type(libexe::resource_type::RT_STRING)) {
+            if (const auto table = block.as_string_table()) {
+                for (const auto& entry : table->strings) {
+                    ids.push_back(entry.first);
+                }
+            }
+        }
+        std::ranges::sort(ids);
+        return ids;
+    }
+
     std::optional<std::string> exe_module::string(std::uint16_t id) const {
         for (const auto& block : m_impl->resources->resources_by_type(libexe::resource_type::RT_STRING)) {
             if (const auto table = block.as_string_table()) {
@@ -319,17 +334,49 @@ namespace wincommon::res {
     }
 
     namespace {
-        /// An icon group's best image (VGA's 16 colors if offered, else the deepest)
+        /// `image` scaled to `size` x `size`, nearest pixels (StretchBlt's COLORONCOLOR)
+        [[nodiscard]] rgba_image scaled(const rgba_image& image, int size) {
+            if (image.width == size && image.height == size) {
+                return image;
+            }
+            rgba_image out;
+            out.width = size;
+            out.height = size;
+            out.pixels.resize(static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * 4u);
+            for (int y = 0; y < size; ++y) {
+                for (int x = 0; x < size; ++x) {
+                    const int sx = x * image.width / size, sy = y * image.height / size;
+                    const std::size_t from = (static_cast<std::size_t>(sy) * static_cast<std::size_t>(image.width) +
+                                              static_cast<std::size_t>(sx)) * 4u;
+                    const std::size_t to = (static_cast<std::size_t>(y) * static_cast<std::size_t>(size) +
+                                            static_cast<std::size_t>(x)) * 4u;
+                    std::copy_n(image.pixels.begin() + static_cast<std::ptrdiff_t>(from), 4,
+                                out.pixels.begin() + static_cast<std::ptrdiff_t>(to));
+                }
+            }
+            return out;
+        }
+
+        /// An icon group's best image (VGA's 16 colors if offered, else the deepest); with a `size`, of that size if
+        /// it has one, else its best scaled to it
         nkx::expected<rgba_image, std::string> group_image(const libexe::resource_directory& resources,
                                                            const libexe::resource_entry& group_entry,
-                                                           const std::string& what) {
+                                                           const std::string& what, int size) {
             const auto group = group_entry.as_icon_group();
             if (!group || group->entries.empty()) {
                 return nkx::make_unexpected("can't read icon group " + what);
             }
-            const libexe::icon_directory_entry* best = &group->entries.front();
+            const auto sized = [size](const libexe::icon_directory_entry& e) {
+                return size <= 0 || e.actual_width() == size;
+            };
+            const bool any_sized = std::ranges::any_of(group->entries, sized);
+            const libexe::icon_directory_entry* best = nullptr;
             for (const auto& e : group->entries) {
-                if (e.bit_count == 4 || (best->bit_count != 4 && e.bit_count > best->bit_count)) {
+                if (any_sized && !sized(e)) {
+                    continue;
+                }
+                if (best == nullptr || e.bit_count == 4 || (best->bit_count != 4 && e.bit_count > best->bit_count) ||
+                    (!any_sized && e.bit_count == best->bit_count && e.actual_width() > best->actual_width())) {
                     best = &e;
                 }
             }
@@ -342,24 +389,28 @@ namespace wincommon::res {
                 return nkx::make_unexpected("icon " + what + ": can't read its image");
             }
             const std::vector<std::uint8_t> ico = image->to_ico_file();
-            return decode<onyx_image::ico_decoder>(ico);
+            auto decoded = decode<onyx_image::ico_decoder>(ico);
+            if (!decoded || size <= 0) {
+                return decoded;
+            }
+            return scaled(*decoded, size);
         }
     }
 
-    nkx::expected<rgba_image, std::string> exe_module::icon(std::size_t index) const {
+    nkx::expected<rgba_image, std::string> exe_module::icon(std::size_t index, int size) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON);
         if (index >= groups.size()) {
             return nkx::make_unexpected("no icon " + std::to_string(index));
         }
-        return group_image(*m_impl->resources, groups[index], std::to_string(index));
+        return group_image(*m_impl->resources, groups[index], std::to_string(index), size);
     }
 
-    nkx::expected<rgba_image, std::string> exe_module::icon_by_id(std::uint16_t id) const {
+    nkx::expected<rgba_image, std::string> exe_module::icon_by_id(std::uint16_t id, int size) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON).filter_by_id(id);
         if (groups.empty()) {
             return nkx::make_unexpected("no icon #" + std::to_string(id));
         }
-        return group_image(*m_impl->resources, groups[0], "#" + std::to_string(id));
+        return group_image(*m_impl->resources, groups[0], "#" + std::to_string(id), size);
     }
 
     nkx::expected<rgba_image, std::string> exe_module::bitmap(std::uint16_t id) const {

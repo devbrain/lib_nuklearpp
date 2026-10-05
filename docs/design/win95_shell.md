@@ -1,6 +1,6 @@
 # Windows 95 shell playground (examples/win95)
 
-Status: in progress. Steps 1 (the shared readers) and 2 (the installation) are done.
+Status: in progress. Steps 1 (the shared readers), 2 (the installation) and 3 (the shell) are done.
 
 ## 1. Goal
 
@@ -22,7 +22,7 @@ A Russian Windows 95 OSR2 with Internet Explorer 4 (`WIN.INI` `sLanguage=RUS`). 
 | The Start menu | the folder `Главное меню` (Start Menu): `.lnk` shortcuts, `.pif`, `.url` | a `.lnk` reader (step 2) |
 | The desktop | the folder `Рабочий стол` (Desktop), and the shell's own icons (My Computer, ...) | step 2 |
 | Colors, metrics, the wallpaper | the registry (`USER.DAT`, a binary format) | a read-only registry reader (step 2) |
-| Fonts | `FONTS/SSERIFE.FON` (MS Sans Serif, Cyrillic), `MARLETT.TTF` (caption glyphs) | `nkx::sdlpp::font` |
+| Fonts | `FONTS/SSERIFE.FON` (MS Sans Serif, Cyrillic), `MARLETT.TTF` (caption glyphs) | found by scanning the Fonts folder; `nkx::sdlpp::font` with the code page's table (`font_options::code_page`) |
 
 ## 3. The shared readers (`examples/wincommon`)
 
@@ -74,14 +74,73 @@ What this installation's registry says:
 
 The Start Menu's 49 shortcuts all resolve.
 
-## 5. Plan
+## 5. The shell (`examples/win95/shell`)
+
+`example_win95_shell` shows the installation's desktop, taskbar and Start menu at its screen size (800x600 here;
+`NKX_WIN95_SCALE` scales the window).
+
+**What it reads** (`win95::res`):
+- **The appearance** (`read_appearance`): the screen and DPI from SYSTEM.DAT's display settings; the colors from
+  `Control Panel\Colors` if saved, else the current scheme's (its last 25 COLORREFs), else Windows' defaults; the
+  metrics (twips) and fonts (16- or 32-bit LOGFONTs) from WindowMetrics; the taskbar's edge and rectangle from
+  `Explorer\StuckRects`.
+- **Fonts:** raster fonts aren't in the registry: the Fonts folder's .FON files are scanned for the face, and the
+  size is matched as GDI would (a negative height by points, a positive one by pixels). MS Sans Serif 8 is
+  SSERIFE.FON's 13-pixel face. Its charset (204) loads as Latin-1, so the font gets Windows-1251's table
+  (`wincommon::res::upper_half`, onyx_font's caller-supplied code page). Captions and the Start button use GDI's
+  synthetic bold.
+- **Icons** (`res/shell`): an icon is a module and an index (negative: a resource ID). Shortcuts give theirs or
+  their target's; folders their `desktop.ini`'s; other files their type's (`HKCR\.ext`, its class's
+  `DefaultIcon`, `%1` for the file's own). `.pif` files get PIFMGR.DLL's. `exe_module::icon(index, size)` picks
+  the 32- or 16-pixel image, else scales the best one.
+- **DOS paths** with 8.3 short names (`C:\PROGRA~1\MICROS~1\EXCHNG32.EXE`): the disk's own short names are gone
+  from this copy, so a short name stands for the long names of its basis. The N-th in name order is tried first,
+  and the rest of the path decides between them.
+- **The desktop's objects:** My Computer and Network Neighborhood (named by SHELL32's strings 9216, 9217), the
+  desktop's other shell objects (`Explorer\Desktop\NameSpace`, the Internet) by name, then the Desktop folder. The
+  Recycle Bin is full when RECYCLED holds more than `desktop.ini` and INFO files.
+- **The Start menu:** EXPLORER.EXE's template (menu 204) without Log Off, Suspend, Eject and Windows Update. The
+  Start Menu folder goes under Programs, and Favorites and Recent under Favorites and Documents ("(пусто)" when
+  empty). Find gets SHELL32's menu 229 and the registry's Find extensions. The button's text is EXPLORER's string
+  578 ("Пуск"), the banner its bitmap 161, the flag 143.
+
+**How it looks**, measured on ToastyTech's screenshots (at 640x480; the same at 800x600):
+- **The taskbar:** a raised edge (3D light, then highlight), 28 pixels on the screen.
+- **The Start button:** 2 pixels in from the edge, 22 high, raised (highlight, then 3D light; dark shadow, then
+  shadow), pressed while the menu is open. The flag is at +4, and the bold text at +23 with 3 pixels after it.
+- **The clock:** in a 1-pixel sunken box, in WIN.INI's time format without seconds ("H:mm").
+- **The Start menu** is the toolkit's menu with this playground's painter (`shell/menu_look`), on two toolkit
+  additions: item icons and popup styles (`toolkit.md` §5.2).
+  - The frame: the raised edge and a pixel of the menu color.
+  - The banner band: 21 pixels, the bitmap at its bottom and its top-left color above.
+  - The items: 32 pixels with 32-pixel icons; the submenus' 22 with 16-pixel icons, highlighted a pixel short at
+    the top and bottom.
+  - Icons 6 pixels from the item's left, labels 6 after them. After the widest label: 31 pixels in the Start
+    menu, 25 in its submenus.
+  - Separators: 9 pixels, the lines at +2.
+  - The submenu arrow: 4x7, 10 pixels from the item's right, 2 below the text's top.
+  - Submenus overlap their parent by 6 pixels.
+- **The desktop:** the background color. The icons go in columns from the top left, IconSpacing x
+  IconVerticalSpacing apart (99 x 75 here), each 2 pixels below its cell's top. Titles are 4 pixels below the
+  icon, centered and wrapped to the cell's width. They are white on a dark desktop. Selected, the icon is
+  dithered with the highlight color and the title highlighted, with a focus rectangle around it 3 pixels wider
+  than the text.
+
+**Not yet:**
+- Task buttons (they come with windows, step 4); Shut Down quits at once (its dialog is step 4).
+- Keyboard mnemonics with Cyrillic letters: the toolkit's mnemonics are ASCII characters, so Alt+П can't match.
+  The underline is drawn whole (a fix to `draw_mnemonic_text` for UTF-8).
+- Titles that don't fit two lines aren't cut off with "...".
+- The volume icon in the notification area.
+
+## 6. Plan
 
 | Step | What |
 |---|---|
 | 1 (done) | The shared readers; PE resources, MENUEX, code page 1251 |
 | 2 (done) | Shortcuts (`.lnk`), the registry (`USER.DAT`): colors, metrics, the wallpaper; the installation's layout (Start Menu, Desktop) |
-| 3 | The shell: the desktop and its icons; the taskbar (the Start button, task buttons, the clock); the Start menu, cascading from the folder tree, with the "Windows 95" banner |
-| 4 | Windows and dialogs: Windows 95 frames and captions (a toolkit window painter, Marlett glyphs); a folder window on the list view; Run, Shut Down, About from their templates |
+| 3 (done) | The shell: the desktop and its icons; the taskbar (the Start button, the clock); the Start menu, cascading from the folder tree, with the "Windows 95" banner |
+| 4 | Windows and dialogs: Windows 95 frames and captions (a toolkit window painter, Marlett glyphs); task buttons; a folder window on the list view; Run, Shut Down, About from their templates |
 | 5 | What came out shared and what look-specific: the input to `engines.md` |
 
 Geometry is checked against ToastyTech's (English) Windows 95 screenshots where they show the same thing: colors and

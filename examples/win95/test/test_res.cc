@@ -1,12 +1,14 @@
 /**
  * @file test_res.cc
- * @brief The Windows 95 readers on files built here: the registry (CREG), shell links, case folding; and, when
- * NKX_WIN95_DIR names one, an installation
+ * @brief The Windows 95 readers on files built here: the registry (CREG), shell links, case folding, LOGFONTs,
+ * short names, icon locations; and, when NKX_WIN95_DIR names one, an installation
  */
 
 #include <doctest/doctest.h>
 
+#include "res/appearance.hh"
 #include "res/installation.hh"
+#include "res/shell.hh"
 
 #include <chrono>
 #include <cstdlib>
@@ -151,6 +153,90 @@ TEST_SUITE("win95 res") {
         CHECK(fold_case("\xD0\x81\xD0\xAF") == "\xD1\x91\xD1\x8F");             // ЁЯ -> ёя
     }
 
+    TEST_CASE("LOGFONTs: the 16-bit form of the registry and the 32-bit one") {
+        std::vector<std::uint8_t> lf16(50, 0);
+        put16(lf16, 0, 0xFFF5);    // height -11
+        put16(lf16, 8, 700);       // weight
+        lf16[10] = 1;              // italic
+        lf16[13] = 204;            // charset
+        put(lf16, 18, "MS Sans Serif");
+        const logfont a = parse_logfont(lf16, code_page::windows_1251);
+        CHECK(a.height == -11);
+        CHECK(a.weight == 700);
+        CHECK(a.italic);
+        CHECK(a.charset == 204);
+        CHECK(a.face == "MS Sans Serif");
+
+        std::vector<std::uint8_t> lf32(60, 0);
+        put32(lf32, 0, 13);
+        put32(lf32, 16, 400);
+        lf32[23] = 0;
+        put(lf32, 28, "Arial");
+        const logfont b = parse_logfont(lf32, code_page::windows_1252);
+        CHECK(b.height == 13);
+        CHECK(b.weight == 400);
+        CHECK_FALSE(b.italic);
+        CHECK(b.face == "Arial");
+    }
+
+    TEST_CASE("Windows' default colors: the teal desktop, navy captions, the 3D light") {
+        const color_table c = default_colors();
+        CHECK(c[static_cast<std::size_t>(sys_color::background)] == rgb{0, 128, 128});
+        CHECK(c[static_cast<std::size_t>(sys_color::active_caption)] == rgb{0, 0, 128});
+        CHECK(c[static_cast<std::size_t>(sys_color::light_3d)] == rgb{223, 223, 223});
+        CHECK(c[static_cast<std::size_t>(sys_color::info_background)] == rgb{255, 255, 225});
+    }
+
+    TEST_CASE("DOS paths: short names, decided by the rest of the path; icon locations") {
+        const fs::path root = fs::temp_directory_path() /
+                              ("w95root" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::create_directories(root / "WINDOWS" / "SYSTEM");
+        fs::create_directories(root / "Program Files" / "Microsoft Chat");
+        fs::create_directories(root / "Program Files" / "Microsoft Exchange");
+        fs::create_directories(root / "WINDOWS" / "\xD0\x93\xD0\xBB\xD0\xB0\xD0\xB2\xD0\xBD\xD0\xBE\xD0\xB5 "
+                                                  "\xD0\xBC\xD0\xB5\xD0\xBD\xD1\x8E"); // "Главное меню"
+        std::ofstream(root / "WINDOWS" / "WIN.INI") << "[intl]\nsLanguage=RUS\n";
+        std::ofstream(root / "WINDOWS" / "EXPLORER.EXE") << "";
+        std::ofstream(root / "WINDOWS" / "SYSTEM" / "SHELL32.DLL") << "";
+        std::ofstream(root / "Program Files" / "Microsoft Exchange" / "EXCHNG32.EXE") << "";
+        const auto user = small_registry();
+        std::ofstream(root / "WINDOWS" / "USER.DAT", std::ios::binary)
+            .write(reinterpret_cast<const char*>(user.data()), static_cast<std::streamsize>(user.size()));
+        {
+            const auto inst = installation::open(root / "WINDOWS");
+            REQUIRE(inst.has_value());
+            // MICROS~1 is Chat by name order, but only Exchange holds EXCHNG32.EXE
+            const auto exchange = inst->map_dos_path("C:\\PROGRA~1\\MICROS~1\\EXCHNG32.EXE");
+            REQUIRE(exchange.has_value());
+            CHECK(exchange->parent_path().filename() == "Microsoft Exchange");
+            const auto first = inst->map_dos_path("c:\\progra~1\\micros~1");
+            REQUIRE(first.has_value());
+            CHECK(first->filename() == "Microsoft Chat");
+            CHECK_FALSE(inst->map_dos_path("C:\\PROGRA~1\\MICROS~1\\NOTHERE.EXE").has_value());
+            CHECK_FALSE(inst->map_dos_path("D:\\WINDOWS").has_value());
+            // A Cyrillic short name: 6 letters, not bytes, ignoring case ("ГЛАВНО~1")
+            const auto menu = inst->map_dos_path("C:\\WINDOWS\\\xD0\x93\xD0\x9B\xD0\x90\xD0\x92\xD0\x9D\xD0\x9E~1");
+            REQUIRE(menu.has_value());
+            CHECK(menu->filename().string().starts_with("\xD0\x93\xD0\xBB"));
+
+            const auto by_path = parse_icon_location(*inst, "C:\\WINDOWS\\explorer.exe,-3");
+            REQUIRE(by_path.has_value());
+            CHECK(by_path->file.filename() == "EXPLORER.EXE");
+            CHECK(by_path->index == -3);
+            const auto bare = parse_icon_location(*inst, "shell32.dll, 17");
+            REQUIRE(bare.has_value());
+            CHECK(bare->file.filename() == "SHELL32.DLL");
+            CHECK(bare->index == 17);
+            const auto plain = parse_icon_location(*inst, "\"C:\\Progra~1\\Micros~1\\exchng32.exe\"");
+            REQUIRE(plain.has_value());
+            CHECK(plain->index == 0);
+            CHECK_FALSE(parse_icon_location(*inst, "missing.dll,1").has_value());
+            CHECK(shell32_icon(*inst, shell_icon::folder).index == 3);
+        }
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+
     TEST_CASE("an installation (NKX_WIN95_DIR): code page, shell folders, the Start Menu") {
         const char* dir = std::getenv("NKX_WIN95_DIR");
         if (dir == nullptr) {
@@ -164,5 +250,16 @@ TEST_SUITE("win95 res") {
         REQUIRE(explorer.has_value());
         CHECK(explorer->is_pe());
         CHECK(explorer->menu(204).has_value());
+
+        // Its appearance and desktop
+        const appearance a = read_appearance(*inst);
+        CHECK(a.screen_width >= 640);
+        CHECK(a.screen_height >= 480);
+        CHECK(a.taskbar_h > 0);
+        CHECK(inst->font(a.menu_font.face, a.menu_font.height, a.dpi).has_value());
+        const auto objects = desktop_objects(*inst);
+        REQUIRE_FALSE(objects.empty());
+        CHECK(objects.front().clsid == "{20D04FE0-3AEA-1069-A2D8-08002B30309D}"); // My Computer first
+        CHECK_FALSE(objects.front().name.empty());
     }
 }

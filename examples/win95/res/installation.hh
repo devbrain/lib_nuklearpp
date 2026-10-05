@@ -26,7 +26,15 @@ namespace win95::res {
     using wincommon::res::exe_module;
     using wincommon::res::ini_file;
     using wincommon::res::registry;
+    using wincommon::res::rgba_image;
     using wincommon::res::shell_link;
+
+    /// A raster font found in the Fonts folder: its file and its index there
+    struct font_location {
+        std::filesystem::path path;
+        std::size_t index{0};
+        int pixel_height{0};
+    };
 
     /// A Start Menu entry: a folder (a submenu) or an item (a shortcut, a .pif, a .url)
     struct menu_entry {
@@ -56,6 +64,14 @@ namespace win95::res {
             [[nodiscard]] std::optional<std::filesystem::path> find(std::string_view name) const;
             /// The module `name` ("EXPLORER.EXE", "SHELL32.DLL"), opened once, its 16-bit text in the code page
             [[nodiscard]] nkx::expected<exe_module, std::string> module(std::string_view name) const;
+            /// The module at `path` (anywhere on the disk), opened once
+            [[nodiscard]] nkx::expected<exe_module, std::string> module_at(const std::filesystem::path& path) const;
+
+            /// The raster font of `face` ("MS Sans Serif") nearest `height` (a LOGFONT's: negative, the characters'
+            /// height in pixels at `dpi`, matched by points; positive, the cell's, matched by pixels), as GDI picks
+            /// it from the .FON files in the Fonts folder
+            [[nodiscard]] nkx::expected<font_location, std::string> font(std::string_view face, int height,
+                                                                         int dpi = 96) const;
 
             /// A DOS path on drive C: ("C:\\WINDOWS\\Главное меню") as a path in the installation, ignoring case;
             /// nullopt for other drives and for what isn't there
@@ -76,6 +92,12 @@ namespace win95::res {
             registry m_user;
             registry m_system;
             mutable std::map<std::string, exe_module> m_modules;
+            struct font_face {
+                std::string name;
+                font_location where;
+                int point_size{0};
+            };
+            mutable std::optional<std::vector<font_face>> m_fonts; ///< the Fonts folder's raster faces, read once
     };
 
     /// `s` lower-cased: ASCII and Cyrillic (Windows' file names compare so)

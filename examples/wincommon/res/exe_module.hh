@@ -86,6 +86,9 @@ namespace wincommon::res {
             /// The dialog resource named `name` (CALC.EXE's "SC" and "SB")
             [[nodiscard]] nkx::expected<dialog_template, std::string> dialog(const std::string& name) const;
 
+            /// The IDs of the strings in the string tables, ascending
+            [[nodiscard]] std::vector<std::uint16_t> string_ids() const;
+
             /// The string `id` of the string tables, or nullopt
             [[nodiscard]] std::optional<std::string> string(std::uint16_t id) const;
 
@@ -93,11 +96,13 @@ namespace wincommon::res {
             /// Manager's Change Icon dialog, and of the icon index in .GRP and .INI files)
             [[nodiscard]] std::size_t icon_count() const;
 
-            /// Icon `index` (see icon_count): its 16-color image if it has one, else its best one
-            [[nodiscard]] nkx::expected<rgba_image, std::string> icon(std::size_t index) const;
+            /// Icon `index` (see icon_count): its 16-color image if it has one, else its best one. With a `size`
+            /// (32: the desktop's, 16: small icons), an image of that size; a group without one gives its best image
+            /// scaled to it, as Windows stretches it
+            [[nodiscard]] nkx::expected<rgba_image, std::string> icon(std::size_t index, int size = 0) const;
 
             /// The icon group with resource ID `id` (USER.EXE's 32513 to 32516: the message box icons)
-            [[nodiscard]] nkx::expected<rgba_image, std::string> icon_by_id(std::uint16_t id) const;
+            [[nodiscard]] nkx::expected<rgba_image, std::string> icon_by_id(std::uint16_t id, int size = 0) const;
 
             /// The bitmap resource `id` (e.g. the display driver's OBM_* bitmaps)
             [[nodiscard]] nkx::expected<rgba_image, std::string> bitmap(std::uint16_t id) const;

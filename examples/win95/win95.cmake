@@ -3,27 +3,55 @@
 # It reads a Windows 95 installation at run time: pass its WINDOWS directory on the command line or in
 # NKX_WIN95_DIR. Nothing from it is in this repository, and nothing is written to it.
 
-# res/: reading the installation (its code page, registry, shell folders, shortcuts), on the shared readers
+# res/: reading the installation (its code page, registry, shell folders, shortcuts, appearance, icons), on the
+# shared readers
 add_library(win95_res STATIC
     win95/res/installation.hh
     win95/res/installation.cc
+    win95/res/appearance.hh
+    win95/res/appearance.cc
+    win95/res/shell.hh
+    win95/res/shell.cc
 )
 target_include_directories(win95_res PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/win95)
-target_link_libraries(win95_res PUBLIC wincommon_res)
+target_link_libraries(win95_res PUBLIC wincommon_res PRIVATE neutrino::onyx_font)
 neutrino_target_warnings(win95_res)
+
+# ui/: painting (look) and the shell (the desktop, the taskbar, the Start menu), on nkx and the sdlpp backend
+add_library(win95_ui STATIC
+    win95/look/theme.hh
+    win95/look/theme.cc
+    win95/look/paint.hh
+    win95/look/paint.cc
+    win95/shell/menu_look.hh
+    win95/shell/menu_look.cc
+    win95/shell/start_menu.hh
+    win95/shell/start_menu.cc
+    win95/shell/taskbar.hh
+    win95/shell/taskbar.cc
+    win95/shell/desktop.hh
+    win95/shell/desktop.cc
+)
+target_link_libraries(win95_ui PUBLIC win95_res nuklearpp_sdlpp nuklearpp_ui)
+neutrino_target_warnings(win95_ui)
+
+# The program: the shell
+nuklearpp_add_example(example_win95_shell win95/main.cc)
+target_link_libraries(example_win95_shell PRIVATE win95_ui)
 
 # win95_dump: prints what is read from an installation
 add_executable(win95_dump win95/tools/dump.cc)
 target_link_libraries(win95_dump PRIVATE win95_res)
 neutrino_target_warnings(win95_dump)
 
-# The readers' tests; the installation test runs when NKX_WIN95_DIR names a Windows 95 directory
+# The readers' and the shell's tests; the installation test runs when NKX_WIN95_DIR names a Windows 95 directory
 if (TARGET doctest::doctest)
     add_executable(win95_tests
         win95/test/main.cc
         win95/test/test_res.cc
+        win95/test/test_shell.cc
     )
-    target_link_libraries(win95_tests PRIVATE win95_res doctest::doctest)
+    target_link_libraries(win95_tests PRIVATE win95_ui doctest::doctest)
     neutrino_target_warnings(win95_tests)
     add_test(NAME win95_tests COMMAND win95_tests)
 endif ()

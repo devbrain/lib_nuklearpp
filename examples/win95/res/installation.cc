@@ -5,8 +5,13 @@
 
 #include "res/installation.hh"
 
+#include <onyx_font/font_factory.hh>
+
 #include <algorithm>
 #include <cctype>
+#include <climits>
+#include <cmath>
+#include <cstdlib>
 #include <system_error>
 
 namespace win95::res {
@@ -39,13 +44,90 @@ namespace win95::res {
             return code_page::windows_1252;
         }
 
-        /// The child of `dir` named `name`, ignoring case
-        [[nodiscard]] std::optional<std::filesystem::path> child(const std::filesystem::path& dir, std::string_view name) {
+        /// A long name's 8.3 basis: its first 6 characters and its extension's first 3 (characters, not bytes), case
+        /// folded, without spaces and the characters a short name can't hold
+        [[nodiscard]] std::pair<std::string, std::string> short_basis(std::string_view name) {
+            const std::size_t dot = name.rfind('.');
+            const auto clean = [](std::string_view part, std::size_t n) {
+                std::string out;
+                std::size_t count = 0;
+                for (std::size_t i = 0; i < part.size() && count < n;) {
+                    const auto b = static_cast<unsigned char>(part[i]);
+                    const std::size_t len = b < 0xC0 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+                    const char c = part[i];
+                    if (len > 1 || (c != ' ' && c != '.' && c != '+' && c != ',' && c != ';' && c != '=' && c != '[' &&
+                                    c != ']')) {
+                        out += part.substr(i, len);
+                        ++count;
+                    }
+                    i += len;
+                }
+                return fold_case(out);
+            };
+            return {clean(name.substr(0, dot), 6), dot == std::string_view::npos ? std::string() : clean(name.substr(dot + 1), 3)};
+        }
+
+        /// The children of `dir` that `name` may name: the one named so, ignoring case; for a short name
+        /// ("PROGRA~1"), the long names of its basis, the N-th in name order first (the disk's own short names are
+        /// gone: the rest of the path decides)
+        [[nodiscard]] std::vector<std::filesystem::path> children(const std::filesystem::path& dir, std::string_view name) {
             const std::string want = fold_case(name);
             std::error_code ec;
+            std::vector<std::filesystem::path> entries;
             for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
                 if (fold_case(e.path().filename().string()) == want) {
-                    return e.path();
+                    return {e.path()};
+                }
+                entries.push_back(e.path());
+            }
+            const std::size_t tilde = name.find('~');
+            if (tilde == std::string_view::npos || tilde == 0) {
+                return {};
+            }
+            const std::size_t dot = name.find('.', tilde);
+            const int n = std::atoi(std::string(name.substr(tilde + 1, dot == std::string_view::npos ? std::string_view::npos
+                                                                                                   : dot - tilde - 1))
+                                        .c_str());
+            const auto [base, ext] = short_basis(std::string(name.substr(0, tilde)) +
+                                                 std::string(dot == std::string_view::npos ? "" : name.substr(dot)));
+            std::ranges::sort(entries);
+            std::vector<std::filesystem::path> out;
+            int seen = 0;
+            for (const auto& e : entries) {
+                const auto [b, x] = short_basis(e.filename().string());
+                if (b.starts_with(base) && x == ext) {
+                    if (++seen == n) {
+                        out.insert(out.begin(), e);
+                    } else {
+                        out.push_back(e);
+                    }
+                }
+            }
+            return out;
+        }
+
+        [[nodiscard]] std::optional<std::filesystem::path> child(const std::filesystem::path& dir, std::string_view name) {
+            auto found = children(dir, name);
+            return found.empty() ? std::nullopt : std::optional(found.front());
+        }
+
+        /// `rest` (a DOS path's parts) under `at`
+        [[nodiscard]] std::optional<std::filesystem::path> resolve(const std::filesystem::path& at, std::string_view rest) {
+            while (!rest.empty() && (rest.front() == '\\' || rest.front() == '/')) {
+                rest.remove_prefix(1);
+            }
+            if (rest.empty()) {
+                return at;
+            }
+            const std::size_t slash = rest.find_first_of("\\/");
+            const std::string_view part = rest.substr(0, slash);
+            const std::string_view after = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash);
+            if (part == ".") {
+                return resolve(at, after);
+            }
+            for (const auto& next : children(at, part)) {
+                if (auto found = resolve(next, after)) {
+                    return found;
                 }
             }
             return std::nullopt;
@@ -135,26 +217,63 @@ namespace win95::res {
         return *module;
     }
 
+    nkx::expected<exe_module, std::string> installation::module_at(const std::filesystem::path& path) const {
+        const std::string key = path.string();
+        if (const auto it = m_modules.find(key); it != m_modules.end()) {
+            return it->second;
+        }
+        auto module = exe_module::load(path, m_cp);
+        if (!module) {
+            return nkx::make_unexpected(module.error());
+        }
+        m_modules.emplace(key, *module);
+        return *module;
+    }
+
+    nkx::expected<font_location, std::string> installation::font(std::string_view face, int height, int dpi) const {
+        if (!m_fonts) {
+            m_fonts.emplace();
+            const auto dir = shell_folder("Fonts").value_or(m_dir / "FONTS");
+            std::error_code ec;
+            for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+                if (fold_case(e.path().extension().string()) != ".fon") {
+                    continue;
+                }
+                try {
+                    const auto info = onyx_font::font_factory::analyze(e.path());
+                    for (std::size_t i = 0; i < info.fonts.size(); ++i) {
+                        const auto& f = info.fonts[i];
+                        m_fonts->push_back({f.name, {e.path(), i, f.pixel_height}, f.point_size});
+                    }
+                } catch (const std::exception&) {
+                    // not a font file onyx_font reads: skipped
+                }
+            }
+        }
+        const font_face* best = nullptr;
+        int best_distance = INT_MAX;
+        const int points = height < 0 ? static_cast<int>(std::lround(-height * 72.0 / std::max(1, dpi))) : 0;
+        for (const font_face& f : *m_fonts) {
+            if (!wincommon::res::equal_ignoring_case(f.name, face)) {
+                continue;
+            }
+            const int distance = height < 0 ? std::abs(f.point_size - points) : std::abs(f.where.pixel_height - height);
+            if (distance < best_distance) {
+                best = &f;
+                best_distance = distance;
+            }
+        }
+        if (best == nullptr) {
+            return nkx::make_unexpected("no raster font \"" + std::string(face) + "\" in the Fonts folder");
+        }
+        return best->where;
+    }
+
     std::optional<std::filesystem::path> installation::map_dos_path(std::string_view dos_path) const {
         if (dos_path.size() < 2 || dos_path[1] != ':' || std::toupper(static_cast<unsigned char>(dos_path[0])) != 'C') {
             return std::nullopt;
         }
-        std::filesystem::path at = drive_root();
-        std::string_view rest = dos_path.substr(2);
-        while (!rest.empty()) {
-            const std::size_t slash = rest.find_first_of("\\/");
-            const std::string_view part = rest.substr(0, slash);
-            rest = slash == std::string_view::npos ? std::string_view{} : rest.substr(slash + 1);
-            if (part.empty() || part == ".") {
-                continue;
-            }
-            const auto next = child(at, part);
-            if (!next) {
-                return std::nullopt;
-            }
-            at = *next;
-        }
-        return at;
+        return resolve(drive_root(), dos_path.substr(2));
     }
 
     std::optional<std::filesystem::path> installation::shell_folder(std::string_view name) const {
