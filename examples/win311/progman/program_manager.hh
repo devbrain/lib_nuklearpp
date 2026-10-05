@@ -2,8 +2,8 @@
 
 /**
  * @file program_manager.hh
- * @brief Program Manager: its window (frame, caption, menu bar) and the group windows in its client area (MDI),
- * with Windows 3.1's mouse behavior
+ * @brief Program Manager: its window (a toolkit framed window: the toolkit runs its frame, wm::window_look paints
+ * it), its menu bar, and the group windows in its client area (MDI), with Windows 3.1's mouse behavior
  */
 
 #include "look/cursors.hh"
@@ -61,10 +61,11 @@ namespace win311::progman {
             /// The Nuklear window Program Manager draws in (its outer rectangle), or empty when it is minimized
             [[nodiscard]] irect window_rect() const;
 
-            /// Program Manager is the active application (else another's window is)
-            void set_active(bool active) noexcept { m_active = active; }
+            /// Builds its window: a toolkit framed window (wm::window_look paints the frame), its content painted by
+            /// paint(). At the frame's top level, after the desktop.
+            void build_window(nkx::ui::context& ui);
 
-            /// Paints Program Manager in its window (inside nkx_window at window_rect())
+            /// Paints Program Manager's menu bar and client area (build_window does, in its framed window)
             void paint(nkx::context_ref ctx) const;
 
             /// Paints what Program Manager puts on the desktop: its icon when minimized
@@ -101,6 +102,8 @@ namespace win311::progman {
             void show_message(const std::string& caption, const std::string& text, std::uint16_t icon, ui::mb_buttons b);
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
+            /// "Program Manager", with a maximized group's name
+            [[nodiscard]] std::string title() const;
             [[nodiscard]] irect client() const;
             [[nodiscard]] irect outer() const;
             [[nodiscard]] wm::frame_layout child_layout(const group_window& g) const;
@@ -127,6 +130,7 @@ namespace win311::progman {
             wm::frame_style m_child_style{.sizable = true, .minimize_box = true, .maximize_box = true,
                                           .mdi_child = true};
             wm::placement m_place;              ///< on the screen
+            nkx::ui::window_state m_window;     ///< m_place, as the toolkit's framed window has it
             std::vector<res::menu_item> m_menu;
             std::vector<res::menu_item> m_system_menu;       ///< USER.EXE's #1: top-level windows
             std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
@@ -137,7 +141,6 @@ namespace win311::progman {
             std::optional<ui::dialog_box> m_exit;      ///< Exit Windows
             std::map<std::uint16_t, nkx::sdlpp::texture> m_system_icons; ///< the display driver's (OIC_*)
             bool m_quit{false};
-            bool m_active{true};
             std::function<bool(const std::string&)> m_launcher;
             /// The open message box, and what its Yes does
             std::optional<ui::dialog_box> m_message;

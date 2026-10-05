@@ -112,12 +112,7 @@ class win311_app : public examples::app {
                     m_calc->open(toolkit());
                 }
                 m_calc->desktop_mouse(toolkit(), calc_slot);
-                m_progman->set_active(!m_calc->is_open() || !nkx::ui::is_active(toolkit(), "Calculator"));
             }
-            if (m_cursors) {
-                m_cursors->show(m_progman->cursor_at(nkx::input(ctx).mouse_position()));
-            }
-
             nkx_window(ctx, win311::progman::program_manager::desktop_name, screen,
                        window_flags::background | window_flags::no_scrollbar) {
                 win311::look::fill(nkx::canvas(ctx), {0, 0, win311::look::screen_width, win311::look::screen_height},
@@ -127,12 +122,7 @@ class win311_app : public examples::app {
                     m_calc->paint_desktop(ctx, calc_slot);
                 }
             }
-            if (const win311::look::irect r = m_progman->window_rect(); !r.empty()) {
-                nkx::set_window_bounds(ctx, win311::progman::program_manager::window_name, r.nk());
-                nkx_window(ctx, win311::progman::program_manager::window_name, r.nk(), window_flags::no_scrollbar) {
-                    m_progman->paint(ctx);
-                }
-            }
+            m_progman->build_window(toolkit());
             // The applications: toolkit framed windows
             if (m_calc) {
                 m_calc->build(toolkit());
@@ -140,6 +130,17 @@ class win311_app : public examples::app {
             // The menus: the toolkit draws them above every window, with Windows 3.1's painter
             m_progman->declare_menus(toolkit());
             m_progman->dialogs(toolkit());
+            // The cursor: a framed window's sizing border (the toolkit's), else Program Manager's group windows
+            if (m_cursors) {
+                using shape = win311::look::cursor_shape;
+                switch (nkx::ui::cursor_hint(toolkit())) {
+                    case nkx::ui::cursor_shape::size_we: m_cursors->show(shape::size_we); break;
+                    case nkx::ui::cursor_shape::size_ns: m_cursors->show(shape::size_ns); break;
+                    case nkx::ui::cursor_shape::size_nwse: m_cursors->show(shape::size_nwse); break;
+                    case nkx::ui::cursor_shape::size_nesw: m_cursors->show(shape::size_nesw); break;
+                    default: m_cursors->show(m_progman->cursor_at(nkx::input(ctx).mouse_position())); break;
+                }
+            }
             if (m_progman->quit_requested()) {
                 quit(); // Exit Windows: OK
             }

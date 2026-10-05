@@ -609,6 +609,12 @@ namespace win311::progman {
                     maximize_child(owner);
                 }
                 return;
+            case sc::move:
+            case sc::size:
+                if (own && m_ui != nullptr) {
+                    nkx::ui::begin_keyboard_move(*m_ui, window_name, id == sc::size);
+                }
+                return;
             case sc::next_window: next_child(); return;
             case sc::close:
                 if (own && m_exit) {
@@ -705,9 +711,7 @@ namespace win311::progman {
                 m_drag.moved = m_drag.moved || mouse.x != m_drag.press.x || mouse.y != m_drag.press.y;
                 if (m_drag.what == wm::drag::kind::button) {
                     irect button;
-                    if (!m_drag_is_child) {
-                        button = m_drag.grip == wm::part::minimize ? layout().minimize : layout().maximize;
-                    } else if (m_groups[static_cast<std::size_t>(m_drag.window)].place().state == wm::show::maximized) {
+                    if (m_groups[static_cast<std::size_t>(m_drag.window)].place().state == wm::show::maximized) {
                         button = menu_restore_button();
                     } else {
                         const wm::frame_layout cl = child_layout(m_groups[static_cast<std::size_t>(m_drag.window)]);
@@ -778,32 +782,11 @@ namespace win311::progman {
         m_drag.press = mouse;
         m_drag.start = outer();
         m_drag.outline = m_drag.start;
-        m_drag_is_child = false;
+        m_drag_is_child = true;
 
-        if (where == wm::part::sysmenu) {
-            m_drag = {}; // the toolkit opens its menu (declare_menus)
-            return;
-        }
-        if (where == wm::part::caption && double_click) {
-            m_place.state = m_place.state == wm::show::maximized ? wm::show::normal : wm::show::maximized;
+        // The frame (caption, buttons, borders, the system box) is the toolkit's: a framed window (build_window)
+        if (where != wm::part::menu_bar && where != wm::part::client) {
             m_drag = {};
-            return;
-        }
-        if (m_place.state != wm::show::maximized) {
-            if (where == wm::part::caption) {
-                m_drag.what = wm::drag::kind::move;
-                return;
-            }
-            if (wm::is_border(where)) {
-                m_drag.what = wm::drag::kind::size;
-                m_drag.grip = where;
-                return;
-            }
-        }
-        if (where == wm::part::minimize || where == wm::part::maximize) {
-            m_drag.what = wm::drag::kind::button;
-            m_drag.grip = where;
-            m_drag.inside = true;
             return;
         }
         if (where == wm::part::menu_bar) {
@@ -909,18 +892,6 @@ namespace win311::progman {
     void program_manager::finish_drag(struct nk_vec2) {
         const wm::drag d = m_drag;
         m_drag = {};
-        if (!m_drag_is_child) {
-            if (d.what == wm::drag::kind::move || d.what == wm::drag::kind::size) {
-                m_place.normal = d.outline;
-            } else if (d.what == wm::drag::kind::button && d.inside) {
-                if (d.grip == wm::part::minimize) {
-                    m_place.state = wm::show::minimized;
-                } else {
-                    m_place.state = m_place.state == wm::show::maximized ? wm::show::normal : wm::show::maximized;
-                }
-            }
-            return;
-        }
         if (d.window < 0 || d.window >= static_cast<int>(m_groups.size())) {
             return;
         }
@@ -976,7 +947,7 @@ namespace win311::progman {
         }
         const wm::part own = wm::hit_test(layout(), m_style, m_metrics, mouse);
         if (own != wm::part::client) {
-            return shape_for(own);
+            return look::cursor_shape::arrow; // the frame: the toolkit's (nkx::ui::cursor_hint)
         }
         const int index = top_child_at(mouse);
         if (index < 0) {
@@ -996,15 +967,12 @@ namespace win311::progman {
         const nkx::canvas c(ctx);
         const wm::frame_layout l = layout();
         const int max = maximized_child();
-        const std::string title = max >= 0 ? "Program Manager - [" + m_groups[static_cast<std::size_t>(max)].name() + "]"
-                                           : std::string("Program Manager");
         const auto open = [&](const std::string& menu) {
             return m_ui != nullptr && nkx::ui::is_menu_lit(*m_ui, menu, "progman"); // open, or Alt's highlight
         };
-        const bool pressing_own = m_drag.what == wm::drag::kind::button && !m_drag_is_child && m_drag.inside;
-        wm::paint_frame(c, t, l, m_style, m_metrics,
-                        {.title = title, .active = m_active, .maximized = m_place.state == wm::show::maximized,
-                         .pressed = open(box_title(-1)) ? wm::part::sysmenu : pressing_own ? m_drag.grip : wm::part::none});
+        // The frame and caption are the window painter's (wm::window_look); the menu bar is ours
+        look::fill(c, l.menu_bar, t.color(sys_color::menu));
+        look::fill(c, {l.menu_bar.x, l.menu_bar.bottom(), l.menu_bar.w, 1}, t.color(sys_color::window_frame));
 
         // Menu titles (a maximized group puts its system menu box first and its restore button last)
         if (max >= 0) {
@@ -1056,15 +1024,58 @@ namespace win311::progman {
                     g.paint_client(c, t, active);
                 }
             }
-            if (m_drag_is_child && m_drag.moved &&
-                (m_drag.what == wm::drag::kind::move || m_drag.what == wm::drag::kind::size)) {
+            if (m_drag.moved && (m_drag.what == wm::drag::kind::move || m_drag.what == wm::drag::kind::size)) {
                 look::halftone_frame(c, t, m_drag.outline, m_metrics.frame);
             }
         }
-        if (!m_drag_is_child && m_drag.moved &&
-            (m_drag.what == wm::drag::kind::move || m_drag.what == wm::drag::kind::size)) {
-            const auto clip = c.clip(nk_rect(0, 0, look::screen_width, look::screen_height));
-            look::halftone_frame(c, t, m_drag.outline, m_metrics.frame);
+    }
+
+    std::string program_manager::title() const {
+        const int max = maximized_child();
+        return max >= 0 ? "Program Manager - [" + m_groups[static_cast<std::size_t>(max)].name() + "]"
+                        : std::string("Program Manager");
+    }
+
+    void program_manager::build_window(nkx::ui::context& ui) {
+        // Its placement is the window's state (its .INI's), shown through the toolkit's framed window
+        m_window.bounds = m_place.normal.nk();
+        m_window.show = m_place.state == wm::show::minimized   ? nkx::ui::show_state::minimized
+                        : m_place.state == wm::show::maximized ? nkx::ui::show_state::maximized
+                                                               : nkx::ui::show_state::normal;
+        const int f = m_metrics.frame;
+        const std::string caption = title();
+        const nkx::ui::window_options options{
+            .title = caption,
+            .kind = nkx::ui::frame_kind::window,
+            .buttons = nkx::ui::caption::close | nkx::ui::caption::minimize | nkx::ui::caption::maximize,
+            .system_box = true,
+            .own_system_menu = true, // USER's, in the menu bar's group (declare_menus)
+            .system_menu_open = nkx::ui::is_menu_lit(ui, box_title(-1), "progman"),
+            .movable = true,
+            .sizable = true,
+            .min_size = nk_vec2(static_cast<float>(3 * m_metrics.button + m_metrics.box + 2 * f),
+                                static_cast<float>(m_metrics.bar + 2 * f + 1)),
+            .minimize = nkx::ui::on_minimize::report, // an icon on the desktop (paint_desktop)
+            .move = nkx::ui::move_mode::outline,
+            .keep_visible = 0,
+            .maximize_area = nk_rect(static_cast<float>(-f), static_cast<float>(-f),
+                                     static_cast<float>(look::screen_width + 2 * f),
+                                     static_cast<float>(look::screen_height + 2 * f)),
+        };
+        nkx_ui_window(ui, window_name, m_window, options) {
+            paint(ui.ref());
+        }
+        m_place.normal = {static_cast<int>(m_window.bounds.x), static_cast<int>(m_window.bounds.y),
+                          static_cast<int>(m_window.bounds.w), static_cast<int>(m_window.bounds.h)};
+        if (m_window.minimize_pressed) {
+            m_place.state = wm::show::minimized;
+        } else if (m_window.show == nkx::ui::show_state::maximized) {
+            m_place.state = wm::show::maximized;
+        } else if (m_window.show == nkx::ui::show_state::normal) {
+            m_place.state = wm::show::normal;
+        }
+        if (m_window.closed && m_exit) {
+            m_exit->open(*m_theme); // Close (Alt+F4) is Exit Windows
         }
     }
 

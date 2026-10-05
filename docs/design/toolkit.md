@@ -581,17 +581,26 @@ and docking. They are window managers built on framed windows. The Windows 3.11 
 - **Under a modal** the popup layer hides the mouse from the windows below. While a frame drag is going on
   (the modal's own) it leaves the mouse alone.
 
-**Done** (phase 5, first part):
+**An application's own system menu.** `.own_system_menu` leaves the box's menu to the application: the toolkit
+lays the box out (`nkx::ui::window_system_box`) and paints it (open while `.system_menu_open`), and ignores
+presses on it. `nkx::ui::begin_keyboard_move(ui, name, size)` starts the toolkit's Move or Size by the keyboard.
+Program Manager uses both: USER.EXE's system menu, with Switch To, is in its menu bar's title group, so the
+mouse and the arrow keys move between them.
+
+**Done** (phase 5):
 - framed windows, the default painter and the theme slots;
 - modals and dialogs as framed windows;
 - 14 unit tests;
-- in the playground: `wm::window_look` paints Windows 3.1 frames, `dialog_box` is on `nkx_ui_dialog`, and
-  Calculator is the first application on `nkx_ui_window` (`win311_progman.md` §13).
+- in the playground, `wm::window_look` paints Windows 3.1 frames, and three things run on framed windows:
+  - `dialog_box`, on `nkx_ui_dialog`;
+  - Calculator (`win311_progman.md` §13);
+  - Program Manager's own window. The toolkit moves it by an outline, sizes it, minimizes it (reported: its icon
+    is Program Manager's), maximizes it over the screen with its frame off screen, and runs Alt+F4. Program
+    Manager keeps its menu bar, its group windows and its system menu.
 
 **Still to do:**
-- Program Manager's own frame on `nkx_ui_window`;
-- `wm::desktop` (desktop icons for every application);
-- application items in the system menu.
+- `wm::desktop`: the desktop icons (now each program's own: Program Manager's, Calculator's) and their
+  arrangement in one place.
 
 ## 8. The keyboard (phase 4)
 
