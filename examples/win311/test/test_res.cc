@@ -123,6 +123,14 @@ TEST_SUITE("win311 res") {
         CHECK(ansi_to_utf8("plain") == "plain");
     }
 
+    TEST_CASE("Windows-1251 becomes UTF-8") {
+        using wincommon::res::code_page;
+        // "Главное меню": the Start Menu folder of a Russian Windows 95
+        CHECK(ansi_to_utf8("\xC3\xEB\xE0\xE2\xED\xEE\xE5 \xEC\xE5\xED\xFE", code_page::windows_1251) ==
+              "\xD0\x93\xD0\xBB\xD0\xB0\xD0\xB2\xD0\xBD\xD0\xBE\xD0\xB5 \xD0\xBC\xD0\xB5\xD0\xBD\xD1\x8E");
+        CHECK(ansi_to_utf8("\xA8\xB8\xB9", code_page::windows_1251) == "\xD0\x81\xD1\x91\xE2\x84\x96"); // Ё ё №
+    }
+
     TEST_CASE(".GRP files: header, items, tags and the planar icon") {
         const auto data = grp_builder{}.build();
         const auto g = parse_grp(data);

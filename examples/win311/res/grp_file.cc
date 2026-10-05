@@ -120,31 +120,6 @@ namespace win311::res {
         }
     }
 
-    std::string ansi_to_utf8(std::string_view text) {
-        // Windows-1252's 0x80-0x9F; the rest of the upper half is Latin-1
-        static constexpr std::array<char32_t, 32> c1{
-            0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
-            0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-            0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-        };
-        std::string out;
-        out.reserve(text.size());
-        for (const char ch : text) {
-            const auto b = static_cast<unsigned char>(ch);
-            const char32_t cp = b >= 0x80 && b < 0xA0 ? c1[b - 0x80u] : b;
-            if (cp < 0x80) {
-                out += static_cast<char>(cp);
-            } else if (cp < 0x800) {
-                out += static_cast<char>(0xC0 | (cp >> 6));
-                out += static_cast<char>(0x80 | (cp & 0x3F));
-            } else {
-                out += static_cast<char>(0xE0 | (cp >> 12));
-                out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-                out += static_cast<char>(0x80 | (cp & 0x3F));
-            }
-        }
-        return out;
-    }
 
     nkx::expected<group, std::string> parse_grp(std::span<const std::uint8_t> data) {
         if (data.size() < 34 || data[0] != 'P' || data[1] != 'M' || data[2] != 'C' || data[3] != 'C') {

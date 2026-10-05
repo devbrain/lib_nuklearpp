@@ -28,7 +28,12 @@
 #include <string>
 #include <vector>
 
+#include "wincommon/res/codepage.hh"
+
 namespace win311::res {
+    using wincommon::res::ansi_to_utf8;
+    using wincommon::res::code_page;
+
     struct grp_point {
         int x{0};
         int y{0};
@@ -66,6 +71,4 @@ namespace win311::res {
     [[nodiscard]] nkx::expected<group, std::string> parse_grp(std::span<const std::uint8_t> data);
     [[nodiscard]] nkx::expected<group, std::string> load_grp(const std::filesystem::path& path);
 
-    /// Windows-1252 text to UTF-8
-    [[nodiscard]] std::string ansi_to_utf8(std::string_view text);
 }

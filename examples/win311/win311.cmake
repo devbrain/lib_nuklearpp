@@ -3,15 +3,13 @@
 # It reads a Windows 3.x installation at run time: pass its WINDOWS directory on the command line or in
 # NKX_WIN311_DIR. Nothing from it is in this repository.
 
-# res/: reading the installation (menus, dialogs, strings, icons, bitmaps, cursors, .GRP and .INI files, fonts)
+# res/: reading the installation (.GRP files, its layout, its settings), on the shared readers (wincommon)
 add_library(win311_res STATIC
     win311/res/image.hh
     win311/res/ini_file.hh
-    win311/res/ini_file.cc
     win311/res/grp_file.hh
     win311/res/grp_file.cc
     win311/res/ne_module.hh
-    win311/res/ne_module.cc
     win311/res/installation.hh
     win311/res/installation.cc
     win311/res/system.hh
@@ -20,7 +18,7 @@ add_library(win311_res STATIC
 target_include_directories(win311_res PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/win311)
 target_link_libraries(win311_res
     PUBLIC
-        nuklearpp
+        wincommon_res
     PRIVATE
         neutrino::libexe
         neutrino::onyx_image

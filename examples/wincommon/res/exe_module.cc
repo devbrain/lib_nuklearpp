@@ -1,11 +1,10 @@
 /**
- * @file ne_module.cc
- * @brief Reading NE resources with libexe, decoding pictures with onyx_image
+ * @file exe_module.cc
+ * @brief Reading NE and PE resources with libexe, decoding pictures with onyx_image
  */
 
-#include "res/ne_module.hh"
+#include "wincommon/res/exe_module.hh"
 
-#include "res/grp_file.hh" // ansi_to_utf8: resources' text is Windows' ANSI (code page 1252)
 
 #include <libexe/libexe.hpp>
 #include <onyx_image/codecs/bmp.hpp>
@@ -14,15 +13,14 @@
 #include <cstring>
 #include <exception>
 
-namespace win311::res {
-    struct ne_module::impl {
-        libexe::ne_file file;
+namespace wincommon::res {
+    struct exe_module::impl {
         std::shared_ptr<libexe::resource_directory> resources;
+        bool pe{false};
+        code_page cp{code_page::windows_1252};
 
-        explicit impl(libexe::ne_file f)
-            : file(std::move(f)),
-              resources(file.resources()) {
-        }
+        /// A resource's text as UTF-8: libexe gives a PE's as UTF-8 already, an NE's in its code page
+        [[nodiscard]] std::string text(std::string_view raw) const { return pe ? std::string(raw) : ansi_to_utf8(raw, cp); }
     };
 
     namespace {
@@ -91,39 +89,61 @@ namespace win311::res {
             return control_kind::custom;
         }
 
-        [[nodiscard]] std::vector<menu_item> convert(const std::vector<libexe::menu_item>& items) {
+        [[nodiscard]] std::vector<menu_item> convert(const std::vector<libexe::menu_item>& items,
+                                                     const auto& text) {
             std::vector<menu_item> out;
             out.reserve(items.size());
             for (const auto& m : items) {
                 menu_item item;
-                item.text = ansi_to_utf8(m.text);
+                item.text = text(m.text);
                 item.id = m.command_id;
                 item.popup = m.is_popup();
                 item.separator = m.is_separator();
                 item.grayed = m.is_grayed();
                 item.checked = m.is_checked();
-                item.children = convert(m.children);
+                item.children = convert(m.children, text);
                 out.push_back(std::move(item));
             }
             return out;
         }
     }
 
-    nkx::expected<ne_module, std::string> ne_module::load(const std::filesystem::path& path) {
+    nkx::expected<exe_module, std::string> exe_module::load(const std::filesystem::path& path, code_page cp) {
+        // An NE first (16-bit modules), else a PE
+        auto state = std::make_shared<impl>();
+        state->cp = cp;
         try {
             auto file = libexe::ne_file::from_file(path);
             if (!file.has_resources()) {
                 return nkx::make_unexpected(path.filename().string() + " has no resources");
             }
-            ne_module module;
-            module.m_impl = std::make_shared<const impl>(std::move(file));
-            return module;
-        } catch (const std::exception& e) {
-            return nkx::make_unexpected(path.filename().string() + ": " + e.what());
+            state->resources = file.resources();
+        } catch (const std::exception&) {
+            try {
+                auto file = libexe::pe_file::from_file(path);
+                if (!file.has_resources()) {
+                    return nkx::make_unexpected(path.filename().string() + " has no resources");
+                }
+                state->resources = file.resources();
+                state->pe = true;
+            } catch (const std::exception& e) {
+                return nkx::make_unexpected(path.filename().string() + ": " + e.what());
+            }
         }
+        exe_module module;
+        module.m_impl = std::move(state);
+        return module;
     }
 
-    std::vector<std::uint16_t> ne_module::ids(resource_kind kind) const {
+    std::string exe_module::text_of(std::string_view raw) const {
+        return m_impl->text(raw);
+    }
+
+    bool exe_module::is_pe() const noexcept {
+        return m_impl->pe;
+    }
+
+    std::vector<std::uint16_t> exe_module::ids(resource_kind kind) const {
         const libexe::resource_type type = kind == resource_kind::menu     ? libexe::resource_type::RT_MENU
                                          : kind == resource_kind::dialog   ? libexe::resource_type::RT_DIALOG
                                          : kind == resource_kind::bitmap   ? libexe::resource_type::RT_BITMAP
@@ -138,20 +158,97 @@ namespace win311::res {
     }
 
     namespace {
+        /// UTF-16LE code units from `at` up to the NUL, as UTF-8; `at` ends after the NUL
+        [[nodiscard]] std::string utf16_string(std::span<const std::uint8_t> d, std::size_t& at) {
+            std::string out;
+            while (at + 2 <= d.size()) {
+                char32_t u = read_u16(d, at);
+                at += 2;
+                if (u == 0) {
+                    break;
+                }
+                if (u >= 0xD800 && u < 0xDC00 && at + 2 <= d.size()) {
+                    u = 0x10000 + ((u - 0xD800) << 10) + (read_u16(d, at) - 0xDC00);
+                    at += 2;
+                }
+                if (u < 0x80) {
+                    out += static_cast<char>(u);
+                } else if (u < 0x800) {
+                    out += static_cast<char>(0xC0 | (u >> 6));
+                    out += static_cast<char>(0x80 | (u & 0x3F));
+                } else if (u < 0x10000) {
+                    out += static_cast<char>(0xE0 | (u >> 12));
+                    out += static_cast<char>(0x80 | ((u >> 6) & 0x3F));
+                    out += static_cast<char>(0x80 | (u & 0x3F));
+                } else {
+                    out += static_cast<char>(0xF0 | (u >> 18));
+                    out += static_cast<char>(0x80 | ((u >> 12) & 0x3F));
+                    out += static_cast<char>(0x80 | ((u >> 6) & 0x3F));
+                    out += static_cast<char>(0x80 | (u & 0x3F));
+                }
+            }
+            return out;
+        }
+
+        /**
+         * A MENUEX template (Windows 95's extended menus, version 1): items of a DWORD type, state and ID, a WORD of
+         * flags (0x80 the last, 0x01 a popup), the UTF-16 text, padding to a DWORD; a popup's help ID, then its items
+         */
+        bool parse_menuex(std::span<const std::uint8_t> d, std::size_t& at, std::vector<menu_item>& out) {
+            constexpr std::uint32_t mft_separator = 0x800, mfs_grayed = 0x3, mfs_checked = 0x8;
+            while (at + 14 <= d.size()) {
+                const std::uint32_t type = read_u32(d, at);
+                const std::uint32_t state = read_u32(d, at + 4);
+                const std::uint32_t id = read_u32(d, at + 8);
+                const std::uint16_t flags = read_u16(d, at + 12);
+                at += 14;
+                menu_item item;
+                item.text = utf16_string(d, at);
+                at = (at + 3) & ~std::size_t{3};
+                item.id = static_cast<std::uint16_t>(id);
+                item.separator = (type & mft_separator) != 0;
+                item.grayed = (state & mfs_grayed) != 0;
+                item.checked = (state & mfs_checked) != 0;
+                item.popup = (flags & 0x01) != 0;
+                if (item.popup) {
+                    at += 4; // its help ID
+                    if (!parse_menuex(d, at, item.children)) {
+                        return false;
+                    }
+                }
+                out.push_back(std::move(item));
+                if ((flags & 0x80) != 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         [[nodiscard]] nkx::expected<std::vector<menu_item>, std::string> read_menu(
-            const libexe::resource_collection& found, libexe::windows_resource_format format, const std::string& what) {
+            const libexe::resource_collection& found, libexe::windows_resource_format format, const std::string& what,
+            const auto& text) {
             if (found.empty()) {
                 return nkx::make_unexpected("no menu " + what);
             }
-            const auto parsed = libexe::menu_parser::parse(found[0].data(), format);
+            const std::span<const std::uint8_t> data = found[0].data();
+            if (read_u16(data, 0) == 1) {
+                // MENUEX: the items start after the header's offset field, `offset` bytes on
+                std::size_t at = 4 + read_u16(data, 2);
+                std::vector<menu_item> items;
+                if (!parse_menuex(data, at, items)) {
+                    return nkx::make_unexpected("can't read extended menu " + what);
+                }
+                return items;
+            }
+            const auto parsed = libexe::menu_parser::parse(data, format);
             if (!parsed) {
                 return nkx::make_unexpected("can't read menu " + what);
             }
-            return convert(parsed->items);
+            return convert(parsed->items, text);
         }
 
         [[nodiscard]] nkx::expected<dialog_template, std::string> read_dialog(const libexe::resource_collection& found,
-                                                                            const std::string& what) {
+                                                                            const std::string& what, const auto& text) {
             if (found.empty()) {
                 return nkx::make_unexpected("no dialog " + what);
             }
@@ -160,7 +257,7 @@ namespace win311::res {
                 return nkx::make_unexpected("can't read dialog " + what);
             }
             dialog_template d;
-            d.caption = ansi_to_utf8(parsed->caption);
+            d.caption = text(parsed->caption);
             d.x = parsed->x;
             d.y = parsed->y;
             d.width = parsed->width;
@@ -178,7 +275,7 @@ namespace win311::res {
                 control.width = c.width;
                 control.height = c.height;
                 control.style = c.style;
-                control.text = ansi_to_utf8(c.get_text_string().value_or(""));
+                control.text = text(c.get_text_string().value_or(""));
                 control.text_id = c.get_text_id();
                 d.controls.push_back(std::move(control));
             }
@@ -186,38 +283,38 @@ namespace win311::res {
         }
     }
 
-    nkx::expected<std::vector<menu_item>, std::string> ne_module::menu(std::uint16_t id) const {
+    nkx::expected<std::vector<menu_item>, std::string> exe_module::menu(std::uint16_t id) const {
         return read_menu(m_impl->resources->resources_by_type(libexe::resource_type::RT_MENU).filter_by_id(id),
-                         m_impl->resources->format(), std::to_string(id));
+                         m_impl->resources->format(), std::to_string(id), texts());
     }
 
-    nkx::expected<std::vector<menu_item>, std::string> ne_module::menu(const std::string& name) const {
+    nkx::expected<std::vector<menu_item>, std::string> exe_module::menu(const std::string& name) const {
         return read_menu(m_impl->resources->resources_by_type(libexe::resource_type::RT_MENU).filter_by_name(name),
-                         m_impl->resources->format(), name);
+                         m_impl->resources->format(), name, texts());
     }
 
-    nkx::expected<dialog_template, std::string> ne_module::dialog(std::uint16_t id) const {
+    nkx::expected<dialog_template, std::string> exe_module::dialog(std::uint16_t id) const {
         return read_dialog(m_impl->resources->resources_by_type(libexe::resource_type::RT_DIALOG).filter_by_id(id),
-                           std::to_string(id));
+                           std::to_string(id), texts());
     }
 
-    nkx::expected<dialog_template, std::string> ne_module::dialog(const std::string& name) const {
+    nkx::expected<dialog_template, std::string> exe_module::dialog(const std::string& name) const {
         return read_dialog(m_impl->resources->resources_by_type(libexe::resource_type::RT_DIALOG).filter_by_name(name),
-                           name);
+                           name, texts());
     }
 
-    std::optional<std::string> ne_module::string(std::uint16_t id) const {
+    std::optional<std::string> exe_module::string(std::uint16_t id) const {
         for (const auto& block : m_impl->resources->resources_by_type(libexe::resource_type::RT_STRING)) {
             if (const auto table = block.as_string_table()) {
                 if (const auto it = table->strings.find(id); it != table->strings.end()) {
-                    return ansi_to_utf8(it->second);
+                    return m_impl->text(it->second);
                 }
             }
         }
         return std::nullopt;
     }
 
-    std::size_t ne_module::icon_count() const {
+    std::size_t exe_module::icon_count() const {
         return m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON).size();
     }
 
@@ -249,7 +346,7 @@ namespace win311::res {
         }
     }
 
-    nkx::expected<rgba_image, std::string> ne_module::icon(std::size_t index) const {
+    nkx::expected<rgba_image, std::string> exe_module::icon(std::size_t index) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON);
         if (index >= groups.size()) {
             return nkx::make_unexpected("no icon " + std::to_string(index));
@@ -257,7 +354,7 @@ namespace win311::res {
         return group_image(*m_impl->resources, groups[index], std::to_string(index));
     }
 
-    nkx::expected<rgba_image, std::string> ne_module::icon_by_id(std::uint16_t id) const {
+    nkx::expected<rgba_image, std::string> exe_module::icon_by_id(std::uint16_t id) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_ICON).filter_by_id(id);
         if (groups.empty()) {
             return nkx::make_unexpected("no icon #" + std::to_string(id));
@@ -265,7 +362,7 @@ namespace win311::res {
         return group_image(*m_impl->resources, groups[0], "#" + std::to_string(id));
     }
 
-    nkx::expected<rgba_image, std::string> ne_module::bitmap(std::uint16_t id) const {
+    nkx::expected<rgba_image, std::string> exe_module::bitmap(std::uint16_t id) const {
         const auto found = m_impl->resources->resources_by_type(libexe::resource_type::RT_BITMAP).filter_by_id(id);
         if (found.empty()) {
             return nkx::make_unexpected("no bitmap " + std::to_string(id));
@@ -281,7 +378,7 @@ namespace win311::res {
         return decode<onyx_image::bmp_decoder>(file);
     }
 
-    std::optional<std::vector<std::uint8_t>> ne_module::raw(std::uint16_t type_id, std::uint16_t id) const {
+    std::optional<std::vector<std::uint8_t>> exe_module::raw(std::uint16_t type_id, std::uint16_t id) const {
         const auto found = m_impl->resources->resources_by_type_id(type_id).filter_by_id(id);
         if (found.empty()) {
             return std::nullopt;
@@ -290,7 +387,7 @@ namespace win311::res {
         return std::vector<std::uint8_t>(data.begin(), data.end());
     }
 
-    nkx::expected<cursor_image, std::string> ne_module::cursor(std::uint16_t id) const {
+    nkx::expected<cursor_image, std::string> exe_module::cursor(std::uint16_t id) const {
         const auto groups = m_impl->resources->resources_by_type(libexe::resource_type::RT_GROUP_CURSOR).filter_by_id(id);
         if (groups.empty()) {
             return nkx::make_unexpected("no cursor " + std::to_string(id));

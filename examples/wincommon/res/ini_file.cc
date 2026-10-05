@@ -3,14 +3,14 @@
  * @brief Reading and writing .INI files
  */
 
-#include "res/ini_file.hh"
+#include "wincommon/res/ini_file.hh"
 
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iterator>
 
-namespace win311::res {
+namespace wincommon::res {
     namespace {
         [[nodiscard]] std::string_view trim(std::string_view s) {
             while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
