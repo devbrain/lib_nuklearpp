@@ -355,8 +355,9 @@ namespace nkx::ui {
         m_open = layer.push_menu(id, 0);
     }
 
-    menu::menu(at_tag, context& ui, std::string_view title, struct nk_rect hot, const title_options& options)
+    menu::menu(at_tag, context& ui, std::string_view title, any_rect hot_arg, const title_options& options)
         : m_ui(ui) {
+        const struct nk_rect hot = hot_arg.value;
         popup_layer& layer = ui.layer();
         const std::uint64_t id = popup_layer::title_id(options.group, title);
         const std::uint64_t group = options.group.empty() ? 0 : popup_layer::hash(options.group);
@@ -378,8 +379,9 @@ namespace nkx::ui {
         m_open = !options.grayed && layer.push_menu(path, parent->level + 1, options.popup);
     }
 
-    menu::menu(context_tag, context& ui, std::string_view name, struct nk_rect trigger)
+    menu::menu(context_tag, context& ui, std::string_view name, any_rect trigger_arg)
         : m_ui(ui) {
+        const struct nk_rect trigger = trigger_arg.value;
         popup_layer& layer = ui.layer();
         const std::uint64_t id = popup_layer::mix(popup_layer::hash("##nkx.context"), popup_layer::hash(name));
         layer.add_trigger(id, trigger);
@@ -394,7 +396,8 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------- application popups
 
-    void open_popup(context& ui, std::string_view name, struct nk_rect anchor) {
+    void open_popup(context& ui, std::string_view name, any_rect anchor_arg) {
+        const struct nk_rect anchor = anchor_arg.value;
         ui.layer().open_popup(popup_layer::hash(name), anchor);
     }
 
@@ -406,8 +409,9 @@ namespace nkx::ui {
         return ui.layer().popup_open(popup_layer::hash(name));
     }
 
-    popup::popup(context& ui, std::string_view name, struct nk_vec2 size)
+    popup::popup(context& ui, std::string_view name, any_size size_arg)
         : m_ui(ui) {
+        const struct nk_vec2 size = size_arg.value;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_popup belongs at the frame's top level, after the windows");
         popup_layer& layer = ui.layer();

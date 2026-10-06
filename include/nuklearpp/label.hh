@@ -108,8 +108,8 @@ namespace nkx {
     };
 
     /**
-     * @brief The result of a widget that only shows something (labels, images): where it went, and whether the mouse
-     * is over it: `if (nkx::label(ctx, "Port").hovered) nkx::tooltip(...)`
+     * @brief The result of a widget that only shows something (labels, images, rules): where it went, and whether
+     * the mouse is over it: `if (nkx::label(ctx, "Port").hovered) nkx::tooltip(...)`
      */
     struct display_result {
         struct nk_rect bounds{}; ///< the widget's cell

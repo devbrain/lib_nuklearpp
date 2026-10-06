@@ -62,7 +62,7 @@ namespace gallery {
                     default: properties_page(ui); break;
                 }
             }
-            nkx_ui_statusbar(ui) {
+            nkx_ui_status_bar(ui) {
                 nkx::ui::status_section(ui, m_last);
                 const auto& files = nkx::ui::list_state_of(ui, "toolkit.files");
                 nkx::ui::status_section(ui, std::to_string(files.selection.size()) + " selected", 100);
@@ -240,7 +240,7 @@ namespace gallery {
                 default: break;
             }
         }
-        nkx_ui_popup(ui, "toolkit.colors", nk_vec2(220, 250)) {
+        nkx_ui_popup(ui, "toolkit.colors", {220, 250}) {
             nkx_row(ui, 180, 1) {
                 (void)nkx::color_picker(ui, m_color);
             }

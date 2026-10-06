@@ -858,7 +858,10 @@ namespace nkx::ui {
         }
         dropdown& l = *m_drop;
         l.anchor = d.anchor;
-        l.items.assign(d.items.begin(), d.items.end());
+        l.items.clear();
+        for (const std::string_view item : d.items) {
+            l.items.emplace_back(item);
+        }
         l.row_height = d.row_height;
         l.font = d.font;
         l.rows = std::max(1, std::min(d.rows, static_cast<int>(l.items.size())));

@@ -14,6 +14,7 @@
 #include <nuklearpp/ui/popup.hh>
 #include <nuklearpp/ui/property_grid.hh>
 #include <nuklearpp/ui/scrollbar.hh>
+#include <nuklearpp/ui/string_list.hh>
 #include <nuklearpp/ui/theme.hh>
 #include <nuklearpp/ui/tree.hh>
 #include <nuklearpp/ui/widgets.hh>

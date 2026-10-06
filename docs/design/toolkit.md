@@ -477,7 +477,7 @@ nkx_ui_list(ui, "files", rows.size(), {.columns = {{"Name", 0}, {"Size", 80}}, .
         if (nkx::ui::list_row(ui, i, {rows[i].name, rows[i].size}).activated) open(rows[i]);
     }
 }
-nkx_ui_statusbar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }
+nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }
 ```
 
 - **Heights.** A height of 0 takes the rest of the window: `nkx::ui::remaining_height(ui)`, the panel's bounds
@@ -999,4 +999,199 @@ Each phase updates the gallery with the new widgets.
 ## 13. Open questions
 
 None at the moment. Settled in review: distinct names (§2.1), the default look (§6.2), same-frame menu results
-(§5.2), window-based state lifetime (§4.3), application popups built at top level (§5.1).
+(§5.2), window-based state lifetime (§4.3), application popups built at top level (§5.1). An outside review's API
+findings are §14.
+
+## 14. API revision (after an outside review)
+
+An outside review compared the toolkit's API with core nkx's and found the toolkit behind core's C++20 idioms
+in eight places. All eight were checked against the code, and this note was itself reviewed before
+implementation. This section records what changes and how. Each item is implemented and reviewed on its own, in
+this order.
+
+**Compatibility.**
+- Renamed things keep their old names as `[[deprecated]]` aliases for one release, and old macros build the
+  deprecated types. Code using either compiles with deprecation warnings, which a `-Werror` build turns into
+  errors. Compatibility is at the source level: a shared library's old symbols are gone.
+- The repository's own uses move to the new names in the same change.
+- Otherwise, nothing that compiles today stops compiling, except:
+  - the misuse §14.1 turns into an error;
+  - code relying on `nkx::rule` returning `void` (§14.6), such as a `void` function pointer to it or
+    `return nkx::rule(...)` in a `void` function.
+
+### 14.1 Scopes reject testing a temporary (review item 1; done)
+
+Core's scope guards delete `operator bool` for rvalues, so `if (nkx::window(...))`, which would end the scope
+before its body runs, doesn't compile.
+
+Each toolkit scope class that can be tested gets `explicit operator bool() const &` and
+`explicit operator bool() const && = delete`. The `const &&` form catches const and non-const temporaries both.
+These classes are `framed_window`, `bar_window`, `modal`, `popup`, `menu`, `tree_view`, `tree_node`,
+`property_grid`, `property_section`, `pane`, `tab_page` and `list`. `menubar`, `status_bar` (§14.4), `toolbar`,
+`splitter`, `frame` and `theme_override` are always open and have no `operator bool`.
+
+The macros are unaffected, because they name the object. A test checks both rules at compile time with
+`std::is_constructible_v<bool, T>`.
+
+`nkx::custom_widget` becomes `[[nodiscard]]`: ignoring its result leaves an allocated cell undrawn (from review
+item 8). `nkx::ui::icon_view` stays without it: the toolkit's widgets return events that may be ignored, as
+`checkbox` and `combo_box` do, and a display-only icon view is legitimate.
+
+### 14.2 One parameter type for lists of strings (item 5; done)
+
+**The problem.**
+- `combo_box`, `edit_combo` and `property_row` take `std::span<const std::string>`, so a list of literals must
+  become a `vector<string>`.
+- `tab_bar`, `list_row` and `dialog_buttons` take `std::initializer_list<std::string_view>`, so a vector can't be
+  passed.
+- `std::span<const std::string_view>` would only move the problem: a `vector<string>` would then need a copy.
+
+**The type.** `nkx::ui::string_list` is a non-owning, non-allocating view of a list of strings, valid while the
+strings are, as a `string_view` is. It holds a pointer to where it reads, the count, and a function reading
+element *i* as a `string_view`. It offers `size()`, `empty()`, `operator[]` and random-access iteration. Its
+iterators don't refer to the list object (it is a borrowed range).
+
+It is constructible from:
+- **A braced list,** `{"OK", "Cancel"}`: an `initializer_list<string_view>`. It stores the list's array
+  (`begin()`) and size, not the list object, which ends with the constructor.
+- **A contiguous range** (`vector<string>`, `span<const string_view>`, `array<const char*, N>`, a C array). It is
+  read through its elements (`data()`), so a list made from a temporary span of a vector stays valid while the
+  vector does.
+- **Another random-access, sized range** (a deque, a view), read through the range object, which must outlive the
+  list.
+
+**Element types.** Elements must be lvalues convertible to `string_view`, or prvalues of type `string_view` or
+`const char*`. A range yielding `std::string` by value is rejected (the view would point into a destroyed
+temporary), and so are `vector<bool>` and non-random-access ranges. A string literal is a range of `char`, which
+doesn't convert to `string_view`, so one string never converts to a list.
+
+**Where it is used.** The six functions take it. Painter views (`drop_list_view::items`) keep
+`span<const std::string>`: they show the popup layer's own copy, made each frame.
+
+**Known limits.**
+- **A braced list lives until the end of the full expression.** Pass it to a call; `string_list l = {"a", "b"};`
+  dangles, as a `string_view` of a temporary would. With Clang, a `lifetimebound` attribute warns.
+- **No `string_view` overload in the same position.** In C++20, `string_view sv = {"a", "b"}` compiles through the
+  iterator-pair constructor, so `string_list` and `string_view` must not be overloaded in the same argument
+  position. `tab_bar(ui, name, labels)` and `tab_bar(ui, labels, current)` are the one exception, kept apart by
+  their third argument. `tab_bar(ui, {"a", "b"}, {"c"})` would be undefined behaviour, and nothing should write it.
+- **`property_row(ui, name, value, {0})` and `{0, 0}` are ambiguous** between `number_range<int>` and a list,
+  because a literal `0` converts to `const char*`. `number_range::step` defaults to 1, so `{0, 100}` names a
+  range, and a test covers it.
+- **A null `const char*` element is undefined behaviour,** as for a `string_view`.
+
+### 14.3 Rectangles, sizes and points as core takes them (item 3; done)
+
+Core's geometry parameters (`any_rect`, `any_size`, `any_point`) accept `{x, y, w, h}` in place or any rect-,
+size- or vector-like type. They become public as `nkx::any_rect`, `nkx::any_size` and `nkx::any_point`. These are
+using-declarations of the `nkx::detail` types, which core's signatures already name.
+
+**Their braced constructors** take any numbers (the `coordinate` concept), converted to `float`: integral and
+floating-point types, and unscoped enum constants (`enum { W = 640, H = 480 }`). `bool`, character types and
+scoped enums are rejected. They used to take `float`, so `{x, y, w, h}` with `int` variables was a narrowing
+error; `{220, 250}` with literals always worked.
+
+This applies to core's windows, popups and menus too. The conversion is silent, as `static_cast` is: an
+`int64_t`, a `size_t` or an unsigned value that wrapped converts with whatever precision `float` has, where
+narrowing used to stop it.
+
+**Where they are used.** Toolkit functions and constructors that take one rectangle, size or point take these
+types:
+- `set_viewport`, `open_popup`, `popup`, `bar_window`;
+- the `scrollbar` widget and `paint_scrollbar`, `icon_view`, `focusable`;
+- `menu_at` (its hot rectangle), `context_menu` (its trigger);
+- `outer_size` (a size), `covered` (a point).
+
+Every toolkit scope macro forwards its arguments after the first ones, so braces pass through
+(`nkx_ui_context_menu(ui, "row", {x, y, w, h})`). `hit_test`, a helper for painters' tests, keeps its `nk_vec2`.
+
+**Not covered:** option structs and painter views keep `nk_rect` and `nk_vec2` fields. Their designated
+initializers have the same narrowing with `int` variables (`.size = nk_vec2(...)` casts in dialog code). Changing
+field types would change every aggregate that callers fill, which is left for a later revision.
+
+### 14.4 Scope types without tags, and one rename (items 2 and 7; done)
+
+**No tags in non-macro code.**
+- `nkx::ui::dialog` derives from `modal`: `dialog(ui, open, name, options)` (`nkx_ui_dialog`).
+- `menu` keeps its four tagged constructors internally. Four derived types name the forms:
+
+  | Type | Constructor | Macro |
+  |---|---|---|
+  | `bar_menu` | `(ui, title)` | `nkx_ui_menu` |
+  | `menu_at` | `(ui, title, hot, options)` | `nkx_ui_menu_at` |
+  | `submenu` | `(ui, label, options)` | `nkx_ui_submenu` |
+  | `context_menu` | `(ui, name, trigger)` | `nkx_ui_context_menu` |
+
+- The macros expand to the new types, and §14.1's test covers them.
+
+**Names.**
+- `statusbar`, `statusbar_options` and `nkx_ui_statusbar` become `status_bar`, `status_bar_options` and
+  `nkx_ui_status_bar`, like `tree_view` and `icon_view`. The painter's method is already `status_bar`. The old
+  names stay as deprecated aliases. The forward declaration in `context.hh` moves to the new name.
+- `menubar` stays: it is Nuklear's and core's name (`nk_menubar`, `nkx::menubar`), and the toolkit's menu bar
+  mirrors core's. `toolbar` is one word in common use.
+
+**Names that differ between a class and its macro stay so.** `nkx_ui_window` builds a `framed_window`,
+`nkx_ui_tree` a `tree_view`, `nkx_ui_list` a `list`. The class names are the more precise, and an alias would
+only add a second name.
+
+Each macro and the type it builds. The types can be used without the macros: those that can be tested as
+`if (auto m = nkx::ui::menu_at(...))`, the always-open ones (`menubar`, `status_bar`, `toolbar`, `splitter`,
+`frame`, `theme_override`) as a named local.
+
+| Macro | Type | | Macro | Type |
+|---|---|---|---|---|
+| `nkx_ui_window` | `framed_window` | | `nkx_ui_menu` | `bar_menu` |
+| `nkx_ui_bar` | `bar_window` | | `nkx_ui_menu_at` | `menu_at` |
+| `nkx_ui_modal` | `modal` | | `nkx_ui_submenu` | `submenu` |
+| `nkx_ui_dialog` | `dialog` | | `nkx_ui_context_menu` | `context_menu` |
+| `nkx_ui_popup` | `popup` | | `nkx_ui_menubar` | `menubar` |
+| `nkx_ui_tree` | `tree_view` | | `nkx_ui_status_bar` | `status_bar` |
+| `nkx_ui_tree_node` | `tree_node` | | `nkx_ui_toolbar` | `toolbar` |
+| `nkx_ui_property_grid` | `property_grid` | | `nkx_ui_splitter` | `splitter` |
+| `nkx_ui_property_section` | `property_section` | | `nkx_ui_pane` | `pane` |
+| `nkx_ui_list` | `list` | | `nkx_ui_tab_page` | `tab_page` |
+| `nkx_ui_frame` | `frame` | | `nkx_ui_theme_override` | `theme_override` |
+
+### 14.5 Formatted text (item 4; done)
+
+`label` and `button` get variadic forms like core's, each with an options-first form as core has:
+- `nkx::ui::label(ui, "Volume: ", nkx::fixed(v, 1), " dB")`
+- `nkx::ui::button(ui, "Entity #", id)`
+- `nkx::ui::button(ui, {.identity = "counter"}, "Clicked ", n, " times")`
+- `nkx::ui::label(ui, {.wrap = true}, "Path: ", path)`
+
+**Parts.** Each part is text (core's `text_like`), a number (integral or floating point; not `bool`, not a wide
+character type, which core can't print), or `nkx::fixed(...)`. This is the `text_part` concept. An options struct
+is none of these, so `label(ui, text, options)` and `button(ui, text, options)` keep choosing the one-text
+overloads, whether the options are braced or a named variable. Wide strings aren't accepted.
+
+**Mnemonics.** A string literal's `&` marks the mnemonic: `button(ui, "&Open ", name)` is Alt+O. Any other part's
+`&` is doubled, so it shows as itself: a file named "R&D.txt" doesn't make Alt+D press the button. That is the
+difference from core's text, which has no mnemonics.
+
+**The buffer.** The parts are joined into a per-thread buffer, valid until the next formatted label or button. A
+painter given a `control_view` uses its `text` before formatting text of its own.
+
+**Not covered:**
+- `status_section(ui, text, width)` gets no variadic form: its second argument is a number, which a variadic form
+  would print.
+- `message_box`'s text sits between other parameters.
+
+**Focus identity.** A button's focus identity is its label. A formatted label that changes (a counter) would
+change the identity and drop the focus. The options-first form takes `button_options::identity`, which a test
+checks with a counter.
+
+### 14.6 What isn't renamed, and `rule` (items 6 and 8; done)
+
+**`nkx::window_view` stays.** It isn't a handle on one window: its queries read whatever window is being built
+(inside a popup, the popup), as `input_view` reads the input. It is one of core's views, and `nkx::window::view()`
+returns it.
+`nkx::ui::window_view` is a painter's view, like `control_view` and `tab_view`, in another namespace. The two
+collide only under both using-directives, which the toolkit's own names (`ui::menu`, `ui::popup`, `ui::label`,
+and since §14.4 `ui::context_menu` beside core's `nkx::context_menu`) already make unwise. Inside a painter class,
+the method `widget_painter::status_bar` hides the class `status_bar`, as the methods `icon_view` and
+`property_section` already hide the toolkit's `icon_view` function and `property_section` class.
+
+**`nkx::rule` returns a `display_result`,** as `label` and `image` do, so a tooltip or popup can anchor to it.
+`display_result` isn't `[[nodiscard]]`, so existing `nkx::rule(ctx);` calls stay quiet.

@@ -18,15 +18,19 @@ namespace nkx {
 
     /**
      * @brief A horizontal line filling the next cell, to separate parts of a panel. The row's height is its thickness.
+     * Its cell and hover state come back, as a label's do (to anchor a tooltip or a popup to it); ignoring them is
+     * fine.
      *
      * @code
      * nkx_row(ctx, 2, 1) { nkx::rule(ctx); }
      * nkx_row(ctx, 4, 1) { nkx::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true}); }
      * @endcode
      */
-    inline void rule(context_ref ctx, const rule_options& options = {}) {
+    inline display_result rule(context_ref ctx, const rule_options& options = {}) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::rule must be used inside a window or group");
-        nk_rule_horizontal(ctx.native(), options.color.value_or(ctx.native()->style.window.border_color),
-                           options.rounded ? nk_true : nk_false);
+        return detail::place_label(ctx, [&] {
+            nk_rule_horizontal(ctx.native(), options.color.value_or(ctx.native()->style.window.border_color),
+                               options.rounded ? nk_true : nk_false);
+        });
     }
 }

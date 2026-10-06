@@ -12,6 +12,7 @@
 
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/string_list.hh>
 #include <nuklearpp/ui/theme.hh>
 #include <nuklearpp/ui/window.hh>
 
@@ -50,7 +51,10 @@ namespace nkx::ui {
             modal(const modal&) = delete;
             modal& operator=(const modal&) = delete;
 
-            explicit operator bool() const noexcept { return m_shown; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_shown; }
 
         private:
             void begin(bool& open, std::string_view name, const modal_options& options, bool dialog);
@@ -62,6 +66,14 @@ namespace nkx::ui {
             /// Opened this frame: the frame's clicks (the one that opened it) are hidden from its content
             bool m_hushed{false};
             std::array<struct nk_mouse_button, NK_BUTTON_MAX> m_saved_buttons{};
+    };
+
+    /// nkx_ui_dialog's scope: a modal whose dialog_buttons take Enter and Escape (the form without a tag)
+    class [[nodiscard]] dialog : public modal {
+        public:
+            dialog(context& ui, bool& open, std::string_view name, const modal_options& options = {})
+                : modal(dialog_tag{}, ui, open, name, options) {
+            }
     };
 
     /// In a dialog: Enter this frame, unless a focused button took it (for dialogs that lay out their own buttons)
@@ -80,7 +92,7 @@ namespace nkx::ui {
      * A row of buttons centered in the dialog: the index of the one pressed this frame (by a click, Enter for the
      * default, Escape for the cancel button), or -1. Inside nkx_ui_dialog.
      */
-    [[nodiscard]] NKX_UI_EXPORT int dialog_buttons(context& ui, std::initializer_list<std::string_view> labels,
+    [[nodiscard]] NKX_UI_EXPORT int dialog_buttons(context& ui, string_list labels,
                                                    const dialog_buttons_options& options = {});
 
     // ===========================================================================================================
@@ -163,4 +175,4 @@ namespace nkx::ui {
  * Form: `nkx_ui_dialog(ui, open, "Properties", {.size = {360, 220}}) { ...widgets...; dialog_buttons(...) }`
  */
 #define nkx_ui_dialog(toolkit, open, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::modal, nkx_ui_dialog_, ::nkx::ui::modal::dialog_tag{}, toolkit, open, __VA_ARGS__)
+    NKX_SCOPE_IF_OPEN(::nkx::ui::dialog, nkx_ui_dialog_, toolkit, open, __VA_ARGS__)

@@ -13,11 +13,15 @@
  */
 
 #include <nuklearpp/canvas.hh>
+#include <nuklearpp/detail/format.hh>
+#include <nuklearpp/detail/string.hh>
 #include <nuklearpp/edit.hh>
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/string_list.hh>
 
 #include <nuklearpp_ui_export.h>
 
+#include <concepts>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -55,7 +59,7 @@ namespace nkx::ui {
      * Registers the widget `id` (unique in its window) at `bounds` (screen) as focusable, in Tab order, and tells
      * whether it has the focus. A click in `bounds` focuses it. For custom widgets; the toolkit's controls call it.
      */
-    NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, struct nk_rect bounds,
+    NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, any_rect bounds,
                                          const focus_options& options = {});
 
     /// The ID focusable() wants for a name
@@ -117,6 +121,60 @@ namespace nkx::ui {
     /// A push button: true when clicked, or pressed with Space / Enter while focused, or by its mnemonic
     [[nodiscard]] NKX_UI_EXPORT bool button(context& ui, std::string_view label, const button_options& options = {});
 
+    namespace detail {
+        /// What the formatted forms of label and button take: text, a number (not bool, not a wide character), or
+        /// nkx::fixed(...); not an options struct
+        template<typename T>
+        concept text_part =
+            nkx::detail::text_like<T> || std::same_as<T, nkx::fixed_value> ||
+            ((std::integral<T> || std::floating_point<T>) && !std::same_as<T, bool> && !std::same_as<T, wchar_t> &&
+             !std::same_as<T, char8_t> && !std::same_as<T, char16_t> && !std::same_as<T, char32_t>);
+
+        /// The text a formatted label or button shows: a string literal's `&` marks its mnemonic; any other part's
+        /// `&` is a literal one (doubled), so data never makes a mnemonic
+        template<typename T>
+        void append_text_part(std::string& out, const T& part) {
+            const std::string_view text = nkx::detail::to_text(part);
+            if constexpr (std::is_array_v<T>) {
+                out += text;
+            } else {
+                for (const char ch : text) {
+                    out += ch;
+                    if (ch == '&') {
+                        out += '&';
+                    }
+                }
+            }
+        }
+
+        /// The parts joined (in a per-thread buffer: valid until the next formatted label or button)
+        template<typename... Parts>
+        [[nodiscard]] std::string_view text_of(const Parts&... parts) {
+            thread_local std::string buffer;
+            buffer.clear();
+            (append_text_part(buffer, parts), ...);
+            return buffer;
+        }
+    }
+
+    /**
+     * A push button whose label is its parts joined, as core's buttons format theirs: `button(ui, "&Open ", name)`.
+     * A string literal's `&` marks the mnemonic; other parts' `&` show as such. The focus identity is the label: for
+     * a label that changes while focused (a counter), give `button_options::identity` in the form with options.
+     */
+    template<typename A, typename B, typename... Rest>
+        requires(detail::text_part<A> && detail::text_part<B> && (detail::text_part<Rest> && ...))
+    [[nodiscard]] bool button(context& ui, const A& a, const B& b, const Rest&... rest) {
+        return button(ui, detail::text_of(a, b, rest...));
+    }
+
+    /// A formatted button with options first, as core's take them: `button(ui, {.is_default = true}, "Save ", n)`
+    template<typename A, typename... Rest>
+        requires(detail::text_part<A> && (detail::text_part<Rest> && ...))
+    [[nodiscard]] bool button(context& ui, const button_options& options, const A& a, const Rest&... rest) {
+        return button(ui, detail::text_of(a, rest...), options);
+    }
+
     struct label_options {
         bool wrap{false};                     ///< word-wrap within the cell (else one line)
         nk_flags align{NK_TEXT_LEFT};         ///< NK_TEXT_LEFT, NK_TEXT_CENTERED or NK_TEXT_RIGHT
@@ -136,6 +194,23 @@ namespace nkx::ui {
     /// A label whose `&` letter focuses the next focusable widget (`&Name:` before its text field)
     NKX_UI_EXPORT void label(context& ui, std::string_view text, const label_options& options = {});
 
+    /**
+     * A label of its parts joined, as core's labels format theirs: `label(ui, "Volume: ", nkx::fixed(v, 1), " dB")`.
+     * A string literal's `&` marks the mnemonic (the next field's); other parts' `&` show as such.
+     */
+    template<typename A, typename B, typename... Rest>
+        requires(detail::text_part<A> && detail::text_part<B> && (detail::text_part<Rest> && ...))
+    void label(context& ui, const A& a, const B& b, const Rest&... rest) {
+        label(ui, detail::text_of(a, b, rest...));
+    }
+
+    /// A formatted label with options first, as core's take them: `label(ui, {.wrap = true}, "Path: ", path)`
+    template<typename A, typename... Rest>
+        requires(detail::text_part<A> && (detail::text_part<Rest> && ...))
+    void label(context& ui, const label_options& options, const A& a, const Rest&... rest) {
+        label(ui, detail::text_of(a, rest...), options);
+    }
+
     struct combo_options {
         int visible_rows{8};   ///< the drop-down list's height, in rows (it scrolls past them)
         bool tab_stop{true};
@@ -147,7 +222,7 @@ namespace nkx::ui {
      * too. True when `selected` changed. The box is as tall as the painter says; the cell can be taller (a dialog
      * template's combo box counts its list).
      */
-    NKX_UI_EXPORT bool combo_box(context& ui, std::string_view name, std::span<const std::string> items, int& selected,
+    NKX_UI_EXPORT bool combo_box(context& ui, std::string_view name, string_list items, int& selected,
                                  const combo_options& options = {});
 
     /**
@@ -157,7 +232,7 @@ namespace nkx::ui {
      * (typed or chosen). The box is as tall as the painter's combo_height; the cell can be taller.
      */
     NKX_UI_EXPORT bool edit_combo(context& ui, std::string_view name, std::string& text,
-                                  std::span<const std::string> items, const combo_options& options = {});
+                                  string_list items, const combo_options& options = {});
 
     // ===========================================================================================================
     // Control painter: how the focusable controls look
@@ -166,7 +241,9 @@ namespace nkx::ui {
     /// What a control painter is told
     struct control_view {
         struct nk_rect bounds{};
-        std::string_view text;  ///< with `&` marks
+        /// With `&` marks. It may view a per-thread buffer (a formatted label): use it before formatting text of
+        /// your own (core's multi-argument text, a formatted toolkit label)
+        std::string_view text;
         bool hovered{false};
         bool pressed{false};    ///< held down over it
         bool focused{false};

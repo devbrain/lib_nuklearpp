@@ -168,7 +168,7 @@ namespace nkx::ui {
                                                range.step));
     }
 
-    bool property_row(context& ui, std::string_view name, int& value, std::span<const std::string> choices) {
+    bool property_row(context& ui, std::string_view name, int& value, string_list choices) {
         const property_grid* grid = begin_row(ui, name);
         return grid != nullptr && nkx::ui::combo_box(ui, field_name(*grid, name), choices, value);
     }

@@ -235,13 +235,15 @@ namespace nkx::ui {
         return ui.current_scrollbar_painter().metrics(ui.current_theme());
     }
 
-    void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state, struct nk_rect bounds) {
+    void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state, any_rect bounds_arg) {
+        const struct nk_rect bounds = bounds_arg.value;
         const scrollbar_painter& painter = ui.current_scrollbar_painter();
         const resolved_theme theme = ui.current_theme();
         painter.paint(c, state.view(bounds, painter.metrics(theme)), theme);
     }
 
-    bool scrollbar(context& ui, scrollbar_state& state, struct nk_rect bounds, const scrollbar_options& options) {
+    bool scrollbar(context& ui, scrollbar_state& state, any_rect bounds_arg, const scrollbar_options& options) {
+        const struct nk_rect bounds = bounds_arg.value;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::scrollbar must be used inside a window");
         if (ctx->current == nullptr) {

@@ -408,7 +408,7 @@ namespace nkx {
      * the button is held, even when the mouse leaves the cell; for a widget that moves with the mouse (a drag handle),
      * use {.drag_moves = true}, or report a constrained move with moved_by.
      */
-    inline custom_widget_result custom_widget(context_ref ctx, const custom_widget_options& options) {
+    [[nodiscard]] inline custom_widget_result custom_widget(context_ref ctx, const custom_widget_options& options) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::custom_widget must be used inside a window or group");
         nk_context* native = ctx.native();
         custom_widget_result widget;
@@ -440,7 +440,7 @@ namespace nkx {
     }
 
     /// nkx::custom_widget with the default options
-    inline custom_widget_result custom_widget(context_ref ctx) {
+    [[nodiscard]] inline custom_widget_result custom_widget(context_ref ctx) {
         return custom_widget(ctx, custom_widget_options{});
     }
 }

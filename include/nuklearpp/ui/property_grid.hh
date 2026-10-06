@@ -10,6 +10,7 @@
  */
 
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/string_list.hh>
 #include <nuklearpp/ui/widgets.hh>
 
 #include <nuklearpp_ui_export.h>
@@ -42,7 +43,10 @@ namespace nkx::ui {
             ~property_grid();
             property_grid(const property_grid&) = delete;
             property_grid& operator=(const property_grid&) = delete;
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
             // For the rows (internal)
             [[nodiscard]] property_grid_state& state() noexcept { return *m_state; }
@@ -74,7 +78,10 @@ namespace nkx::ui {
             ~property_section();
             property_section(const property_section&) = delete;
             property_section& operator=(const property_section&) = delete;
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
         private:
             context& m_ui;
@@ -86,7 +93,7 @@ namespace nkx::ui {
     struct number_range {
         T min;
         T max;
-        T step;
+        T step{1};
     };
 
     // The rows (inside nkx_ui_property_grid): true when the value changed
@@ -95,7 +102,7 @@ namespace nkx::ui {
     NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, int& value, number_range<int> range);
     NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, float& value, number_range<float> range);
     /// A choice among `choices` (a drop-down list); `value` is the index chosen
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, int& value, std::span<const std::string> choices);
+    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, int& value, string_list choices);
     /// Read-only text
     NKX_UI_EXPORT void property_row(context& ui, std::string_view name, std::string_view text);
 

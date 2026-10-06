@@ -33,7 +33,7 @@ namespace nkx::ui {
             return fh + 2 * ctx->style.button.padding.y + 8;
         }
 
-        [[nodiscard]] float button_width(const nk_context* ctx, std::initializer_list<std::string_view> labels,
+        [[nodiscard]] float button_width(const nk_context* ctx, string_list labels,
                                          float at_least) {
             float w = at_least;
             for (const std::string_view l : labels) {
@@ -137,7 +137,7 @@ namespace nkx::ui {
         return ui.layer().escaped(ui.layer().current_modal());
     }
 
-    int dialog_buttons(context& ui, std::initializer_list<std::string_view> labels,
+    int dialog_buttons(context& ui, string_list labels,
                        const dialog_buttons_options& options) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::dialog_buttons belongs inside nkx_ui_dialog");

@@ -347,7 +347,8 @@ namespace nkx::ui {
         return frame_part::frame;
     }
 
-    struct nk_vec2 outer_size(const context& ui, struct nk_vec2 client, const window_options& options) {
+    struct nk_vec2 outer_size(const context& ui, any_size client_arg, const window_options& options) {
+        const struct nk_vec2 client = client_arg.value;
         window_view v{};
         v.bounds = nk_rect(0, 0, 1000, 1000);
         v.kind = options.kind;
@@ -380,7 +381,8 @@ namespace nkx::ui {
         }
     }
 
-    bool covered(const context& ui, std::string_view name, struct nk_vec2 p) {
+    bool covered(const context& ui, std::string_view name, any_point p_arg) {
+        const struct nk_vec2 p = p_arg.value;
         const std::string n(name);
         const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
         return w != nullptr && covered(w, p);
@@ -1013,8 +1015,9 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------------------ bars
 
-    bar_window::bar_window(context& ui, std::string_view name, struct nk_rect bounds, const bar_options& options)
+    bar_window::bar_window(context& ui, std::string_view name, any_rect bounds_arg, const bar_options& options)
         : m_ui(ui) {
+        const struct nk_rect bounds = bounds_arg.value;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_bar belongs at the frame's top level");
         if (ctx->current != nullptr) {

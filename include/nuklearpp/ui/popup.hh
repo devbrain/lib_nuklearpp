@@ -29,7 +29,7 @@
 
 namespace nkx::ui {
     /// Opens popup `name` below `anchor` (a screen rectangle: the control that opens it)
-    NKX_UI_EXPORT void open_popup(context& ui, std::string_view name, struct nk_rect anchor);
+    NKX_UI_EXPORT void open_popup(context& ui, std::string_view name, any_rect anchor);
 
     /// Closes popup `name` and those opened after it
     NKX_UI_EXPORT void close_popup(context& ui, std::string_view name);
@@ -39,12 +39,15 @@ namespace nkx::ui {
     /// nkx_ui_popup's scope
     class NKX_UI_EXPORT [[nodiscard]] popup {
         public:
-            popup(context& ui, std::string_view name, struct nk_vec2 size);
+            popup(context& ui, std::string_view name, any_size size);
             ~popup();
             popup(const popup&) = delete;
             popup& operator=(const popup&) = delete;
 
-            explicit operator bool() const noexcept { return m_shown; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_shown; }
 
         private:
             context& m_ui;

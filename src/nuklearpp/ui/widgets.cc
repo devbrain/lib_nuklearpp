@@ -192,10 +192,10 @@ namespace nkx::ui {
     // Status bar
     // =========================================================================================================
 
-    statusbar::statusbar(context& ui, const statusbar_options& options)
+    status_bar::status_bar(context& ui, const status_bar_options& options)
         : m_ui(ui) {
         nk_context* ctx = ui.native();
-        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_statusbar must be used inside a window");
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_status_bar must be used inside a window");
         m_height = options.height > 0 ? options.height : font_height(ctx) + 6;
         // Down to the window's bottom
         const float rest = remaining_height(ui) - m_height - ctx->style.window.spacing.y;
@@ -209,11 +209,11 @@ namespace nkx::ui {
         ui.building().status = this;
     }
 
-    void statusbar::add(std::string_view text, float width) {
+    void status_bar::add(std::string_view text, float width) {
         m_sections.push_back({std::string(text), width});
     }
 
-    statusbar::~statusbar() {
+    status_bar::~status_bar() {
         nk_context* ctx = m_ui.native();
         m_ui.building().status = m_outer;
         nk_layout_row_dynamic(ctx, m_height, 1);
@@ -245,8 +245,8 @@ namespace nkx::ui {
     }
 
     void status_section(context& ui, std::string_view text, float width) {
-        statusbar* bar = ui.building().status;
-        DEBUG_ENFORCE(bar != nullptr && "nkx::ui::status_section must be used inside nkx_ui_statusbar");
+        status_bar* bar = ui.building().status;
+        DEBUG_ENFORCE(bar != nullptr && "nkx::ui::status_section must be used inside nkx_ui_status_bar");
         if (bar != nullptr) {
             bar->add(text, width);
         }
@@ -350,14 +350,14 @@ namespace nkx::ui {
     // =========================================================================================================
 
     namespace {
-        int tab_bar_with(context& ui, std::uint64_t id, std::initializer_list<std::string_view> labels, int& current);
+        int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current);
     }
 
-    int tab_bar(context& ui, std::string_view name, std::initializer_list<std::string_view> labels) {
+    int tab_bar(context& ui, std::string_view name, string_list labels) {
         return tab_bar_with(ui, focus_id(name), labels, ui.state<int>(name));
     }
 
-    int tab_bar(context& ui, std::initializer_list<std::string_view> labels, int& current) {
+    int tab_bar(context& ui, string_list labels, int& current) {
         std::string all;
         for (const std::string_view l : labels) {
             all += l;
@@ -367,7 +367,7 @@ namespace nkx::ui {
     }
 
     namespace {
-    int tab_bar_with(context& ui, std::uint64_t id, std::initializer_list<std::string_view> labels, int& current) {
+    int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::tab_bar must be used inside a window");
         const int n = static_cast<int>(labels.size());
@@ -677,7 +677,7 @@ namespace nkx::ui {
         return std::views::iota(l->first_visible(), std::max(l->first_visible(), l->end_visible()));
     }
 
-    list_row_result list_row(context& ui, int row, std::initializer_list<std::string_view> cells,
+    list_row_result list_row(context& ui, int row, string_list cells,
                              const list_row_options& options) {
         list* l = ui.building().rows;
         DEBUG_ENFORCE(l != nullptr && "nkx::ui::list_row must be used inside nkx_ui_list");

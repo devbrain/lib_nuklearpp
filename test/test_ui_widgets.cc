@@ -107,7 +107,7 @@ TEST_SUITE("ui::widgets") {
         const auto body = [](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
                 nkx_row(ui, 20, 1) { nkx::label(ui, "content"); }
-                nkx_ui_statusbar(ui) {
+                nkx_ui_status_bar(ui) {
                     nkx::ui::status_section(ui, "Ready");
                     nkx::ui::status_section(ui, "Ln 1", 80);
                 }

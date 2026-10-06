@@ -170,7 +170,7 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const window_view& v, const window_layout& l, struct nk_vec2 p);
 
     /// The outer size a frame needs around a client area of `client` (the painter's insets)
-    [[nodiscard]] NKX_UI_EXPORT struct nk_vec2 outer_size(const context& ui, struct nk_vec2 client,
+    [[nodiscard]] NKX_UI_EXPORT struct nk_vec2 outer_size(const context& ui, any_size client,
                                                           const window_options& options = {});
 
     // ===========================================================================================================
@@ -194,7 +194,7 @@ namespace nkx::ui {
      * A window above Nuklear window `name` covers `p` (a framed window, a menu, any window begun after it in the
      * stacking order). For applications that read the mouse themselves: a press there isn't theirs.
      */
-    [[nodiscard]] NKX_UI_EXPORT bool covered(const context& ui, std::string_view name, struct nk_vec2 p);
+    [[nodiscard]] NKX_UI_EXPORT bool covered(const context& ui, std::string_view name, any_point p);
 
     enum class cursor_shape : std::uint8_t { arrow, size_we, size_ns, size_nwse, size_nesw };
 
@@ -215,7 +215,10 @@ namespace nkx::ui {
             framed_window(const framed_window&) = delete;
             framed_window& operator=(const framed_window&) = delete;
 
-            explicit operator bool() const noexcept { return m_shown; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_shown; }
 
         private:
             void begin(std::string_view name, window_state& state, const window_options& options);
@@ -242,12 +245,15 @@ namespace nkx::ui {
     /// nkx_ui_bar's scope: an unframed Nuklear window, open while its content is built
     class NKX_UI_EXPORT [[nodiscard]] bar_window {
         public:
-            bar_window(context& ui, std::string_view name, struct nk_rect bounds, const bar_options& options = {});
+            bar_window(context& ui, std::string_view name, any_rect bounds, const bar_options& options = {});
             ~bar_window();
             bar_window(const bar_window&) = delete;
             bar_window& operator=(const bar_window&) = delete;
 
-            explicit operator bool() const noexcept { return m_shown; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_shown; }
 
         private:
             context& m_ui;

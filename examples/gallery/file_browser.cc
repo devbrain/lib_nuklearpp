@@ -165,7 +165,7 @@ namespace gallery {
                 m_status = "Open: " + m_selected.string();
             }
         }
-        nkx_ui_statusbar(ui) {
+        nkx_ui_status_bar(ui) {
             nkx::ui::status_section(ui, m_status.empty() ? m_directory.string() : m_status);
             nkx::ui::status_section(ui, std::to_string(m_entries.size()) + " items", 90);
         }

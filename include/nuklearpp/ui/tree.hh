@@ -77,7 +77,10 @@ namespace nkx::ui {
             ~tree_view();
             tree_view(const tree_view&) = delete;
             tree_view& operator=(const tree_view&) = delete;
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
             // For the nodes (internal)
             [[nodiscard]] tree_state& state() noexcept { return *m_state; }
@@ -115,7 +118,10 @@ namespace nkx::ui {
             tree_node(const tree_node&) = delete;
             tree_node& operator=(const tree_node&) = delete;
 
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
             [[nodiscard]] std::uint64_t node_id() const noexcept { return m_id; }
 
         private:

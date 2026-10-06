@@ -249,15 +249,25 @@ namespace nkx::detail {
         return to_nk_i(d);
     }
 
+    /// A coordinate written in place, converted to float: an integral or floating-point type, or an unscoped enum
+    /// (its constants); not bool, not a character type
+    template<typename T>
+    concept coordinate =
+        ((std::integral<T> || std::floating_point<T>) && !std::same_as<T, bool> && !std::same_as<T, char> &&
+         !std::same_as<T, wchar_t> && !std::same_as<T, char8_t> && !std::same_as<T, char16_t> &&
+         !std::same_as<T, char32_t>) ||
+        (std::is_enum_v<T> && std::is_convertible_v<T, int>);
+
     /**
-     * @brief A rectangle parameter: any rect_like value, or `{x, y, w, h}` written in place (a template parameter
-     * couldn't be deduced from braces). Used where an API takes one rectangle, e.g. popup bounds.
+     * @brief A rectangle parameter: any rect_like value, or `{x, y, w, h}` written in place, of any numbers (a
+     * template parameter couldn't be deduced from braces). Used where an API takes one rectangle, e.g. popup bounds.
      */
     struct any_rect {
         struct nk_rect value;
 
-        constexpr any_rect(float x, float y, float w, float h) noexcept // NOLINT(google-explicit-constructor)
-            : value{x, y, w, h} {
+        template<coordinate X, coordinate Y, coordinate W, coordinate H>
+        constexpr any_rect(X x, Y y, W w, H h) noexcept // NOLINT(google-explicit-constructor)
+            : value{static_cast<float>(+x), static_cast<float>(+y), static_cast<float>(+w), static_cast<float>(+h)} {
         }
 
         template<rect_like R>
@@ -268,13 +278,14 @@ namespace nkx::detail {
 
     /**
      * @brief A size parameter: any dimension2_like value ({x, y} or {width, height} types), or `{w, h}` written in
-     * place. Used where an API takes one size, e.g. a menu's popup size.
+     * place, of any numbers. Used where an API takes one size, e.g. a menu's popup size.
      */
     struct any_size {
         struct nk_vec2 value;
 
-        constexpr any_size(float w, float h) noexcept // NOLINT(google-explicit-constructor)
-            : value{w, h} {
+        template<coordinate W, coordinate H>
+        constexpr any_size(W w, H h) noexcept // NOLINT(google-explicit-constructor)
+            : value{static_cast<float>(+w), static_cast<float>(+h)} {
         }
 
         template<dimension2_like S>
@@ -283,12 +294,13 @@ namespace nkx::detail {
         }
     };
 
-    /// A point parameter: any vector2_like value that isn't a rectangle, or `{x, y}` written in place
+    /// A point parameter: any vector2_like value that isn't a rectangle, or `{x, y}` written in place, of any numbers
     struct any_point {
         struct nk_vec2 value;
 
-        constexpr any_point(float x, float y) noexcept // NOLINT(google-explicit-constructor)
-            : value{x, y} {
+        template<coordinate X, coordinate Y>
+        constexpr any_point(X x, Y y) noexcept // NOLINT(google-explicit-constructor)
+            : value{static_cast<float>(+x), static_cast<float>(+y)} {
         }
 
         template<vector2_like P>
@@ -299,3 +311,9 @@ namespace nkx::detail {
     };
 }
 
+namespace nkx {
+    // The geometry parameters, public (their home stays nkx::detail, as core's signatures name them)
+    using detail::any_point;
+    using detail::any_rect;
+    using detail::any_size;
+}

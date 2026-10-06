@@ -260,7 +260,8 @@ namespace nkx::ui {
         return nk_input_is_key_pressed(&ui->input, NK_KEY_ENTER) != 0;
     }
 
-    focus_result focusable(context& ui, std::uint64_t id, struct nk_rect bounds, const focus_options& options) {
+    focus_result focusable(context& ui, std::uint64_t id, any_rect bounds_arg, const focus_options& options) {
+        const struct nk_rect bounds = bounds_arg.value;
         return ui.keys().add(root_window(ui.native()), id, bounds, options, pressed_in(ui, bounds));
     }
 
@@ -756,7 +757,7 @@ namespace nkx::ui {
         return edit_field(ui, name, text, options, true);
     }
 
-    bool combo_box(context& ui, std::string_view name, std::span<const std::string> items, int& selected,
+    bool combo_box(context& ui, std::string_view name, string_list items, int& selected,
                    const combo_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
@@ -828,8 +829,8 @@ namespace nkx::ui {
                                     .rows = options.visible_rows, .font = font},
                                    ui.viewport());
         }
-        const std::string_view shown = selected >= 0 && selected < count ? std::string_view(items[static_cast<std::size_t>(selected)])
-                                                                          : std::string_view{};
+        const std::string_view shown =
+            selected >= 0 && selected < count ? items[static_cast<std::size_t>(selected)] : std::string_view{};
         painter.combo_box(nkx::canvas(ui.ref()),
                           {.bounds = box, .text = shown, .hovered = in.hovering(box), .pressed = open,
                            .focused = f.focused, .disabled = false, .is_default = false, .checked = false,
@@ -838,7 +839,7 @@ namespace nkx::ui {
         return changed;
     }
 
-    bool edit_combo(context& ui, std::string_view name, std::string& text, std::span<const std::string> items,
+    bool edit_combo(context& ui, std::string_view name, std::string& text, string_list items,
                     const combo_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();

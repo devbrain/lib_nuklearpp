@@ -125,7 +125,7 @@ namespace nkx::ui {
     /// Paints `state`'s bar at `bounds` with the context's scroll bar painter (in the window being built, or any
     /// canvas)
     NKX_UI_EXPORT void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state,
-                                       struct nk_rect bounds);
+                                       any_rect bounds);
 
     /// The context's scroll bar metrics
     [[nodiscard]] NKX_UI_EXPORT scrollbar_metrics scrollbar_metrics_of(const context& ui);
@@ -135,6 +135,6 @@ namespace nkx::ui {
      * when the window does (not under a popup or modal, not outside the window's visible part), and paints. True
      * if the position changed.
      */
-    NKX_UI_EXPORT bool scrollbar(context& ui, scrollbar_state& state, struct nk_rect bounds,
+    NKX_UI_EXPORT bool scrollbar(context& ui, scrollbar_state& state, any_rect bounds,
                                  const scrollbar_options& options = {});
 }

@@ -193,6 +193,6 @@ namespace nkx::ui {
      * application's): active when its window is the active one, focused when the keyboard's focus is on it.
      */
     NKX_UI_EXPORT icon_view_events icon_view(context& ui, icon_view_state& state, std::string_view name,
-                                             std::span<const icon_item> items, struct nk_rect bounds,
+                                             std::span<const icon_item> items, any_rect bounds,
                                              const icon_view_options& options = {});
 }

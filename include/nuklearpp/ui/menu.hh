@@ -233,7 +233,8 @@ namespace nkx::ui {
             bool m_placed{false};
     };
 
-    /// nkx_ui_menu, nkx_ui_menu_at, nkx_ui_submenu and nkx_ui_context_menu's scope: open while its body is built
+    /// The scope of a menu, open while its body is built: bar_menu, menu_at, submenu and context_menu name its forms
+    /// (nkx_ui_menu, nkx_ui_menu_at, nkx_ui_submenu, nkx_ui_context_menu)
     class NKX_UI_EXPORT [[nodiscard]] menu {
         public:
             struct in_bar_tag {};
@@ -242,18 +243,55 @@ namespace nkx::ui {
             struct context_tag {};
 
             menu(in_bar_tag, context& ui, std::string_view title);
-            menu(at_tag, context& ui, std::string_view title, struct nk_rect hot, const title_options& options = {});
+            menu(at_tag, context& ui, std::string_view title, any_rect hot, const title_options& options = {});
             menu(submenu_tag, context& ui, std::string_view label, const menu_item_options& options = {});
-            menu(context_tag, context& ui, std::string_view name, struct nk_rect trigger);
+            menu(context_tag, context& ui, std::string_view name, any_rect trigger);
             ~menu();
             menu(const menu&) = delete;
             menu& operator=(const menu&) = delete;
 
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
         private:
             context& m_ui;
             bool m_open{false};
+    };
+
+    // The four forms by name (the tags stay the macros' and these types' business)
+
+    /// nkx_ui_menu's scope: a menu bar title
+    class [[nodiscard]] bar_menu : public menu {
+        public:
+            bar_menu(context& ui, std::string_view title)
+                : menu(in_bar_tag{}, ui, title) {
+            }
+    };
+
+    /// nkx_ui_menu_at's scope: a title the application lays out at `hot`
+    class [[nodiscard]] menu_at : public menu {
+        public:
+            menu_at(context& ui, std::string_view title, any_rect hot, const title_options& options = {})
+                : menu(at_tag{}, ui, title, hot, options) {
+            }
+    };
+
+    /// nkx_ui_submenu's scope: an item opening another popup at its side
+    class [[nodiscard]] submenu : public menu {
+        public:
+            submenu(context& ui, std::string_view label, const menu_item_options& options = {})
+                : menu(submenu_tag{}, ui, label, options) {
+            }
+    };
+
+    /// nkx_ui_context_menu's scope: a right click in `trigger` opens it at the mouse
+    class [[nodiscard]] context_menu : public menu {
+        public:
+            context_menu(context& ui, std::string_view name, any_rect trigger)
+                : menu(context_tag{}, ui, name, trigger) {
+            }
     };
 }
 
@@ -273,7 +311,7 @@ namespace nkx::ui {
  * Form: `nkx_ui_menu(ui, "&File") { if (nkx::ui::menu_item(ui, "&Open\tCtrl+O")) open(); }`
  */
 #define nkx_ui_menu(toolkit, title) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_menu_, ::nkx::ui::menu::in_bar_tag{}, toolkit, title)
+    NKX_SCOPE_IF_OPEN(::nkx::ui::bar_menu, nkx_ui_menu_, toolkit, title)
 
 /**
  * @brief A title anywhere: `hot` (a screen rectangle the application draws) opens the menu when pressed. For
@@ -283,7 +321,7 @@ namespace nkx::ui {
  * `nkx_ui_menu_at(ui, "system", box) { items }` (below the rectangle, no group)
  */
 #define nkx_ui_menu_at(toolkit, title, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_menu_at_, ::nkx::ui::menu::at_tag{}, toolkit, title, __VA_ARGS__)
+    NKX_SCOPE_IF_OPEN(::nkx::ui::menu_at, nkx_ui_menu_at_, toolkit, title, __VA_ARGS__)
 
 /**
  * @brief A submenu: an item that opens another popup at its side.
@@ -291,12 +329,12 @@ namespace nkx::ui {
  * Form: `nkx_ui_submenu(ui, "&Recent") { ...items... }` (also `nkx_ui_submenu(ui, "&Recent", {.grayed = true})`)
  */
 #define nkx_ui_submenu(toolkit, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_submenu_, ::nkx::ui::menu::submenu_tag{}, toolkit, __VA_ARGS__)
+    NKX_SCOPE_IF_OPEN(::nkx::ui::submenu, nkx_ui_submenu_, toolkit, __VA_ARGS__)
 
 /**
  * @brief A context menu: a right click in `trigger` (a screen rectangle) opens it at the mouse.
  *
  * Form: `nkx_ui_context_menu(ui, "row", row_bounds) { ...items... }`
  */
-#define nkx_ui_context_menu(toolkit, name, trigger) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::menu, nkx_ui_context_menu_, ::nkx::ui::menu::context_tag{}, toolkit, name, trigger)
+#define nkx_ui_context_menu(toolkit, name, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::context_menu, nkx_ui_context_menu_, toolkit, name, __VA_ARGS__)

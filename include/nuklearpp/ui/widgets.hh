@@ -11,6 +11,7 @@
 
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/string_list.hh>
 #include <nuklearpp/ui/icon_view.hh>
 #include <nuklearpp/ui/theme.hh>
 
@@ -86,7 +87,10 @@ namespace nkx::ui {
             ~pane();
             pane(const pane&) = delete;
             pane& operator=(const pane&) = delete;
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
         private:
             splitter* m_splitter{nullptr};
@@ -97,17 +101,17 @@ namespace nkx::ui {
     // Status bar
     // ===========================================================================================================
 
-    struct statusbar_options {
+    struct status_bar_options {
         float height{0}; ///< 0: from the font
     };
 
-    /// nkx_ui_statusbar's scope: at the bottom of the window; its sections are drawn when it ends
-    class NKX_UI_EXPORT [[nodiscard]] statusbar {
+    /// nkx_ui_status_bar's scope: at the bottom of the window; its sections are drawn when it ends
+    class NKX_UI_EXPORT [[nodiscard]] status_bar {
         public:
-            explicit statusbar(context& ui, const statusbar_options& options = {});
-            ~statusbar();
-            statusbar(const statusbar&) = delete;
-            statusbar& operator=(const statusbar&) = delete;
+            explicit status_bar(context& ui, const status_bar_options& options = {});
+            ~status_bar();
+            status_bar(const status_bar&) = delete;
+            status_bar& operator=(const status_bar&) = delete;
 
             void add(std::string_view text, float width);
 
@@ -119,8 +123,12 @@ namespace nkx::ui {
             context& m_ui;
             float m_height{0};
             std::vector<section> m_sections;
-            statusbar* m_outer{nullptr};
+            status_bar* m_outer{nullptr};
     };
+
+    /// The old names (docs/design/toolkit.md §14.4)
+    using statusbar [[deprecated("use nkx::ui::status_bar")]] = status_bar;
+    using statusbar_options [[deprecated("use nkx::ui::status_bar_options")]] = status_bar_options;
 
     /// A section of the status bar: `width` 0 shares the space the fixed ones leave
     NKX_UI_EXPORT void status_section(context& ui, std::string_view text, float width = 0);
@@ -172,9 +180,9 @@ namespace nkx::ui {
     // ===========================================================================================================
 
     /// A tab bar: draws the tabs and returns the current one (kept under `name`). A press on a tab selects it.
-    [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, std::initializer_list<std::string_view> labels);
+    [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels);
     /// The same with the caller's current tab
-    NKX_UI_EXPORT int tab_bar(context& ui, std::initializer_list<std::string_view> labels, int& current);
+    NKX_UI_EXPORT int tab_bar(context& ui, string_list labels, int& current);
 
     struct tab_page_options {
         float height{0}; ///< 0: the rest of the window
@@ -188,7 +196,10 @@ namespace nkx::ui {
             ~tab_page();
             tab_page(const tab_page&) = delete;
             tab_page& operator=(const tab_page&) = delete;
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
         private:
             context& m_ui;
@@ -234,7 +245,10 @@ namespace nkx::ui {
             ~list();
             list(const list&) = delete;
             list& operator=(const list&) = delete;
-            explicit operator bool() const noexcept { return m_open; }
+            /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
+            /// Name it instead: `if (auto s = Scope(...))` (the macros do).
+            explicit operator bool() const&& noexcept = delete;
+            explicit operator bool() const & noexcept { return m_open; }
 
             [[nodiscard]] int first_visible() const noexcept { return m_view.begin; }
             [[nodiscard]] int end_visible() const noexcept { return m_view.end; }
@@ -279,7 +293,7 @@ namespace nkx::ui {
     };
 
     /// A row of the list being built: one text per column
-    NKX_UI_EXPORT list_row_result list_row(context& ui, int row, std::initializer_list<std::string_view> cells,
+    NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
                                            const list_row_options& options = {});
 
     /// The state of list `name` in the current window (to read its selection outside its scope)
@@ -371,10 +385,14 @@ namespace nkx::ui {
 /**
  * @brief The window's status bar, at its bottom: last in the window.
  *
- * Form: `nkx_ui_statusbar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }`
+ * Form: `nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }`
  */
+#define nkx_ui_status_bar(toolkit, ...) \
+    NKX_SCOPE_ALWAYS(::nkx::ui::status_bar, nkx_ui_status_bar_, toolkit __VA_OPT__(,) __VA_ARGS__)
+
+/// The old name (docs/design/toolkit.md §14.4): it builds the deprecated alias, so its uses warn
 #define nkx_ui_statusbar(toolkit, ...) \
-    NKX_SCOPE_ALWAYS(::nkx::ui::statusbar, nkx_ui_statusbar_, toolkit __VA_OPT__(,) __VA_ARGS__)
+    NKX_SCOPE_ALWAYS(::nkx::ui::statusbar, nkx_ui_statusbar_, toolkit __VA_OPT__(, ) __VA_ARGS__)
 
 /// @brief A toolbar: `nkx_ui_toolbar(ui) { if (nkx::ui::tool_button(ui, "Open")) open(); }`
 #define nkx_ui_toolbar(toolkit, ...) \

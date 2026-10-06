@@ -6,6 +6,7 @@
  */
 
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/geometry.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/ui/theme.hh>
@@ -34,7 +35,7 @@ namespace nkx::ui {
     class popup_layer;
     class keyboard;
     class splitter;
-    class statusbar;
+    class status_bar;
     class toolbar;
     class list;
     class tree_view;
@@ -44,7 +45,7 @@ namespace nkx::ui {
     /// The containers being built, innermost (internal: their parts find them here)
     struct building_scopes {
         splitter* split{nullptr};
-        statusbar* status{nullptr};
+        status_bar* status{nullptr};
         toolbar* tools{nullptr};
         list* rows{nullptr};
         tree_view* tree{nullptr};
@@ -165,7 +166,7 @@ namespace nkx::ui {
             // ----------------------------------------------------------------------------------------- viewport
 
             /// The screen area popups stay in (UI units); unset, they aren't moved
-            void set_viewport(struct nk_rect r) noexcept { m_viewport = r; }
+            void set_viewport(any_rect r) noexcept { m_viewport = r.value; }
             [[nodiscard]] struct nk_rect viewport() const noexcept { return m_viewport; }
 
             // ------------------------------------------------------------------------------------------ painters

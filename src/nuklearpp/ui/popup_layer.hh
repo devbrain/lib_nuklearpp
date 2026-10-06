@@ -8,6 +8,7 @@
 
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/menu.hh>
+#include <nuklearpp/ui/string_list.hh>
 
 #include <array>
 #include <cstdint>
@@ -134,7 +135,7 @@ namespace nkx::ui {
 
             struct dropdown_desc {
                 struct nk_rect anchor{};      ///< the combo box
-                std::span<const std::string> items;
+                string_list items;
                 float row_height{0};
                 int rows{8};                  ///< at most
                 const struct nk_user_font* font{nullptr};

@@ -449,8 +449,9 @@ namespace nkx::ui {
     // ------------------------------------------------------------------------------------------------ widget
 
     icon_view_events icon_view(context& ui, icon_view_state& state, std::string_view name,
-                               std::span<const icon_item> items, struct nk_rect bounds,
+                               std::span<const icon_item> items, any_rect bounds_arg,
                                const icon_view_options& options) {
+        const struct nk_rect bounds = bounds_arg.value;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::icon_view must be used inside a window");
         if (ctx->current == nullptr) {

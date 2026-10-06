@@ -108,13 +108,14 @@ TEST_SUITE("nuklearpp_color_picker") {
     TEST_CASE("a rule fills its cell, in the border color by default") {
         frames f;
         struct nk_rect cell{};
+        nkx::display_result shown{};
         bool found_default = false;
         bool found_custom = false;
         nk_input_begin(&f.ctx);
         nk_input_end(&f.ctx);
         if (nk_begin(&f.ctx, "Widgets", nk_rect(0, 0, 408, 600), 0)) {
             const nkx::context_ref ctx(&f.ctx);
-            nkx_row(ctx, 4, 1) { cell = nkx::next_widget_bounds(ctx); nkx::rule(ctx); }
+            nkx_row(ctx, 4, 1) { cell = nkx::next_widget_bounds(ctx); shown = nkx::rule(ctx); }
             nkx_row(ctx, 4, 1) { nkx::rule(ctx, {.color = nk_rgb(1, 2, 3), .rounded = true}); }
         }
         nk_end(&f.ctx);
@@ -132,6 +133,11 @@ TEST_SUITE("nuklearpp_color_picker") {
                 }
             }
         }
+        // Its cell comes back, as a label's does
+        CHECK(shown.bounds.x == doctest::Approx(cell.x));
+        CHECK(shown.bounds.w == doctest::Approx(cell.w));
+        CHECK(shown.bounds.y == doctest::Approx(cell.y));
+        CHECK(shown.bounds.h == doctest::Approx(4)); // the row's height is its thickness
         nk_clear(&f.ctx);
         CHECK(found_default);
         CHECK(found_custom);
