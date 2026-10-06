@@ -5,11 +5,10 @@
 
 #include "shell/folder_window.hh"
 
-#include "shell/desktop.hh"
-
 #include <nuklearpp/input.hh>
 
 #include <algorithm>
+#include <array>
 
 namespace win95::shell {
     using look::irect;
@@ -98,102 +97,40 @@ namespace win95::shell {
         return w;
     }
 
-    bool folder_window::objects_view(nkx::ui::context& ui, const look::theme& t, irect view) {
+    std::optional<std::size_t> folder_window::objects_view(nkx::ui::context& ui, const look::theme& t, irect view) {
+        // White in a sunken edge; the objects in rows from the top left, IconSpacing x IconVerticalSpacing apart, a
+        // scroll bar at the right when they don't fit: the toolkit's icon view, painted by look::widget_look
         const nkx::canvas c(ui.ref());
         look::fill(c, view, t.color(sys_color::window));
         look::draw_edge(c, t, view, look::edge::sunken);
-        irect inner = view.inset(2);
         const res::appearance& a = t.appearance();
-        const nkx::sdlpp::font& font = t.font();
-        const int fh = static_cast<int>(font.native().height);
-        if (m_lines.size() != m_objects.size()) {
-            m_lines.clear();
-            for (const folder_object& o : m_objects) {
-                m_lines.push_back(wrap_title(font, o.name, a.icon_spacing - 4));
-            }
+        std::vector<std::array<struct nk_image, 3>> images; // the icons, plain and selected, and the arrow
+        images.reserve(m_objects.size());
+        std::vector<nkx::ui::icon_item> items;
+        items.reserve(m_objects.size());
+        for (const folder_object& o : m_objects) {
+            images.push_back({t.icon(o.icon, icon_size).image(), t.selected_icon(o.icon, icon_size).image(),
+                              t.shortcut_arrow(icon_size).image()});
+            items.push_back({.title = o.name,
+                             .icon = &images.back()[0],
+                             .selected_icon = &images.back()[1],
+                             .overlay = o.shortcut ? &images.back()[2] : nullptr,
+                             .position = {}});
         }
-        // The rows the icons take; more than the view shows: a scroll bar along its right
-        int columns = std::max(1, inner.w / a.icon_spacing);
-        const auto content_h = [&](int cols) {
-            const int rows = (static_cast<int>(m_objects.size()) + cols - 1) / cols;
-            return rows * a.icon_vertical_spacing;
-        };
-        const auto in = nkx::input(ui);
-        const struct nk_vec2 p = in.mouse_position();
-        int scroll = 0;
-        if (content_h(columns) > inner.h) {
-            const irect bar{inner.right() - look::scrollbar_look::thickness, inner.y, look::scrollbar_look::thickness, inner.h};
-            inner.w -= look::scrollbar_look::thickness;
-            columns = std::max(1, inner.w / a.icon_spacing);
-            m_bar.set_range(0, content_h(columns) - inner.h, inner.h, fh + 3);
-            const bool on_top = !nkx::ui::covered(ui, m_name, p);
-            (void)m_bar.update(bar.nk(), look::scroll_metrics, p, on_top && in.pressed(nkx::mouse_button::left),
-                               in.down(nkx::mouse_button::left));
-            if (on_top && inner.contains(p)) {
-                m_bar.set_position(m_bar.position() - static_cast<int>(in.wheel().y * 3 * static_cast<float>(fh)));
-            }
-            nkx::ui::paint_scrollbar(ui, c, m_bar, bar.nk());
-            scroll = m_bar.position();
-        } else {
-            m_bar.set_range(0, 0, 1, 1);
+        // The view is the window's only control: it has the keyboard while the window is active
+        const std::string name = m_name + ".icons";
+        if (nkx::ui::is_active(ui, m_name)) {
+            nkx::ui::set_focus(ui, nkx::ui::focus_id(name));
         }
-        const auto clip = c.clip(inner.nk());
-        const auto icon_at = [&](std::size_t i) {
-            const int col = static_cast<int>(i) % columns, row = static_cast<int>(i) / columns;
-            return irect{inner.x + col * a.icon_spacing + (a.icon_spacing - icon_size) / 2,
-                         inner.y + row * a.icon_vertical_spacing + 2 - scroll, icon_size, icon_size};
-        };
-        const auto title_at = [&](std::size_t i) {
-            const irect icon = icon_at(i);
-            int w = 0;
-            for (const std::string& line : m_lines[i]) {
-                w = std::max(w, look::text_width(font, line));
-            }
-            w += 6;
-            return irect{icon.x + icon.w / 2 - w / 2, icon.bottom() + 4, w, fh * static_cast<int>(m_lines[i].size())};
-        };
-
-        // The mouse: a press selects (on the bare view, nothing); a double click opens
-        bool opened = false;
-        const bool press = in.pressed(nkx::mouse_button::left);
-        const bool twice = in.pressed(nkx::mouse_button::double_click);
-        if ((press || twice) && inner.contains(p) && !nkx::ui::covered(ui, m_name, p)) {
-            m_selected.reset();
-            for (std::size_t i = 0; i < m_objects.size(); ++i) {
-                if (icon_at(i).contains(p) || title_at(i).contains(p)) {
-                    m_selected = i;
-                    opened = twice;
-                }
-            }
-        }
-
-        const bool active = nkx::ui::is_active(ui, m_name);
-        for (std::size_t i = 0; i < m_objects.size(); ++i) {
-            const folder_object& o = m_objects[i];
-            const bool selected = m_selected == i;
-            const irect icon = icon_at(i);
-            c.image(icon.nk(), (selected && active ? t.selected_icon(o.icon, icon_size) : t.icon(o.icon, icon_size)).image());
-            if (o.shortcut) {
-                c.image(icon.nk(), t.shortcut_arrow(icon_size).image());
-            }
-            const irect title = title_at(i);
-            if (selected) {
-                look::fill(c, title, t.color(active ? sys_color::highlight : sys_color::button_face));
-            }
-            int y = title.y;
-            for (const std::string& line : m_lines[i]) {
-                const int w = look::text_width(font, line);
-                c.text({.font = &font.native()},
-                       nk_rect(static_cast<float>(icon.x + icon.w / 2 - w / 2), static_cast<float>(y),
-                               static_cast<float>(w + 1), static_cast<float>(fh)),
-                       t.color(selected && active ? sys_color::highlight_text : sys_color::window_text), line);
-                y += fh;
-            }
-            if (selected && active) {
-                look::focus_rect(c, title, look::inverse_of(t.color(sys_color::highlight)));
-            }
-        }
-        return opened;
+        const int fh = static_cast<int>(t.font().native().height);
+        const nkx::ui::icon_view_events ev = nkx::ui::icon_view(
+            ui, m_view, name, items, view.inset(2).nk(),
+            {.arrangement = nkx::ui::icon_arrangement::rows,
+             .cell = nk_vec2(static_cast<float>(a.icon_spacing), static_cast<float>(a.icon_vertical_spacing)),
+             .icon_size = icon_size,
+             .title_gap = 4,
+             .scroll_line = static_cast<float>(fh + 3)});
+        return ev.activated >= 0 ? std::optional(static_cast<std::size_t>(ev.activated)) : std::nullopt;
     }
 
     folder_events folder_window::build(nkx::ui::context& ui, const look::theme& t, const res::installation& inst) {
@@ -255,8 +192,8 @@ namespace win95::shell {
             // The objects, and the status bar under them
             const irect status{client.x, client.bottom() - status_h, client.w, status_h};
             const irect view{client.x, bar.bottom(), client.w, status.y - bar.bottom()};
-            if (objects_view(ui, t, view) && m_selected) {
-                const folder_object& o = m_objects[*m_selected];
+            if (const auto opened = objects_view(ui, t, view)) {
+                const folder_object& o = m_objects[*opened];
                 std::error_code ec;
                 if (o.path && std::filesystem::is_directory(*o.path, ec)) {
                     ev.open = *o.path;

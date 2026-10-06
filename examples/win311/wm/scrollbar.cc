@@ -59,6 +59,10 @@ namespace win311::wm {
         raised_box(c, t, pixels(v.thumb));
     }
 
+    void scrollbar_look::corner(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme&) const {
+        look::fill(c, pixels(bounds), m_theme->color(res::sys_color::btn_face));
+    }
+
     void paint_scrollbar(const nkx::canvas& c, const look::theme& t, const nkx::ui::scrollbar_state& state, irect r) {
         scrollbar_look(t).paint(c, state.view(r.nk(), scroll_metrics), {});
     }

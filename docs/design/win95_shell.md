@@ -124,7 +124,8 @@ The Start Menu's 49 shortcuts all resolve.
   IconVerticalSpacing apart (99 x 75 here), each 2 pixels below its cell's top. Titles are 4 pixels below the
   icon, centered and wrapped to the cell's width. They are white on a dark desktop. Selected, the icon is
   dithered with the highlight color and the title highlighted, with a focus rectangle around it 3 pixels wider
-  than the text.
+  than the text. The desktop and the folder windows are toolkit icon views (`toolkit.md` §7.7), painted by
+  `look::widget_look`.
 
 **Not yet** (after step 4):
 - Keyboard mnemonics with Cyrillic letters: the toolkit's mnemonics are ASCII characters, so Alt+П can't match.

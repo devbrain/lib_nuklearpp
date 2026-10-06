@@ -269,7 +269,7 @@ tests cover the tracking. After the move to the toolkit the comparison with the 
 - nkx::input_view::pressed / released see a press and release within one frame (a touchpad tap), which
   Nuklear's own checks miss.
 - The group windows scroll with the mouse wheel: 3 lines a notch, Shift or a sideways wheel for the horizontal
-  bar. Windows 3.1 had no wheel.
+  bar. Windows 3.1 had no wheel. (Their items are a toolkit icon view now, `toolkit.md` §7.7.)
 - examples::app's scripts gained `tap X Y` and `wheel DX DY`.
 
 **Backported to nkx either way** (from §5's table):
@@ -452,7 +452,9 @@ Minimized, it is an icon on the desktop (§14).
 ## 14. The desktop
 
 Program Manager and Calculator are toolkit framed windows (`toolkit.md` §7.2). Their minimize is reported, and
-`wm::desktop` shows the icons of the minimized ones.
+`wm::desktop` shows the icons of the minimized ones: a toolkit icon view (`toolkit.md` §7.7) of movable items at
+their places, painted by `look::widget_look`, as Program Manager's group windows are (their items at the .GRP's
+places, both scroll bars overlapping the frame lines).
 
 **Each frame:**
 1. The minimized programs add their icons, Program Manager's first.

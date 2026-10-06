@@ -745,6 +745,35 @@ scroll_y = bar.position();
   window manager: Program Manager's group windows) calls `state.update(bounds, metrics, mouse, pressed, down)`
   and `paint_scrollbar`.
 
+### 7.7 Icon views (engines step 3)
+
+Four views in the Windows playgrounds showed icons with titles (`engines.md` §4): both desktops, Program
+Manager's group windows, Windows 95's folder windows. The toolkit has the view; a look paints it.
+
+```cpp
+nkx::ui::icon_view_state view;                                           // the caller's
+std::vector<nkx::ui::icon_item> items{{.title = "Notepad", .icon = &notepad}, ...};
+const auto ev = nkx::ui::icon_view(ui, view, "files", items, bounds, {.arrangement = nkx::ui::icon_arrangement::rows,
+                                                                       .cell = {75, 75}});
+if (ev.activated >= 0) open(ev.activated);                                // a double click, or Enter
+```
+
+- **Geometry, the view's** (`icon_view_options`): items at their own positions (`positioned`) or on a grid filled
+  by rows or by columns; the cell; where the icon sits (`icon_offset`), the title's gap under it, its center and
+  the width it wraps to; whether items can be dragged (`movable`), whether it scrolls, the scroll bars' overlap
+  with the view's edges. These differ between views of one look (Windows 3.1's desktop centers titles on the
+  icon's column 15, Program Manager on 16).
+- **The look, the widget painter's**: `icon_view(theme, font)` (the titles' font and the padding of their boxes),
+  `icon_title_lines` (how a title wraps: USER keeps the space where it breaks), `icon_item` (an item: its picture,
+  an overlay, its title, selected, in an active view, focused).
+- **Behavior** (`icon_view_state`): a press selects (and on no item clears), a release unmoved is a click, a double
+  click or Enter activates, a movable item drags and its move is reported on release (drawn at the mouse
+  meanwhile); the arrows step along the grid (positioned: to the nearest icon that way), Home and End; the
+  selection scrolls into view. The content's extent (a grid's cells, or the items and the origin) brings the
+  toolkit's scroll bars (§7.6), with a corner between them.
+- **Two forms**, as scroll bars: the widget in a window, or `lay_out` / `update` / `paint` for applications that route
+  the mouse (Program Manager's MDI, desktops under every window). An item's pictures are copied when laid out.
+
 ## 8. The keyboard (phase 4)
 
 **Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also

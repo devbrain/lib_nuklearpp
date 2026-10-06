@@ -9,6 +9,7 @@
 #include "example_app.hh"
 #include "look/control_look.hh"
 #include "look/scrollbar.hh"
+#include "look/widget_look.hh"
 #include "look/theme.hh"
 #include "look/window_look.hh"
 #include "res/appearance.hh"
@@ -99,6 +100,8 @@ class win95_app : public examples::app {
             nkx::ui::set_control_painter(toolkit(), m_control_look.get());
             m_scrollbar_look = std::make_unique<win95::look::scrollbar_look>(*m_theme);
             nkx::ui::set_scrollbar_painter(toolkit(), m_scrollbar_look.get());
+            m_widget_look = std::make_unique<win95::look::widget_look>(*m_theme);
+            nkx::ui::set_widget_painter(toolkit(), m_widget_look.get());
             ui.set_font(m_theme->font());
 
             m_start.emplace(*m_installation, *m_theme);
@@ -131,7 +134,7 @@ class win95_app : public examples::app {
             }
             nkx_window(ctx, win95::shell::desktop::window_name, nk_rect(0, 0, sw, sh),
                        window_flags::background | window_flags::no_scrollbar) {
-                m_desktop->paint(ctx);
+                m_desktop->paint(ui);
             }
 
             // The folder windows
@@ -256,6 +259,7 @@ class win95_app : public examples::app {
             nkx::ui::set_window_painter(toolkit(), nullptr);
             nkx::ui::set_control_painter(toolkit(), nullptr);
             nkx::ui::set_scrollbar_painter(toolkit(), nullptr);
+            nkx::ui::set_widget_painter(toolkit(), nullptr);
             m_windows.clear();
             m_dialogs.reset();
             m_desktop.reset();
@@ -277,6 +281,7 @@ class win95_app : public examples::app {
         std::unique_ptr<win95::look::window_look> m_window_look;
         std::unique_ptr<win95::look::control_look> m_control_look;
         std::unique_ptr<win95::look::scrollbar_look> m_scrollbar_look;
+        std::unique_ptr<win95::look::widget_look> m_widget_look;
         std::vector<std::unique_ptr<win95::shell::folder_window>> m_windows;
         int m_cascade{0};
         std::string m_activate; ///< a window to activate once it is shown

@@ -53,6 +53,8 @@ namespace nkx::ui {
             virtual ~scrollbar_painter();
             [[nodiscard]] virtual scrollbar_metrics metrics(const resolved_theme& theme) const;
             virtual void paint(const nkx::canvas& c, const scrollbar_view& v, const resolved_theme& theme) const;
+            /// The corner between a vertical and a horizontal bar
+            virtual void corner(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const scrollbar_painter& default_scrollbar_painter();

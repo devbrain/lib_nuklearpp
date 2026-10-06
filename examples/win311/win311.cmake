@@ -39,6 +39,8 @@ add_library(win311_ui STATIC
     win311/look/menu_look.cc
     win311/look/control_look.hh
     win311/look/control_look.cc
+    win311/look/widget_look.hh
+    win311/look/widget_look.cc
     win311/ui/dialog_box.hh
     win311/ui/dialog_box.cc
     win311/ui/message_box.hh

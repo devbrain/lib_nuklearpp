@@ -112,6 +112,8 @@ namespace win311::progman {
         pm->m_menu_look = std::make_unique<look::menu_look>(t, pm->m_metrics.bar);
         pm->m_window_look = std::make_unique<wm::window_look>(t, pm->m_metrics);
         pm->m_control_look = std::make_unique<look::control_look>(t);
+        pm->m_widget_look = std::make_unique<look::widget_look>(t);
+        pm->m_scrollbar_look = std::make_unique<wm::scrollbar_look>(t);
 
         // The dialogs: SHELL.DLL's About box, Program Manager's Exit Windows (with USER.EXE's information icon)
         pm->m_about = ui::shell_about(inst, "Program Manager", "Microsoft Windows Program Manager", &pm->m_app_icon,
@@ -1205,9 +1207,9 @@ namespace win311::progman {
     void program_manager::layout_groups() {
         for (auto& g : m_groups) {
             if (g.place().state == wm::show::maximized) {
-                g.layout(*m_theme, client());
+                g.layout(*m_theme, *m_widget_look, client());
             } else if (g.place().state == wm::show::normal) {
-                g.layout(*m_theme, child_layout(g).client);
+                g.layout(*m_theme, *m_widget_look, child_layout(g).client);
             }
         }
     }
@@ -1368,7 +1370,7 @@ namespace win311::progman {
                 m_drag.what = wm::drag::kind::scroll;
                 return;
             }
-            const int item = g.item_at(*m_theme, mouse);
+            const int item = g.item_at(mouse);
             if (item >= 0) {
                 g.select(item);
                 if (double_click) {
@@ -1407,7 +1409,7 @@ namespace win311::progman {
             g.scroll(mouse, true, true);
             m_drag.what = wm::drag::kind::scroll;
         } else if (part == wm::part::client) {
-            const int item = g.item_at(*m_theme, mouse);
+            const int item = g.item_at(mouse);
             if (item >= 0) {
                 g.select(item);
                 if (double_click) {
@@ -1516,7 +1518,7 @@ namespace win311::progman {
                                      title_width(t), t.settings().icon_title_wrap, active,
                                      t.color(sys_color::window_text));
                 } else if (g.place().state == wm::show::maximized) {
-                    g.paint_client(c, t, active);
+                    g.paint_client(c, t, *m_widget_look, *m_scrollbar_look, active);
                 } else {
                     const wm::frame_layout cl = child_layout(g);
                     const bool pressing = m_drag.what == wm::drag::kind::button && m_drag_is_child && m_drag.inside &&
@@ -1527,7 +1529,7 @@ namespace win311::progman {
                                      .pressed = menu_open ? wm::part::sysmenu
                                               : pressing  ? m_drag.grip
                                                           : wm::part::none});
-                    g.paint_client(c, t, active);
+                    g.paint_client(c, t, *m_widget_look, *m_scrollbar_look, active);
                 }
             }
             if (m_drag.moved && (m_drag.what == wm::drag::kind::move || m_drag.what == wm::drag::kind::size)) {

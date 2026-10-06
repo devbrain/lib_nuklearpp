@@ -825,6 +825,73 @@ namespace nkx::ui {
         }
     }
 
+    icon_view_metrics widget_painter::icon_view(const resolved_theme&, const struct nk_user_font* font) const {
+        return {.font = font, .title_pad_x = 3, .title_pad_y = 0};
+    }
+
+    std::vector<std::string> widget_painter::icon_title_lines(const struct nk_user_font* font, std::string_view title,
+                                                              float width, bool wrap) const {
+        const auto measure = [&](std::string_view s) {
+            return font != nullptr && !s.empty()
+                       ? font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()))
+                       : 0.0f;
+        };
+        std::vector<std::string> out;
+        if (!wrap) {
+            out.emplace_back(title);
+            return out;
+        }
+        std::string line;
+        std::size_t at = 0;
+        while (at < title.size()) {
+            const std::size_t space = title.find(' ', at);
+            const std::string_view word = title.substr(at, space == std::string_view::npos ? std::string_view::npos
+                                                                                         : space - at);
+            const std::string tried = line.empty() ? std::string(word) : line + " " + std::string(word);
+            if (!line.empty() && measure(tried) > width) {
+                out.push_back(line);
+                line = std::string(word);
+            } else {
+                line = tried;
+            }
+            if (space == std::string_view::npos) {
+                break;
+            }
+            at = space + 1;
+        }
+        if (!line.empty() || out.empty()) {
+            out.push_back(line);
+        }
+        return out;
+    }
+
+    void widget_painter::icon_item(const nkx::canvas& c, const icon_item_view& v, const resolved_theme& t) const {
+        // The default: the icon, its overlay; the title, in the selection colors when selected in an active view
+        if (v.image != nullptr) {
+            c.image(v.icon, *v.image);
+        }
+        if (v.overlay != nullptr) {
+            c.image(v.icon, *v.overlay);
+        }
+        const bool lit = v.selected && v.active;
+        if (lit) {
+            c.fill_rect(v.title, t.selection);
+        }
+        if (v.font != nullptr) {
+            const float fh = v.font->height;
+            float y = v.title.y;
+            for (const std::string& line : v.lines) {
+                const float w = v.font->width(v.font->userdata, fh, line.data(), static_cast<int>(line.size()));
+                c.text({.font = v.font}, nk_rect(std::floor(v.center_x - w / 2), y, w + 1, fh),
+                       lit ? t.selection_text : v.text.value_or(t.list_text), line);
+                y += fh;
+            }
+        }
+        if (v.focused) {
+            focus_ring(c, v.title, t);
+        }
+    }
+
     void widget_painter::list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
                                   std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
                                   bool, bool focused, const struct nk_user_font* font, const resolved_theme& t) const {

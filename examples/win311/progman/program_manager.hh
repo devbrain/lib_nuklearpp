@@ -9,6 +9,7 @@
 #include "look/cursors.hh"
 #include "look/control_look.hh"
 #include "look/menu_look.hh"
+#include "look/widget_look.hh"
 #include "wm/desktop.hh"
 #include "wm/window_look.hh"
 #include "ui/dialog_box.hh"
@@ -52,6 +53,9 @@ namespace win311::progman {
             [[nodiscard]] const wm::window_look& window_painter() const noexcept { return *m_window_look; }
             /// Windows 3.1's look for the toolkit's dialog controls
             [[nodiscard]] const look::control_look& control_painter() const noexcept { return *m_control_look; }
+            /// Its icon views' painter (the groups'), and the scroll bars'
+            [[nodiscard]] const look::widget_look& widget_painter() const noexcept { return *m_widget_look; }
+            [[nodiscard]] const wm::scrollbar_look& scrollbar_painter() const noexcept { return *m_scrollbar_look; }
 
             /// Builds the open dialogs and acts on their buttons: at the frame's top level, after the menus
             void dialogs(nkx::ui::context& ui);
@@ -164,6 +168,8 @@ namespace win311::progman {
             std::unique_ptr<look::menu_look> m_menu_look;
             std::unique_ptr<look::control_look> m_control_look;
             std::unique_ptr<wm::window_look> m_window_look;
+            std::unique_ptr<look::widget_look> m_widget_look;
+            std::unique_ptr<wm::scrollbar_look> m_scrollbar_look;
             std::optional<ui::dialog_box> m_about;     ///< SHELL.DLL's About box
             std::optional<ui::dialog_box> m_exit;      ///< Exit Windows
             std::map<std::uint16_t, nkx::sdlpp::texture> m_system_icons; ///< the display driver's (OIC_*)

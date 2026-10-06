@@ -2,7 +2,8 @@
 
 /**
  * @file group_window.hh
- * @brief A Program Manager group: an MDI child showing its items as icons with titles
+ * @brief A Program Manager group: an MDI child showing its items as icons with titles, at their places: the toolkit's
+ * icon view (its parts: Program Manager routes the mouse), painted by look::widget_look and wm::scrollbar_look
  */
 
 #include "look/paint.hh"
@@ -11,6 +12,7 @@
 #include "wm/window.hh"
 
 #include <nuklearpp/backend/sdlpp.hh>
+#include <nuklearpp/ui/ui.hh>
 
 #include <string>
 #include <vector>
@@ -54,17 +56,17 @@ namespace win311::progman {
             /// The group's number in the Window menu (MDI numbers windows in the order they were created, from 1)
             [[nodiscard]] int number() const noexcept { return m_number; }
             void set_number(int n) noexcept { m_number = n; }
-            [[nodiscard]] int selected() const noexcept { return m_selected; }
-            void select(int index) noexcept { m_selected = index; }
+            [[nodiscard]] int selected() const noexcept { return m_view.selected; }
+            void select(int index) noexcept { m_view.selected = index; }
             /// Removes item `index` (the selection moves to the next one, or the last)
             void remove_item(int index);
 
             /// Lays the client area out for this frame: which scroll bars it needs and their ranges (call before
             /// item_at, scroll and paint_client, with the client area in screen coordinates)
-            void layout(const look::theme& t, irect client);
+            void layout(const look::theme& t, const nkx::ui::widget_painter& painter, irect client);
 
             /// The item whose icon or title is under `p` (screen coordinates), or -1
-            [[nodiscard]] int item_at(const look::theme& t, struct nk_vec2 p) const;
+            [[nodiscard]] int item_at(struct nk_vec2 p) const { return m_view.item_at(p); }
 
             /// True if `p` is on a scroll bar (a press there starts scrolling)
             [[nodiscard]] bool on_scrollbar(struct nk_vec2 p) const;
@@ -77,26 +79,17 @@ namespace win311::progman {
             bool wheel(float notches, bool horizontal);
 
             /// Paints the client area: background, items (the selected title highlighted when `active`), scroll bars
-            void paint_client(const nkx::canvas& c, const look::theme& t, bool active) const;
+            void paint_client(const nkx::canvas& c, const look::theme& t, const nkx::ui::widget_painter& painter,
+                              const nkx::ui::scrollbar_painter& bars, bool active) const;
 
         private:
-            /// The icon's rectangle for an item, in screen coordinates
-            [[nodiscard]] irect icon_rect(const item& it) const;
-            /// An item's icon and title together, in client coordinates without scrolling
-            [[nodiscard]] irect item_extent(const look::theme& t, const item& it) const;
 
             std::string m_name;
             std::string m_file;
             wm::placement m_place;
             std::vector<item> m_items;
-            int m_selected{-1};
             int m_number{0};
-            nkx::ui::scrollbar_state m_vertical{nkx::ui::scroll_axis::vertical};
-            nkx::ui::scrollbar_state m_horizontal{nkx::ui::scroll_axis::horizontal};
-            irect m_view;        ///< where the items show (the client area less the scroll bars), screen coordinates
-            irect m_vbar;        ///< empty when not shown
-            irect m_hbar;
-            irect m_corner;      ///< between the two bars
+            nkx::ui::icon_view_state m_view; ///< the items' layout, the selection, the scroll bars
     };
 
     /// The width icon titles wrap to

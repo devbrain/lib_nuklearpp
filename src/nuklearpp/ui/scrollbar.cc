@@ -216,6 +216,10 @@ namespace nkx::ui {
         }
     }
 
+    void scrollbar_painter::corner(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const {
+        c.fill_rect(bounds, t.header_background);
+    }
+
     const scrollbar_painter& default_scrollbar_painter() {
         static const scrollbar_painter painter;
         return painter;

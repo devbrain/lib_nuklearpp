@@ -6,12 +6,14 @@
  *
  * Each frame, every program whose window is minimized adds its icon; the desktop places it (where it was last, else
  * in the first free slot of the grid along the screen's bottom, IconSpacing apart, rows upward), handles the mouse
- * and paints the icons with their titles. A click on an icon is reported (the program opens its system menu there,
- * as a toolkit menu that opens on a click); a double click restores; a drag moves the icon. The icon pressed last
- * is the selected one: its title is highlighted.
+ * and paints the icons with their titles: the toolkit's icon view (its parts), painted by look::widget_look. A click
+ * on an icon is reported (the program opens its system menu there, as a toolkit menu that opens on a click); a
+ * double click restores; a drag moves the icon. The icon pressed last is the selected one: its title is
+ * highlighted.
  */
 
 #include "look/theme.hh"
+#include "look/widget_look.hh"
 #include "wm/window.hh"
 
 #include <nuklearpp/backend/sdlpp.hh>
@@ -26,7 +28,8 @@ namespace win311::wm {
     class desktop {
         public:
             explicit desktop(const look::theme& t)
-                : m_theme(&t) {
+                : m_theme(&t),
+                  m_look(t) {
             }
 
             /// The desktop's Nuklear window (a background window, under every other)
@@ -70,10 +73,7 @@ namespace win311::wm {
             std::map<std::string, ipoint, std::less<>> m_at; ///< where each program's icon is (kept while it's restored)
             std::map<std::string, events, std::less<>> m_events;
             std::string m_selected;
-            // The icon pressed, waiting for its release (a click) or being dragged
-            std::string m_pressed;
-            struct nk_vec2 m_press{};
-            ipoint m_press_at;
-            bool m_moved{false};
+            look::widget_look m_look;
+            nkx::ui::icon_view_state m_view; ///< this frame's icons as the toolkit lays them out; a press, a drag
     };
 }

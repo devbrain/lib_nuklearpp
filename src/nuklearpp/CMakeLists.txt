@@ -174,6 +174,7 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/property_grid.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/file_selector.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/scrollbar.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/icon_view.hh
         PRIVATE
             ui/keyboard.cc
             ui/keyboard_state.hh
@@ -191,6 +192,7 @@ if (NUKLEARPP_BUILD_UI)
             ui/property_grid.cc
             ui/file_selector.cc
             ui/scrollbar.cc
+            ui/icon_view.cc
     )
 
     generate_export_header(nuklearpp_ui

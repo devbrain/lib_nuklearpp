@@ -72,6 +72,7 @@ class win311_app : public examples::app {
             nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
             nkx::ui::set_control_painter(toolkit(), &m_progman->control_painter());
             nkx::ui::set_window_painter(toolkit(), &m_progman->window_painter());
+            nkx::ui::set_widget_painter(toolkit(), &m_progman->widget_painter());
             m_scrollbar_look.emplace(*m_theme);
             nkx::ui::set_scrollbar_painter(toolkit(), &*m_scrollbar_look);
             if (auto calc = win311::apps::calculator::create(*m_installation, *m_theme, ui.renderer())) {
@@ -159,6 +160,7 @@ class win311_app : public examples::app {
             nkx::ui::set_control_painter(toolkit(), nullptr);
             nkx::ui::set_window_painter(toolkit(), nullptr);
             nkx::ui::set_scrollbar_painter(toolkit(), nullptr);
+            nkx::ui::set_widget_painter(toolkit(), nullptr);
             m_scrollbar_look.reset();
             m_cursors.reset();
             m_calc.reset();

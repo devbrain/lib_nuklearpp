@@ -62,19 +62,17 @@ namespace win95::shell {
             [[nodiscard]] const std::optional<std::filesystem::path>& path() const noexcept { return m_path; }
 
         private:
-            /// The objects in large icons, in rows from the top left; true on a double click (`m_selected`'s)
-            bool objects_view(nkx::ui::context& ui, const look::theme& t, look::irect view);
+            /// The objects in large icons, in rows from the top left; the one double-clicked (or Entered)
+            std::optional<std::size_t> objects_view(nkx::ui::context& ui, const look::theme& t, look::irect view);
 
             std::string m_name;
             std::string m_title;
             res::icon_ref m_icon;
             std::vector<folder_object> m_objects;
-            std::vector<std::vector<std::string>> m_lines; ///< the titles, wrapped (on first build)
             std::optional<std::filesystem::path> m_path;
             nkx::ui::window_state m_state;
             nkx::ui::show_state m_shown_as{nkx::ui::show_state::normal}; ///< before it was hidden
-            std::optional<std::size_t> m_selected;
-            nkx::ui::scrollbar_state m_bar{nkx::ui::scroll_axis::vertical};
+            nkx::ui::icon_view_state m_view;
             // Read on first build: the menu bar's template, the status bar's text
             bool m_resources_read{false};
             std::vector<wincommon::res::menu_item> m_menu;

@@ -11,6 +11,7 @@
 
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/icon_view.hh>
 #include <nuklearpp/ui/theme.hh>
 
 #include <nuklearpp_ui_export.h>
@@ -338,6 +339,15 @@ namespace nkx::ui {
                                           const struct nk_user_font* font, const resolved_theme& theme) const;
             /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
             virtual void focus_ring(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
+            /// An icon view's look: its titles' font and padding
+            [[nodiscard]] virtual icon_view_metrics icon_view(const resolved_theme& theme,
+                                                              const struct nk_user_font* font) const;
+            /// A title's lines at most `width` wide (when `wrap`), broken at spaces
+            [[nodiscard]] virtual std::vector<std::string> icon_title_lines(const struct nk_user_font* font,
+                                                                            std::string_view title, float width,
+                                                                            bool wrap) const;
+            /// An icon view's item: its icon, its overlay, its title (selected: highlighted when the view is active)
+            virtual void icon_item(const nkx::canvas& c, const icon_item_view& item, const resolved_theme& theme) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const widget_painter& default_widget_painter();

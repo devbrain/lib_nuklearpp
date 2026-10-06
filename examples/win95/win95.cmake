@@ -29,6 +29,8 @@ add_library(win95_ui STATIC
     win95/look/control_look.cc
     win95/look/scrollbar.hh
     win95/look/scrollbar.cc
+    win95/look/widget_look.hh
+    win95/look/widget_look.cc
     win95/ui/dialog_box.hh
     win95/ui/dialog_box.cc
     win95/shell/menu_look.hh

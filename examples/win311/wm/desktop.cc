@@ -82,52 +82,69 @@ namespace win311::wm {
     }
 
     void desktop::update(nkx::ui::context& ui) {
+        // The icons where they are; a title centered on the icon's column 15, 2 pixels under it, wrapped (when
+        // IconTitleWrap) to the icon spacing less 8, as USER draws a minimized window's
+        const res::system_settings& s = m_theme->settings();
+        std::vector<struct nk_image> images;
+        images.reserve(m_icons.size());
+        std::vector<nkx::ui::icon_item> items;
+        items.reserve(m_icons.size());
+        int selected = -1;
+        for (const icon& i : m_icons) {
+            images.push_back(i.image != nullptr ? i.image->image() : nk_image_id(0));
+            const ipoint at = m_at[i.id];
+            if (i.id == m_selected) {
+                selected = static_cast<int>(items.size());
+            }
+            items.push_back({.title = i.title, .icon = i.image != nullptr ? &images.back() : nullptr,
+                             .selected_icon = nullptr, .overlay = nullptr,
+                             .position = nk_vec2(static_cast<float>(at.x), static_cast<float>(at.y))});
+        }
+        m_view.lay_out(m_look, {}, &m_theme->icon_font().native(), items,
+                       nk_rect(0, 0, look::screen_width, look::screen_height),
+                       {.arrangement = nkx::ui::icon_arrangement::positioned,
+                        .cell = nk_vec2(static_cast<float>(s.icon_spacing), static_cast<float>(s.icon_vertical_spacing)),
+                        .icon_size = icon_size,
+                        .icon_offset = nk_vec2(0, 0),
+                        .title_gap = title_gap,
+                        .title_center = title_center,
+                        .title_width = static_cast<float>(s.icon_spacing - 8), // as Program Manager's item titles
+                        .wrap = s.icon_title_wrap,
+                        .movable = true,
+                        .scrollable = false,
+                        .text = m_theme->color(sys_color::window_text)},
+                       {});
+        m_view.selected = selected;
+
+        // The mouse: a press on a window's part is that window's (it becomes the active one, not an icon)
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        if (!m_pressed.empty()) {
-            // A press on an icon: dragged, the icon follows; released unmoved, a click
-            auto it = m_at.find(m_pressed);
-            if (it == m_at.end() || rect_of(m_pressed).empty()) {
-                m_pressed.clear();
-                return;
-            }
-            const int dx = static_cast<int>(p.x - m_press.x), dy = static_cast<int>(p.y - m_press.y);
-            m_moved = m_moved || dx != 0 || dy != 0;
-            if (m_moved) {
-                it->second = {m_press_at.x + dx, m_press_at.y + dy};
-            }
-            if (!in.down(nkx::mouse_button::left)) {
-                if (!m_moved) {
-                    m_events[m_pressed].clicked = true;
-                }
-                m_pressed.clear();
-            }
-            return;
-        }
         const bool press = in.pressed(nkx::mouse_button::left);
         const bool twice = in.pressed(nkx::mouse_button::double_click);
-        if (!press && !twice) {
+        const bool covered = (press || twice) && !m_view.captured() && nkx::ui::covered(ui, window_name, p);
+        if (covered) {
+            m_selected.clear();
+            m_view.selected = -1; // painted unselected this frame
             return;
         }
-        if (nkx::ui::covered(ui, window_name, p)) {
-            m_selected.clear(); // a window's: it becomes the active one, not an icon
-            return;
+        const nkx::ui::icon_view_events ev = m_view.update(p, press, twice, in.down(nkx::mouse_button::left));
+        const auto id_of = [&](int i) { return m_icons[static_cast<std::size_t>(i)].id; };
+        if (ev.pressed >= 0) {
+            m_selected = id_of(ev.pressed);
         }
-        // The topmost icon under the mouse: the last added
-        for (auto it = m_icons.rbegin(); it != m_icons.rend(); ++it) {
-            if (!rect_of(it->id).contains(p)) {
-                continue;
-            }
-            m_selected = it->id;
-            if (twice) {
-                m_events[it->id].restore = true;
-            } else {
-                m_pressed = it->id;
-                m_press = p;
-                m_press_at = m_at[it->id];
-                m_moved = false;
-            }
-            return;
+        if (ev.activated >= 0) {
+            m_selected = id_of(ev.activated);
+            m_events[id_of(ev.activated)].restore = true;
+        }
+        if (ev.clicked >= 0) {
+            m_events[id_of(ev.clicked)].clicked = true;
+        }
+        if (ev.moved) {
+            ipoint& at = m_at[id_of(ev.moved->first)];
+            at = {at.x + static_cast<int>(ev.moved->second.x), at.y + static_cast<int>(ev.moved->second.y)};
+        }
+        if (ev.bare) {
+            m_view.selected = selected; // a press on the bare desktop leaves the selection
         }
     }
 
@@ -140,16 +157,7 @@ namespace win311::wm {
     }
 
     void desktop::paint(nkx::context_ref ctx) const {
-        const look::theme& t = *m_theme;
-        const nkx::canvas c(ctx);
-        const int title_width = t.settings().icon_spacing - 8; // as Program Manager's item titles
-        for (const icon& i : m_icons) {
-            const look::irect r = rect_of(i.id);
-            if (i.image != nullptr) {
-                c.image(r.nk(), i.image->image());
-            }
-            look::icon_title(c, t, i.title, r.x + title_center, r.bottom() + title_gap, title_width,
-                             t.settings().icon_title_wrap, i.id == m_selected, t.color(sys_color::window_text));
-        }
+        // The selected icon's title is highlighted whatever window is active
+        m_view.paint(m_look, nkx::ui::default_scrollbar_painter(), {}, nkx::canvas(ctx), true, false);
     }
 }

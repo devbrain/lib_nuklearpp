@@ -53,7 +53,7 @@ namespace win311::progman {
             w.m_items.push_back(std::move(it));
         }
         if (!w.m_items.empty()) {
-            w.m_selected = 0;
+            w.m_view.selected = 0;
         }
         return w;
     }
@@ -68,7 +68,8 @@ namespace win311::progman {
     void group_window::add_item(const look::theme& t, item it) {
         const int spacing = t.settings().icon_spacing;
         const int vspacing = t.settings().icon_vertical_spacing;
-        const int columns = std::max(1, (m_view.w > 0 ? m_view.w : m_place.normal.w) / spacing);
+        const int view_w = static_cast<int>(m_view.view().w);
+        const int columns = std::max(1, (view_w > 0 ? view_w : m_place.normal.w) / spacing);
         for (int n = 0;; ++n) {
             const wm::ipoint at{(n % columns) * spacing + (spacing - icon_size) / 2, (n / columns) * vspacing};
             const bool taken = std::ranges::any_of(m_items, [&](const item& other) {
@@ -80,7 +81,7 @@ namespace win311::progman {
             }
         }
         m_items.push_back(std::move(it));
-        m_selected = static_cast<int>(m_items.size()) - 1;
+        m_view.selected = static_cast<int>(m_items.size()) - 1;
     }
 
     void group_window::remove_item(int index) {
@@ -88,72 +89,45 @@ namespace win311::progman {
             return;
         }
         m_items.erase(m_items.begin() + index);
-        m_selected = m_items.empty() ? -1 : std::min(index, static_cast<int>(m_items.size()) - 1);
+        m_view.selected = m_items.empty() ? -1 : std::min(index, static_cast<int>(m_items.size()) - 1);
     }
 
-    irect group_window::icon_rect(const item& it) const {
-        return {m_view.x + it.position.x - m_horizontal.position() + icon_inset,
-                m_view.y + it.position.y - m_vertical.position() + icon_inset, icon_size, icon_size};
-    }
-
-    irect group_window::item_extent(const look::theme& t, const item& it) const {
-        const nkx::sdlpp::font& font = t.icon_font();
-        const auto lines = look::wrap_title(font, it.title, title_width(t));
-        int widest = 0;
-        for (const auto& l : lines) {
-            widest = std::max(widest, look::text_width(font, l));
-        }
-        const int center = it.position.x + icon_inset + icon_size / 2;
-        const int left = std::min(it.position.x + icon_inset, center - (widest + 4) / 2);
-        const int right = std::max(it.position.x + icon_inset + icon_size, center - (widest + 4) / 2 + widest + 4);
-        const int bottom = it.position.y + icon_inset + icon_size + title_gap +
-                           static_cast<int>(lines.size()) * static_cast<int>(font.height()) + 2;
-        return {left, it.position.y + icon_inset, right - left, bottom - (it.position.y + icon_inset)};
-    }
-
-    void group_window::layout(const look::theme& t, irect client) {
-        // The items' extent, and the client area's own (0, 0, w, h)
-        int left = 0, top = 0, right = 0, bottom = 0;
+    void group_window::layout(const look::theme& t, const nkx::ui::widget_painter& painter, irect client) {
+        // Each icon 2 pixels in from its item's position, its title 1 under it centered on its middle column,
+        // wrapped to the icon spacing less 8; the scroll bars overlap the client area's frame lines by a pixel
+        std::vector<struct nk_image> images;
+        images.reserve(m_items.size());
+        std::vector<nkx::ui::icon_item> items;
+        items.reserve(m_items.size());
         for (const item& it : m_items) {
-            const irect e = item_extent(t, it);
-            left = std::min(left, e.x);
-            top = std::min(top, e.y);
-            right = std::max(right, e.right());
-            bottom = std::max(bottom, e.bottom());
+            images.push_back(it.icon.image());
+            items.push_back({.title = it.title, .icon = &images.back(), .selected_icon = nullptr, .overlay = nullptr,
+                             .position = nk_vec2(static_cast<float>(it.position.x), static_cast<float>(it.position.y))});
         }
-        // A bar narrows the view by its thickness less the line it shares with the frame; one bar can make the
-        // other necessary
-        const int bar = wm::scrollbar_look::thickness - 1;
-        bool need_v = false, need_h = false;
-        for (int pass = 0; pass < 2; ++pass) {
-            const int w = client.w - (need_v ? bar : 0);
-            const int h = client.h - (need_h ? bar : 0);
-            need_h = left < 0 || right > w;
-            need_v = top < 0 || bottom > h;
-        }
-        m_view = {client.x, client.y, client.w - (need_v ? bar : 0), client.h - (need_h ? bar : 0)};
-        // The bars overlap the frame's lines (and each other's) by a pixel
-        m_vbar = need_v ? irect{m_view.right(), client.y - 1, wm::scrollbar_look::thickness, m_view.h + 2} : irect{};
-        m_hbar = need_h ? irect{client.x - 1, m_view.bottom(), m_view.w + 2, wm::scrollbar_look::thickness} : irect{};
-        m_corner = need_v && need_h ? irect{m_view.right() + 1, m_view.bottom() + 1, bar - 1, bar - 1} : irect{};
-        m_vertical.set_range(need_v ? top : 0, need_v ? std::max(top, bottom - m_view.h) : 0, m_view.h,
-                             t.settings().icon_vertical_spacing / 4);
-        m_horizontal.set_range(need_h ? left : 0, need_h ? std::max(left, right - m_view.w) : 0, m_view.w,
-                               t.settings().icon_spacing / 4);
+        const res::system_settings& s = t.settings();
+        m_view.lay_out(painter, {}, &t.icon_font().native(), items, client.nk(),
+                       {.arrangement = nkx::ui::icon_arrangement::positioned,
+                        .cell = nk_vec2(static_cast<float>(s.icon_spacing), static_cast<float>(s.icon_vertical_spacing)),
+                        .icon_size = icon_size,
+                        .icon_offset = nk_vec2(icon_inset, icon_inset),
+                        .title_gap = title_gap,
+                        .title_center = icon_size / 2,
+                        .title_width = static_cast<float>(title_width(t)),
+                        .wrap = s.icon_title_wrap,
+                        .movable = false,
+                        .bar_overlap = 1,
+                        .live_thumb = false,
+                        .text = t.color(res::sys_color::window_text)},
+                       wm::scroll_metrics);
     }
 
     bool group_window::on_scrollbar(struct nk_vec2 p) const {
-        return (!m_vbar.empty() && m_vbar.contains(p)) || (!m_hbar.empty() && m_hbar.contains(p));
+        return m_view.on_scrollbar(p);
     }
 
     bool group_window::scroll(struct nk_vec2 mouse, bool pressed, bool down) {
-        if (!m_vbar.empty()) {
-            m_vertical.update(m_vbar.nk(), wm::scroll_metrics, mouse, pressed, down, wm::scroll_options);
-        }
-        if (!m_hbar.empty()) {
-            m_horizontal.update(m_hbar.nk(), wm::scroll_metrics, mouse, pressed, down, wm::scroll_options);
-        }
-        return m_vertical.captured() || m_horizontal.captured();
+        (void)m_view.update(mouse, pressed, false, down);
+        return m_view.captured();
     }
 
     bool group_window::wheel(float notches, bool horizontal) {
@@ -162,9 +136,10 @@ namespace win311::progman {
         if (lines == 0) {
             return false;
         }
-        const bool use_v = !horizontal && m_vertical.enabled() && !m_vbar.empty();
-        nkx::ui::scrollbar_state& bar = use_v ? m_vertical : m_horizontal;
-        if (!bar.enabled() || (use_v ? m_vbar : m_hbar).empty()) {
+        nkx::ui::scrollbar_state& v = m_view.vertical();
+        nkx::ui::scrollbar_state& h = m_view.horizontal();
+        nkx::ui::scrollbar_state& bar = !horizontal && v.enabled() ? v : h;
+        if (!bar.enabled()) {
             return false;
         }
         const int before = bar.position();
@@ -172,52 +147,11 @@ namespace win311::progman {
         return bar.position() != before;
     }
 
-    int group_window::item_at(const look::theme& t, struct nk_vec2 p) const {
-        if (!m_view.contains(p)) {
-            return -1;
-        }
-        const nkx::sdlpp::font& font = t.icon_font();
-        for (int i = static_cast<int>(m_items.size()) - 1; i >= 0; --i) {
-            const item& it = m_items[static_cast<std::size_t>(i)];
-            const irect icon = icon_rect(it);
-            if (icon.contains(p)) {
-                return i;
-            }
-            const auto lines = look::wrap_title(font, it.title, title_width(t));
-            int widest = 0;
-            for (const auto& l : lines) {
-                widest = std::max(widest, look::text_width(font, l));
-            }
-            const irect title{icon.x + icon_size / 2 - (widest + 4) / 2, icon.bottom() + title_gap, widest + 4,
-                              static_cast<int>(lines.size()) * static_cast<int>(font.height()) + 2};
-            if (title.contains(p)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    void group_window::paint_client(const nkx::canvas& c, const look::theme& t, bool active) const {
-        look::fill(c, m_view, t.color(res::sys_color::window));
-        {
-            const auto clip = c.clip(m_view.nk());
-            for (std::size_t i = 0; i < m_items.size(); ++i) {
-                const item& it = m_items[i];
-                const irect icon = icon_rect(it);
-                c.image(icon.nk(), it.icon.image());
-                look::icon_title(c, t, it.title, icon.x + icon_size / 2, icon.bottom() + title_gap, title_width(t),
-                                 t.settings().icon_title_wrap, active && static_cast<int>(i) == m_selected,
-                                 t.color(res::sys_color::window_text));
-            }
-        }
-        if (!m_vbar.empty()) {
-            wm::paint_scrollbar(c, t, m_vertical, m_vbar);
-        }
-        if (!m_hbar.empty()) {
-            wm::paint_scrollbar(c, t, m_horizontal, m_hbar);
-        }
-        if (!m_corner.empty()) {
-            look::fill(c, m_corner, t.color(res::sys_color::btn_face));
-        }
+    void group_window::paint_client(const nkx::canvas& c, const look::theme& t, const nkx::ui::widget_painter& painter,
+                                    const nkx::ui::scrollbar_painter& bars, bool active) const {
+        look::fill(c, irect{static_cast<int>(m_view.view().x), static_cast<int>(m_view.view().y),
+                            static_cast<int>(m_view.view().w), static_cast<int>(m_view.view().h)},
+                   t.color(res::sys_color::window));
+        m_view.paint(painter, bars, {}, c, active, false);
     }
 }
