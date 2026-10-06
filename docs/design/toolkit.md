@@ -844,6 +844,11 @@ the focus when it opens (where it was, else its first stop). The focused widget 
 versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space or Enter presses it),
 `checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /
 `nk_edit_unfocus`; a click into the field focuses it), and `label`, whose `&` letter focuses the next control.
+
+A field Nuklear focuses takes its selection and cursor from its window's edit state. The field focused before
+left its own there, and Nuklear asserts on a selection past the new field's text. So `edit` sets that state before
+Nuklear's field is built: the whole text selected when focused by the keyboard, kept within the text when the
+application passes `.focus`.
 `dialog_buttons` and message boxes use the focusable buttons: Enter presses the focused one, else the default.
 A dialog built from its own controls asks the same with `nkx::ui::dialog_enter(ui)` and `dialog_escape(ui)`.
 

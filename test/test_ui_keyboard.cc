@@ -428,4 +428,66 @@ TEST_SUITE("ui::keyboard") {
         CHECK(field_focused);
         CHECK_FALSE(nkx::ui::any_menu_open(*f.ui));
     }
+
+    TEST_CASE("Tab into a text field shorter than the one before: its own text is selected") {
+        // Nuklear's field takes its selection from its window's edit state and asserts on one past its text
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool open = true;
+        std::string command = "NOTEPAD.EXE", directory, key = "ab";
+        bool directory_focused = false, command_focused = false, key_focused = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, open, "D", {.size = {300, 160}}) {
+                nkx_row(ui, 28, 1) { command_focused = nkx::ui::edit(ui, "command", command).focused; }
+                nkx_row(ui, 28, 1) { directory_focused = nkx::ui::edit(ui, "directory", directory).focused; }
+                nkx_row(ui, 28, 1) { key_focused = nkx::ui::edit(ui, "key", key).focused; }
+            }
+        };
+        const auto frames = [&] {
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+        };
+        frames();
+        REQUIRE(command_focused); // the dialog's first field, its text selected
+        hit(*f.ui, K::tab);
+        frames();
+        CHECK(directory_focused); // empty: nothing selected past its end
+        hit(*f.ui, K::tab, {.shift = true});
+        frames();
+        REQUIRE(command_focused);
+        hit(*f.ui, K::tab);
+        hit(*f.ui, K::tab);
+        frames();
+        REQUIRE(key_focused);
+        const struct nk_window* d = nk_window_find(&f.ctx, "D");
+        CHECK(d->edit.sel_start == 0); // its own two letters
+        CHECK(d->edit.sel_end == 2);
+        CHECK(d->edit.cursor == 2);
+    }
+
+    TEST_CASE("a text field the application focuses keeps the selection within its own text") {
+        menu_frames f;
+        std::string long_text = "NOTEPAD.EXE", short_text = "ab";
+        bool focus_short = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "long", long_text); }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "short", short_text, {.focus = focus_short}); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(at(nk_vec2(50, 20)), body);
+        f.run(press(50, 20), body); // the long field, by the mouse
+        f.run(release(50, 20), body);
+        nk_window_find(&f.ctx, "W")->edit.sel_start = 0; // all of it selected
+        nk_window_find(&f.ctx, "W")->edit.sel_end = 11;
+        nk_window_find(&f.ctx, "W")->edit.cursor = 11;
+        focus_short = true;
+        f.run(move(0, 0), body);
+        focus_short = false;
+        f.run(move(0, 0), body);
+        CHECK(nk_window_find(&f.ctx, "W")->edit.sel_end <= 2);
+        CHECK(nk_window_find(&f.ctx, "W")->edit.cursor <= 2);
+    }
 }

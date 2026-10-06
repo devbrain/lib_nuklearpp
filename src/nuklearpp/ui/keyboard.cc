@@ -603,21 +603,30 @@ namespace nkx::ui {
         if (want && !was_active) {
             o.focus = true; // Tabbed to, or focused by a mnemonic: Nuklear's field takes the keyboard
         }
-        const struct nk_style_edit saved = ctx->style.edit;
-        painter.edit_style(ctx->style.edit);
-        nkx::edit_result r = nkx::edit(ui, o, text);
-        ctx->style.edit = saved;
-        if (o.focus && !options.focus && ctx->current != nullptr) {
-            // Focused by the keyboard, its text is selected, as in a Windows dialog (Nuklear's field takes the
-            // selection from its window's edit state next frame)
+        if (o.focus && ctx->current != nullptr) {
+            // Nuklear's field takes its selection and cursor from its window's edit state as it takes the focus,
+            // where the field focused before left its own (past a shorter text's end, Nuklear asserts). Focused by the
+            // keyboard, its text is selected, as in a Windows dialog; focused by the application, they are kept
+            // within its text
             int glyphs = 0;
             for (const char ch : text) {
                 glyphs += (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;
             }
-            ctx->current->edit.sel_start = 0;
-            ctx->current->edit.sel_end = glyphs;
-            ctx->current->edit.cursor = glyphs;
+            auto& e = ctx->current->edit;
+            if (!options.focus) {
+                e.sel_start = 0;
+                e.sel_end = glyphs;
+                e.cursor = glyphs;
+            } else {
+                e.sel_start = std::clamp(e.sel_start, 0, glyphs);
+                e.sel_end = std::clamp(e.sel_end, 0, glyphs);
+                e.cursor = std::clamp(e.cursor, 0, glyphs);
+            }
         }
+        const struct nk_style_edit saved = ctx->style.edit;
+        painter.edit_style(ctx->style.edit);
+        nkx::edit_result r = nkx::edit(ui, o, text);
+        ctx->style.edit = saved;
         const focus_result f = focusable(ui, id, r.bounds,
                                          {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = true,
                                           .tab_stop = true, .push_button = false});
