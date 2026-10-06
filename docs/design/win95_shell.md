@@ -1,7 +1,6 @@
 # Windows 95 shell playground (examples/win95)
 
-Status: in progress. Steps 1 (the shared readers), 2 (the installation), 3 (the shell) and 4 (windows and dialogs)
-are done.
+Status: done (steps 1 to 5). The work continues in `engines.md` §7.
 
 ## 1. Goal
 
@@ -203,7 +202,7 @@ Explorer's folder windows; check boxes in a measured dialog (none of these three
 | 2 (done) | Shortcuts (`.lnk`), the registry (`USER.DAT`): colors, metrics, the wallpaper; the installation's layout (Start Menu, Desktop) |
 | 3 (done) | The shell: the desktop and its icons; the taskbar (the Start button, the clock); the Start menu, cascading from the folder tree, with the "Windows 95" banner |
 | 4 (done) | Windows and dialogs: Windows 95 frames and captions (a toolkit window painter, Marlett glyphs); task buttons; a folder window; Run, Shut Down, About from their templates |
-| 5 | What came out shared and what look-specific: the input to `engines.md` |
+| 5 (done) | What came out shared and what look-specific: `engines.md`, revised (its plan continues the work) |
 
 Geometry is checked against ToastyTech's (English) Windows 95 screenshots where they show the same thing: colors and
 metrics are the same in every language.

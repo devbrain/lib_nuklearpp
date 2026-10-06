@@ -175,8 +175,8 @@ namespace nkx::ui {
     /**
      * @brief How the toolkit's focusable controls look. The default draws nothing itself: Nuklear draws the
      * controls with its style (and the toolkit its focus ring). A painter that draws_controls() takes over: Nuklear
-     * then only does the behavior, invisibly (docs/design/engines.md §5.1), and the painter draws everything,
-     * focus included. Until engines carry painters (docs/design/toolkit.md §6.3) the context holds one.
+     * then only does the behavior, invisibly (its style hidden for the call), and the painter draws everything,
+     * focus included. The context holds one (an engine sets it: docs/design/toolkit.md §6.3).
      */
     class NKX_UI_EXPORT control_painter {
         public:

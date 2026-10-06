@@ -18,8 +18,8 @@ Requirements:
   users don't pay for it (it's a separate library target).
 - **R2. Behavior apart from looks.** Each toolkit widget is a state model, a layout and a painter. A look (the
   default, Nuklear-styled; Windows 3.11's; ...) changes painters and metrics only, never behavior.
-- **R3. Engines carry toolkit painters.** The engines of `engines.md` gain toolkit painters: one engine
-  gives the core widgets and the toolkit's their look, per window as well as per context.
+- **R3. Engines are toolkit painters.** An engine (`engines.md`) is a theme and a set of toolkit painters,
+  installed on the toolkit context. Core widgets keep Nuklear's styling.
 - **R4. No Nuklear patches** (memory rule *no-nuklear-patching*).
 - **R5. Immediate-mode feel.** Calling code reads like nkx core: widgets are calls inside scopes, results are return
   values. State the application doesn't care about is kept for it.
@@ -407,14 +407,10 @@ namespace nkx::ui {
 
 ### 6.3 Engines
 
-`engines.md` §3 lists an engine's parts: atlas, style and core painters. A fourth is added: **toolkit
-painters**. A toolkit widget finds its painter through the engine in the current style (engines.md §4.1), so
-`nkx_style_override(...)` gives a window its engine for toolkit widgets too; with no engine, the default painter
-draws. `ui` holds no separate registry.
-
-**Until engines exist** (phase 1 onwards) the context holds the menu painter: `nkx::ui::set_menu_painter(ui, p)`
-(null: the default). When engines carry painters, the lookup goes through the engine, with the context's as the
-fallback.
+An engine (`engines.md` §3) is a theme and a set of toolkit painters. The context holds the painters, one per
+widget kind: `nkx::ui::set_menu_painter(ui, p)`, `set_window_painter`, `set_control_painter`, `set_widget_painter`,
+`set_message_box_painter` (null: the default). An engine object sets them all (`apply`) and clears them
+(`remove`); it is the whole context's look, not a window's.
 
 **What phase 1 added to the API, beyond §5:**
 - `title_options::opens_on_press = false`: a title whose rectangle doesn't open its menu on a press, though it
@@ -750,9 +746,10 @@ A dialog built from its own controls asks the same with `nkx::ui::dialog_enter(u
 
 **The control painter.** By default Nuklear draws the focusable controls with its style and the toolkit adds the
 focus ring. A `control_painter` whose `draws_controls()` is true takes over: Nuklear then does only the behavior,
-invisibly (its styles hidden for the call, `engines.md` §5.1), and the painter draws the button, check box, radio
+invisibly (its styles hidden for the call: every style item hidden, every color transparent), and the painter
+draws the button, check box, radio
 button, label and the text field's frame, focus included (the text field's text, cursor and selection stay
-Nuklear's, in the style `edit_style` gives). The context holds it until engines do: `nkx::ui::set_control_painter`.
+Nuklear's, in the style `edit_style` gives). The context holds it: `nkx::ui::set_control_painter`.
 - **List view:** Up/Down move the focus row and select; Shift extends from the anchor; Ctrl moves only; Space
   toggles (with `.multi`); Home/End and the page keys jump; Enter activates; the list scrolls the row into view.
 - **Tab bar:** Left/Right when it has the focus; Ctrl+Tab and Ctrl+Shift+Tab anywhere in its window.
