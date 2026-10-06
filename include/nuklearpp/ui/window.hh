@@ -90,6 +90,8 @@ namespace nkx::ui {
         bool system_menu_open{false};  ///< with own_system_menu: the menu is open (the box is drawn so)
         bool movable{true};
         bool sizable{false};
+        /// Kept above the windows that aren't (palettes, "Always on Top"); still under modals and menus
+        bool on_top{false};
         struct nk_vec2 min_size{80, 40};
         struct nk_vec2 max_size{0, 0}; ///< 0: unlimited
         on_minimize minimize{on_minimize::collapse};
@@ -226,6 +228,32 @@ namespace nkx::ui {
 
     /// The state of a framed window that keeps its own (nkx_ui_window without a state)
     [[nodiscard]] NKX_UI_EXPORT window_state& window_state_of(context& ui, std::string_view name);
+
+    // ===========================================================================================================
+    // Bars
+    // ===========================================================================================================
+
+    struct bar_options {
+        bool on_top{true};     ///< kept above the windows that aren't (under modals and menus)
+        bool activates{false}; ///< a press on it makes it Nuklear's focus and leaves no framed window active
+        bool input{true};      ///< its widgets take the mouse (false: a shade, painted only)
+    };
+
+    /// nkx_ui_bar's scope: an unframed Nuklear window, open while its content is built
+    class NKX_UI_EXPORT [[nodiscard]] bar_window {
+        public:
+            bar_window(context& ui, std::string_view name, struct nk_rect bounds, const bar_options& options = {});
+            ~bar_window();
+            bar_window(const bar_window&) = delete;
+            bar_window& operator=(const bar_window&) = delete;
+
+            explicit operator bool() const noexcept { return m_shown; }
+
+        private:
+            context& m_ui;
+            bool m_begun{false};
+            bool m_shown{false};
+    };
 }
 
 /**
@@ -236,3 +264,13 @@ namespace nkx::ui {
  */
 #define nkx_ui_window(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::framed_window, nkx_ui_window_, toolkit, __VA_ARGS__)
+
+/**
+ * @brief A bar: an unframed window at `bounds` (a taskbar, a tool strip, a screen shade), by default kept above the
+ * other windows and not taking activation from them: pressing it leaves the active window active. Its body builds
+ * its content; Nuklear draws the window's background, the content draws the rest.
+ *
+ * `nkx_ui_bar(ui, "Taskbar", nk_rect(0, 572, 800, 28)) { ... }`
+ */
+#define nkx_ui_bar(toolkit, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::bar_window, nkx_ui_bar_, toolkit, __VA_ARGS__)

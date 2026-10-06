@@ -619,6 +619,35 @@ and docking. They are window managers built on framed windows. The Windows 3.11 
 - **Under a modal** the popup layer hides the mouse from the windows below. While a frame drag is going on
   (the modal's own) it leaves the mouse alone.
 
+**Layers and bars** (engines step 4). The stacking order, bottom to top:
+1. background windows (a desktop);
+2. the other windows;
+3. windows kept on top (`window_options::on_top`, and bars with `.on_top`, the default), in the order shown;
+4. modals;
+5. the application's popups;
+6. menus, drop-down lists and the move outline.
+
+A bar is an unframed window: `nkx_ui_bar(ui, name, bounds, {.on_top, .activates, .input})`. By default it is kept
+on top, and a press on it leaves the active window active (a taskbar, a tool strip). Without `.input` it is only
+painted (a screen shade).
+
+How it is built:
+- **Raising.** At the end of the frame the toolkit moves the on-top windows to the end of Nuklear's window list,
+  then the modals (focusing them, as before), then the application's popups. It moves on-top windows and popups
+  by editing the list itself, so Nuklear's input focus doesn't follow them.
+- **Read-only windows.** Nuklear marks every window under the last one read-only. The toolkit unmarks the active
+  framed window when only bars and on-top windows are above it, and an on-top bar under other bars. The toolkit's
+  activation decides, not Nuklear's order.
+- **Covered parts.** An unmarked window's widgets would take a click on the bar above them. While such a window
+  is built, the toolkit moves the mouse off screen where a window above covers it (the pointer, and a held
+  button's press point). Its keyboard input is unaffected.
+- **Activation.** If a bar that doesn't activate takes Nuklear's focus, the focus goes back to the active window,
+  unless that window is hidden. The tracker's "a press on another window deactivates" skips such bars.
+- **Hiding the active window.** Nuklear drops a hidden window that is its active one, and with no active window
+  it makes the next window begun both the active one and the end of its list, wherever that window is. A framed
+  window being hidden therefore hands Nuklear's focus to the topmost other shown window. Raising also finds the
+  list's real end rather than trusting Nuklear's.
+
 **An application's own system menu.** `.own_system_menu` leaves the box's menu to the application: the toolkit
 lays the box out (`nkx::ui::window_system_box`) and paints it (open while `.system_menu_open`), and ignores
 presses on it. `nkx::ui::begin_keyboard_move(ui, name, size)` starts the toolkit's Move or Size by the keyboard.
@@ -637,6 +666,8 @@ mouse and the arrow keys move between them.
     Manager keeps its menu bar, its group windows and its system menu.
 
 - `wm::desktop`: the icons of minimized programs, in one place for every program (`win311_progman.md` §14).
+
+- 7 more unit tests for layers and bars (engines step 4); Windows 95's taskbar and Shut Down's shade are bars.
 
 Not done: application items added to the toolkit's own system menu. An application that needs them has its own
 system menu instead.

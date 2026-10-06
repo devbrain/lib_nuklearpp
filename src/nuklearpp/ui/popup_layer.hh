@@ -92,6 +92,10 @@ namespace nkx::ui {
             void push_modal(std::uint64_t id) { m_modal_building.push_back(id); }
             /// Brings this frame's modals above the other windows, in their order (the last on top)
             void raise_modals(nk_context* ctx) const;
+            /// Records an application popup's window shown this frame
+            void add_popup_window(nk_hash window) { m_popup_windows.push_back(window); }
+            /// Brings this frame's application popups above the other windows (not focusing them)
+            void raise_popups(nk_context* ctx);
             void pop_modal() {
                 if (!m_modal_building.empty()) {
                     m_modal_building.pop_back();
@@ -284,6 +288,7 @@ namespace nkx::ui {
                 nk_hash window{0};
             };
             std::vector<modal_rec> m_modals, m_prev_modals;
+            std::vector<nk_hash> m_popup_windows;
             std::vector<std::uint64_t> m_modal_building;
             bool m_escape_pending{false};
             std::uint64_t m_escaped_modal{0};

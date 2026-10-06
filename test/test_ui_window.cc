@@ -370,4 +370,204 @@ TEST_SUITE("ui::window") {
         CHECK(nk_window_find(&f.ctx, "D")->bounds.y == doctest::Approx(50));
         CHECK(open);
     }
+
+    TEST_CASE("a bar stays above framed windows; pressing it leaves the active window active") {
+        menu_frames f;
+        nkx::ui::window_state a;
+        a.bounds = nk_rect(0, 0, 200, 150);
+        bool bar_clicked = false;
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {}
+            nkx_ui_bar(ui, "Bar", nk_rect(0, 170, 300, 30)) {
+                nkx_row(ui, 20, 1) { bar_clicked = nk_button_label(ui.native(), "B") != 0 || bar_clicked; }
+            }
+        };
+        const auto bar_on_top = [&] { return f.ctx.end == nk_window_find(&f.ctx, "Bar"); };
+        f.run(move(0, 0), body);
+        CHECK(bar_on_top());
+        CHECK(nkx::ui::is_active(*f.ui, "A"));
+        // A dragged over the bar stays under it
+        drag(f, nk_vec2(100, 8), nk_vec2(100, 108), body);
+        CHECK(a.bounds.y == doctest::Approx(100));
+        CHECK(bar_on_top());
+        // The bar's button works; A stays active, Nuklear's input focus too
+        const struct nk_vec2 b{20, 185};
+        f.run(at(b), body);
+        f.run(press_at(b), body);
+        f.run(release_at(b), body);
+        f.run(move(0, 0), body);
+        CHECK(bar_clicked);
+        CHECK(nkx::ui::is_active(*f.ui, "A"));
+        CHECK(f.ctx.active == nk_window_find(&f.ctx, "A"));
+        CHECK(bar_on_top());
+    }
+
+    TEST_CASE("the active window under a bar takes the mouse; an activating bar takes activation") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(0, 0, 200, 150);
+        nkx::ui::bar_options o{};
+        auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_bar(ui, "Bar", nk_rect(150, 0, 100, 150), o) {} // over the window's right part
+        };
+        f.run(move(0, 0), body);
+        const struct nk_vec2 go = center(w.button_bounds);
+        REQUIRE(go.x < 150);
+        f.run(at(go), body);
+        f.run(press_at(go), body);
+        f.run(release_at(go), body);
+        CHECK(w.clicked);
+
+        o.activates = true;
+        f.run(move(0, 0), body);
+        f.run(at(nk_vec2(200, 100)), body);
+        f.run(press_at(nk_vec2(200, 100)), body);
+        f.run(release_at(nk_vec2(200, 100)), body);
+        CHECK_FALSE(nkx::ui::is_active(*f.ui, "W"));
+    }
+
+    TEST_CASE("an on-top framed window stays above a window activated later; on-top windows keep their order") {
+        menu_frames f;
+        nkx::ui::window_state a, palette, b;
+        a.bounds = nk_rect(0, 0, 200, 150);
+        palette.bounds = nk_rect(150, 0, 100, 100);
+        b.bounds = nk_rect(300, 0, 100, 100);
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "Palette", palette, {.on_top = true}) {}
+            nkx_ui_window(ui, "A", a) {}
+            nkx_ui_bar(ui, "Bar", nk_rect(0, 170, 300, 30)) {}
+            nkx_ui_window(ui, "B", b) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(at(nk_vec2(20, 60)), body);
+        f.run(press_at(nk_vec2(20, 60)), body); // A's client area
+        f.run(release_at(nk_vec2(20, 60)), body);
+        CHECK(nkx::ui::is_active(*f.ui, "A"));
+        // Bottom to top: B, A (normal), then the palette and the bar, in the order shown
+        CHECK(f.ctx.end == nk_window_find(&f.ctx, "Bar"));
+        CHECK(f.ctx.end->prev == nk_window_find(&f.ctx, "Palette"));
+        CHECK(f.ctx.end->prev->prev == nk_window_find(&f.ctx, "A"));
+    }
+
+    TEST_CASE("modals and popups go above bars") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        bool open = true;
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_bar(ui, "Bar", nk_rect(0, 0, 640, 480)) {}
+            nkx_ui_popup(ui, "pop", nk_vec2(50, 50)) {}
+            nkx_ui_dialog(ui, open, "D", {.size = {200, 100}, .title = "D", .position = nk_vec2(100, 100)}) {}
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "pop", nk_rect(20, 20, 50, 20));
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.ctx.end == nk_window_find(&f.ctx, "##nkx.popup.pop"));
+        CHECK(f.ctx.end->prev == nk_window_find(&f.ctx, "D"));
+        CHECK(f.ctx.end->prev->prev == nk_window_find(&f.ctx, "Bar"));
+    }
+
+    TEST_CASE("hiding the active window under a bar keeps Nuklear's window list whole") {
+        for (const bool another_after : {true, false}) {
+            CAPTURE(another_after);
+            menu_frames f;
+            nkx::ui::window_state a, b;
+            a.bounds = nk_rect(0, 0, 200, 150);
+            b.bounds = nk_rect(250, 0, 200, 150);
+            auto body = [&](nkx::ui::context& ui) {
+                if (!another_after) {
+                    nkx_ui_window(ui, "B", b) {}
+                }
+                nkx_ui_window(ui, "A", a, {.minimize = nkx::ui::on_minimize::hide}) {}
+                if (another_after) {
+                    nkx_ui_window(ui, "B", b) {}
+                }
+                nkx_ui_bar(ui, "Bar", nk_rect(0, 170, 500, 30)) {}
+            };
+            f.run(move(0, 0), body);
+            nkx::ui::activate(*f.ui, "A");
+            f.run(move(0, 0), body);
+            REQUIRE(nkx::ui::is_active(*f.ui, "A"));
+            a.show = show_state::hidden; // as a taskbar's button minimizes it
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            // Every window still listed, linked both ways, ending at the bar
+            int n = 0;
+            const struct nk_window* last = nullptr;
+            for (const struct nk_window* w = f.ctx.begin; w != nullptr; w = w->next) {
+                CHECK(w->prev == last);
+                last = w;
+                ++n;
+            }
+            CHECK(n == static_cast<int>(f.ctx.count));
+            CHECK(f.ctx.end == last);
+            CHECK(last == nk_window_find(&f.ctx, "Bar"));
+            REQUIRE(nk_window_find(&f.ctx, "A") != nullptr); // kept, hidden, with its state
+            CHECK(f.ctx.active != nk_window_find(&f.ctx, "A"));
+            a.show = show_state::normal;
+            f.run(move(0, 0), body); // shown, then activated (as a taskbar restores a window)
+            nkx::ui::activate(*f.ui, "A");
+            f.run(move(0, 0), body);
+            CHECK(nkx::ui::is_active(*f.ui, "A"));
+            CHECK(f.ctx.end == nk_window_find(&f.ctx, "Bar"));
+        }
+    }
+
+    TEST_CASE("a click on a bar doesn't reach the active window's widgets under it") {
+        menu_frames f;
+        nkx::ui::window_state a;
+        a.bounds = nk_rect(0, 0, 200, 150);
+        bool under = false, bar = false;
+        struct nk_rect button{};
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {
+                nkx_row(ui, 24, 1) {
+                    button = nk_widget_bounds(ui.native());
+                    under = nk_button_label(ui.native(), "Under") != 0 || under;
+                }
+            }
+            nkx_ui_bar(ui, "Bar", nk_rect(150, 0, 100, 150)) { // over the button's right end
+                nkx_row(ui, 140, 1) { bar = nk_button_label(ui.native(), "Bar") != 0 || bar; }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const struct nk_vec2 p = nk_vec2(170, button.y + button.h / 2);
+        REQUIRE(button.x + button.w > 170);
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        CHECK(bar);
+        CHECK_FALSE(under);
+        // Its uncovered part still works
+        const struct nk_vec2 q = nk_vec2(button.x + 10, p.y);
+        f.run(at(q), body);
+        f.run(press_at(q), body);
+        f.run(release_at(q), body);
+        CHECK(under);
+    }
+
+    TEST_CASE("a bar not kept on top, pressed, leaves the active window taking input") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(0, 0, 200, 150);
+        auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_bar(ui, "Strip", nk_rect(0, 170, 300, 30), {.on_top = false, .activates = false, .input = true}) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(at(nk_vec2(250, 185)), body);
+        f.run(press_at(nk_vec2(250, 185)), body);
+        f.run(release_at(nk_vec2(250, 185)), body);
+        CHECK(nkx::ui::is_active(*f.ui, "W"));
+        f.run(at(center(w.button_bounds)), body);
+        CHECK((nk_window_find(&f.ctx, "W")->flags & NK_WINDOW_ROM) == 0); // not read-only before it's clicked
+        const struct nk_vec2 go = center(w.button_bounds);
+        f.run(at(go), body);
+        f.run(press_at(go), body);
+        f.run(release_at(go), body);
+        CHECK(w.clicked);
+    }
 }

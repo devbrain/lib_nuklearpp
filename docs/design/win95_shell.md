@@ -188,10 +188,11 @@ the playground, not the toolkit's list view, which has no icon mode.
 
 **Task buttons:** one per window, after the Start button, at most 160 pixels wide. The icon is at +4, +3 and the
 text at +22. The active window's button is pressed, filled with the white checker, its text bold. A click on it
-minimizes the window; a click on another's restores and activates that window. The taskbar is a Nuklear window
-without input, so pressing it doesn't take the activation from the active window.
+minimizes the window; a click on another's restores and activates that window. The taskbar is a toolkit bar
+(`nkx_ui_bar`, `toolkit.md` §7.2): kept above the windows, and pressing it doesn't take the activation from the
+active window. Shut Down's shade is a bar too, shown after it, so it covers the taskbar.
 
-**Not yet** (after step 4): an always-on-top taskbar (a window dragged over it covers it); a window's system menu
+**Not yet:** a window's system menu
 (its icon only shows); the Browse button of Run; Control Panel and Printers as folders; the toolbars of Internet
 Explorer's folder windows; check boxes in a measured dialog (none of these three has one).
 

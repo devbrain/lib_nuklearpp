@@ -160,7 +160,7 @@ class win95_app : public examples::app {
 
             // The taskbar: the Start menu on its button, the windows' buttons
             const win95::look::irect bar = m_taskbar->bounds();
-            // The active window (the taskbar takes no activation: Nuklear doesn't focus it)
+            // The active window (pressing the taskbar leaves it active)
             std::string active;
             for (const auto& w : m_windows) {
                 if (w->state().show != nkx::ui::show_state::hidden && nkx::ui::is_active(ui, w->name())) {
@@ -171,7 +171,8 @@ class win95_app : public examples::app {
             for (const auto& w : m_windows) {
                 tasks.push_back({.title = w->title(), .icon = &m_theme->icon(w->icon(), 16), .active = w->name() == active});
             }
-            nkx_window(ctx, win95::shell::taskbar::window_name, bar.nk(), window_flags::no_scrollbar | window_flags::no_input) {
+            // A bar above the windows, which doesn't take activation
+            nkx_ui_bar(ui, win95::shell::taskbar::window_name, bar.nk()) {
                 m_taskbar->paint(ctx, nkx::ui::is_menu_open(ui, win95::shell::start_menu::title), tasks);
                 const auto in = nkx::input(ctx);
                 const struct nk_vec2 p = in.mouse_position();
@@ -199,9 +200,9 @@ class win95_app : public examples::app {
                 default: break;
             }
 
-            // Shut Down shades the screen under it
+            // Shut Down shades the screen under it, the taskbar too
             if (m_dialogs->shading()) {
-                nkx_window(ctx, "##win95.shade", nk_rect(0, 0, sw, sh), window_flags::no_scrollbar | window_flags::no_input) {
+                nkx_ui_bar(ui, "##win95.shade", nk_rect(0, 0, sw, sh), {.on_top = true, .activates = false, .input = false}) {
                     nkx::canvas(ctx).image(nk_rect(0, 0, sw, sh), m_theme->halftone().image(), nk_rgb(0, 0, 0));
                 }
             }

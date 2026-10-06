@@ -421,6 +421,9 @@ namespace nkx::ui {
         nk_window_set_focus(ctx, window.c_str());
         m_begun = true;
         m_shown = nk_begin(ctx, window.c_str(), r, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER) != 0;
+        if (ctx->current != nullptr) {
+            layer.add_popup_window(ctx->current->name);
+        }
     }
 
     popup::~popup() {

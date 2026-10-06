@@ -123,9 +123,10 @@ What both looks built outside the toolkit is what the toolkit should do, with a 
    95's folder windows drew an icon grid with wrapped titles, selection (a dithered icon, a highlighted title), the
    focus rectangle and scrolling. The toolkit has an icon view (its own widget rather than a list view mode: a 2-D
    layout, items at their own places, dragging), painted by `widget_painter` (an icon and its title).
-4. **Window layering.** Windows 95's taskbar must stay above framed windows; it is a Nuklear window without input
-   so that pressing it doesn't take activation. The toolkit gets an always-on-top layer (bars, palettes), and a
-   way for such a bar not to activate.
+4. **Window layering** (done: `toolkit.md` §7.2, layers and bars). Windows 95's taskbar must stay above framed
+   windows. It was a Nuklear window without input so that pressing it didn't take activation, and a dragged
+   window covered it. The toolkit keeps windows on top (bars, `window_options::on_top`) under modals and menus,
+   and a bar can leave the active window active when pressed.
 5. **An editable combo box** (Windows 95's Run): the toolkit's combo box only chooses. The playground uses a text
    field, a drop button and a menu.
 6. **Unicode mnemonics.** Mnemonics are `char`; Alt+П can't match a Cyrillic mark.
@@ -164,7 +165,7 @@ a candidate.
 | 1 (done) | Toolkit scroll bar and `scrollbar_painter` (`toolkit.md` §7.6); both playgrounds on it | toolkit tests; win311's pixel checks, win95's screenshots unchanged |
 | 2 (done) | Menu bar layout from the menu painter (`toolkit.md` §5.2); Program Manager, Calculator and folder windows on `nkx_ui_menubar` | the same |
 | 3 (done) | Icon views (`toolkit.md` §7.7), painted by `widget_painter`; the desktops, group windows and folder windows on them | the same |
-| 4 | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |
+| 4 (done) | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |
 | 5 | `wincommon::look` (primitives) and `wincommon::ui::dialog_box`; both playgrounds on them | pixel checks unchanged |
 | 6 | Engine objects (`win311::engine`, `win95::engine`): theme and painters behind `apply` / `remove` | the playgrounds' `main.cc` reduced to `apply` |
 | 7 | Editable combo box; Unicode mnemonics | toolkit tests; Run's field, Alt+П in the Start menu |

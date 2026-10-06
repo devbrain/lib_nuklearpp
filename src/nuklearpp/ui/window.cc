@@ -413,9 +413,134 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------- the tracker
 
+    void raise_window(nk_context* ctx, struct nk_window* win) noexcept {
+        if (win == nullptr || ctx->end == nullptr) {
+            return;
+        }
+        // The list's real end (Nuklear can leave ctx->end short of it: it makes the first window begun without an
+        // active window both the active one and the end, wherever it is)
+        struct nk_window* tail = ctx->end;
+        while (tail->next != nullptr) {
+            tail = tail->next;
+        }
+        ctx->end = tail;
+        if (tail == win) {
+            return;
+        }
+        // Unlinked, then appended (it isn't the last, so it has a next)
+        if (win->prev != nullptr) {
+            win->prev->next = win->next;
+        } else {
+            ctx->begin = win->next;
+        }
+        win->next->prev = win->prev;
+        win->prev = tail;
+        win->next = nullptr;
+        tail->next = win;
+        ctx->end = win;
+        win->flags &= ~static_cast<nk_flags>(NK_WINDOW_ROM); // as Nuklear unmarks the top window
+    }
+
+    const window_tracker::layered* window_tracker::find_layered(nk_hash window) const noexcept {
+        for (const auto* list : {&m_layered, &m_prev_layered}) {
+            for (const layered& l : *list) {
+                if (l.window == window) {
+                    return &l;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    bool window_tracker::on_top(nk_hash window) const noexcept {
+        const layered* l = find_layered(window);
+        return l != nullptr && l->on_top;
+    }
+
+    bool window_tracker::activates(nk_hash window) const noexcept {
+        const layered* l = find_layered(window);
+        return l == nullptr || l->activates;
+    }
+
+    bool window_tracker::under_layered_only(const struct nk_window* win) const noexcept {
+        for (const struct nk_window* w = win->next; w != nullptr; w = w->next) {
+            if ((w->flags & NK_WINDOW_HIDDEN) == 0 && !on_top(w->name) && activates(w->name)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void window_tracker::unmark_covered(nk_context* ctx, struct nk_window* win) {
+        win->flags &= ~static_cast<nk_flags>(NK_WINDOW_ROM);
+        if (win->layout != nullptr) {
+            win->layout->flags &= ~static_cast<nk_flags>(NK_WINDOW_ROM);
+        }
+        // Far off every window: what Nuklear's widgets test the mouse against misses them
+        const struct nk_vec2 away = nk_vec2(-1.0e6f, -1.0e6f);
+        struct nk_mouse& m = ctx->input.mouse;
+        saved_mouse s;
+        s.pos = m.pos;
+        s.prev = m.prev;
+        if (covered(win, m.pos)) {
+            s.pos_hidden = true;
+            m.pos = m.prev = away;
+        }
+        for (std::size_t b = 0; b < NK_BUTTON_MAX; ++b) {
+            s.clicked[b] = m.buttons[b].clicked_pos;
+            if (covered(win, m.buttons[b].clicked_pos)) {
+                s.clicked_hidden[b] = true;
+                m.buttons[b].clicked_pos = away;
+            }
+        }
+        m_saved_mouse = s;
+    }
+
+    void window_tracker::unmask_covered(nk_context* ctx) noexcept {
+        if (!m_saved_mouse) {
+            return;
+        }
+        struct nk_mouse& m = ctx->input.mouse;
+        if (m_saved_mouse->pos_hidden) {
+            m.pos = m_saved_mouse->pos;
+            m.prev = m_saved_mouse->prev;
+        }
+        for (std::size_t b = 0; b < NK_BUTTON_MAX; ++b) {
+            if (m_saved_mouse->clicked_hidden[b]) {
+                m.buttons[b].clicked_pos = m_saved_mouse->clicked[b];
+            }
+        }
+        m_saved_mouse.reset();
+    }
+
+    void window_tracker::raise_on_top(nk_context* ctx) const {
+        for (const layered& l : m_layered) {
+            if (!l.on_top) {
+                continue;
+            }
+            for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == l.window) {
+                    raise_window(ctx, w);
+                    break;
+                }
+            }
+        }
+        if (ctx->active != nullptr && !activates(ctx->active->name)) {
+            // (never to a hidden window: Nuklear drops a hidden active window from its list)
+            for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == m_active && (w->flags & NK_WINDOW_HIDDEN) == 0) {
+                    ctx->active = w;
+                    break;
+                }
+            }
+        }
+    }
+
     void window_tracker::begin_frame(context& ui) {
         m_prev_frames.swap(m_frames);
         m_frames.clear();
+        m_prev_layered.swap(m_layered);
+        m_layered.clear();
         m_cursor = cursor_shape::arrow;
         m_cancelled = false;
         const auto known = [&](nk_hash w) {
@@ -428,7 +553,8 @@ namespace nkx::ui {
             ui.keys().take(key::escape)) {
             m_cancelled = true;
         }
-        // A press on another window (not the desktop's, not a toolkit popup) leaves no framed window active
+        // A press on another window (not the desktop's, not a toolkit popup, not a bar that doesn't activate) leaves
+        // no framed window active
         const nk_context* ctx = ui.native();
         const struct nk_mouse_button& left = ctx->input.mouse.buttons[NK_BUTTON_LEFT];
         const struct nk_mouse_button& right = ctx->input.mouse.buttons[NK_BUTTON_RIGHT];
@@ -441,7 +567,7 @@ namespace nkx::ui {
                     top = w;
                 }
             }
-            if (top != nullptr && !known(top->name)) {
+            if (top != nullptr && !known(top->name) && activates(top->name)) {
                 m_active = 0;
             }
         }
@@ -504,8 +630,16 @@ namespace nkx::ui {
             }
             nk_window_show(ctx, wname.c_str(), NK_HIDDEN);
             if (ctx->active == win) {
-                // nk_clear drops a hidden window that is the active one from the window list (its state is lost)
+                // nk_clear drops a hidden window that is the active one from the window list (its state is lost).
+                // Another shown window becomes Nuklear's active one, the topmost: without an active window, Nuklear
+                // would make the next window begun both the active one and the list's end, cutting the list short
                 ctx->active = nullptr;
+                for (struct nk_window* w = ctx->end; w != nullptr; w = w->prev) {
+                    if (w != win && (w->flags & NK_WINDOW_HIDDEN) == 0) {
+                        ctx->active = w;
+                        break;
+                    }
+                }
             }
             (void)nk_begin(ctx, wname.c_str(), win->bounds, NK_WINDOW_NO_SCROLLBAR); // kept alive, with its state
             out.begun = true;
@@ -754,6 +888,15 @@ namespace nkx::ui {
         } else {
             view.active = top_modal != 0 ? mine == top_modal : mine == tr.active();
         }
+        if (w != nullptr) {
+            if (options.on_top) {
+                tr.add_layered(w->name, true, true);
+            }
+            if (view.active && top_modal == 0 && tr.under_layered_only(w)) {
+                // The active window takes input though bars are above it (not where they cover it)
+                tr.unmark_covered(ctx, w);
+            }
+        }
         if (w != nullptr && w->layout != nullptr) {
             // The client area ends above the bottom border
             struct nk_panel* panel = w->layout;
@@ -830,6 +973,7 @@ namespace nkx::ui {
         if (begun.begun) {
             nk_end(ctx);
         }
+        ui.windows().unmask_covered(ctx);
         if (begun.pushed) {
             nk_style_pop_style_item(ctx);
             nk_style_pop_style_item(ctx);
@@ -865,5 +1009,41 @@ namespace nkx::ui {
 
     framed_window::~framed_window() {
         end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed != 0, .shown = m_shown, .bounds = {}});
+    }
+
+    // ------------------------------------------------------------------------------------------------ bars
+
+    bar_window::bar_window(context& ui, std::string_view name, struct nk_rect bounds, const bar_options& options)
+        : m_ui(ui) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_bar belongs at the frame's top level");
+        if (ctx->current != nullptr) {
+            return;
+        }
+        const std::string wname(name);
+        nk_window_set_bounds(ctx, wname.c_str(), bounds);
+        nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
+        if (!options.input) {
+            flags |= NK_WINDOW_NO_INPUT;
+        }
+        m_begun = true;
+        m_shown = nk_begin(ctx, wname.c_str(), bounds, flags) != 0;
+        struct nk_window* w = ctx->current;
+        if (w == nullptr) {
+            return;
+        }
+        window_tracker& tr = ui.windows();
+        tr.add_layered(w->name, options.on_top, options.activates);
+        if (options.on_top && options.input && ui.layer().top_modal_window() == 0 && tr.under_layered_only(w)) {
+            // On top, it takes input though another bar is above it (not where that covers it)
+            tr.unmark_covered(ctx, w);
+        }
+    }
+
+    bar_window::~bar_window() {
+        if (m_begun) {
+            nk_end(m_ui.native());
+            m_ui.windows().unmask_covered(m_ui.native());
+        }
     }
 }

@@ -2,16 +2,23 @@
 
 /**
  * @file window_tracker.hh
- * @brief Framed windows (internal): which is active, the drag going on, the move outline, the cursor hint
+ * @brief Framed windows (internal): which is active, the drag going on, the move outline, the cursor hint; the
+ * windows kept on top and those a press doesn't activate
  */
 
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/window.hh>
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace nkx::ui {
+    /// Moves `win` to the top of Nuklear's stacking order without focusing it (Nuklear's own way, as
+    /// nk_window_set_focus does, also makes it the window Nuklear's input goes to)
+    void raise_window(nk_context* ctx, struct nk_window* win) noexcept;
+
     class window_tracker {
         public:
             /// Before the popup layer: a keyboard move or size takes Escape; the active window is kept valid
@@ -42,6 +49,27 @@ namespace nkx::ui {
             /// Last frame's framed windows (snapping targets)
             [[nodiscard]] const std::vector<record>& previous() const noexcept { return m_prev_frames; }
 
+            /// Records a window shown this frame above the others (`on_top`), or that a press doesn't make active
+            /// (`activates` false), or both
+            void add_layered(nk_hash window, bool on_top, bool activates) {
+                m_layered.push_back({window, on_top, activates});
+            }
+            /// `window` is kept on top (this frame or last)
+            [[nodiscard]] bool on_top(nk_hash window) const noexcept;
+            /// A press on `window` leaves the active window active (this frame or last)
+            [[nodiscard]] bool activates(nk_hash window) const noexcept;
+            /// No window above `win` but bars and windows kept on top (and hidden ones): Nuklear's read-only mark,
+            /// which it puts on every window under the top one, comes only from them
+            [[nodiscard]] bool under_layered_only(const struct nk_window* win) const noexcept;
+            /// Takes Nuklear's read-only mark off `win` (being begun, under layered windows only), and hides from its
+            /// widgets the mouse where a window above covers it (the pointer, a held button's press) until
+            /// unmask_covered: a click on a bar doesn't reach the window under it
+            void unmark_covered(nk_context* ctx, struct nk_window* win);
+            void unmask_covered(nk_context* ctx) noexcept;
+            /// Brings this frame's on-top windows above the others, in the order shown; Nuklear's input focus goes
+            /// back to the active window if a window that doesn't activate took it
+            void raise_on_top(nk_context* ctx) const;
+
             [[nodiscard]] nk_hash active() const noexcept { return m_active; }
             void set_active(nk_hash window) noexcept { m_active = window; }
 
@@ -65,7 +93,24 @@ namespace nkx::ui {
             [[nodiscard]] cursor_shape cursor() const noexcept { return m_cursor; }
 
         private:
+            struct layered {
+                nk_hash window{0};
+                bool on_top{false};
+                bool activates{true};
+            };
+            [[nodiscard]] const layered* find_layered(nk_hash window) const noexcept;
+
+            /// The mouse as it was before unmark_covered hid parts of it
+            struct saved_mouse {
+                struct nk_vec2 pos{}, prev{};
+                bool pos_hidden{false};
+                std::array<struct nk_vec2, NK_BUTTON_MAX> clicked{};
+                std::array<bool, NK_BUTTON_MAX> clicked_hidden{};
+            };
+            std::optional<saved_mouse> m_saved_mouse;
+
             std::vector<record> m_frames, m_prev_frames;
+            std::vector<layered> m_layered, m_prev_layered;
             nk_hash m_active{0};
             drag m_drag;
             bool m_cancelled{false};
