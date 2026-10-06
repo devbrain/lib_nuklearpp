@@ -12,6 +12,7 @@
 
 #include <nuklearpp/nuklearpp.hh>
 
+#include <string>
 #include <string_view>
 
 namespace win95::look {
@@ -67,6 +68,20 @@ namespace win95::look {
 
     /// The width of `text` drawn by look::text (mnemonic marks don't count)
     [[nodiscard]] int text_width(const nkx::sdlpp::font& font, std::string_view text);
+
+    /// A Marlett glyph of `size` (theme::marlett: 10, 12 or 13; others the largest that fits) centered in `inner`, as DrawFrameControl draws it: the em centered, the
+    /// baseline at its bottom (Marlett's ascent is its em)
+    void glyph(const nkx::canvas& c, const theme& t, int size, char g, irect inner, struct nk_color color);
+
+    /// A glyph as Windows draws a disabled one: white a pixel down and right, then gray
+    void embossed_glyph(const nkx::canvas& c, const theme& t, int size, char g, irect inner);
+
+    /// A caption button (16 x 14 for an 18-pixel caption): raised, or pressed (the glyph a pixel down and right),
+    /// its Marlett glyph ('r' close, '0' minimize, '1' maximize, '2' restore) grayed when disabled
+    void caption_button(const nkx::canvas& c, const theme& t, irect r, char g, bool pressed, bool disabled = false);
+
+    /// Text cut to `width` with "..." when it doesn't fit (as captions and task buttons cut theirs)
+    [[nodiscard]] std::string ellipsized(const nkx::sdlpp::font& font, std::string_view text, int width);
 
     /// Windows' DrawFocusRect: a dotted outline, every other pixel (screen-aligned), in `color`
     void focus_rect(const nkx::canvas& c, irect r, struct nk_color color);

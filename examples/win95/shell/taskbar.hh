@@ -11,7 +11,9 @@
 
 #include <nuklearpp/nuklearpp.hh>
 
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace win95::shell {
     class taskbar {
@@ -31,11 +33,23 @@ namespace win95::shell {
             [[nodiscard]] look::irect start_button() const noexcept;
             [[nodiscard]] look::irect tray() const noexcept;
 
+            /// A window's button
+            struct task {
+                std::string title;
+                const nkx::sdlpp::texture* icon{nullptr}; ///< 16 x 16
+                bool active{false};                         ///< pressed, its text bold
+            };
+            /// Button `i` of `count`: after the Start button, 160 pixels wide or the room divided among them (they
+            /// narrow without limit: Windows' second row isn't done)
+            [[nodiscard]] look::irect task_button(std::size_t i, std::size_t count) const noexcept;
+            /// The button under `p`, of `count`
+            [[nodiscard]] std::optional<std::size_t> task_at(struct nk_vec2 p, std::size_t count) const noexcept;
+
             /// The current time as the clock shows it
             [[nodiscard]] std::string clock_text() const;
 
             /// Paints it; `start_open`: the Start menu is open (its button is pressed)
-            void paint(nkx::context_ref ctx, bool start_open) const;
+            void paint(nkx::context_ref ctx, bool start_open, const std::vector<task>& tasks = {}) const;
 
         private:
             const look::theme* m_theme;

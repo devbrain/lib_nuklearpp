@@ -313,6 +313,37 @@ namespace win95::res {
         return folder;
     }
 
+    std::vector<menu_entry> read_folder(const std::filesystem::path& dir, code_page cp, bool hide_extensions) {
+        std::vector<menu_entry> folders, files;
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+            const std::string name = e.path().filename().string();
+            const std::string folded = fold_case(name);
+            if (folded == "desktop.ini" || folded == "folder.htt" || folded == "thumbs.db") {
+                continue;
+            }
+            if (e.is_directory(ec)) {
+                folders.push_back({.name = name, .file = e.path(), .folder = true, .children = {}, .link = {}});
+                continue;
+            }
+            const std::string ext = fold_case(e.path().extension().string());
+            const bool shortcut = ext == ".lnk" || ext == ".pif" || ext == ".url";
+            menu_entry item{.name = shortcut || (hide_extensions && !ext.empty()) ? e.path().stem().string() : name,
+                            .file = e.path(), .folder = false, .children = {}, .link = {}};
+            if (ext == ".lnk") {
+                if (auto link = wincommon::res::load_shell_link(e.path(), cp)) {
+                    item.link = std::move(*link);
+                }
+            }
+            files.push_back(std::move(item));
+        }
+        const auto by_name = [](const menu_entry& a, const menu_entry& b) { return fold_case(a.name) < fold_case(b.name); };
+        std::ranges::sort(folders, by_name);
+        std::ranges::sort(files, by_name);
+        folders.insert(folders.end(), std::make_move_iterator(files.begin()), std::make_move_iterator(files.end()));
+        return folders;
+    }
+
     menu_entry installation::start_menu() const {
         const auto dir = shell_folder("Start Menu");
         return dir ? read_menu_folder(*dir, m_cp) : menu_entry{.name = {}, .file = {}, .folder = true, .children = {},

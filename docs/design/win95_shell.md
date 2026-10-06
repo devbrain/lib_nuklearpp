@@ -1,6 +1,7 @@
 # Windows 95 shell playground (examples/win95)
 
-Status: in progress. Steps 1 (the shared readers), 2 (the installation) and 3 (the shell) are done.
+Status: in progress. Steps 1 (the shared readers), 2 (the installation), 3 (the shell) and 4 (windows and dialogs)
+are done.
 
 ## 1. Goal
 
@@ -126,21 +127,82 @@ The Start Menu's 49 shortcuts all resolve.
   dithered with the highlight color and the title highlighted, with a focus rectangle around it 3 pixels wider
   than the text.
 
-**Not yet:**
-- Task buttons (they come with windows, step 4); Shut Down quits at once (its dialog is step 4).
+**Not yet** (after step 4):
 - Keyboard mnemonics with Cyrillic letters: the toolkit's mnemonics are ASCII characters, so Alt+П can't match.
   The underline is drawn whole (a fix to `draw_mnemonic_text` for UTF-8).
 - Titles that don't fit two lines aren't cut off with "...".
 - The volume icon in the notification area.
 
-## 6. Plan
+## 6. Windows and dialogs (step 4)
+
+**Marlett.** Windows 95 draws its frame controls' glyphs with the Marlett TrueType font, sized to the control's
+face (DrawFrameControl: the face's smaller side). It draws them monochrome, hinted for 1-bit pixels. onyx_font
+learned that: it selects a symbol font's charmap (Marlett's codes are U+F0xx; 'r' finds U+F072), and it has a
+monochrome mode whose glyphs report their hinted bitmaps' metrics. nkx passes it as `font_options::monochrome`. At
+10 pixels Marlett's caption glyphs are Windows' own, pixel for pixel: the close cross 8x7 at +4, +3 in its 16x14
+button, minimize 6x2 at +4, +9, maximize 9x9 at +3, +2. The theme loads Marlett at 10 (caption buttons), 12
+(scroll and combo box arrows: 7x4) and 13 pixels (check marks, the radio button's five parts). Every glyph's cell
+is centered as an em, with the baseline at the em's bottom.
+
+**Frames** (`look::window_look`, a toolkit window painter), measured on the screenshots:
+- **Frame:** a sizable window's is 4 pixels (the raised edge, then 2 of the border color), a dialog's 3.
+- **Caption:** CaptionHeight (18) high, in the active or inactive caption color. The window's small icon is at
+  2, 1 (`window_options::icon`, a toolkit addition); the bold title 2 pixels after it, cut with "..." to fit.
+- **Buttons:** 16x14, 2 pixels from the caption's top, minimize and maximize side by side, close 2 pixels apart
+  and 2 from the right. Raised; pressed, the glyph moves a pixel down and right.
+- **Moving and sizing** drag a 3-pixel halftone outline (DragFullWindows is 0).
+
+**Controls** (`look::control_look`, a toolkit control painter):
+- **Push buttons:** raised (highlight and 3D light; dark shadow and shadow). The default one is inside a black
+  frame, the focus is dotted 4 pixels in, and the text sits (h - 13 - 1) / 2 down.
+- **Check boxes:** a 13-pixel sunken white box with Marlett's check, the label 18 pixels right.
+- **Radio buttons:** Marlett's circle: its fill, its four arcs, its dot.
+- **Text fields and combo boxes:** sunken and white. A combo box's button is raised, with Marlett's arrow.
+- **Group boxes and etched lines:** shadow, then highlight a pixel in.
+- **Scroll bars** (`look::scrollbar`): raised arrow buttons, a track of the face dithered with white, a raised
+  thumb as long as the page is of the whole.
+
+**Dialogs** (`ui::dialog_box`) are their templates, as win311's are, in MS Sans Serif 8's base units. Unlike
+win311's, the toolkit runs them on this playground's painters, with no system box. An editable combo box
+(CBS_DROPDOWN) is a text field and a drop button in one sunken box; its list is a toolkit menu (the toolkit's
+combo box only chooses). From SHELL32's templates:
+- **Run (1003):** at the work area's bottom left. RunMRU is its history; a folder typed opens a folder window.
+- **Shut Down (1064):** without the laptops' power states (the other choices move up), over the screen shaded
+  with a black halftone. Shutting down or restarting ends the program.
+- **About Windows (ShellAbout's 14352):** the version and the registered owner from the registry. The memory is
+  this machine's, in SHELL32's "%s КБ", with WIN.INI's separator (a no-break space). The resources are a typical
+  idle value: the playground has no 16-bit heaps. The logo is USER.EXE's first icon.
+
+**Folder windows** (`shell/folder_window`) are framed windows (sizable, the three buttons, minimizing to the
+taskbar). They hold:
+- **The menu bar:** SHDOCVW.DLL's folder frame menu (263: Файл, Правка, Вид, Переход, Избранное, Сервис,
+  Справка; Internet Explorer 4's shell is installed). Its titles have 6 pixels of space either side of the text
+  and are highlighted when open. Справка > О программе opens About, Файл > Закрыть closes the window.
+- **The objects:** large icons on white in a sunken box, in rows IconSpacing x IconVerticalSpacing apart, with a
+  scroll bar when they don't fit. A click selects; a double click on a directory opens it.
+- **The status bar:** "Объектов: N" (SHELL32's 6467) in a sunken pane.
+
+My Computer holds the floppy drive, (C:), Control Panel and Printers, named by SHELL32's strings. A directory
+holds its folders, then its files, hiding the extensions of registered types (HideFileExt). The view is drawn by
+the playground, not the toolkit's list view, which has no icon mode.
+
+**Task buttons:** one per window, after the Start button, at most 160 pixels wide. The icon is at +4, +3 and the
+text at +22. The active window's button is pressed, filled with the white checker, its text bold. A click on it
+minimizes the window; a click on another's restores and activates that window. The taskbar is a Nuklear window
+without input, so pressing it doesn't take the activation from the active window.
+
+**Not yet** (after step 4): an always-on-top taskbar (a window dragged over it covers it); a window's system menu
+(its icon only shows); the Browse button of Run; Control Panel and Printers as folders; the toolbars of Internet
+Explorer's folder windows; check boxes in a measured dialog (none of these three has one).
+
+## 7. Plan
 
 | Step | What |
 |---|---|
 | 1 (done) | The shared readers; PE resources, MENUEX, code page 1251 |
 | 2 (done) | Shortcuts (`.lnk`), the registry (`USER.DAT`): colors, metrics, the wallpaper; the installation's layout (Start Menu, Desktop) |
 | 3 (done) | The shell: the desktop and its icons; the taskbar (the Start button, the clock); the Start menu, cascading from the folder tree, with the "Windows 95" banner |
-| 4 | Windows and dialogs: Windows 95 frames and captions (a toolkit window painter, Marlett glyphs); task buttons; a folder window on the list view; Run, Shut Down, About from their templates |
+| 4 (done) | Windows and dialogs: Windows 95 frames and captions (a toolkit window painter, Marlett glyphs); task buttons; a folder window; Run, Shut Down, About from their templates |
 | 5 | What came out shared and what look-specific: the input to `engines.md` |
 
 Geometry is checked against ToastyTech's (English) Windows 95 screenshots where they show the same thing: colors and

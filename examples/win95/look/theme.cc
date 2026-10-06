@@ -77,6 +77,28 @@ namespace win95::look {
         }
         t->m_bold_font = std::move(*bold);
 
+        // Marlett, in the Fonts folder
+        const auto fonts = inst.shell_folder("Fonts").value_or(inst.windows_dir() / "FONTS");
+        std::optional<std::filesystem::path> marlett;
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(fonts, ec)) {
+            if (res::fold_case(e.path().filename().string()) == "marlett.ttf") {
+                marlett = e.path();
+            }
+        }
+        if (!marlett) {
+            return nkx::make_unexpected("no MARLETT.TTF in " + fonts.string());
+        }
+        for (const auto& [size, out] : {std::pair{10, &t->m_marlett_10}, std::pair{12, &t->m_marlett_12},
+                                        std::pair{13, &t->m_marlett_13}}) {
+            auto glyphs = nkx::sdlpp::font::load(ui, *marlett, static_cast<float>(size),
+                                                 {.atlas_size = 256, .precache = "012rabijklmn6", .monochrome = true});
+            if (!glyphs) {
+                return nkx::make_unexpected("MARLETT.TTF: " + glyphs.error());
+            }
+            *out = std::move(*glyphs);
+        }
+
         auto explorer = inst.module("EXPLORER.EXE");
         if (!explorer) {
             return nkx::make_unexpected(explorer.error());
@@ -102,6 +124,21 @@ namespace win95::look {
             return nkx::make_unexpected(missing.error());
         }
         t->m_missing = std::move(*missing);
+        const int sw = a.screen_width, sh = a.screen_height;
+        std::vector<std::uint8_t> dots(static_cast<std::size_t>(sw) * static_cast<std::size_t>(sh) * 4u, 0);
+        for (int y = 0; y < sh; ++y) {
+            for (int x = y % 2; x < sw; x += 2) {
+                const std::size_t at = (static_cast<std::size_t>(y) * static_cast<std::size_t>(sw) +
+                                        static_cast<std::size_t>(x)) * 4u;
+                dots[at] = dots[at + 1] = dots[at + 2] = dots[at + 3] = 255;
+            }
+        }
+        auto halftone = nkx::sdlpp::texture::from_pixels(ui.renderer(), sw, sh, dots,
+                                                         {.scaling = nkx::sdlpp::scale_mode::nearest});
+        if (!halftone) {
+            return nkx::make_unexpected(halftone.error());
+        }
+        t->m_halftone = std::move(*halftone);
         return t;
     }
 
@@ -164,7 +201,11 @@ namespace win95::look {
         m_flag = nkx::sdlpp::texture{};
         m_banner = nkx::sdlpp::texture{};
         m_missing = nkx::sdlpp::texture{};
+        m_halftone = nkx::sdlpp::texture{};
         m_font.reset();
         m_bold_font.reset();
+        m_marlett_10.reset();
+        m_marlett_12.reset();
+        m_marlett_13.reset();
     }
 }

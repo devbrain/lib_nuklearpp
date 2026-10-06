@@ -7,6 +7,8 @@
 
 #include <nuklearpp/ui/menu.hh>
 
+#include <cmath>
+
 namespace win95::look {
     using res::sys_color;
 
@@ -59,6 +61,58 @@ namespace win95::look {
 
     int text_width(const nkx::sdlpp::font& font, std::string_view text) {
         return static_cast<int>(nkx::ui::mnemonic_text_width(&font.native(), text));
+    }
+
+    void glyph(const nkx::canvas& c, const theme& t, int size, char g, irect inner, struct nk_color color) {
+        size = theme::marlett_size(size);
+        const struct nk_user_font& f = t.marlett(size).native();
+        const char s[1] = {g};
+        const int w = static_cast<int>(f.width(f.userdata, f.height, s, 1));
+        const int h = static_cast<int>(std::lround(f.height));
+        // Every glyph's cell is the em, centered (hinting leaves their advances a pixel apart, which mustn't move
+        // the parts of a radio button); nkx sets the baseline at the line's height from its top, Windows at the
+        // em's bottom
+        const int x = inner.x + (inner.w - size) / 2;
+        const int y = inner.y + (inner.h - size) / 2 + (size - h);
+        c.text({.font = &f}, nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w + 1),
+                                     static_cast<float>(h)),
+               color, std::string_view(s, 1));
+    }
+
+    void embossed_glyph(const nkx::canvas& c, const theme& t, int size, char g, irect inner) {
+        glyph(c, t, size, g, {inner.x + 1, inner.y + 1, inner.w, inner.h}, t.color(sys_color::button_highlight));
+        glyph(c, t, size, g, inner, t.color(sys_color::button_shadow));
+    }
+
+    void caption_button(const nkx::canvas& c, const theme& t, irect r, char g, bool pressed, bool disabled) {
+        fill(c, r, t.color(sys_color::button_face));
+        draw_edge(c, t, r, pressed ? edge::button_pressed : edge::button);
+        const int shift = pressed ? 1 : 0;
+        const irect inner{r.x + 2 + shift, r.y + 2 + shift, r.w - 4, r.h - 4};
+        if (disabled) {
+            embossed_glyph(c, t, 10, g, inner);
+        } else {
+            glyph(c, t, 10, g, inner, t.color(sys_color::button_text));
+        }
+    }
+
+    std::string ellipsized(const nkx::sdlpp::font& font, std::string_view text, int width) {
+        if (text_width(font, text) <= width) {
+            return std::string(text);
+        }
+        std::string cut(text);
+        while (!cut.empty()) {
+            // Drop a whole UTF-8 character
+            std::size_t n = cut.size() - 1;
+            while (n > 0 && (static_cast<unsigned char>(cut[n]) & 0xC0) == 0x80) {
+                --n;
+            }
+            cut.resize(n);
+            if (text_width(font, cut + "...") <= width) {
+                break;
+            }
+        }
+        return cut + "...";
     }
 
     void focus_rect(const nkx::canvas& c, irect r, struct nk_color color) {

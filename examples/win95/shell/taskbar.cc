@@ -5,6 +5,7 @@
 
 #include "shell/taskbar.hh"
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 
@@ -108,6 +109,27 @@ namespace win95::shell {
         return {b.right() - edge - margin - w, b.y + edge + margin, w, button_h};
     }
 
+    irect taskbar::task_button(std::size_t i, std::size_t count) const noexcept {
+        constexpr int gap = 4;      // after the Start button
+        constexpr int widest = 160;
+        const irect s = start_button();
+        const irect tr = tray();
+        const int left = s.right() + gap;
+        const int room = tr.x - gap - left;
+        // (Windows wraps them into rows when they get too narrow; these only narrow, to a pixel at least)
+        const int w = count == 0 ? widest : std::clamp(room / static_cast<int>(count), 1, widest);
+        return {left + static_cast<int>(i) * w, s.y, w, s.h};
+    }
+
+    std::optional<std::size_t> taskbar::task_at(struct nk_vec2 p, std::size_t count) const noexcept {
+        for (std::size_t i = 0; i < count; ++i) {
+            if (task_button(i, count).contains(p)) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
+
     std::string taskbar::clock_text() const {
         const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
         std::tm tm{};
@@ -115,7 +137,7 @@ namespace win95::shell {
         return format_time(m_time_format, tm.tm_hour, tm.tm_min, m_am, m_pm);
     }
 
-    void taskbar::paint(nkx::context_ref ctx, bool start_open) const {
+    void taskbar::paint(nkx::context_ref ctx, bool start_open, const std::vector<task>& tasks) const {
         const look::theme& t = *m_theme;
         const nkx::canvas c(ctx);
         const irect b = bounds();
@@ -134,6 +156,30 @@ namespace win95::shell {
         const int fh = static_cast<int>(t.bold_font().native().height);
         look::text(c, t.bold_font(), m_start_text, s.x + text_left + shift, s.y + (s.h - fh + 1) / 2 + shift,
                    t.color(sys_color::button_text));
+
+        // The windows' buttons: the active one pressed, filled with the white checker, its text bold
+        for (std::size_t i = 0; i < tasks.size(); ++i) {
+            const task& k = tasks[i];
+            const irect r = task_button(i, tasks.size());
+            look::draw_edge(c, t, r, k.active ? look::edge::button_pressed : look::edge::button);
+            const int d = k.active ? 1 : 0;
+            if (k.active) {
+                const irect face = r.inset(2);
+                c.image(face.nk(), t.halftone().sub_image(face.nk()), t.color(sys_color::button_highlight));
+            }
+            int x = r.x + 3 + d;
+            if (k.icon != nullptr) {
+                c.image(nk_rect(static_cast<float>(r.x + 4 + d), static_cast<float>(r.y + 3 + d), 16, 16), k.icon->image());
+                x = r.x + 22 + d;
+            }
+            const nkx::sdlpp::font& font = k.active ? t.bold_font() : t.font();
+            const int lh = static_cast<int>(font.native().height);
+            const std::string text = look::ellipsized(font, k.title, r.right() - 4 - x);
+            c.text({.font = &font.native()},
+                   nk_rect(static_cast<float>(x), static_cast<float>(r.y + (r.h - lh) / 2 + d), static_cast<float>(r.right() - x),
+                           static_cast<float>(lh)),
+                   t.color(sys_color::button_text), text);
+        }
 
         // The notification area: the clock
         const irect tr = tray();

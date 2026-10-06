@@ -91,6 +91,19 @@ namespace {
         }
         list("dialogs", resource_kind::dialog);
         list("bitmaps", resource_kind::bitmap);
+        for (const std::uint16_t id : m->ids(resource_kind::dialog)) {
+            if (const auto d = m->dialog(id)) {
+                std::cout << " dialog " << id << " \"" << d->caption << "\" at " << d->x << "," << d->y << " " << d->width << "x" << d->height << " "
+                          << d->font_name << " " << d->point_size << " style " << std::hex << d->style << std::dec
+                          << "\n";
+                for (const auto& c : d->controls) {
+                    std::cout << "    " << static_cast<int>(c.kind) << (c.class_name.empty() ? "" : " " + c.class_name)
+                              << " #" << c.id << " " << c.x << "," << c.y << " " << c.width << "x" << c.height
+                              << " style " << std::hex << c.style << std::dec << " \"" << c.text << "\""
+                              << (c.text_id ? " res " + std::to_string(*c.text_id) : "") << "\n";
+                }
+            }
+        }
         std::cout << "icons: " << m->icon_count() << "\n";
         for (const std::uint16_t id : m->string_ids()) {
             std::cout << "  string " << id << " = " << m->string(id).value_or("") << "\n";

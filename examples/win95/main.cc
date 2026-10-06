@@ -7,11 +7,15 @@
  */
 
 #include "example_app.hh"
+#include "look/control_look.hh"
 #include "look/theme.hh"
+#include "look/window_look.hh"
 #include "res/appearance.hh"
 #include "res/installation.hh"
 #include "res/shell.hh"
 #include "shell/desktop.hh"
+#include "shell/dialogs.hh"
+#include "shell/folder_window.hh"
 #include "shell/menu_look.hh"
 #include "shell/start_menu.hh"
 #include "shell/taskbar.hh"
@@ -22,6 +26,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace {
     [[nodiscard]] float scale_setting() {
@@ -86,7 +91,11 @@ class win95_app : public examples::app {
             }
             m_theme = std::move(*theme);
             m_menu_look = std::make_unique<win95::shell::menu_look>(*m_theme);
+            m_window_look = std::make_unique<win95::look::window_look>(*m_theme);
+            m_control_look = std::make_unique<win95::look::control_look>(*m_theme);
             nkx::ui::set_menu_painter(toolkit(), m_menu_look.get());
+            nkx::ui::set_window_painter(toolkit(), m_window_look.get());
+            nkx::ui::set_control_painter(toolkit(), m_control_look.get());
             ui.set_font(m_theme->font());
 
             m_start.emplace(*m_installation, *m_theme);
@@ -100,6 +109,7 @@ class win95_app : public examples::app {
                                                          pm),
                               am, pm);
             m_desktop.emplace(*m_theme, win95::res::desktop_objects(*m_installation), m_taskbar->work_area());
+            m_dialogs.emplace(*m_installation, *m_theme);
         }
 
         void build(nkx::context_ref ctx) override {
@@ -112,24 +122,138 @@ class win95_app : public examples::app {
             }
             const float sw = static_cast<float>(m_theme->screen_width());
             const float sh = static_cast<float>(m_theme->screen_height());
-            (void)m_desktop->update(toolkit());
+            nkx::ui::context& ui = toolkit();
+            if (const auto opened = m_desktop->update(ui)) {
+                open_object(*opened);
+            }
             nkx_window(ctx, win95::shell::desktop::window_name, nk_rect(0, 0, sw, sh),
                        window_flags::background | window_flags::no_scrollbar) {
                 m_desktop->paint(ctx);
             }
-            // The taskbar, and the Start menu on its button
+
+            // The folder windows
+            for (std::size_t i = 0; i < m_windows.size();) {
+                const win95::shell::folder_events ev = m_windows[i]->build(ui, *m_theme, *m_installation);
+                if (ev.about) {
+                    m_dialogs->open_about();
+                }
+                if (ev.open) {
+                    open_folder(*ev.open);
+                }
+                if (ev.closed) {
+                    m_windows.erase(m_windows.begin() + static_cast<std::ptrdiff_t>(i));
+                } else {
+                    ++i;
+                }
+            }
+            // A window restored last frame is shown now: it can become the active one
+            if (!m_activate.empty()) {
+                nkx::ui::activate(ui, m_activate);
+                m_activate.clear();
+            }
+
+            // The taskbar: the Start menu on its button, the windows' buttons
             const win95::look::irect bar = m_taskbar->bounds();
-            nkx_window(ctx, win95::shell::taskbar::window_name, bar.nk(), window_flags::no_scrollbar) {
-                m_taskbar->paint(ctx, nkx::ui::is_menu_open(toolkit(), win95::shell::start_menu::title));
+            // The active window (the taskbar takes no activation: Nuklear doesn't focus it)
+            std::string active;
+            for (const auto& w : m_windows) {
+                if (w->state().show != nkx::ui::show_state::hidden && nkx::ui::is_active(ui, w->name())) {
+                    active = w->name();
+                }
             }
-            const win95::shell::start_choice chosen = m_start->build(toolkit(), m_taskbar->start_button());
-            if (chosen.command == win95::shell::start_command::shut_down) {
-                quit(); // Shut Down: the dialog comes with step 4
+            std::vector<win95::shell::taskbar::task> tasks;
+            for (const auto& w : m_windows) {
+                tasks.push_back({.title = w->title(), .icon = &m_theme->icon(w->icon(), 16), .active = w->name() == active});
             }
+            nkx_window(ctx, win95::shell::taskbar::window_name, bar.nk(), window_flags::no_scrollbar | window_flags::no_input) {
+                m_taskbar->paint(ctx, nkx::ui::is_menu_open(ui, win95::shell::start_menu::title), tasks);
+                const auto in = nkx::input(ctx);
+                const struct nk_vec2 p = in.mouse_position();
+                if (in.pressed(nkx::mouse_button::left) && !nkx::ui::covered(ui, win95::shell::taskbar::window_name, p)) {
+                    if (const auto i = m_taskbar->task_at(p, tasks.size())) {
+                        // A click on the active window's button minimizes it; on another's, brings it up
+                        auto& w = *m_windows[*i];
+                        if (tasks[*i].active) {
+                            w.state().show = nkx::ui::show_state::hidden;
+                        } else {
+                            if (w.state().show == nkx::ui::show_state::hidden) {
+                                w.restore();
+                                m_activate = w.name(); // once it is shown again
+                            } else {
+                                nkx::ui::activate(ui, w.name());
+                            }
+                        }
+                    }
+                }
+            }
+            const win95::shell::start_choice chosen = m_start->build(ui, m_taskbar->start_button());
+            switch (chosen.command) {
+                case win95::shell::start_command::run: m_dialogs->open_run(m_taskbar->work_area()); break;
+                case win95::shell::start_command::shut_down: m_dialogs->open_shut_down(); break;
+                default: break;
+            }
+
+            // Shut Down shades the screen under it
+            if (m_dialogs->shading()) {
+                nkx_window(ctx, "##win95.shade", nk_rect(0, 0, sw, sh), window_flags::no_scrollbar | window_flags::no_input) {
+                    nkx::canvas(ctx).image(nk_rect(0, 0, sw, sh), m_theme->halftone().image(), nk_rgb(0, 0, 0));
+                }
+            }
+            const win95::shell::dialog_result r = m_dialogs->run(ui);
+            if (r.open_folder) {
+                open_folder(*r.open_folder);
+            }
+            if (r.quit) {
+                quit();
+            }
+        }
+
+        /// Opens desktop object `i`: My Computer, or a folder of the Desktop
+        void open_object(std::size_t i) {
+            const win95::res::desktop_object& o = m_desktop->objects()[i];
+            if (o.clsid == "{20D04FE0-3AEA-1069-A2D8-08002B30309D}") {
+                show_window("##win95.folder.mycomputer", [&](std::string name) {
+                    return win95::shell::folder_window::my_computer(*m_installation, std::move(name));
+                });
+            } else if (o.entry && o.entry->folder) {
+                open_folder(o.entry->file);
+            }
+        }
+
+        /// Opens a folder window on `dir` (or brings up the one open)
+        void open_folder(const std::filesystem::path& dir) {
+            show_window("##win95.folder." + dir.string(), [&](std::string name) {
+                return win95::shell::folder_window::directory(*m_installation, std::move(name), dir);
+            });
+        }
+
+        template<typename Make>
+        void show_window(const std::string& name, Make&& make) {
+            // Activated next frame, once it is shown (Nuklear drops a hidden window that is the active one)
+            for (auto& w : m_windows) {
+                if (w->name() == name) {
+                    if (w->state().show == nkx::ui::show_state::hidden) {
+                        w->restore();
+                    }
+                    m_activate = name;
+                    return;
+                }
+            }
+            // Cascaded, as CW_USEDEFAULT places new windows
+            auto w = std::make_unique<win95::shell::folder_window>(make(name));
+            const float step = static_cast<float>(m_theme->appearance().caption_height + 4);
+            const float n = static_cast<float>(m_cascade++ % 8);
+            w->state().bounds = nk_rect(40 + n * step, 30 + n * step, 440, 300);
+            m_windows.push_back(std::move(w));
+            m_activate = name;
         }
 
         void teardown() noexcept override {
             nkx::ui::set_menu_painter(toolkit(), nullptr);
+            nkx::ui::set_window_painter(toolkit(), nullptr);
+            nkx::ui::set_control_painter(toolkit(), nullptr);
+            m_windows.clear();
+            m_dialogs.reset();
             m_desktop.reset();
             m_taskbar.reset();
             m_start.reset();
@@ -145,6 +269,12 @@ class win95_app : public examples::app {
         std::optional<win95::shell::start_menu> m_start;
         std::optional<win95::shell::taskbar> m_taskbar;
         std::optional<win95::shell::desktop> m_desktop;
+        std::optional<win95::shell::dialogs> m_dialogs;
+        std::unique_ptr<win95::look::window_look> m_window_look;
+        std::unique_ptr<win95::look::control_look> m_control_look;
+        std::vector<std::unique_ptr<win95::shell::folder_window>> m_windows;
+        int m_cascade{0};
+        std::string m_activate; ///< a window to activate once it is shown
         std::string m_error;
 };
 

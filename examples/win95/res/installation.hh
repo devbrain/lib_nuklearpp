@@ -102,6 +102,13 @@ namespace win95::res {
 
     /// `s` lower-cased: ASCII and Cyrillic (Windows' file names compare so)
     [[nodiscard]] std::string fold_case(std::string_view s);
-    /// A folder read as menu entries (`cp`: its shortcuts' code page)
+    /// A folder read as menu entries (`cp`: its shortcuts' code page): its subfolders and its shortcuts, programs
+    /// and Internet shortcuts, recursively
     [[nodiscard]] menu_entry read_menu_folder(const std::filesystem::path& dir, code_page cp);
+
+    /// A folder's entries as a folder window shows them: its subfolders, then all its files (desktop.ini and the like
+    /// left out), each by name, not recursively; shortcuts named without .lnk, .pif and .url, others with their
+    /// extension shown unless Explorer hides known ones (`hide_extensions`)
+    [[nodiscard]] std::vector<menu_entry> read_folder(const std::filesystem::path& dir, code_page cp,
+                                                      bool hide_extensions = true);
 }

@@ -23,6 +23,14 @@ add_library(win95_ui STATIC
     win95/look/theme.cc
     win95/look/paint.hh
     win95/look/paint.cc
+    win95/look/window_look.hh
+    win95/look/window_look.cc
+    win95/look/control_look.hh
+    win95/look/control_look.cc
+    win95/look/scrollbar.hh
+    win95/look/scrollbar.cc
+    win95/ui/dialog_box.hh
+    win95/ui/dialog_box.cc
     win95/shell/menu_look.hh
     win95/shell/menu_look.cc
     win95/shell/start_menu.hh
@@ -31,6 +39,10 @@ add_library(win95_ui STATIC
     win95/shell/taskbar.cc
     win95/shell/desktop.hh
     win95/shell/desktop.cc
+    win95/shell/dialogs.hh
+    win95/shell/dialogs.cc
+    win95/shell/folder_window.hh
+    win95/shell/folder_window.cc
 )
 target_link_libraries(win95_ui PUBLIC win95_res nuklearpp_sdlpp nuklearpp_ui)
 neutrino_target_warnings(win95_ui)
