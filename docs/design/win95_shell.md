@@ -158,7 +158,7 @@ is centered as an em, with the baseline at the em's bottom.
 - **Radio buttons:** Marlett's circle: its fill, its four arcs, its dot.
 - **Text fields and combo boxes:** sunken and white. A combo box's button is raised, with Marlett's arrow.
 - **Group boxes and etched lines:** shadow, then highlight a pixel in.
-- **Scroll bars** (`look::scrollbar`): raised arrow buttons, a track of the face dithered with white, a raised
+- **Scroll bars** (`look::scrollbar_look`, the toolkit's scroll bar painter): raised arrow buttons, a track of the face dithered with white, a raised
   thumb as long as the page is of the whole.
 
 **Dialogs** (`ui::dialog_box`) are their templates, as win311's are, in MS Sans Serif 8's base units. Unlike

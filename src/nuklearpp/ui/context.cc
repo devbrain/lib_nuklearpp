@@ -7,6 +7,7 @@
 #include <nuklearpp/ui/dialog.hh>
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
+#include <nuklearpp/ui/scrollbar.hh>
 #include <nuklearpp/ui/widgets.hh>
 #include <nuklearpp/ui/window.hh>
 
@@ -130,6 +131,10 @@ namespace nkx::ui {
 
     const widget_painter& context::current_widget_painter() const noexcept {
         return m_widget_painter != nullptr ? *m_widget_painter : default_widget_painter();
+    }
+
+    const scrollbar_painter& context::current_scrollbar_painter() const noexcept {
+        return m_scrollbar_painter != nullptr ? *m_scrollbar_painter : default_scrollbar_painter();
     }
 
     void context::key_escape() noexcept {

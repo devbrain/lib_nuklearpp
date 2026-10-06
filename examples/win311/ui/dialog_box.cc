@@ -47,8 +47,8 @@ namespace win311::ui {
         for (const res::dialog_control& c : m_template.controls) {
             m_controls.push_back({.text = c.text, .checked = false, .hidden = false, .icon = nullptr, .items = {},
                                   .selected = 0, .icons = {},
-                                  .bar = wm::scrollbar(wm::scrollbar::orientation::horizontal), .rows = {},
-                                  .vbar = wm::scrollbar(wm::scrollbar::orientation::vertical)});
+                                  .bar = nkx::ui::scrollbar_state(nkx::ui::scroll_axis::horizontal), .rows = {},
+                                  .vbar = nkx::ui::scrollbar_state(nkx::ui::scroll_axis::vertical)});
         }
     }
 
@@ -217,14 +217,15 @@ namespace win311::ui {
         if (integral) {
             r.h = std::max(1, (r.h - 2) / rh) * rh + 2; // whole rows (VGA: COMMDLG's files list, 111 -> 106)
         }
-        const irect bar{r.right() - wm::scrollbar::thickness, r.y, wm::scrollbar::thickness, r.h};
+        const irect bar{r.right() - wm::scrollbar_look::thickness, r.y, wm::scrollbar_look::thickness, r.h};
         const irect area{r.x + 1, r.y + 1, bar.x - r.x - 1, r.h - 2};
         const int count = static_cast<int>(state.rows.size());
         const int visible = std::max(1, area.h / rh);
         state.vbar.set_range(0, std::max(0, count - visible), visible, 1);
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        (void)state.vbar.update(bar, p, in.pressed(nkx::mouse_button::left), in.down(nkx::mouse_button::left));
+        (void)state.vbar.update(bar.nk(), wm::scroll_metrics, p, in.pressed(nkx::mouse_button::left),
+                               in.down(nkx::mouse_button::left), wm::scroll_options);
         if (area.contains(p) && in.wheel().y != 0) {
             state.vbar.scroll_lines(-static_cast<int>(in.wheel().y) * 3);
         }
@@ -293,7 +294,7 @@ namespace win311::ui {
                 }
             }
         }
-        state.vbar.paint(c, t, bar);
+        wm::paint_scrollbar(c, t, state.vbar, bar);
         return chosen;
     }
 
@@ -308,13 +309,14 @@ namespace win311::ui {
                                 .tab_stop = true, .push_button = false});
         const int count = static_cast<int>(state.icons.size());
         // Inside the border: the icons' row, the scroll bar under it
-        const irect area{r.x + 1, r.y + 1, r.w - 2, r.h - 2 - wm::scrollbar::thickness + 1};
-        const irect bar{r.x, r.bottom() - wm::scrollbar::thickness, r.w, wm::scrollbar::thickness};
+        const irect area{r.x + 1, r.y + 1, r.w - 2, r.h - 2 - wm::scrollbar_look::thickness + 1};
+        const irect bar{r.x, r.bottom() - wm::scrollbar_look::thickness, r.w, wm::scrollbar_look::thickness};
         const int visible = std::max(1, area.w / icon_column);
         state.bar.set_range(0, std::max(0, count - visible), visible, 1);
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        (void)state.bar.update(bar, p, in.pressed(nkx::mouse_button::left), in.down(nkx::mouse_button::left));
+        (void)state.bar.update(bar.nk(), wm::scroll_metrics, p, in.pressed(nkx::mouse_button::left),
+                               in.down(nkx::mouse_button::left), wm::scroll_options);
         const auto show = [&](int i) {
             if (i < state.bar.position()) {
                 state.bar.set_position(i);
@@ -368,7 +370,7 @@ namespace win311::ui {
                 }
             }
         }
-        state.bar.paint(c, t, bar);
+        wm::paint_scrollbar(c, t, state.bar, bar);
         return chosen;
     }
 

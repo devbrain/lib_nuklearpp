@@ -123,16 +123,17 @@ namespace win95::shell {
         const struct nk_vec2 p = in.mouse_position();
         int scroll = 0;
         if (content_h(columns) > inner.h) {
-            const irect bar{inner.right() - look::scrollbar::thickness, inner.y, look::scrollbar::thickness, inner.h};
-            inner.w -= look::scrollbar::thickness;
+            const irect bar{inner.right() - look::scrollbar_look::thickness, inner.y, look::scrollbar_look::thickness, inner.h};
+            inner.w -= look::scrollbar_look::thickness;
             columns = std::max(1, inner.w / a.icon_spacing);
             m_bar.set_range(0, content_h(columns) - inner.h, inner.h, fh + 3);
             const bool on_top = !nkx::ui::covered(ui, m_name, p);
-            (void)m_bar.update(bar, p, on_top && in.pressed(nkx::mouse_button::left), in.down(nkx::mouse_button::left));
+            (void)m_bar.update(bar.nk(), look::scroll_metrics, p, on_top && in.pressed(nkx::mouse_button::left),
+                               in.down(nkx::mouse_button::left));
             if (on_top && inner.contains(p)) {
                 m_bar.set_position(m_bar.position() - static_cast<int>(in.wheel().y * 3 * static_cast<float>(fh)));
             }
-            m_bar.paint(c, t, bar);
+            nkx::ui::paint_scrollbar(ui, c, m_bar, bar.nk());
             scroll = m_bar.position();
         } else {
             m_bar.set_range(0, 0, 1, 1);

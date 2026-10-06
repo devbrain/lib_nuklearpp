@@ -110,10 +110,10 @@ The playgrounds do this by hand in `main.cc` (three `set_*_painter` calls); the 
 
 What both looks built outside the toolkit is what the toolkit should do, with a painter:
 
-1. **Scroll bars.** `win311::wm::scrollbar` and `win95::look::scrollbar` (about 155 lines each) have the same
-   behavior: arrows that repeat, a track that pages, a dragged thumb. Only the drawing differs (and the thumb's
-   size: fixed vs. proportional). The toolkit gets a scroll bar widget and a `scrollbar_painter` (with the thumb's
-   size as a metric).
+1. **Scroll bars** (done: `toolkit.md` §7.6). `win311::wm::scrollbar` and `win95::look::scrollbar` (about 155
+   lines each) had the same behavior: arrows that repeat, a track that pages, a dragged thumb. Only the drawing
+   differed, and the thumb's size (fixed vs. proportional). The toolkit has a scroll bar widget and a
+   `scrollbar_painter`, the thumb's size a metric; the playgrounds keep only their painters.
 2. **Menu bars in framed windows.** Program Manager, Calculator and the folder windows all draw their titles
    themselves over `nkx_ui_menu_at`. `nkx_ui_menubar` lays its titles out with the toolkit's metrics, which can't
    say Windows 3.1's (average-character units) or Windows 95's (text plus 6 pixels a side), nor draw the bar's own
@@ -159,7 +159,7 @@ a candidate.
 
 | Step | What | Checked by |
 |---|---|---|
-| 1 | Toolkit scroll bar and `scrollbar_painter`; both playgrounds on it | toolkit tests; win311's pixel checks, win95's screenshots unchanged |
+| 1 (done) | Toolkit scroll bar and `scrollbar_painter` (`toolkit.md` §7.6); both playgrounds on it | toolkit tests; win311's pixel checks, win95's screenshots unchanged |
 | 2 | Menu bar layout from the menu painter; Program Manager, Calculator and folder windows on `nkx_ui_menubar` | the same |
 | 3 | List view icon mode, painted by `widget_painter`; the desktops, group windows and folder windows on it | the same |
 | 4 | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |

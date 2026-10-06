@@ -702,6 +702,32 @@ if (const auto path = nkx::ui::file_selector(ui, "open", opening,
 - **On the way:** a tool button's tooltip no longer shows through a window above it, such as the dialog it
   opened.
 
+### 7.6 Scroll bars (engines step 1)
+
+Both Windows playgrounds wrote the same scroll bar (`engines.md` §4): the toolkit has it, with a painter.
+
+```cpp
+nkx::ui::scrollbar_state bar{nkx::ui::scroll_axis::vertical};          // the caller's
+bar.set_range(0, content_h - view_h, view_h, line_h);                    // minimum, maximum, page, line
+if (nkx::ui::scrollbar(ui, bar, nk_rect(x, y, 16, view_h))) { ... }      // in a window: the mouse, then painted
+scroll_y = bar.position();
+```
+
+- **Behavior** (`scrollbar_state`): the arrows scroll a line and the track a page, both repeating while held over
+  them (12 frames, then every 3); the thumb drags, the position following it live or on its release
+  (`scrollbar_options::live_thumb`, the application's choice: Program Manager's moves on release, list views
+  track it). `scroll_lines` is the wheel's.
+- **Layout** from the painter's `scrollbar_metrics`: the thickness (and the arrows' length), the thumb's length
+  (fixed, or 0 for proportional with a `min_thumb`), and how far it overlaps the arrows' ends (Windows 3.1's
+  thumb covers their 1-pixel edges). A bar shorter than two arrows halves them and has no thumb.
+- **Painting** (`scrollbar_painter`): told the bar's parts (`scrollbar_view`: the arrows, the thumb, the part held,
+  whether there is anything to scroll). The default is flat; Windows 3.1's draws the driver's arrow bitmaps,
+  Windows 95's Marlett's arrows and a dithered track.
+- **Two forms.** The widget takes the mouse when its window does (not read-only under a popup or modal, inside the
+  window's visible part) and paints. An application that handles the mouse and paints at different times (a
+  window manager: Program Manager's group windows) calls `state.update(bounds, metrics, mouse, pressed, down)`
+  and `paint_scrollbar`.
+
 ## 8. The keyboard (phase 4)
 
 **Keys.** Nuklear's key list has no Alt, Space, letters or function keys, so the backend or the application also

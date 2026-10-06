@@ -27,6 +27,7 @@ namespace nkx::ui {
     class menu_painter;
     class message_box_painter;
     class widget_painter;
+    class scrollbar_painter;
     class control_painter;
     class window_painter;
     class window_tracker;
@@ -169,7 +170,7 @@ namespace nkx::ui {
 
             // ------------------------------------------------------------------------------------------ painters
 
-            /// The menu painter (null: the default); until engines carry painters (docs/design/toolkit.md §6.3)
+            /// The menu painter (null: the default); an engine sets the painters (docs/design/toolkit.md §6.3)
             void set_menu_painter(const menu_painter* painter) noexcept { m_menu_painter = painter; }
             [[nodiscard]] const menu_painter& current_menu_painter() const noexcept;
 
@@ -188,6 +189,10 @@ namespace nkx::ui {
             /// The containers' and lists' painter (null: the default)
             void set_widget_painter(const widget_painter* painter) noexcept { m_widget_painter = painter; }
             [[nodiscard]] const widget_painter& current_widget_painter() const noexcept;
+
+            /// The scroll bars' painter (null: the default)
+            void set_scrollbar_painter(const scrollbar_painter* painter) noexcept { m_scrollbar_painter = painter; }
+            [[nodiscard]] const scrollbar_painter& current_scrollbar_painter() const noexcept;
 
             /// The containers being built (internal)
             [[nodiscard]] building_scopes& building() noexcept { return m_building; }
@@ -286,6 +291,7 @@ namespace nkx::ui {
             const menu_painter* m_menu_painter{nullptr};
             const message_box_painter* m_message_box_painter{nullptr};
             const widget_painter* m_widget_painter{nullptr};
+            const scrollbar_painter* m_scrollbar_painter{nullptr};
             const control_painter* m_control_painter{nullptr};
             const window_painter* m_window_painter{nullptr};
             building_scopes m_building;

@@ -74,7 +74,7 @@ namespace win95::shell {
             nkx::ui::window_state m_state;
             nkx::ui::show_state m_shown_as{nkx::ui::show_state::normal}; ///< before it was hidden
             std::optional<std::size_t> m_selected;
-            look::scrollbar m_bar{look::scrollbar::orientation::vertical};
+            nkx::ui::scrollbar_state m_bar{nkx::ui::scroll_axis::vertical};
             // Read on first build: the menu bar's template, the status bar's text
             bool m_resources_read{false};
             std::vector<wincommon::res::menu_item> m_menu;

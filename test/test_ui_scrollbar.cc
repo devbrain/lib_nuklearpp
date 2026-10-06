@@ -1,0 +1,163 @@
+/**
+ * @file test_ui_scrollbar.cc
+ * @brief Unit tests for the toolkit's scroll bars: the layout under two looks' metrics, the arrows, the track, the
+ * thumb (live and on release), and the widget's painter
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/ui/ui.hh>
+#include <nuklearpp/window.hh>
+
+#include <vector>
+
+#include "ui_frames.hh"
+
+using namespace ui_test;
+using nkx::ui::scroll_axis;
+using nkx::ui::scroll_part;
+using nkx::ui::scrollbar_metrics;
+using nkx::ui::scrollbar_state;
+
+namespace {
+    // Windows 3.1's: a 17-pixel bar, a square thumb overlapping the arrows' edges
+    constexpr scrollbar_metrics win311{.thickness = 17, .thumb_length = 17, .min_thumb = 17, .overlap = 1};
+    // Windows 95's: 16 pixels, a proportional thumb of 8 at least
+    constexpr scrollbar_metrics win95{.thickness = 16, .thumb_length = 0, .min_thumb = 8, .overlap = 0};
+
+    const struct nk_rect bar = nk_rect(100, 0, 17, 200); // vertical, 200 long
+
+    /// One frame of the mouse at `y` along `bar`
+    bool frame(scrollbar_state& s, const scrollbar_metrics& m, float y, bool pressed, bool down,
+               const nkx::ui::scrollbar_options& o = {}) {
+        return s.update(bar, m, nk_vec2(bar.x + 5, bar.y + y), pressed, down, o);
+    }
+}
+
+TEST_SUITE("ui::scrollbar") {
+    TEST_CASE("Windows 3.1's layout: a square thumb from the back arrow's edge to the forward one's") {
+        scrollbar_state s;
+        s.set_range(0, 100, 10, 1);
+        auto v = s.view(bar, win311);
+        CHECK(v.back.h == doctest::Approx(17));
+        CHECK(v.forward.y == doctest::Approx(200 - 17));
+        CHECK(v.thumb.y == doctest::Approx(16));       // over the back arrow's last pixel
+        CHECK(v.thumb.h == doctest::Approx(17));
+        s.set_position(100);
+        v = s.view(bar, win311);
+        CHECK(v.thumb.y + v.thumb.h == doctest::Approx(200 - 16)); // over the forward arrow's first pixel
+        s.set_position(50);
+        CHECK(s.view(bar, win311).thumb.y == doctest::Approx(16 + 50 * (200 - 49) / 100));
+    }
+
+    TEST_CASE("Windows 95's layout: a proportional thumb; a short bar halves its arrows and has none") {
+        scrollbar_state s;
+        s.set_range(0, 300, 100, 10);
+        auto v = s.view(bar, win95);
+        CHECK(v.thumb.y == doctest::Approx(16));
+        CHECK(v.thumb.h == doctest::Approx(168 * 100 / 400)); // the track times the page's share
+        s.set_range(0, 100000, 10, 1);
+        CHECK(s.view(bar, win95).thumb.h == doctest::Approx(8)); // the shortest
+        const struct nk_rect short_bar = nk_rect(0, 0, 16, 20);
+        v = s.view(short_bar, win95);
+        CHECK(v.back.h == doctest::Approx(10));
+        CHECK(v.forward.y == doctest::Approx(10));
+        CHECK(v.thumb.h == doctest::Approx(0));
+        // Nothing to scroll: no thumb, and presses do nothing
+        scrollbar_state idle;
+        CHECK_FALSE(idle.enabled());
+        CHECK(idle.view(bar, win95).thumb.h == doctest::Approx(0));
+        CHECK_FALSE(idle.update(bar, win95, nk_vec2(105, 5), true, true));
+        CHECK_FALSE(idle.captured());
+    }
+
+    TEST_CASE("arrows scroll a line and repeat while held over them; the track pages") {
+        scrollbar_state s;
+        s.set_range(0, 100, 10, 2);
+        CHECK(frame(s, win95, 200 - 5, true, true)); // the forward arrow
+        CHECK(s.position() == 2);
+        CHECK(s.view(bar, win95).pressed == scroll_part::forward);
+        for (int i = 0; i < 11; ++i) {
+            frame(s, win95, 200 - 5, false, true);
+        }
+        CHECK(s.position() == 2);                    // 12 frames before the first repeat
+        frame(s, win95, 200 - 5, false, true);
+        CHECK(s.position() == 4);
+        for (int i = 0; i < 3; ++i) {
+            frame(s, win95, 200 - 5, false, true);
+        }
+        CHECK(s.position() == 6);                    // then every 3
+        // Moved off the arrow: no repeat, not drawn pressed; back on it, again
+        for (int i = 0; i < 6; ++i) {
+            frame(s, win95, 100, false, true);
+        }
+        CHECK(s.position() == 6);
+        CHECK(s.view(bar, win95).pressed == scroll_part::none);
+        frame(s, win95, 200 - 5, false, false);      // released
+        CHECK_FALSE(s.captured());
+        // The track below the thumb pages forward
+        CHECK(frame(s, win95, 190 - 16, true, true));
+        CHECK(s.position() == 16);
+        frame(s, win95, 190 - 16, false, false);
+        // The back arrow, at the top
+        frame(s, win95, 3, true, true);
+        CHECK(s.position() == 14);
+    }
+
+    TEST_CASE("the thumb drags: live, or the position on its release") {
+        scrollbar_state s;
+        s.set_range(0, 100, 10, 1);
+        const float top = s.view(bar, win311).thumb.y;
+        frame(s, win311, top + 5, true, true);              // pressed on the thumb
+        CHECK(s.position() == 0);
+        CHECK(frame(s, win311, top + 5 + 151 / 2.0f, false, true)); // dragged halfway, live
+        CHECK(s.position() == 50);
+        CHECK(s.view(bar, win311).dragging);
+        frame(s, win311, top + 5 + 151 / 2.0f, false, false);
+        CHECK(s.position() == 50);
+
+        scrollbar_state r;
+        r.set_range(0, 100, 10, 1);
+        const nkx::ui::scrollbar_options on_release{.live_thumb = false};
+        frame(r, win311, top + 5, true, true, on_release);
+        CHECK_FALSE(frame(r, win311, top + 5 + 151, false, true, on_release)); // dragged to the end
+        CHECK(r.position() == 0);                                              // not yet
+        CHECK(r.view(bar, win311).thumb.y == doctest::Approx(top + 151));      // the thumb is drawn there
+        CHECK(frame(r, win311, top + 5 + 151, false, false, on_release));      // released
+        CHECK(r.position() == 100);
+    }
+
+    TEST_CASE("the widget: the context's painter draws it; a press in the window scrolls it") {
+        class recorder final : public nkx::ui::scrollbar_painter {
+            public:
+                mutable std::vector<nkx::ui::scrollbar_view> views;
+                [[nodiscard]] scrollbar_metrics metrics(const nkx::ui::resolved_theme&) const override { return win95; }
+                void paint(const nkx::canvas&, const nkx::ui::scrollbar_view& v,
+                           const nkx::ui::resolved_theme&) const override {
+                    views.push_back(v);
+                }
+        };
+        menu_frames f;
+        recorder painter;
+        nkx::ui::set_scrollbar_painter(*f.ui, &painter);
+        scrollbar_state s;
+        s.set_range(0, 50, 10, 5);
+        int changes = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                if (nkx::ui::scrollbar(ui, s, nk_rect(200, 20, 16, 200))) {
+                    ++changes;
+                }
+            }
+        };
+        f.run(move(205, 210), body);
+        REQUIRE(painter.views.size() == 1);
+        CHECK(painter.views.back().thumb.h > 0);
+        f.run(press(205, 214), body);   // the forward arrow
+        CHECK(s.position() == 5);
+        CHECK(changes == 1);
+        f.run(release(205, 214), body);
+        CHECK(nkx::ui::scrollbar_metrics_of(*f.ui).thickness == doctest::Approx(16));
+        nkx::ui::set_scrollbar_painter(*f.ui, nullptr);
+    }
+}

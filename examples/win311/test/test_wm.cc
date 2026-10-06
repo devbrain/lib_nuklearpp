@@ -102,17 +102,17 @@ TEST_SUITE("win311 wm") {
 
     TEST_CASE("scroll bar thumb: it overlaps the arrows' black edges at both ends; a drag to the end scrolls there") {
         // As in a Windows 3.1 screenshot: a 106-pixel vertical bar, its thumb at rows 16-32 at the top
-        scrollbar bar(scrollbar::orientation::vertical);
-        const irect r{0, 0, scrollbar::thickness, 106};
+        nkx::ui::scrollbar_state bar(nkx::ui::scroll_axis::vertical);
+        const struct nk_rect r = nk_rect(0, 0, scrollbar_look::thickness, 106);
         bar.set_range(0, 10, 3, 1);
-        CHECK(bar.thumb_offset(r) == 16);
+        CHECK(bar.view(r, scroll_metrics).thumb.y == 16);
         bar.set_position(10);
-        CHECK(bar.thumb_offset(r) == 73); // rows 73-89: the down arrow starts at 89
+        CHECK(bar.view(r, scroll_metrics).thumb.y == 73); // rows 73-89: the down arrow starts at 89
 
         bar.set_position(0);
-        CHECK_FALSE(bar.update(r, at(8, 20), true, true)); // grab the thumb
-        CHECK_FALSE(bar.update(r, at(8, 200), false, true));
-        CHECK(bar.update(r, at(8, 200), false, false));
+        CHECK_FALSE(bar.update(r, scroll_metrics, at(8, 20), true, true, scroll_options)); // grab the thumb
+        CHECK_FALSE(bar.update(r, scroll_metrics, at(8, 200), false, true, scroll_options));
+        CHECK(bar.update(r, scroll_metrics, at(8, 200), false, false, scroll_options));
         CHECK(bar.position() == 10);
     }
 

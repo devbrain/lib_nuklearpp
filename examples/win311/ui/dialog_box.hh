@@ -111,9 +111,9 @@ namespace win311::ui {
                 std::vector<std::string> items; ///< a combo box's
                 int selected{0};                ///< a combo box's or an icon list's
                 std::vector<const nkx::sdlpp::texture*> icons; ///< an icon list's
-                wm::scrollbar bar{wm::scrollbar::orientation::horizontal};
+                nkx::ui::scrollbar_state bar{nkx::ui::scroll_axis::horizontal};
                 std::vector<list_row> rows;     ///< a list box's
-                wm::scrollbar vbar{wm::scrollbar::orientation::vertical};
+                nkx::ui::scrollbar_state vbar{nkx::ui::scroll_axis::vertical};
             };
             std::vector<control_state> m_controls;
             int m_radio{-1};            ///< the checked radio button's ID in its group (one group so far)

@@ -123,7 +123,7 @@ namespace win311::progman {
         }
         // A bar narrows the view by its thickness less the line it shares with the frame; one bar can make the
         // other necessary
-        const int bar = wm::scrollbar::thickness - 1;
+        const int bar = wm::scrollbar_look::thickness - 1;
         bool need_v = false, need_h = false;
         for (int pass = 0; pass < 2; ++pass) {
             const int w = client.w - (need_v ? bar : 0);
@@ -133,8 +133,8 @@ namespace win311::progman {
         }
         m_view = {client.x, client.y, client.w - (need_v ? bar : 0), client.h - (need_h ? bar : 0)};
         // The bars overlap the frame's lines (and each other's) by a pixel
-        m_vbar = need_v ? irect{m_view.right(), client.y - 1, wm::scrollbar::thickness, m_view.h + 2} : irect{};
-        m_hbar = need_h ? irect{client.x - 1, m_view.bottom(), m_view.w + 2, wm::scrollbar::thickness} : irect{};
+        m_vbar = need_v ? irect{m_view.right(), client.y - 1, wm::scrollbar_look::thickness, m_view.h + 2} : irect{};
+        m_hbar = need_h ? irect{client.x - 1, m_view.bottom(), m_view.w + 2, wm::scrollbar_look::thickness} : irect{};
         m_corner = need_v && need_h ? irect{m_view.right() + 1, m_view.bottom() + 1, bar - 1, bar - 1} : irect{};
         m_vertical.set_range(need_v ? top : 0, need_v ? std::max(top, bottom - m_view.h) : 0, m_view.h,
                              t.settings().icon_vertical_spacing / 4);
@@ -148,10 +148,10 @@ namespace win311::progman {
 
     bool group_window::scroll(struct nk_vec2 mouse, bool pressed, bool down) {
         if (!m_vbar.empty()) {
-            m_vertical.update(m_vbar, mouse, pressed, down);
+            m_vertical.update(m_vbar.nk(), wm::scroll_metrics, mouse, pressed, down, wm::scroll_options);
         }
         if (!m_hbar.empty()) {
-            m_horizontal.update(m_hbar, mouse, pressed, down);
+            m_horizontal.update(m_hbar.nk(), wm::scroll_metrics, mouse, pressed, down, wm::scroll_options);
         }
         return m_vertical.captured() || m_horizontal.captured();
     }
@@ -163,7 +163,7 @@ namespace win311::progman {
             return false;
         }
         const bool use_v = !horizontal && m_vertical.enabled() && !m_vbar.empty();
-        wm::scrollbar& bar = use_v ? m_vertical : m_horizontal;
+        nkx::ui::scrollbar_state& bar = use_v ? m_vertical : m_horizontal;
         if (!bar.enabled() || (use_v ? m_vbar : m_hbar).empty()) {
             return false;
         }
@@ -211,10 +211,10 @@ namespace win311::progman {
             }
         }
         if (!m_vbar.empty()) {
-            m_vertical.paint(c, t, m_vbar);
+            wm::paint_scrollbar(c, t, m_vertical, m_vbar);
         }
         if (!m_hbar.empty()) {
-            m_horizontal.paint(c, t, m_hbar);
+            wm::paint_scrollbar(c, t, m_horizontal, m_hbar);
         }
         if (!m_corner.empty()) {
             look::fill(c, m_corner, t.color(res::sys_color::btn_face));

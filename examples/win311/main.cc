@@ -12,6 +12,7 @@
 #include "look/theme.hh"
 #include "progman/program_manager.hh"
 #include "res/installation.hh"
+#include "wm/scrollbar.hh"
 
 #include <sdlpp/app/entry_point.hh>
 
@@ -71,6 +72,8 @@ class win311_app : public examples::app {
             nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
             nkx::ui::set_control_painter(toolkit(), &m_progman->control_painter());
             nkx::ui::set_window_painter(toolkit(), &m_progman->window_painter());
+            m_scrollbar_look.emplace(*m_theme);
+            nkx::ui::set_scrollbar_painter(toolkit(), &*m_scrollbar_look);
             if (auto calc = win311::apps::calculator::create(*m_installation, *m_theme, ui.renderer())) {
                 m_calc = std::move(*calc);
             } else {
@@ -155,6 +158,8 @@ class win311_app : public examples::app {
             nkx::ui::set_menu_painter(toolkit(), nullptr);
             nkx::ui::set_control_painter(toolkit(), nullptr);
             nkx::ui::set_window_painter(toolkit(), nullptr);
+            nkx::ui::set_scrollbar_painter(toolkit(), nullptr);
+            m_scrollbar_look.reset();
             m_cursors.reset();
             m_calc.reset();
             m_progman.reset();
@@ -171,6 +176,7 @@ class win311_app : public examples::app {
         std::optional<win311::wm::desktop> m_desktop;
         bool m_calc_requested{false};
         std::optional<win311::look::cursors> m_cursors;
+        std::optional<win311::wm::scrollbar_look> m_scrollbar_look;
         std::string m_error;
 };
 

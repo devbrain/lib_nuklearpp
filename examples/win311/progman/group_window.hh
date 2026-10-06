@@ -91,8 +91,8 @@ namespace win311::progman {
             std::vector<item> m_items;
             int m_selected{-1};
             int m_number{0};
-            wm::scrollbar m_vertical{wm::scrollbar::orientation::vertical};
-            wm::scrollbar m_horizontal{wm::scrollbar::orientation::horizontal};
+            nkx::ui::scrollbar_state m_vertical{nkx::ui::scroll_axis::vertical};
+            nkx::ui::scrollbar_state m_horizontal{nkx::ui::scroll_axis::horizontal};
             irect m_view;        ///< where the items show (the client area less the scroll bars), screen coordinates
             irect m_vbar;        ///< empty when not shown
             irect m_hbar;
