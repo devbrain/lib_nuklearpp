@@ -321,15 +321,37 @@ namespace nkx::ui {
             m_remembered[m_focus.window] = m_focus.id;
         }
         m_focus = {window, id};
-        if (m_key_window != window && !layer.modal_window(window) && !layer.popup_window(window) &&
-            ui.windows().activates(window)) {
+        // (Nuklear's active window too, when another came up over this one since (§17.5): a window above that
+        // overlaps it and would take a press. Not one Nuklear made active on mere hover, which never overlaps, nor
+        // the popup layer's menus and lists, nor bars kept on top)
+        nk_context* ctx = ui.native();
+        const struct nk_window* active = ctx->active;
+        while (active != nullptr && active->parent != nullptr) {
+            active = active->parent;
+        }
+        bool nuklear_elsewhere = false;
+        if (active != nullptr && active->name != window) {
+            const struct nk_window* mine = nullptr;
+            for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == window) {
+                    mine = w;
+                } else if (mine != nullptr && (w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) |
+                                                           NK_WINDOW_NO_INPUT)) == 0 &&
+                           ui.windows().activates(w->name) && !ui.windows().on_top(w->name) &&
+                           NK_INTERSECT(mine->bounds.x, mine->bounds.y, mine->bounds.w, mine->bounds.h, w->bounds.x,
+                                        w->bounds.y, w->bounds.w, w->bounds.h)) {
+                    nuklear_elsewhere = true;
+                }
+            }
+        }
+        if ((m_key_window != window || nuklear_elsewhere) && !layer.modal_window(window) &&
+            !layer.popup_window(window) && ui.windows().activates(window)) {
             // The window gets the keyboard and is activated, as a click on the widget does: the active framed
             // window, Nuklear's top window (which takes typing)
             m_key_window = window;
             if (ui.windows().find(window) != nullptr) {
                 ui.windows().set_active(window);
             }
-            nk_context* ctx = ui.native();
             for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
                 if (w->name == window && (w->flags & NK_WINDOW_HIDDEN) == 0) {
                     raise_window(ctx, w);

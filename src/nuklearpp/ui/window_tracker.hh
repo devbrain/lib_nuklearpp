@@ -124,6 +124,7 @@ namespace nkx::ui {
             };
             std::optional<saved_mouse> m_saved_mouse;
             nk_hash m_capture{0}; ///< the window a held left press began in (it keeps the mouse: §17.1)
+            bool m_capture_held{false}; ///< the left button was down last frame
 
             std::vector<record> m_frames, m_prev_frames;
             std::vector<layered> m_layered, m_prev_layered;

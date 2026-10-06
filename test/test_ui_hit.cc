@@ -13,6 +13,7 @@
 #include <nuklearpp/window.hh>
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -1003,5 +1004,168 @@ TEST_SUITE("ui::hit") {
         };
         f.run(move(0, 0), body);
         CHECK(rows.selection == std::vector<int>{2});
+    }
+
+    TEST_CASE("an icon dropped under an on-top bar reports where it was let go (§17.5)") {
+        menu_frames f;
+        nkx::ui::window_state state; // 40, 40, 320 x 240
+        nkx::ui::icon_view_state icons;
+        std::vector<nkx::ui::icon_item> items{{.title = "A", .position = nk_vec2(10, 10)}};
+        std::optional<std::pair<int, struct nk_vec2>> moved;
+        struct nk_rect icon{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "F", state) {
+                const struct nk_rect client = nk_window_get_content_region(ui.native());
+                const auto ev = nkx::ui::icon_view(ui, icons, "icons", items, client,
+                                                   {.arrangement = nkx::ui::icon_arrangement::positioned,
+                                                    .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+                if (ev.moved) moved = ev.moved;
+                icon = icons.icon_rect(0);
+            }
+            nkx_ui_bar(ui, "Taskbar", nk_rect(0, 200, 400, 100)) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const struct nk_vec2 grab = nk_vec2(icon.x + 4, icon.y + 4);
+        REQUIRE(grab.y < 200);
+        const struct nk_vec2 drop = nk_vec2(grab.x + 25, 230); // under the bar
+        f.run(at(grab), body);
+        f.run(press_at(grab), body);
+        f.run(at(nk_vec2(grab.x + 10, grab.y + 40)), body);
+        f.run(at(drop), body);
+        f.run(release_at(drop), body);
+        f.run(move(0, 0), body);
+        REQUIRE(moved.has_value());
+        CHECK(moved->second.x == doctest::Approx(25));
+        CHECK(moved->second.y == doctest::Approx(drop.y - grab.y));
+    }
+
+    TEST_CASE("set_focus again in a window another came up over activates it again (§17.5)") {
+        menu_frames f;
+        int now = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Go"); }
+                if (now == 1) {
+                    nkx::ui::set_focus(ui, nkx::ui::focus_id("Go"));
+                    now = 0;
+                }
+            }
+            nkx_window(ui, "B", nk_rect(100, 0, 200, 200), nkx::window_flags::no_scrollbar) {}
+            if (now == 2) {
+                nk_window_set_focus(ui.native(), "B"); // B comes up over A, from code
+                now = 0;
+            }
+        };
+        f.run(move(0, 0), body);
+        now = 1;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(std::string(f.ctx.active->name_string) == "A");
+        now = 2;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(std::string(f.ctx.active->name_string) == "B");
+        now = 1;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(std::string(f.ctx.active->name_string) == "A");
+    }
+
+    TEST_CASE("a menu_at declared in a core popup opens on a press in it (§17.5)") {
+        menu_frames f;
+        bool open_menu = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            open_menu = false;
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
+                                   nk_rect(20, 40, 200, 150)) != 0) {
+                    nkx_ui_menu_at(ui, "Here", nk_rect(60, 90, 80, 30)) {
+                        open_menu = true;
+                        (void)nkx::ui::menu_item(ui, "&Item");
+                    }
+                    nk_popup_end(ui.native());
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 105), body);
+        f.run(move(100, 105), body);
+        CHECK(open_menu);
+    }
+
+    TEST_CASE("after a drag, a click within one frame on a bar over the window presses nothing under it (§17.5)") {
+        menu_frames f;
+        nkx::ui::window_state state; // 40, 40, 320 x 240
+        bool under = false;
+        struct nk_rect button{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "F", state) {
+                nk_layout_row_dynamic(ui.native(), 150, 1);
+                nk_label(ui.native(), "", NK_TEXT_LEFT);
+                nk_layout_row_dynamic(ui.native(), 28, 1);
+                button = nkx::next_widget_bounds(ui);
+                under = nkx::button(ui, "Under") || under;
+            }
+            nkx_ui_bar(ui, "Taskbar", nk_rect(0, 200, 400, 100)) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(button.y > 200); // under the bar
+        const struct nk_vec2 p = nk_vec2(100, 120); // in F, uncovered
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(at(nk_vec2(110, 130)), body);
+        f.run(release_at(nk_vec2(110, 130)), body);
+        const struct nk_vec2 tap = nk_vec2(button.x + 10, button.y + 5);
+        f.run([&](nk_context* c) { // a tap: press and release in one frame
+            nk_input_motion(c, static_cast<int>(tap.x), static_cast<int>(tap.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(tap.x), static_cast<int>(tap.y), nk_true);
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(tap.x), static_cast<int>(tap.y), nk_false);
+        }, body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(under);
+    }
+
+    TEST_CASE("a menu_at declared in a core popup doesn't open where it reaches out of the popup (§17.5)") {
+        menu_frames f;
+        bool open_menu = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            open_menu = false;
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
+                                   nk_rect(20, 40, 200, 150)) != 0) {
+                    nkx_ui_menu_at(ui, "Here", nk_rect(150, 90, 200, 30)) { // past the popup's right edge
+                        open_menu = true;
+                        (void)nkx::ui::menu_item(ui, "&Item");
+                    }
+                    nk_popup_end(ui.native());
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(300, 105), body); // on the window, outside the popup
+        f.run(move(300, 105), body);
+        CHECK_FALSE(open_menu);
+    }
+
+    TEST_CASE("set_focus every frame doesn't take Nuklear's active window back from a hovered window beside (§17.5)") {
+        menu_frames f;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "C", nk_rect(250, 0, 200, 200), nkx::window_flags::no_scrollbar) {}
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Go"); }
+                nkx::ui::set_focus(ui, nkx::ui::focus_id("Go")); // as the win95 folder window does while active
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        for (int i = 0; i < 4; ++i) {
+            f.run(move(300, 100), body); // resting over C, which overlaps nothing: Nuklear makes it active
+        }
+        REQUIRE(f.ctx.active != nullptr);
+        CHECK(std::string(f.ctx.active->name_string) == "C");
     }
 }

@@ -56,6 +56,11 @@ namespace nkx::ui {
             return out;
         }
 
+        /// Declared in a Nuklear popup (a core combo's list, nk_popup_begin's): its window has a parent
+        [[nodiscard]] bool in_nuklear_popup(const nk_context* ctx) noexcept {
+            return ctx->current != nullptr && ctx->current->parent != nullptr;
+        }
+
         [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
             const struct nk_window* w = ctx->current;
             while (w != nullptr && w->parent != nullptr) {
@@ -352,7 +357,7 @@ namespace nkx::ui {
         const float bottom = bar->placed ? bar->bottom : bounds.y + bar->height + bar->line;
         const std::uint64_t id = popup_layer::mix(bar->group, popup_layer::hash(title));
         layer.add_title(id, bar->group, hot, nk_vec2(bounds.x, bottom), bounds.y, true, title, root_window(ctx),
-                        false);
+                        false, in_nuklear_popup(ctx));
         if (state != NK_WIDGET_INVALID) {
             ui.current_menu_painter().bar_title(nkx::canvas(ui.ref()),
                                                 {.bounds = bounds,
@@ -374,7 +379,7 @@ namespace nkx::ui {
         const std::uint64_t group = options.group.empty() ? 0 : popup_layer::hash(options.group);
         layer.add_title(id, group, hot, options.below.value_or(nk_vec2(hot.x, hot.y + hot.h)),
                         options.above_y.value_or(hot.y), options.opens_on_press, title, root_window(ui.native()),
-                        options.system_box);
+                        options.system_box, in_nuklear_popup(ui.native()));
         m_open = layer.push_menu(id, 0, options.popup);
     }
 
@@ -404,7 +409,7 @@ namespace nkx::ui {
             const float x1 = std::min(r.x + r.w, clip.x + clip.w), y1 = std::min(r.y + r.h, clip.y + clip.h);
             r = nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
         }
-        layer.add_trigger(id, r, root_window(ctx), ctx->current != nullptr && ctx->current->parent != nullptr);
+        layer.add_trigger(id, r, root_window(ctx), in_nuklear_popup(ctx));
         m_open = layer.push_menu(id, 0);
     }
 

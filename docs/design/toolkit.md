@@ -1620,3 +1620,20 @@ With `list_options::multi` false, the keyboard kept one row selected, but Ctrl+c
 several. A click with any modifier now selects the clicked row only. A selection of several rows made elsewhere (a
 state shared with a multi-selection list, or set by the application) is cut to one when the list opens: the focus
 row's, else the first.
+
+### 17.5 Three follow-ups (after a fifth outside review)
+
+- **A drop under a bar.** §17.1's capture ended on the frame the button was already up: the release frame. The drop
+  point was then hidden, and an icon dropped over the taskbar reported a move to (-1e6, -1e6). The capture now lasts
+  through the release of a press held the frame before, and ends after it. A press and its release in one frame (a
+  tap) capture nothing, so a tap on a bar after a drag doesn't reach the window under it.
+- **Focusing a window covered since.** `set_focus` activated its window only when the window with the keyboard
+  changed. After a core window opened above it, focusing a widget of the same window again left the other window
+  active in Nuklear, and typing went nowhere. It now also activates when a window that came up above the target
+  overlaps it and would take a press. Left alone: a window Nuklear made active on mere hover (it never overlaps the
+  windows above), the popup layer's menus and lists, bars kept on top. So a `set_focus` called every frame (the win95
+  folder window's) doesn't fight them by raising its window every frame.
+- **Menu titles in a core popup.** `menu_at` hot spots and menu bar titles were registered as not declared in a
+  popup, so their own core popup counted as covering them and they never opened. They record it as context triggers
+  do. A title or trigger declared in a popup answers only on it, while it is open: a hot spot reaching past the
+  popup, or left from a popup closed last frame, opens nothing on the window.

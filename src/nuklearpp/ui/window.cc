@@ -538,7 +538,7 @@ namespace nkx::ui {
         s.prev = m.prev;
         // A drag held from a press in this window keeps the mouse it captured, under a bar too (§17.1): neither the
         // position nor the press point (which Nuklear's scroll bars move along with the thumb) is hidden
-        const bool captured = m_capture == win->name && m.buttons[NK_BUTTON_LEFT].down != 0;
+        const bool captured = m_capture == win->name;
         if (!captured && covered_above(ctx, win, m.pos)) {
             s.pos_hidden = true;
             m.pos = m.prev = away;
@@ -614,13 +614,17 @@ namespace nkx::ui {
         // no framed window active
         const nk_context* ctx = ui.native();
         const struct nk_mouse_button& left = ctx->input.mouse.buttons[NK_BUTTON_LEFT];
-        // The window a left press begins in keeps the mouse until the release
+        // The window a left press begins in keeps the mouse until the release, that frame included (§17.5): only the
+        // release of a press held last frame (a press and its release in one frame capture nothing)
         if (left.down == 0) {
-            m_capture = 0;
+            if (!(m_capture_held && left.clicked == 1)) {
+                m_capture = 0;
+            }
         } else if (left.clicked != 0) {
             const struct nk_window* at_press = window_at(ctx, ctx->input.mouse.pos);
             m_capture = at_press != nullptr ? at_press->name : 0;
         }
+        m_capture_held = left.down != 0;
         const struct nk_mouse_button& right = ctx->input.mouse.buttons[NK_BUTTON_RIGHT];
         if (m_drag.kind == drag_kind::none && ((left.clicked != 0 && left.down) || (right.clicked != 0 && right.down))) {
             const struct nk_window* top = window_at(ctx, ctx->input.mouse.pos);

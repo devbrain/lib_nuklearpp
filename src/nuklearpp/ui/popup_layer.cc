@@ -194,7 +194,7 @@ namespace nkx::ui {
             const struct nk_window* popup = open_popup_of(top);
             const bool on_popup = popup != nullptr && p.x >= popup->bounds.x && p.y >= popup->bounds.y &&
                                   p.x < popup->bounds.x + popup->bounds.w && p.y < popup->bounds.y + popup->bounds.h;
-            return !on_popup || in_popup;
+            return in_popup == on_popup; // (declared in the popup: only on it, and only while it is open)
         }
     }
 
