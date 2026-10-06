@@ -702,11 +702,12 @@ if (state.activated == nkx::ui::tree_node_id(textures_id, "stone.png")) { ... }
 ### 7.4 Property grid (phase 6)
 
 ```cpp
-nkx_ui_property_grid(ui, "props") {                 // or (ui, my_grid_state, "props", {.name_ratio = 0.35f})
+nkx_ui_property_grid(ui, "props") {                 // or (ui, "props", my_grid_state, {.name_ratio = 0.35f})
     nkx_ui_property_section(ui, "Window") {          // a collapsible header; its body runs while open
         if (nkx::ui::property_row(ui, "Title", title)) retitle();   // std::string: a text field
         nkx::ui::property_row(ui, "Visible", visible);              // bool: a check box
-        nkx::ui::property_row(ui, "Width", width, {0, 4096, 1});    // int, float: Nuklear's number field
+        nkx::ui::property_row(ui, "Width", width, {0, 4096, 1});    // int, float, double (other numbers through
+                                                                    // them): Nuklear's number field
         nkx::ui::property_row(ui, "Kind", kind, kinds);             // a choice: a drop-down list (combo_box)
         nkx::ui::property_row(ui, "Version", std::string_view("1.0")); // read-only text
     }
@@ -1195,3 +1196,427 @@ the method `widget_painter::status_bar` hides the class `status_bar`, as the met
 
 **`nkx::rule` returns a `display_result`,** as `label` and `image` do, so a tooltip or popup can anchor to it.
 `display_result` isn't `[[nodiscard]]`, so existing `nkx::rule(ctx);` calls stay quiet.
+
+## 15. Second revision: correctness and conventions (after a second outside review)
+
+A second outside review compared the core wrapper with the toolkit again. It reported four reproducible bugs and
+three convention problems; each was checked against the code. One bug, §15.2, came from §14.5. This section
+records the fixes. Each subsection is implemented and reviewed on its own, in this order.
+
+**Compatibility.** As in §14: old forms stay, deprecated where a new form replaces them. The exception is §15.6:
+code that converts a toolkit control's result to `bool` implicitly (`bool b = nkx::ui::button(...)`, or
+`return nkx::ui::button(...)` from a `bool` function) must convert it explicitly, as core's results already
+require.
+
+### 15.1 Core combos reject ranges of temporary strings (bug 1; done)
+
+**The bug.** `nkx::combo` takes any random-access range whose values are text (`detail::text_range`, checked on
+`range_value_t`). A `views::transform` returning `std::string` qualifies. Its text is read as
+`to_nk_text(first[i]).view()`, a view of a string destroyed at the end of that expression: a use after free that
+AddressSanitizer reports.
+
+**The fix.** The element rule moves to core as `nkx::detail::in_place_text_range`: random access and sized, with
+elements that are lvalues of a text type, or prvalues of `std::string_view` or `const char*`. Core's `combo` uses it.
+The toolkit's `string_list` (§14.2) builds on it and also requires elements convertible to `string_view`, so a
+range of custom `data()`/`size()` texts is core's only. Tests check that a range of temporary strings is rejected
+(the old rule accepted it) and that a vector of strings is accepted.
+
+**The same bug in the value combo.** Core's combo over `combo_choice` read each choice by reference. A range
+making its choices on the fly then gave a reference to a temporary, which GCC reports. It reads them through
+the range's own reference type now: a reference into a vector, a value from such a range. A test instantiates the
+body for one. A choice whose `text` views a string made on the fly still dangles: `text` is a `string_view`, which
+no rule can check.
+
+### 15.2 Where the options go doesn't change the text (bug 4; done)
+
+**The bug.** `label(ui, text, options)` reads `&` marks in `text`. Since §14.5, `label(ui, options, text)`, given a
+`std::string`, doubles its `&` (it isn't a string literal), so the same text shows `&Name:` literally and has no
+mnemonic. Buttons behave the same.
+
+**The rule.** One part is the text as given, with its `&` marks, in both forms. Escaping applies only when several
+parts are joined: then string literals keep their marks, and other parts' `&` show as themselves. So
+`label(ui, options, name)` equals `label(ui, name, options)`, and `button(ui, "&Open ", file)` still can't be pressed
+through the file name. A single part is deliberately trusted: as in the one-text form, its `&` makes a
+mnemonic.
+
+### 15.3 Disabled means disabled everywhere (bug 2; done)
+
+**The bugs.**
+- `nkx::ui::button` with `.disabled = true` calls `nk_widget_disable_end` after itself. That re-enables the rest of an
+  enclosing `nkx_disabled` scope, because Nuklear's flag doesn't nest.
+- Inside a disabled scope, a toolkit button still fires on its mnemonic, Space or Enter. Only `options.disabled` is
+  checked, not the window's state.
+- `checkbox` and `radio` take `button_options` but ignore `.disabled`.
+
+**The rule.** A control is *effectively disabled* when its options say so or the enclosing window's widgets are
+disabled (`nkx_disabled`, which nests: core's `nkx::disabled` scope only begins and ends the outermost).
+
+**Scope.** Groups are part of their window (Nuklear keeps `ctx->current` the window), so a disabled scope covers
+the groups in it. Nuklear popups, the toolkit's popup-layer windows and dialogs are windows of their own: a
+disabled scope doesn't reach into them.
+
+**How each part follows it.**
+- **Options.** A control disabled by its options opens a core `nkx::disabled` scope around its whole body, never
+  Nuklear's raw begin and end. So it can't end an enclosing scope, and everything below sees the window's flag.
+- **Keyboard registration.** `focusable` reports an effectively disabled widget as not focused, with no mnemonic,
+  no focus by click, no Tab stop, and not a push button. Masking `focused` and `mnemonic` also covers a mnemonic
+  resolved from last frame's order onto a widget disabled this frame.
+- **Focus already on it.** Focus left on a widget that becomes disabled stays recorded but isn't reported, so the
+  widget takes no keys, and a modal restores its focus only to a widget that is still a Tab stop. The dialog's
+  default button is drawn as default again. Tab moves on to the next stop after it (Shift+Tab, before it). Tab and
+  mnemonics resolve against last frame's order, so a widget disabled this frame can take the focus once, unreported;
+  the next Tab moves on.
+- **Controls reading focus or the mouse themselves.** Many test the mouse with `nkx::input` and read
+  `keyboard::focused` directly, which neither Nuklear's flag nor `focusable` reaches:
+  - `combo_box` and `edit_combo`'s drop button (an open list closes, a pending choice is dropped);
+  - `tab_bar`, list rows, tree rows and the splitter;
+  - `edit`'s own focus logic.
+
+  Each takes the effective state from one helper (`effectively_disabled(ctx)`, internal) and ignores its mouse and
+  keys while disabled. `icon_view` and the scroll bar check it too, and let a held press go (§16.2).
+- **Painting.** Painters get `control_view::disabled` set from the effective state.
+
+Controls: `button`, `checkbox`, `radio`, `edit`, `combo_box`, `edit_combo`, `tab_bar` (Ctrl+Tab too), list
+(rows, keys, column dividers), `tree_view`, `splitter`, toolbar buttons (`.grayed` opens core's scope as well),
+property section headers. Property rows are made of these, except number rows, which are Nuklear's and follow its
+flag. A drag under way (a splitter, a column divider) ends when its control becomes disabled.
+
+**Dialogs.**
+- `dialog_buttons_options::disabled` disables single buttons, a bit each: `.disabled = 1u << 0` disables OK until
+  the input is valid, leaving Cancel and Escape. Enter and Escape don't answer for a disabled button. Inside a
+  disabled scope, all of them are disabled, Escape included.
+- The template dialog runner (`wincommon::ui::dialog_box`) runs each control with `WS_DISABLED` in a disabled
+  scope, whatever its kind, and Enter doesn't press a disabled default button (as Windows: with no default
+  button, Enter is IDOK). Windows 3.1's own list boxes and icon list take no clicks then either.
+
+**Not covered.**
+- Menus: a menu bar title inside a disabled scope still opens. Menus are commands; their items have `.grayed`.
+- Scrolling: a disabled list's or tree's scroll bar and the wheel still scroll (Nuklear's group scroll bar).
+- Colour factors: core's scope resets Nuklear's colour factors to 1.0 at its end (style.hh), now also after a
+  `.disabled` check box or radio button.
+
+Tests cover:
+- a disabled button inside an enabled scope, and a disabled scope around a button with `.disabled`;
+- the mnemonic, Space and Tab inside a disabled scope;
+- check boxes, radio buttons, a combo box, a tab bar and a list, by mouse and by keys;
+- focus on a widget that becomes disabled.
+
+### 15.4 Tab bars with a name and the caller's state (bug 3; done)
+
+**The bug.** `tab_bar(ui, labels, current)` keeps the caller's current tab, but its focus identity is made from its
+labels. Two bars with the same labels share the focus, and changing a label changes the identity.
+
+**The fix.** `int tab_bar(ui, name, labels, current)`: a name for identity, the caller's state, as lists and trees
+take both. Like the other forms, it returns the current tab. The other two forms stay: `tab_bar(ui, name, labels)`
+keeps its state in the toolkit, and `tab_bar(ui, labels, current)` is documented as identified by its labels.
+
+### 15.5 A supported toolkit setup (proposal 7; done)
+
+**The gap.** The mapping from SDL key events to the toolkit's keys (`examples/common/example_app.hh`) is example
+code, so an application has to copy it to get the toolkit's keyboard. The README doesn't mention the toolkit, and
+it says `nuklearpp.hh` includes everything except the backend (the toolkit is a separate header and target).
+
+**The fix.**
+- `nkx::sdlpp::toolkit_key(nkx::ui::context&, const SDL_KeyboardEvent&)` is a header-only helper in
+  `nuklearpp/backend/sdlpp_toolkit.hh`, so neither library depends on the other. It reports a key to the toolkit
+  with modifiers, the layout's character and the Latin letter (§8), and `examples::app` uses it.
+  - **Escape** is reported as the toolkit's Escape (`key_escape`).
+  - **Shifted digits and symbols** are the US layout's, as documented.
+  - **Requirements:** the header is listed with the `nuklearpp_sdlpp` target's headers, and using it requires
+    linking `nuklearpp_ui` (the toolkit is optional: `NUKLEARPP_BUILD_UI`).
+- The README gets a toolkit section: the target (`nuklearpp_ui`) and its header (`nuklearpp/ui/ui.hh`), the context
+  and its frame (`nkx_ui_frame`), the viewport, feeding keys, and painters. The umbrella header's description is
+  corrected.
+
+### 15.6 Toolkit controls return core's results (proposal 5; done)
+
+Core's controls return results that test as `bool` and carry bounds and hover state. The toolkit's returned `bool`
+or nothing, so moving to a toolkit control lost what tooltips, context menus and popups anchor to. The toolkit
+returns core's types, with the same meaning of `bool`:
+
+| Function | Now returns | It tests true when |
+|---|---|---|
+| `button` | `nkx::button_result` | pressed (by the mouse, Space/Enter or its mnemonic) |
+| `checkbox`, `radio` | `nkx::widget_result` | the value changed |
+| `combo_box`, `edit_combo` | `nkx::widget_result` | the value changed |
+| `label` | `nkx::display_result` | (nothing to test) |
+
+`edit` already returns `nkx::edit_result`. The results are `[[nodiscard]]` where the function was (`button`). Their
+`operator bool` is explicit, as core's.
+
+**Details.**
+- **Combo boxes** have no core widget to observe: `combo_box` and `edit_combo` compute hover, entered and left
+  themselves (from this frame's and last frame's mouse).
+- **Disabled controls** report no hover, as core's do. A label reports hover even when disabled, as core's labels
+  do: a tooltip explaining why something is disabled anchors to it.
+- **Hover** is the mouse over the control in the window's visible part, with no window above it (a menu, a
+  drop-down list, another window), as core's. `active` is a press that began on the control and is still held.
+- **The repository's own uses** that need an explicit conversion change with it: `property_grid.cc` returns
+  `checkbox(...)` from a `bool` function, and §14.5's variadic forms return `button(...)` and call `label(...)`.
+- **Binary compatibility.** With GCC and Clang, return types aren't part of the mangled names, so a binary built
+  against the old headers links against a new shared library without error. It then calls these functions without
+  the hidden pointer a struct result is returned through: undefined behaviour, in practice memory corruption or a
+  crash. MSVC's decorated names include the return type, so there an old binary fails to load instead. The
+  deprecated forms of §15.7 are inline, so they aren't exported either. Clients rebuild. A release with this
+  change should bump the major version, which is the shared library's SOVERSION.
+
+### 15.7 Conventions and typed adapters (proposal 6; done)
+
+**Argument order.** Existing signatures aren't reordered: that would break every caller. The toolkit's convention
+is written down instead: the context, then the identity (a name or label), then the caller's state, then the
+values, then options. Three places that break it get a conforming form, with the old one deprecated:
+- `edit_combo(ui, name, items, text, options)`, like `combo_box(ui, name, items, selected, options)`;
+- `list(ui, name, state, rows, options)` and `tree_view(ui, name, state, options)`, like
+  `framed_window(ui, name, state, options)`.
+
+Core and the toolkit differ (`nkx::checkbox(ctx, value, text)`, `nkx::ui::checkbox(ui, label, value)`). That stays: the
+toolkit's label is also its identity, which comes first.
+
+The repository's own uses of the deprecated forms move with them: the dialog runner and tests for `edit_combo`, and
+`file_selector.cc`, the gallery and tests for the state-first `list` and `tree_view`.
+
+**Typed adapters.**
+- **Alignment:** `nkx::ui::label_options::align` takes `nkx::align` flags as well as `NK_TEXT_*` values, and still
+  converts to `nk_flags`: painters test its bits (`options.align & NK_TEXT_ALIGN_RIGHT`). `nkx::align` values get a
+  missing axis filled in (left, middle); `NK_TEXT_*` values are kept as given.
+- **Radio buttons:** `radio` over any enum or integral type, not only `int`:
+  `radio(ui, "&Easy", app.difficulty, difficulty::easy)`. The value parameter isn't deduced
+  (`std::type_identity_t<T>`), so `radio(ui, "x", a_short, 3)` works.
+- **Property rows:** `property_row` for any integral or floating-point type (not `bool` or character types),
+  through the `int` and `float` rows. A `double` is edited at `float` precision, with a step kept positive. A
+  value outside `int`'s range shows clamped, and an edit writes the clamped value back.
+
+**Not covered:** the default control painter draws a label left-aligned whatever its alignment (as before); painters
+that draw controls (`draws_controls()`) get the alignment.
+
+## 16. Third revision: hidden and covered controls (after a third outside review)
+
+A third outside review found five behaviour problems and two gaps in §15's conventions. All seven were checked
+against the code. This section records the fixes. Each subsection is implemented and reviewed on its own, in this
+order.
+
+### 16.1 One hit test, and the keyboard follows the window clicked (issues 1, 2; done)
+
+**The bugs.**
+- `focusable` gave a widget the focus on a press inside its rectangle, without checking the window's clip or the
+  windows above it. A click on a core button in a window above, over a toolkit button below, focused the one below,
+  and Space then pressed it.
+- `combo_box` ignored `nk_widget`'s visibility, and its press test didn't check the clip. A combo box scrolled out of
+  sight still opened its list when its hidden rectangle was clicked.
+
+**One hit test.** The mouse is a control's when the point is:
+- inside its rectangle and inside the window's visible part (the panel's clip);
+- in a window that takes input, with nothing above covering the point: no window above (a minimized one by its
+  title bar), no Nuklear popup of a window above, and no open Nuklear popup of the control's own window (a core
+  combo's list, a contextual menu) unless the control is in that popup. It works from the window pointer, as §15.6's
+  hover does.
+
+The press that focuses a widget (`focusable`), a combo box's and an editable combo box's press, and `observed`
+hover all use it. A control whose cell `nk_widget` reports invalid (scrolled out) takes no press.
+
+**The window with the keyboard.** Tab, mnemonics, Ctrl+Tab and the menu bar's keys go to one window:
+1. an open application popup (`nkx_ui_popup`, the innermost) opened over the top modal, or with no modal up, as
+   Windows gives a drop-down panel the keyboard;
+2. else the top modal, if any;
+3. else the window last pressed or activated;
+4. else, before any press or activation, Nuklear's active window.
+
+A popup opened before a modal doesn't take the keyboard from the modal. When a popup takes the keyboard, a focus
+left in its owner is parked, and the owner gets it back when the popup closes. While a popup has the keyboard, the
+owner's menu bar (Alt, F10, Alt+letter) waits: Escape closes the popup first.
+
+"Pressed" means a left or right press, as in Windows, where a right click activates a window too. It counts when the
+topmost window under the mouse takes it. A press on any of these changes nothing, rather than counting for the
+window below:
+- a window without input (a shade, the popup layer's menus and lists);
+- a bar that doesn't activate (`bar_options::activates` false, a taskbar);
+- an application popup (its owner keeps the keyboard and gets it back when the popup closes);
+- the desktop, a background window. The framed-window tracker keeps the active window active on a desktop press,
+  so it keeps the keyboard too.
+
+"Activated" means the toolkit made a framed window active without a press:
+- a new window;
+- `activate`, the taskbar's choice;
+- the tracker's next window when the active one goes.
+
+When the window with the keyboard is closed or hidden and nothing is activated, the keyboard goes once to a stable
+replacement: the active framed window, else the topmost window a press would count in. Until it is picked, keys go
+to the active framed window or nowhere. Nuklear's own active window
+doesn't decide, because Nuklear makes a window active on mere hover.
+
+**Parking and restoring.**
+- **Parking.** When the window with the keyboard changes, a focus in another window is parked: no longer reported
+  focused, and remembered by its window. Each window always remembers its last focused widget.
+- **Restoring.** When nothing has the focus, the window with the keyboard gets back the widget it remembers, if
+  that widget is still a Tab stop (§15.3). This is tried on a change, not every frame:
+  - the focus was parked or lost (its window closed or hidden);
+  - the window with the keyboard changed: a press back in it, activation from the taskbar, a modal or an
+    application popup closed.
+
+  A widget enabled again later doesn't take the focus by itself. A left press on a Tab stop skips the restore,
+  since the stop takes the focus itself. The test uses the stop's last bounds. A press on a part of the stop that
+  doesn't take it (scrolled out, under the window's own core popup, disabled since) leaves no focus until the next
+  change. Windows returns the focus to the control that had it the same way.
+- **Hidden windows.** A window that is hidden keeps no focus. Shown again and activated, it gets its widget back.
+
+The right button parks and restores like the left one, but only the left button focuses the widget clicked.
+Opening a modal still takes the focus as before (§8).
+
+The press rule and the framed-window tracker agree:
+- a press on a menu, a list, an application popup, a bar that doesn't activate or the desktop leaves the active
+  framed window active, and the keyboard with it. So does a press a modal blocks;
+- a press on another window takes both.
+
+Icon views use the same hit test.
+
+### 16.2 A disabled icon view cancels its drag (issue 3; done)
+
+`icon_view` stopped new presses while disabled, but kept passing the held button to `update`, so a drag begun
+before and released after the view became disabled still reported a move. `icon_view_state::cancel()` drops a held
+press (no click, no move) and a scroll bar drag. The bar's drag goes through `scrollbar_state::cancel()`. A thumb
+dragged with `live_thumb` off keeps the position it had. The widget calls `cancel()` whenever it is disabled (its
+window's widgets, an `nkx_disabled` scope), before `update`. Releasing then reports nothing. The standalone
+`scrollbar` widget does the same with its state.
+
+- With `live_thumb` on, the scrolling done before the cancel stays.
+- Enabled again while the button is still down, the view ignores the button until the next press.
+- A press held while a modal opens on top isn't cancelled: the view keeps the mouse it captured, as a Windows control
+  does, and the release reports the drag.
+
+Not covered: a disabled icon view still paints as enabled. `icon_item_view` has no disabled state yet.
+
+### 16.3 The default painter aligns labels (issue 4; done)
+
+The default control painter's labels went through `nkx::label` without their alignment, so right and centred
+labels drew at the left (§15.7, Not covered). `text_align::as_align()` converts to core's `nkx::align` flags, and
+the default path passes them (`nkx::label(ui, {.align = ...}, text)`). Wrapped labels stay left: core's `label_wrap`,
+like Nuklear's, has no alignment.
+
+The mnemonic underline goes where Nuklear's `nk_widget_text` draws the text. Its arithmetic counts the text style's
+padding `pad` twice into the text's width, and twice more for a centred or right text. For a cell at `x`, `w` wide,
+and a text `t` wide, the text starts at:
+- left: `x + pad`;
+- centred: `x + pad + (w - t - 6·pad) / 2`;
+- right: `x + w - t - 4·pad`;
+- never left of `x + pad`.
+
+Vertically, the underline follows the alignment: the middle, the top (`y + pad.y`) or the bottom. Positions are
+truncated to the whole pixel, as Nuklear draws text. With two horizontal bits, left wins, as in Nuklear.
+
+A wrapped label's underline goes on the line Nuklear draws the marked letter on. Lines break as `nk_text_clamp`
+breaks them (after a space; a long word is cut). They are `font height + 2·pad.y` apart, starting at `y + 2·pad.y`,
+and a line past the cell is not drawn, so its letter isn't underlined.
+
+### 16.4 The quickstart's window (issue 5; done)
+
+The backend starts and stops SDL text input only when it knows the window (`context_options::window`). The README's
+quickstart creates the context without it, so its text field gets no typing in a new application. It becomes
+`nkx::sdlpp::context::create(renderer, {.window = &window})`, with a sentence saying why.
+
+### 16.5 The name before the state, finished (gap 1; done)
+
+`splitter(ui, state, name, options)` and `property_grid(ui, state, name, options)` still took the state first.
+They get the conforming forms, `splitter(ui, name, state, options)` and `property_grid(ui, name, state, options)`;
+the old forms stay deprecated (§15.7), and the repository's own uses move. The old forms are inline now, delegating
+to the new ones: source keeps compiling, but a program built against an earlier shared library must be rebuilt.
+
+### 16.6 Property rows keep a double's precision (gap 2; done)
+
+Core's `nkx::property` edits `double` natively (`nk_property_double`), but §15.7's adapter sent other number types
+through the `int` and `float` rows. A `double` row joins the `int` and `float` ones. The adapter for the remaining
+types picks the row of the same kind and width: integral types through `int` (clamped as before), floating-point
+types through `double`. A `float` property moved into a grid behaves as it did, and a `double` keeps its precision.
+A `long double` goes through `double` and keeps only a `double`'s precision. Nuklear has no wider property.
+
+The precision holds for the value as the program sets it and for the arrows. Two limits are Nuklear's, and fixed
+there (`NK_MAX_FLOAT_PRECISION` has no override):
+- the field shows two decimals, and text typed into it is read at two decimals, so editing the field as text rounds
+  the value;
+- a drag moves by the step as a `float`.
+
+A NaN isn't reported changed on every frame: Nuklear compares the value with itself, and NaN differs. Number rows
+report a change only when the value is no longer NaN, or wasn't.
+
+## 17. Fourth revision: one hit test everywhere, focus without Tab (after a fourth outside review)
+
+A fourth outside review found four problems, all reproduced and checked against the code. Each subsection is
+implemented and reviewed on its own, in this order.
+
+### 17.1 Every press goes through the hit test (issue 1; done)
+
+§16.1 routed the focus, combo presses and hover through `hits()`. The controls that read the mouse themselves still
+tested their own rectangle only:
+- tabs;
+- tree rows;
+- list rows and column dividers;
+- the splitter's gap;
+- property section headers;
+- the standalone scroll bar, which tested the clip but not what covers it.
+
+They were safe only in the active framed window when nothing but on-top bars covered it, the one case where the
+tracker hides covered input from Nuklear. Under any other window (a core one, another framed window), or under their
+own window's open core popup, a click changed a tab or a selection underneath.
+
+Menus had the same gap, in the popup layer, which matches presses before any window is built. A menu bar title, a
+`menu_at` hot spot or a context menu's trigger opened under a window above. Each now records its window, and a press
+counts only where that window is the topmost at the point, and not on the window's own open core popup (unless it
+was declared in that popup). A menu bar title past the window's edge, or a trigger scrolled out of its panel, takes no
+press: its press area is clipped to the part that shows. A title declared outside any window isn't tested: the win95
+playground's Start menu is now declared in the taskbar's bar, so a shade over the taskbar covers it.
+
+**The rule.** A toolkit control's own mouse input asks `hits(ctx, r, p)` whether a press, a hover or a drag start at
+`p` is its own: tabs, list rows and header, tree rows, splitter gaps, property section headers, the scroll bar, combo
+and edit combo hover, a tool button's tooltip. A disabled control still takes nothing (§15.3).
+
+**Captured drags.** A drag that has already started keeps the mouse it captured, as Windows controls do. The tracker
+hid the mouse from the active framed window wherever an on-top bar covered it, even mid-drag, so a scroll bar's thumb
+or an icon dragged under the taskbar jumped. The tracker now notes the window a left press begins in (the topmost
+there), and until the release that window sees the real position and press point. The press point is kept too
+because Nuklear's own scroll bars move it along with the thumb.
+
+**The window frame.** A press on the window's own open core popup, where it overhangs the border or a caption
+button, no longer sizes the window or presses the button.
+
+The standalone scroll bar keeps its read-only test as well. Nuklear already makes a window read-only under a window
+above or its own open popup (the flag carries over from the last frame), so there the hit test only guards against a
+change in that rule. Tabs, rows and headers don't read that flag, so for them the hit test is the guard.
+
+### 17.2 `set_focus` gives its window the keyboard (issue 2; done)
+
+`set_focus` moved the focus to a widget but left the keyboard with the window last clicked, so Tab went back there.
+Focusing a widget from code now makes its window the one with the keyboard, as a click on the widget does (§16.1).
+A focus left in another window is parked, as on a press. The same goes for a control that focuses itself (a text field
+Nuklear activated, a combo box opened).
+
+- **Activation.** The window is activated, as a click would: it becomes the active framed window when it is one, and
+  Nuklear's top window, which takes typing.
+- **Modals and popups.** While a modal or an application popup has the keyboard, focusing another window's widget only
+  records it as the widget that window returns to; the modal keeps its focus. A modal or a popup doesn't become the
+  window with the keyboard this way: it has the keyboard while open, and its owner keeps the place to return to.
+- **Bars.** A bar that doesn't activate doesn't take the keyboard this way either: a text field focused in a taskbar
+  takes typing, but Tab and the menu bar's keys stay with the active window.
+- **Outside windows.** `set_focus` belongs inside a window; outside one it does nothing.
+
+### 17.3 A click focuses a control that isn't a Tab stop (issue 3; done)
+
+`tab_stop = false` kept a control out of the Tab order but also stopped a click from focusing it, contrary to its
+documentation. A click then pressed the button, and Space went on pressing the control focused before. One switch
+can't serve both purposes: labels register with `tab_stop = false` too, and a click on a label must not focus it.
+
+- `focus_options` gets `click` (default true): a click focuses the control. Labels pass false. A custom widget
+  that registered with `tab_stop = false` as a decoration now takes click focus unless it passes `click = false`.
+- `button_options::focus_on_click` (default true) maps to it for push buttons, check boxes and radio buttons. The file
+  selector's Up button passes false, as a Windows toolbar's: a click leaves the focus, and the default button, where
+  they were.
+- `tab_stop = false` only leaves the control out of Tab and Shift+Tab.
+- A disabled control registers neither.
+- Parking and restoring (§16.1) and a modal's remembered focus ask whether the remembered widget can still hold the
+  focus: it was registered last frame, not disabled, and is a Tab stop or takes click focus. A button that is not a
+  Tab stop comes back after a press elsewhere, as it would in Windows.
+
+### 17.4 A single-selection list stays single (issue 4; done)
+
+With `list_options::multi` false, the keyboard kept one row selected, but Ctrl+click and Shift+click selected
+several. A click with any modifier now selects the clicked row only. A selection of several rows made elsewhere (a
+state shared with a multi-selection list, or set by the application) is cut to one when the list opens: the focus
+row's, else the first.

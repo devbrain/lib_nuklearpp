@@ -39,6 +39,7 @@
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/backend/sdlpp.hh>
+#include <nuklearpp/backend/sdlpp_toolkit.hh>
 #include <nuklearpp/ui/ui.hh>
 
 #include <algorithm>
@@ -114,6 +115,9 @@ namespace examples {
                     return;
                 }
                 if (e.type() == sdlpp::event_type::key_down && e.raw().key.key == SDLK_ESCAPE) {
+                    if (e.raw().key.repeat) {
+                        return; // held: once
+                    }
                     // Escape closes the toolkit's menu, popup or modal; with none open it quits
                     if (m_toolkit && (m_toolkit->wants_escape() || !m_config.escape_quits)) {
                         m_toolkit->key_escape();
@@ -122,8 +126,8 @@ namespace examples {
                     }
                     return;
                 }
-                if (m_toolkit && (e.type() == sdlpp::event_type::key_down || e.type() == sdlpp::event_type::key_up)) {
-                    to_toolkit(e.raw().key);
+                if (m_toolkit) {
+                    nkx::sdlpp::toolkit_event(*m_toolkit, e.raw()); // the toolkit's keys
                 }
                 SDL_Event raw = e.raw();
                 SDL_ConvertEventToRenderCoordinates(get_renderer().get(), &raw);
@@ -185,90 +189,6 @@ namespace examples {
                     c = (c << 6) | (static_cast<unsigned char>(s[i]) & 0x3F);
                 }
                 return c;
-            }
-
-            /// The character of a symbol key or a keypad key (US layout), or 0
-            [[nodiscard]] static char symbol_of(SDL_Keycode key, bool shift) {
-                switch (key) {
-                    case SDLK_KP_PLUS: return '+';
-                    case SDLK_KP_MINUS: return '-';
-                    case SDLK_KP_MULTIPLY: return '*';
-                    case SDLK_KP_DIVIDE: return '/';
-                    case SDLK_KP_PERIOD: return '.';
-                    case SDLK_KP_EQUALS: return '=';
-                    case SDLK_EQUALS: return shift ? '+' : '=';
-                    case SDLK_MINUS: return shift ? '_' : '-';
-                    case SDLK_SLASH: return shift ? '?' : '/';
-                    case SDLK_PERIOD: return shift ? '>' : '.';
-                    case SDLK_COMMA: return shift ? '<' : ',';
-                    case SDLK_SEMICOLON: return shift ? ':' : ';';
-                    default:
-                        if (key >= SDLK_KP_1 && key <= SDLK_KP_9) {
-                            return static_cast<char>('1' + (key - SDLK_KP_1));
-                        }
-                        return key == SDLK_KP_0 ? '0' : 0;
-                }
-            }
-
-            /// The toolkit's keys (Nuklear's list has no Alt, Space, letters or function keys)
-            void to_toolkit(const SDL_KeyboardEvent& k) {
-                using nkx::ui::key;
-                const nkx::ui::modifiers mods{.shift = (k.mod & SDL_KMOD_SHIFT) != 0, .ctrl = (k.mod & SDL_KMOD_CTRL) != 0,
-                                              .alt = (k.mod & SDL_KMOD_ALT) != 0};
-                key which = key::none;
-                char32_t ch = 0;
-                char32_t latin = 0;
-                // The layout's own character for the key: SDL's key events give a layout of another script's
-                // letter keys as Latin letters (its default keycode options), mnemonics want the layout's
-                const SDL_Keycode own = SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_NONE, false);
-                switch (k.key) {
-                    case SDLK_TAB: which = key::tab; break;
-                    case SDLK_RETURN: case SDLK_KP_ENTER: which = key::enter; break;
-                    case SDLK_SPACE: which = key::space; break;
-                    case SDLK_BACKSPACE: which = key::backspace; break;
-                    case SDLK_DELETE: which = key::del; break;
-                    case SDLK_INSERT: which = key::insert; break;
-                    case SDLK_UP: which = key::up; break;
-                    case SDLK_DOWN: which = key::down; break;
-                    case SDLK_LEFT: which = key::left; break;
-                    case SDLK_RIGHT: which = key::right; break;
-                    case SDLK_HOME: which = key::home; break;
-                    case SDLK_END: which = key::end; break;
-                    case SDLK_PAGEUP: which = key::page_up; break;
-                    case SDLK_PAGEDOWN: which = key::page_down; break;
-                    case SDLK_LSHIFT: case SDLK_RSHIFT: which = key::shift; break;
-                    case SDLK_LCTRL: case SDLK_RCTRL: which = key::ctrl; break;
-                    case SDLK_LALT: case SDLK_RALT: which = key::alt; break;
-                    default:
-                        if (k.key >= SDLK_F1 && k.key <= SDLK_F12) {
-                            which = static_cast<key>(static_cast<int>(key::f1) + static_cast<int>(k.key - SDLK_F1));
-                        } else if ((k.key >= SDLK_A && k.key <= SDLK_Z) || (k.key >= SDLK_0 && k.key <= SDLK_9)) {
-                            which = key::character;
-                            ch = static_cast<char32_t>(std::toupper(static_cast<int>(k.key)));
-                            if (mods.shift && k.key >= SDLK_0 && k.key <= SDLK_9) {
-                                // the symbols over the digits (US layout)
-                                ch = static_cast<unsigned char>(")!@#$%^&*("[k.key - SDLK_0]);
-                            }
-                        } else if (const char sym = symbol_of(k.key, mods.shift); sym != 0) {
-                            which = key::character;
-                            ch = static_cast<unsigned char>(sym);
-                        }
-                        // A letter of the layout's own on a key that isn't a digit (a Cyrillic layout's letters, its
-                        // punctuation keys' letters): that is the character; what SDL's key event gave (a Latin
-                        // letter, a symbol) stays for shortcuts
-                        const bool digit = k.key >= SDLK_0 && k.key <= SDLK_9;
-                        const auto letter = static_cast<char32_t>(own);
-                        if ((own & SDLK_SCANCODE_MASK) == 0 && own >= 0x80 && !digit &&
-                            nkx::ui::upper_case(letter) != letter) {
-                            latin = which == key::character ? ch : 0;
-                            which = key::character;
-                            ch = letter;
-                        }
-                        break;
-                }
-                if (which != key::none) {
-                    m_toolkit->key_event(which, k.down, mods, ch, latin);
-                }
             }
 
             void on_update(float) final {

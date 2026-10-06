@@ -73,7 +73,12 @@ namespace nkx::ui {
     class NKX_UI_EXPORT [[nodiscard]] tree_view {
         public:
             tree_view(context& ui, std::string_view name, const tree_options& options = {});
-            tree_view(context& ui, tree_state& state, std::string_view name, const tree_options& options = {});
+            tree_view(context& ui, std::string_view name, tree_state& state, const tree_options& options = {});
+            /// The former order (docs/design/toolkit.md §15.7: the name before the state, as framed windows take it)
+            [[deprecated("use tree_view(ui, name, state, options)")]]
+            tree_view(context& ui, tree_state& state, std::string_view name, const tree_options& options = {})
+                : tree_view(ui, name, state, options) {
+            }
             ~tree_view();
             tree_view(const tree_view&) = delete;
             tree_view& operator=(const tree_view&) = delete;

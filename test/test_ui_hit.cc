@@ -1,0 +1,1007 @@
+/**
+ * @file test_ui_hit.cc
+ * @brief One hit test, and the keyboard follows the window clicked (docs/design/toolkit.md §16.1): a covered or
+ * clipped control takes no press and no focus; a press in another window parks the focus, a press back restores it;
+ * bars that don't activate and application popups leave it; a closed modal gives it back
+ */
+
+#include <doctest/doctest.h>
+#include <nuklearpp/button.hh>
+#include <nuklearpp/combo.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/ui/ui.hh>
+#include <nuklearpp/window.hh>
+
+#include <array>
+#include <string>
+#include <vector>
+
+#include "ui_frames.hh"
+
+using namespace ui_test;
+using K = nkx::ui::key;
+
+namespace {
+    void hit_key(nkx::ui::context& ui, K k) {
+        ui.key_event(k, true);
+        ui.key_event(k, false);
+    }
+
+    /// Window A with a toolkit button (its Tab stop), window B with one too
+    struct two_windows {
+        bool go = false;
+        bool other = false;
+        void operator()(nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { go = nkx::ui::button(ui, "Go") || go; }
+            }
+            nkx_window(ui, "B", nk_rect(250, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { other = nkx::ui::button(ui, "Other") || other; }
+            }
+        }
+    };
+
+    template<typename Body>
+    void click_at(menu_frames& f, struct nk_vec2 p, Body& body) {
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        f.run(move(0, 0), body);
+    }
+}
+
+TEST_SUITE("ui::hit") {
+    TEST_CASE("a click on a window above doesn't focus the toolkit button under it; Space then doesn't press it") {
+        menu_frames f;
+        bool below = false;
+        struct nk_rect button{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "Below", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    button = nkx::next_widget_bounds(ui);
+                    below = nkx::ui::button(ui, "Below") || below;
+                }
+            }
+            nkx_window(ui, "Above", nk_rect(0, 0, 400, 60), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::button(ui, "Core"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(button.y < 60);
+        click_at(f, nk_vec2(button.x + 10, button.y + 5), body); // on "Above", over "Below"'s button
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(below);
+    }
+
+    TEST_CASE("a press in another window parks the focus; a press back in its window restores it") {
+        menu_frames f;
+        bool go = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { go = nkx::ui::button(ui, "Go") || go; }
+            }
+            nkx_window(ui, "B", nk_rect(250, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::button(ui, "Core"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body); // A, its empty part
+        hit_key(*f.ui, K::tab);              // Go
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(300, 150), body); // B
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(go); // parked: B has the keyboard
+        click_at(f, nk_vec2(100, 150), body); // back in A
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(go); // restored
+    }
+
+    TEST_CASE("a combo box outside its group's visible part takes no press") {
+        menu_frames f;
+        int kind = 0;
+        const std::vector<std::string> kinds{"Window", "Dialog"};
+        struct nk_rect hidden{}, group{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 1) {
+                    group = nkx::next_widget_bounds(ui);
+                    if (nk_group_begin(ui.native(), "g", NK_WINDOW_NO_SCROLLBAR) != 0) {
+                        nk_layout_row_dynamic(ui.native(), 28, 1);
+                        nk_label(ui.native(), "first", NK_TEXT_LEFT);
+                        nk_layout_row_dynamic(ui.native(), 28, 1);
+                        hidden = nkx::next_widget_bounds(ui);
+                        (void)nkx::ui::combo_box(ui, "kind", kinds, kind);
+                        nk_group_end(ui.native());
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(hidden.y >= group.y + group.h); // below the group's visible part
+        click_at(f, nk_vec2(hidden.x + 20, hidden.y + 5), body);
+        CHECK_FALSE(f.where("Dialog").has_value());
+    }
+
+    TEST_CASE("a press back in a window restores its focus while another window has the focus") {
+        menu_frames f;
+        two_windows w;
+        const auto body = [&](nkx::ui::context& ui) { w(ui); };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(300, 150), body);
+        hit_key(*f.ui, K::tab); // Other
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body); // back in A
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go);
+        CHECK_FALSE(w.other);
+    }
+
+    TEST_CASE("a press on a bar that doesn't activate (a taskbar) leaves the focus where it is") {
+        menu_frames f;
+        two_windows w;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_bar(ui, "Taskbar", nk_rect(0, 260, 450, 30)) { nkx_row(ui, 24, 1) { nkx::label(ui, "bar"); } }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(300, 275), body); // the bar
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go);
+    }
+
+    TEST_CASE("a click in an application popup leaves the owner's focus, back when the popup closes") {
+        menu_frames f;
+        two_windows w;
+        bool in_popup = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_popup(ui, "p", {120, 80}) {
+                nkx_row(ui, 28, 1) { in_popup = nkx::ui::button(ui, "Pop") || in_popup; }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {300, 250, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto pop = f.where("Pop");
+        REQUIRE(pop.has_value());
+        click_at(f, nk_vec2(pop->x + 2, pop->y + 2), body);
+        REQUIRE(in_popup);
+        in_popup = false;
+        hit_key(*f.ui, K::space); // the click focused it
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(in_popup);
+        hit_key(*f.ui, K::escape);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE_FALSE(f.where("Pop").has_value());
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go);
+    }
+
+    TEST_CASE("a closed modal gives the focus back to its owner's control") {
+        menu_frames f;
+        two_windows w;
+        bool open = false;
+        bool inside = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+                nkx_row(ui, 30, 1) { inside = nkx::ui::button(ui, "Inside") || inside; }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space); // the modal's button has the focus
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(inside);
+        REQUIRE_FALSE(w.go);
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go);
+    }
+
+    TEST_CASE("a core drop-down's open popup covers the toolkit button under it") {
+        menu_frames f;
+        bool pressed = false;
+        struct nk_rect header{}, button{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 1) {
+                    header = nkx::next_widget_bounds(ui);
+                    nkx_dropdown(ui, {200, 200}, "Pick") {
+                        nkx_row(ui, 160, 1) { nkx::label(ui, "inside"); } // tall: a popup fits its content
+                    }
+                }
+                nkx_row(ui, 100, 1) { nkx::label(ui, ""); } // below the popup's content
+                nkx_row(ui, 28, 1) {
+                    button = nkx::next_widget_bounds(ui);
+                    pressed = nkx::ui::button(ui, "Under") || pressed;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(header.x + 10, header.y + 5), body); // opens it
+        REQUIRE(f.where("inside").has_value());
+        REQUIRE(button.y + button.h < header.y + header.h + 160); // under the popup
+        const struct nk_vec2 p = nk_vec2(button.x + 10, button.y + button.h / 2);
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        f.run(move(0, 0), body);
+        REQUIRE(f.where("inside").has_value()); // still open: the press was in it
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(pressed); // neither pressed nor focused by the press
+    }
+
+    TEST_CASE("Tab moves between the controls of an open application popup") {
+        menu_frames f;
+        two_windows w;
+        bool first = false, second = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_popup(ui, "p", {120, 100}) {
+                nkx_row(ui, 28, 1) { first = nkx::ui::button(ui, "One") || first; }
+                nkx_row(ui, 28, 1) { second = nkx::ui::button(ui, "Two") || second; }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {300, 250, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto one = f.where("One");
+        REQUIRE(one.has_value());
+        click_at(f, nk_vec2(one->x + 2, one->y + 2), body);
+        REQUIRE(first);
+        hit_key(*f.ui, K::tab); // Two
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(second);
+        CHECK_FALSE(w.go);
+    }
+
+    TEST_CASE("a press on the desktop (a background window) leaves the keyboard with the window") {
+        menu_frames f;
+        bool go = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "Desktop", nk_rect(0, 0, 600, 400),
+                       nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { go = nkx::ui::button(ui, "Go") || go; }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(400, 300), body); // the desktop
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(go);
+    }
+
+    TEST_CASE("a right press parks and restores the focus as a left one does") {
+        menu_frames f;
+        two_windows w;
+        const auto body = [&](nkx::ui::context& ui) { w(ui); };
+        const auto right_click = [&](struct nk_vec2 p) {
+            f.run(at(p), body);
+            f.run(button(NK_BUTTON_RIGHT, p.x, p.y, true), body);
+            f.run(button(NK_BUTTON_RIGHT, p.x, p.y, false), body);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        right_click(nk_vec2(300, 150)); // B
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(w.go);
+        right_click(nk_vec2(100, 150)); // back in A
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go);
+    }
+
+    TEST_CASE("a remembered control disabled when its window got the keyboard back doesn't take it when enabled") {
+        menu_frames f;
+        bool go = false;
+        bool off = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { go = nkx::ui::button(ui, "Go", {.disabled = off}) || go; }
+            }
+            nkx_window(ui, "B", nk_rect(250, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::button(ui, "Core"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(300, 150), body); // B: parked
+        off = true;
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body); // back in A: Go isn't a stop now
+        off = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(go);
+    }
+
+    TEST_CASE("a control under its window's open popup isn't left again on every frame the mouse rests there") {
+        menu_frames f;
+        int kind = 0;
+        const std::vector<std::string> kinds{"Window", "Dialog"};
+        struct nk_rect header{}, box{};
+        nkx::widget_result got;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 1) {
+                    header = nkx::next_widget_bounds(ui);
+                    nkx_dropdown(ui, {200, 200}, "Pick") {
+                        nkx_row(ui, 160, 1) { nkx::label(ui, "inside"); }
+                    }
+                }
+                nkx_row(ui, 100, 1) { nkx::label(ui, ""); }
+                nkx_row(ui, 28, 1) {
+                    box = nkx::next_widget_bounds(ui);
+                    got = nkx::ui::combo_box(ui, "kind", kinds, kind);
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(header.x + 10, header.y + 5), body);
+        REQUIRE(f.where("inside").has_value());
+        const struct nk_vec2 p = nk_vec2(box.x + 10, box.y + box.h / 2);
+        f.run(at(p), body);
+        f.run(at(p), body);
+        CHECK_FALSE(got.hovered);
+        CHECK_FALSE(got.left);
+    }
+
+    TEST_CASE("an application popup opened over a modal has the keyboard; the modal doesn't take it back") {
+        menu_frames f;
+        two_windows w;
+        bool open = true, inside = false, first = false, second = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+                nkx_row(ui, 30, 1) { inside = nkx::ui::button(ui, "Inside") || inside; }
+            }
+            nkx_ui_popup(ui, "p", {120, 100}) {
+                nkx_row(ui, 28, 1) { first = nkx::ui::button(ui, "One") || first; }
+                nkx_row(ui, 28, 1) { second = nkx::ui::button(ui, "Two") || second; }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {20, 300, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto one = f.where("One");
+        REQUIRE(one.has_value());
+        click_at(f, nk_vec2(one->x + 2, one->y + 2), body);
+        REQUIRE(first);
+        hit_key(*f.ui, K::tab); // Two, not the modal's button
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(second);
+        CHECK_FALSE(inside);
+    }
+
+    TEST_CASE("a popup opened from code takes the keyboard from the owner's control; closed, gives it back") {
+        menu_frames f;
+        two_windows w;
+        bool first = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_popup(ui, "p", {120, 100}) {
+                nkx_row(ui, 28, 1) { first = nkx::ui::button(ui, "One") || first; }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        hit_key(*f.ui, K::tab); // Go
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {300, 250, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space); // not Go's
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(w.go);
+        hit_key(*f.ui, K::tab); // One
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(first);
+        nkx::ui::close_popup(*f.ui, "p");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go);
+    }
+
+    TEST_CASE("controls under a window above take no click: tabs, list rows and headers, tree rows, sections (§17.1)") {
+        menu_frames f;
+        int tab = 0;
+        nkx::ui::tree_state tree;
+        std::vector<int> selection;
+        int sort = -1;
+        bool section_open = true;
+        bool above = false;
+        nkx::ui::splitter_state split;
+        nkx::ui::scrollbar_state bar;
+        bar.set_range(0, 50, 10, 5);
+        struct nk_rect gap{}, second_pane{}; // gap: the first pane, then the gap after it
+        const std::vector<std::string> labels{"General", "Display"};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "Below", nk_rect(0, 0, 400, 500), nkx::window_flags::no_scrollbar) {
+                tab = nkx::ui::tab_bar(ui, "tabs", labels, tab);
+                nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                    }
+                }
+                selection = nkx::ui::list_state_of(ui, "files").selection;
+                sort = nkx::ui::list_state_of(ui, "files").sort_column;
+                nkx_ui_tree(ui, "tree", tree, {.height = 80, .row_height = 20}) {
+                    nkx_ui_tree_node(ui, "leafy", {.leaf = true}) {}
+                }
+                nkx_ui_property_grid(ui, "props", {.height = 80, .name_ratio = 0.4f, .row_height = 24}) {
+                    section_open = false;
+                    nkx_ui_property_section(ui, "Section") { section_open = true; }
+                }
+                nkx_ui_splitter(ui, "split", split, {.direction = nkx::ui::split::horizontal, .height = 60, .gap = 10}) {
+                    nkx_ui_pane(ui) { gap = nk_window_get_content_region(ui.native()); }
+                    nkx_ui_pane(ui) { second_pane = nk_window_get_content_region(ui.native()); }
+                }
+                (void)nkx::ui::scrollbar(ui, bar, nk_rect(380, 20, 16, 200));
+            }
+            if (above) {
+                nkx_window(ui, "Above", nk_rect(0, 0, 400, 500), nkx::window_flags::no_scrollbar) {}
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto display = f.where("Display");
+        const auto header = f.where("Name");
+        const auto row = f.where("row1");
+        const auto leaf = f.where("leafy");
+        const auto section = f.where("Section");
+        REQUIRE(display.has_value());
+        REQUIRE(header.has_value());
+        REQUIRE(row.has_value());
+        REQUIRE(leaf.has_value());
+        REQUIRE(section.has_value());
+        REQUIRE(section_open);
+        {
+            // (the gap drags when uncovered)
+            const struct nk_vec2 g = nk_vec2((gap.x + gap.w + second_pane.x) / 2, gap.y + 10);
+            f.run(at(g), body);
+            f.run(press_at(g), body);
+            f.run(at(nk_vec2(g.x + 60, g.y)), body);
+            f.run(release_at(nk_vec2(g.x + 60, g.y)), body);
+            REQUIRE(split.ratio > 0.5f);
+            split = {};
+        }
+        above = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        for (const struct nk_vec2 p : {*display, *header, *row, *leaf, *section, nk_vec2(388, 214)}) {
+            click_at(f, p, body); // ... and the scroll bar's forward arrow
+        }
+        const struct nk_vec2 g = nk_vec2((gap.x + gap.w + second_pane.x) / 2, gap.y + 10); // the splitter's gap, dragged
+        f.run(at(g), body);
+        f.run(press_at(g), body);
+        f.run(at(nk_vec2(g.x + 60, g.y)), body);
+        f.run(release_at(nk_vec2(g.x + 60, g.y)), body);
+        CHECK(tab == 0);
+        CHECK(sort == -1);
+        CHECK(selection.empty());
+        CHECK(tree.selected == 0);
+        CHECK(section_open);
+        CHECK(bar.position() == 0);
+        CHECK(split.ratio < 0); // never dragged
+    }
+
+    TEST_CASE("a scroll bar under its window's open core popup takes no press") {
+        menu_frames f;
+        nkx::ui::scrollbar_state bar;
+        bar.set_range(0, 50, 10, 5);
+        struct nk_rect header{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                // Built before the popup begins this frame (Nuklear then makes the window read-only only after)
+                (void)nkx::ui::scrollbar(ui, bar, nk_rect(50, 40, 16, 140));
+                nkx_row(ui, 24, 1, 200.0f) {
+                    header = nkx::next_widget_bounds(ui);
+                    nkx_dropdown(ui, {200, 200}, "Pick") {
+                        nkx_row(ui, 160, 1) { nkx::label(ui, "inside"); } // tall: a popup fits its content
+                    }
+                }
+            }
+        };
+        const struct nk_vec2 arrow = nk_vec2(58, 174); // the forward arrow
+        f.run(move(0, 0), body);
+        click_at(f, arrow, body);
+        REQUIRE(bar.position() == 5); // uncovered, it scrolls
+        click_at(f, nk_vec2(header.x + 150, header.y + 5), body); // opens it
+        REQUIRE(f.where("inside").has_value());
+        click_at(f, arrow, body);
+        REQUIRE(f.where("inside").has_value()); // the press was in it
+        CHECK(bar.position() == 5);
+    }
+
+    TEST_CASE("focus set from code gives its window the keyboard: Tab moves on within it (§17.2)") {
+        menu_frames f;
+        bool go = false, second = false, now = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { go = nkx::ui::button(ui, "Go") || go; }
+            }
+            nkx_window(ui, "B", nk_rect(250, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "First"); }
+                nkx_row(ui, 28, 1) { second = nkx::ui::button(ui, "Second") || second; }
+                if (now) {
+                    nkx::ui::set_focus(ui, nkx::ui::focus_id("First"));
+                    now = false;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body); // A has the keyboard
+        hit_key(*f.ui, K::tab);              // Go
+        f.run(move(0, 0), body);
+        now = true;
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::tab); // Second, in B
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(second);
+        CHECK_FALSE(go);
+    }
+
+    TEST_CASE("a click focuses a button that isn't a Tab stop; a label clicked takes no focus (§17.3)") {
+        menu_frames f;
+        int prev = 0, plain = 0;
+        struct nk_rect plain_bounds{}, label_bounds{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { prev += nkx::ui::button(ui, "Prev") ? 1 : 0; }
+                nkx_row(ui, 28, 1) {
+                    plain_bounds = nkx::next_widget_bounds(ui);
+                    plain += nkx::ui::button(ui, "Plain", {.tab_stop = false}) ? 1 : 0;
+                }
+                nkx_row(ui, 28, 1) {
+                    label_bounds = nkx::next_widget_bounds(ui);
+                    (void)nkx::ui::label(ui, "A label");
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(150, 150), body);
+        hit_key(*f.ui, K::tab); // Prev
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(plain_bounds.x + 10, plain_bounds.y + 5), body);
+        REQUIRE(plain == 1);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(plain == 2); // the click focused it
+        CHECK(prev == 0);
+        click_at(f, nk_vec2(label_bounds.x + 10, label_bounds.y + 5), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(plain == 3); // still on Plain: the label took no focus
+    }
+
+    TEST_CASE("a single-selection list keeps one row selected on Ctrl+click and Shift+click (§17.4)") {
+        menu_frames f;
+        std::vector<int> selection;
+        bool multi = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_list(ui, multi ? "many" : "one", 4, {.height = 150, .columns = {{"Name", 0}}, .multi = multi}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                    }
+                }
+                selection = nkx::ui::list_state_of(ui, multi ? "many" : "one").selection;
+            }
+        };
+        const auto click_with = [&](const char* row, nk_keys key) {
+            const auto p = f.where(row);
+            REQUIRE(p.has_value());
+            const int x = static_cast<int>(p->x), y = static_cast<int>(p->y);
+            f.run([&](nk_context* c) { nk_input_motion(c, x, y); }, body);
+            f.run([&](nk_context* c) {
+                nk_input_key(c, key, nk_true);
+                nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_true);
+            }, body);
+            f.run([&](nk_context* c) {
+                nk_input_key(c, key, nk_false);
+                nk_input_button(c, NK_BUTTON_LEFT, x, y, nk_false);
+            }, body);
+            f.run(move(0, 0), body);
+        };
+        for (const bool m : {false, true}) {
+            CAPTURE(m);
+            multi = m;
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            click_with("row0", NK_KEY_NONE);
+            click_with("row2", NK_KEY_CTRL);
+            CHECK(selection.size() == (m ? 2U : 1U));
+            click_with("row3", NK_KEY_SHIFT);
+            CHECK(selection.size() == (m ? 2U : 1U)); // a range from row2 to row3 when multi
+            CHECK(selection.back() == 3);
+        }
+    }
+
+    TEST_CASE("a menu bar title and a context menu's trigger under a window above open nothing (§17.1)") {
+        menu_frames f;
+        bool above = false, file = false, context = false;
+        struct nk_rect trigger{};
+        const auto body = [&](nkx::ui::context& ui) {
+            file = context = false;
+            nkx_window(ui, "Below", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_menubar(ui) {
+                    nkx_ui_menu(ui, "&File") {
+                        file = true;
+                        (void)nkx::ui::menu_item(ui, "&Open");
+                    }
+                }
+                nkx_row(ui, 28, 1) {
+                    trigger = nkx::next_widget_bounds(ui);
+                    nkx::label(ui, "row");
+                }
+                nkx_ui_context_menu(ui, "row", trigger) {
+                    context = true;
+                    (void)nkx::ui::menu_item(ui, "&Copy");
+                }
+            }
+            if (above) {
+                nkx_window(ui, "Above", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto title = f.where("File");
+        REQUIRE(title.has_value());
+        const struct nk_vec2 row = nk_vec2(trigger.x + 10, trigger.y + 5);
+        const auto right_click = [&](struct nk_vec2 p) {
+            f.run(at(p), body);
+            f.run(button(NK_BUTTON_RIGHT, p.x, p.y, true), body);
+            f.run(button(NK_BUTTON_RIGHT, p.x, p.y, false), body);
+            f.run(move(p.x, p.y), body);
+        };
+        // Uncovered, both open
+        click_at(f, *title, body);
+        f.run(move(0, 0), body);
+        REQUIRE(file);
+        f.ui->key_escape();
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE_FALSE(file);
+        right_click(row);
+        REQUIRE(context);
+        f.ui->key_escape();
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE_FALSE(context);
+        // Covered, neither does
+        above = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_at(f, *title, body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(file);
+        right_click(row);
+        CHECK_FALSE(context);
+    }
+
+    TEST_CASE("tabs and list rows under their window's open core popup take no click (§17.1)") {
+        menu_frames f;
+        int tab = 0;
+        std::vector<int> selection;
+        struct nk_rect header{};
+        const std::vector<std::string> labels{"General", "Display"};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 1, 380.0f) {
+                    header = nkx::next_widget_bounds(ui);
+                    nkx_dropdown(ui, {380, 300}, "Pick") {
+                        nkx_row(ui, 260, 1) { nkx::label(ui, "inside"); }
+                    }
+                }
+                // Under the popup's list (these don't test Nuklear's read-only flag: the hit test is theirs)
+                tab = nkx::ui::tab_bar(ui, "tabs", labels, tab);
+                nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                    }
+                }
+                selection = nkx::ui::list_state_of(ui, "files").selection;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto display = f.where("Display");
+        const auto row = f.where("row1");
+        REQUIRE(display.has_value());
+        REQUIRE(row.has_value());
+        click_at(f, nk_vec2(header.x + 300, header.y + 5), body);
+        REQUIRE(f.where("inside").has_value());
+        for (const struct nk_vec2 p : {*display, *row}) {
+            click_at(f, p, body);
+            REQUIRE(f.where("inside").has_value()); // the presses were in it
+        }
+        CHECK(tab == 0);
+        CHECK(selection.empty());
+    }
+
+    TEST_CASE("a thumb dragged under an on-top bar keeps following the mouse it captured (§17.1)") {
+        menu_frames f;
+        nkx::ui::window_state state; // 40, 40, 320 x 240
+        nkx::ui::scrollbar_state bar;
+        bar.set_range(0, 100, 10, 1);
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "F", state) { (void)nkx::ui::scrollbar(ui, bar, nk_rect(300, 80, 16, 150)); }
+            nkx_ui_bar(ui, "Taskbar", nk_rect(0, 200, 400, 60)) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const float thumb = bar.view(nk_rect(300, 80, 16, 150), nkx::ui::scrollbar_metrics_of(*f.ui)).thumb.y;
+        const struct nk_vec2 grab = nk_vec2(308, thumb + 3);
+        f.run(at(grab), body);
+        f.run(press_at(grab), body);
+        f.run(at(nk_vec2(308, thumb + 60)), body); // uncovered
+        const int uncovered = bar.position();
+        REQUIRE(uncovered > 0);
+        f.run(at(nk_vec2(308, thumb + 110)), body); // under the bar
+        CHECK(bar.position() > uncovered);
+        f.run(release_at(nk_vec2(308, thumb + 110)), body);
+        CHECK(bar.position() > uncovered);
+    }
+
+    TEST_CASE("Nuklear's own scroll bar dragged under an on-top bar keeps its drag (§17.1)") {
+        menu_frames f;
+        nkx::ui::window_state state;
+        state.bounds = nk_rect(40, 40, 320, 300);
+        float scroll_y = 0;
+        struct nk_rect group{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "F", state) {
+                nk_layout_row_dynamic(ui.native(), 200, 1);
+                group = nkx::next_widget_bounds(ui);
+                if (nk_group_begin(ui.native(), "g", 0) != 0) {
+                    for (int i = 0; i < 40; ++i) {
+                        nk_layout_row_dynamic(ui.native(), 20, 1);
+                        nk_label(ui.native(), "line", NK_TEXT_LEFT);
+                    }
+                    nk_group_end(ui.native());
+                }
+                nk_uint x = 0, y = 0;
+                nk_group_get_scroll(ui.native(), "g", &x, &y);
+                scroll_y = static_cast<float>(y);
+            }
+            nkx_ui_bar(ui, "Taskbar", nk_rect(0, 150, 400, 190)) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        // The group's scroll bar runs down its right edge; its thumb starts at the top
+        const float sx = group.x + group.w - 4;
+        const struct nk_vec2 grab = nk_vec2(sx, group.y + 6);
+        f.run(at(grab), body);
+        f.run(press_at(grab), body);
+        REQUIRE(group.y + 60 < 150);
+        f.run(at(nk_vec2(sx, group.y + 60)), body); // uncovered
+        const float uncovered = scroll_y;
+        REQUIRE(uncovered > 0);
+        for (float y = group.y + 80; y <= group.y + 170; y += 10) { // down under the bar
+            f.run(at(nk_vec2(sx, y)), body);
+        }
+        CHECK(scroll_y > uncovered + 300); // it went on under the bar
+        f.run(release_at(nk_vec2(sx, group.y + 170)), body);
+    }
+
+    TEST_CASE("a context menu's trigger under its window's open core popup opens nothing (§17.1)") {
+        menu_frames f;
+        bool context = false;
+        struct nk_rect header{}, trigger{};
+        const auto body = [&](nkx::ui::context& ui) {
+            context = false;
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 1, 380.0f) {
+                    header = nkx::next_widget_bounds(ui);
+                    nkx_dropdown(ui, {380, 300}, "Pick") { nkx_row(ui, 260, 1) { nkx::label(ui, "inside"); } }
+                }
+                nkx_row(ui, 100, 1) {
+                    trigger = nkx::next_widget_bounds(ui);
+                    nkx::label(ui, "area");
+                }
+                nkx_ui_context_menu(ui, "area", trigger) {
+                    context = true;
+                    (void)nkx::ui::menu_item(ui, "&Copy");
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(header.x + 300, header.y + 5), body);
+        REQUIRE(f.where("inside").has_value());
+        const struct nk_vec2 p = nk_vec2(trigger.x + 20, trigger.y + 20);
+        f.run(at(p), body);
+        f.run(button(NK_BUTTON_RIGHT, p.x, p.y, true), body);
+        f.run(button(NK_BUTTON_RIGHT, p.x, p.y, false), body);
+        f.run(move(p.x, p.y), body);
+        CHECK_FALSE(context);
+    }
+
+    TEST_CASE("set_focus under a modal leaves the modal its focus; its window gets it back after (§17.2)") {
+        menu_frames f;
+        two_windows w;
+        bool open = false, inside = false, now = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { w.go = nkx::ui::button(ui, "Go") || w.go; }
+                if (now) {
+                    nkx::ui::set_focus(ui, nkx::ui::focus_id("Go"));
+                    now = false;
+                }
+            }
+            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+                nkx_row(ui, 30, 1) { inside = nkx::ui::button(ui, "Inside") || inside; }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(100, 150), body);
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        now = true;
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(inside); // the modal kept the focus
+        CHECK_FALSE(w.go);
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(w.go); // A got the widget set from code
+    }
+
+    TEST_CASE("set_focus in a window under another raises it: Nuklear's typing goes there too (§17.2)") {
+        menu_frames f;
+        bool now = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "B", nk_rect(100, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "First"); }
+                if (now) {
+                    nkx::ui::set_focus(ui, nkx::ui::focus_id("First"));
+                    now = false;
+                }
+            }
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {}
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(50, 150), body); // A, on top
+        REQUIRE(f.ctx.active != nullptr);
+        REQUIRE(std::string(f.ctx.active->name_string) == "A");
+        now = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(f.ctx.active != nullptr);
+        CHECK(std::string(f.ctx.active->name_string) == "B");
+    }
+
+    TEST_CASE("a button with focus_on_click false leaves the focus where it was (§17.3)") {
+        menu_frames f;
+        int prev = 0, tool = 0;
+        struct nk_rect tool_bounds{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { prev += nkx::ui::button(ui, "Prev") ? 1 : 0; }
+                nkx_row(ui, 28, 1) {
+                    tool_bounds = nkx::next_widget_bounds(ui);
+                    tool += nkx::ui::button(ui, "Tool", {.tab_stop = false, .focus_on_click = false}) ? 1 : 0;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(150, 150), body);
+        hit_key(*f.ui, K::tab); // Prev
+        f.run(move(0, 0), body);
+        click_at(f, nk_vec2(tool_bounds.x + 10, tool_bounds.y + 5), body);
+        REQUIRE(tool == 1);
+        hit_key(*f.ui, K::space);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(prev == 1);
+        CHECK(tool == 1);
+    }
+
+    TEST_CASE("a single-selection list cuts a selection of several rows made elsewhere to one (§17.4)") {
+        menu_frames f;
+        nkx::ui::list_state rows;
+        rows.selection = {0, 2};
+        rows.focus_row = 2;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_list(ui, "one", rows, 4, {.height = 150, .columns = {{"Name", 0}}}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(rows.selection == std::vector<int>{2});
+    }
+}

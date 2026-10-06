@@ -8,12 +8,14 @@
 #include <nuklearpp/button.hh>
 #include <nuklearpp/input.hh>
 #include <nuklearpp/label.hh>
+#include <nuklearpp/style.hh>
 #include <nuklearpp/toggle.hh>
 #include <nuklearpp/ui/widgets.hh>
 #include <nuklearpp/ui/window.hh>
 
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
+#include "window_tracker.hh"
 
 #include <algorithm>
 #include <cctype>
@@ -73,9 +75,34 @@ namespace nkx::ui {
         return false;
     }
 
-    nk_hash keyboard::scope(context& ui) {
+    namespace {
+        [[nodiscard]] const struct nk_window* shown_window(const nk_context* ctx, nk_hash name) noexcept {
+            for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == name) {
+                    return (w->flags & NK_WINDOW_HIDDEN) == 0 ? w : nullptr;
+                }
+            }
+            return nullptr;
+        }
+    }
+
+    nk_hash keyboard::scope(context& ui) const {
+        // An open application popup (the innermost) opened over the top modal or with none, as Windows gives a
+        // drop-down panel the keyboard; the window with the keyboard stays its owner, which gets it back when the
+        // popup closes
+        if (const nk_hash popup = ui.layer().keyboard_popup(); popup != 0 && shown_window(ui.native(), popup) != nullptr) {
+            return popup;
+        }
         if (const nk_hash modal = ui.layer().top_modal_window(); modal != 0) {
             return modal;
+        }
+        if (m_key_window != 0) {
+            if (shown_window(ui.native(), m_key_window) != nullptr) {
+                return m_key_window;
+            }
+            // Gone or hidden, until navigate picks the next: the active framed window, never the hovered one
+            const nk_hash active = ui.windows().active();
+            return active != 0 && shown_window(ui.native(), active) != nullptr ? active : 0;
         }
         const struct nk_window* w = ui->active;
         while (w != nullptr && w->parent != nullptr) {
@@ -97,6 +124,93 @@ namespace nkx::ui {
         std::erase_if(m_remembered, [&](const auto& kv) { return !alive(kv.first); });
         if (m_focus.window != 0 && !alive(m_focus.window)) {
             m_focus = {};
+        } else if (m_focus.window != 0 && shown_window(ui.native(), m_focus.window) == nullptr) {
+            m_focus = {}; // a hidden window has no focus: shown again, it gets back the one it remembers
+        }
+        // A widget of `window` that could hold the focus last frame: a Tab stop or one a click focuses, not disabled
+        // (a widget may have been disabled or gone since: §17.3)
+        const auto still_focusable = [&](nk_hash window, std::uint64_t id) {
+            return std::ranges::any_of(m_prev_order, [&](const entry& e) {
+                return e.who == target{window, id} && (e.options.tab_stop || e.options.click);
+            });
+        };
+
+        // The window the keyboard goes to changes on a press in another window and when the toolkit activates a
+        // framed window (a new one, the taskbar's choice, the next one when the active one goes): the focus left
+        // elsewhere is parked (its window remembers it). A press that lands on nothing that takes it changes nothing:
+        // a bar that doesn't activate, an application popup, the popup layer's menus and lists, a window without
+        // input, the desktop (a background window: the framed window stays active, so it keeps the keyboard). A left
+        // or a right press counts, as in Windows; a click on a focusable widget focuses it when it registers
+        // (docs/design/toolkit.md §16.1)
+        nk_hash now = 0;
+        bool press_on_stop = false; // a left press on a widget a click focuses: it takes the focus itself
+        {
+            const struct nk_mouse_button& left = ui->input.mouse.buttons[NK_BUTTON_LEFT];
+            const struct nk_mouse_button& right = ui->input.mouse.buttons[NK_BUTTON_RIGHT];
+            const bool left_press = left.clicked != 0 && left.down;
+            if (left_press || (right.clicked != 0 && right.down)) {
+                const struct nk_vec2 p = ui->input.mouse.pos;
+                const struct nk_window* top = window_at(ui.native(), p);
+                if (top != nullptr &&
+                    (top->flags & (static_cast<nk_flags>(NK_WINDOW_NO_INPUT) | NK_WINDOW_BACKGROUND)) == 0 &&
+                    ui.windows().activates(top->name) && !ui.layer().popup_window(top->name)) {
+                    now = top->name;
+                    press_on_stop = left_press && std::ranges::any_of(m_prev_order, [&](const entry& e) {
+                        const struct nk_rect& b = e.bounds;
+                        return e.who.window == now && (e.options.tab_stop || e.options.click) && p.x >= b.x &&
+                               p.y >= b.y &&
+                               p.x < b.x + b.w && p.y < b.y + b.h;
+                    });
+                }
+            }
+            if (const nk_hash active = ui.windows().active(); active != m_seen_active) {
+                m_seen_active = active;
+                if (now == 0 && active != 0) {
+                    now = active;
+                }
+            }
+            if (now == 0 && m_key_window != 0 && shown_window(ui.native(), m_key_window) == nullptr) {
+                // The window with the keyboard is gone or hidden: the active framed window, else the topmost that
+                // would take a press (not the one under the mouse: Nuklear's active window follows hover)
+                now = ui.windows().active();
+                if (now == 0 || shown_window(ui.native(), now) == nullptr) {
+                    now = 0;
+                    for (const struct nk_window* w = ui->begin; w != nullptr; w = w->next) {
+                        if ((w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) | NK_WINDOW_NO_INPUT |
+                                         NK_WINDOW_BACKGROUND)) == 0 &&
+                            ui.windows().activates(w->name) && !ui.layer().popup_window(w->name)) {
+                            now = w->name;
+                        }
+                    }
+                }
+                m_key_window = now;
+            }
+            if (now != 0) {
+                m_key_window = now;
+                if (m_focus.window != 0 && m_focus.window != now) {
+                    m_remembered[m_focus.window] = m_focus.id;
+                    m_focus = {};
+                }
+            }
+        }
+        // The keyboard's window gets back the focus it had when there is none, on a change: the focus parked or lost
+        // (its window closed or hidden), the window with the keyboard changed (a press back in it, a modal or a
+        // popup closed). Not every frame: a widget enabled again later doesn't take the focus by itself. Not when
+        // the press lands on a Tab stop, which takes it
+        {
+            const nk_hash k = scope(ui);
+            if (k != m_last_scope && k == ui.layer().keyboard_popup() && m_focus.window != 0 && m_focus.window != k) {
+                // An application popup took the keyboard: the focus left behind is parked (a modal takes it below)
+                m_remembered[m_focus.window] = m_focus.id;
+                m_focus = {};
+            }
+            const bool changed = (m_frame_start_focus.window != 0 && m_focus.window == 0) || now != 0 || k != m_last_scope;
+            m_last_scope = k;
+            if (m_focus.window == 0 && changed && !press_on_stop) {
+                if (const auto it = m_remembered.find(k); it != m_remembered.end() && still_focusable(k, it->second)) {
+                    m_focus = {k, it->second};
+                }
+            }
         }
         const nk_hash window = scope(ui);
         const bool modal = window != 0 && window == ui.layer().top_modal_window();
@@ -109,8 +223,10 @@ namespace nkx::ui {
 
         // A modal takes the focus: where it was last, else its first Tab stop
         if (modal && m_focus.window != window && !stops.empty()) {
+            // (only if still a stop: the widget may have been disabled since)
             const auto it = m_remembered.find(window);
-            m_focus = it != m_remembered.end() ? target{window, it->second} : stops.front()->who;
+            const bool still = it != m_remembered.end() && still_focusable(window, it->second);
+            m_focus = still ? target{window, it->second} : stops.front()->who;
         }
 
         // Tab and Shift+Tab (Ctrl+Tab belongs to tab bars)
@@ -123,7 +239,28 @@ namespace nkx::ui {
             const std::size_t n = stops.size();
             std::size_t next = 0;
             if (at == stops.end()) {
+                // The focus isn't a stop (a widget disabled since): the stop after it in order (before it with Shift),
+                // else the first (the last)
                 next = p.mods.shift ? n - 1 : 0;
+                const auto here = std::ranges::find_if(m_prev_order, [&](const entry& e) { return e.who == m_focus; });
+                if (here != m_prev_order.end()) {
+                    const entry* const mine = &*here;
+                    if (p.mods.shift) {
+                        for (std::size_t k = n; k > 0; --k) {
+                            if (stops[k - 1] < mine) {
+                                next = k - 1;
+                                break;
+                            }
+                        }
+                    } else {
+                        for (std::size_t k = 0; k < n; ++k) {
+                            if (stops[k] > mine) {
+                                next = k;
+                                break;
+                            }
+                        }
+                    }
+                }
             } else {
                 const std::size_t i = static_cast<std::size_t>(at - stops.begin());
                 next = p.mods.shift ? (i + n - 1) % n : (i + 1) % n;
@@ -168,11 +305,55 @@ namespace nkx::ui {
         }
     }
 
+    void keyboard::focus(context& ui, nk_hash window, std::uint64_t id) {
+        if (window == 0) {
+            return;
+        }
+        popup_layer& layer = ui.layer();
+        // While a modal or an application popup has the keyboard, another window's widget only becomes the one its
+        // window returns to
+        if (const nk_hash k = scope(ui);
+            k != 0 && k != window && (k == layer.top_modal_window() || k == layer.keyboard_popup())) {
+            m_remembered[window] = id;
+            return;
+        }
+        if (m_focus.window != 0 && m_focus.window != window) {
+            m_remembered[m_focus.window] = m_focus.id;
+        }
+        m_focus = {window, id};
+        if (m_key_window != window && !layer.modal_window(window) && !layer.popup_window(window) &&
+            ui.windows().activates(window)) {
+            // The window gets the keyboard and is activated, as a click on the widget does: the active framed
+            // window, Nuklear's top window (which takes typing)
+            m_key_window = window;
+            if (ui.windows().find(window) != nullptr) {
+                ui.windows().set_active(window);
+            }
+            nk_context* ctx = ui.native();
+            for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == window && (w->flags & NK_WINDOW_HIDDEN) == 0) {
+                    raise_window(ctx, w);
+                    ctx->active = w;
+                    break;
+                }
+            }
+        }
+    }
+
     focus_result keyboard::add(nk_hash window, std::uint64_t id, struct nk_rect bounds, const focus_options& options,
-                               bool clicked) {
+                               bool clicked, bool disabled) {
         const target who{window, id};
+        if (disabled) {
+            focus_options o = options;
+            o.mnemonic = 0;
+            o.tab_stop = false;
+            o.click = false;
+            o.push_button = false;
+            m_order.push_back({who, bounds, o});
+            return {};
+        }
         m_order.push_back({who, bounds, options});
-        if (clicked && options.tab_stop) {
+        if (clicked && options.click) {
             m_focus = who;
         }
         focus_result r;
@@ -216,6 +397,7 @@ namespace nkx::ui {
             float before{0};
             float width{0};
             bool any{false};
+            std::size_t at{0}; ///< the marked letter's byte in the text without marks
         };
 
         [[nodiscard]] mark mark_of(const struct nk_user_font* font, std::string_view text) {
@@ -234,7 +416,7 @@ namespace nkx::ui {
                 return {};
             }
             return {width_of(font, std::string_view(plain).substr(0, at)),
-                    width_of(font, std::string_view(plain).substr(at, utf8_length(plain[at]))), true};
+                    width_of(font, std::string_view(plain).substr(at, utf8_length(plain[at]))), true, at};
         }
 
         void underline(const nkx::canvas& c, const mark& m, float text_x, float text_y, float font_h, struct nk_color color) {
@@ -243,9 +425,74 @@ namespace nkx::ui {
             }
         }
 
+        /// The bytes of `text` Nuklear puts on a wrapped line `space` wide (nk_text_clamp, breaking after a space;
+        /// a word longer than the line is cut where it overflows)
+        [[nodiscard]] std::size_t line_bytes(const struct nk_user_font* font, std::string_view text, float space) {
+            std::size_t len = 0, sep_len = 0;
+            float width = 0;
+            while (len < text.size() && width < space) {
+                const bool sep = text[len] == ' ';
+                len += utf8_length(text[len]);
+                len = std::min(len, text.size());
+                if (sep) {
+                    sep_len = len;
+                }
+                width = width_of(font, text.substr(0, len));
+            }
+            return len >= text.size() || sep_len == 0 ? len : sep_len;
+        }
+
+        /// The underline of a wrapped label's marked letter, on the line Nuklear draws it on
+        /// (nk_widget_text_wrap: lines `font height + 2·pad.y` apart, from `y + 2·pad.y`; none past the cell)
+        void underline_wrapped(const nkx::canvas& c, const struct nk_user_font* font, std::string_view plain,
+                               const mark& m, struct nk_rect b, struct nk_vec2 pad, struct nk_color color) {
+            if (!m.any || font == nullptr) {
+                return;
+            }
+            const float space = std::max(b.w, 2 * pad.x) - 2 * pad.x;
+            const float bottom = b.y + std::max(b.h, 2 * pad.y) - 2 * pad.y;
+            const float line_h = 2 * pad.y + font->height;
+            float line_y = b.y + pad.y;
+            std::size_t done = 0;
+            while (done < plain.size()) {
+                const std::size_t n = line_bytes(font, plain.substr(done), space);
+                if (n == 0 || line_y + line_h >= bottom) {
+                    return; // past the cell: not drawn
+                }
+                if (m.at < done + n) {
+                    const mark here{width_of(font, plain.substr(done, m.at - done)), m.width, true, m.at};
+                    underline(c, here, std::trunc(b.x + pad.x), std::trunc(line_y + pad.y), font->height, color);
+                    return;
+                }
+                done += n;
+                line_y += font->height + 2 * pad.y;
+            }
+        }
+
+        /// The mouse over `r`, as core's results report it: in the window's visible part, not under another window
+        /// (a menu, a drop-down list, a window above); `active`, a press that began on it still held. Nothing when
+        /// `off` (a disabled control)
+        [[nodiscard]] nkx::widget_result observed(const context& ui, struct nk_rect r, bool off) {
+            const nk_context* ctx = ui.native();
+            nkx::widget_result o;
+            o.bounds = r;
+            if (off || ctx->current == nullptr || ctx->current->layout == nullptr) {
+                return o;
+            }
+            const struct nk_input* in = &ctx->input;
+            const bool now = hits(ctx, r, in->mouse.pos); // the toolkit's hit test (§16.1), now and a frame ago
+            const bool before = hits(ctx, r, in->mouse.prev);
+            o.hovered = now;
+            o.active = now && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, r, nk_true) != 0;
+            o.entered = now && !before;
+            o.left = before && !now;
+            return o;
+        }
+
+        /// A press on `r` this frame, by the toolkit's hit test (visible, not covered: §16.1)
         [[nodiscard]] bool pressed_in(context& ui, struct nk_rect r) {
             const auto in = nkx::input(ui);
-            return in.pressed(nkx::mouse_button::left) && in.hovering(r);
+            return in.pressed(nkx::mouse_button::left) && hits(ui.native(), r, in.mouse_position());
         }
 
         void ring(context& ui, struct nk_rect r) {
@@ -262,7 +509,10 @@ namespace nkx::ui {
 
     focus_result focusable(context& ui, std::uint64_t id, any_rect bounds_arg, const focus_options& options) {
         const struct nk_rect bounds = bounds_arg.value;
-        return ui.keys().add(root_window(ui.native()), id, bounds, options, pressed_in(ui, bounds));
+        // Disabled: registered in order, but no Tab stop, mnemonic, click focus or default button; focus left on it
+        // isn't reported (docs/design/toolkit.md §15.3)
+        const bool off = effectively_disabled(ui.native());
+        return ui.keys().add(root_window(ui.native()), id, bounds, options, !off && pressed_in(ui, bounds), off);
     }
 
     std::uint64_t focus_id(std::string_view name) noexcept {
@@ -270,7 +520,8 @@ namespace nkx::ui {
     }
 
     void set_focus(context& ui, std::uint64_t id) {
-        ui.keys().focus(root_window(ui.native()), id);
+        DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::set_focus must be used inside a window");
+        ui.keys().focus(ui, root_window(ui.native()), id);
     }
 
     namespace {
@@ -569,31 +820,28 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------- controls
 
-    bool button(context& ui, std::string_view label, const button_options& options) {
+    nkx::button_result button(context& ui, std::string_view label, const button_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
         const std::string text = without_mnemonic(label);
+        // Disabled by its options: core's scope, which nests (never Nuklear's raw end: it would end an enclosing one)
+        const nkx::disabled scope(ui, options.disabled);
+        const bool off = effectively_disabled(ctx);
         const struct nk_style_button saved = ctx->style.button;
         if (custom) {
             hide(ctx->style.button);
         }
-        if (options.disabled) {
-            nk_widget_disable_begin(ctx);
-        }
         const auto r = nkx::button(ui, custom ? std::string_view(" ") : std::string_view(text));
-        if (options.disabled) {
-            nk_widget_disable_end(ctx);
-        }
         ctx->style.button = saved;
 
         const nk_hash window = root_window(ctx);
         const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
-                                         {.mnemonic = options.disabled ? U'\0' : mnemonic_of(label),
-                                          .action = mnemonic_action::press, .takes_text = false,
-                                          .tab_stop = options.tab_stop && !options.disabled, .push_button = true});
-        bool pressed = static_cast<bool>(r) && !options.disabled;
-        if (!options.disabled && f.focused && (ui.keys().take(key::space) || take_enter(ui))) {
+                                         {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
+                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = true,
+                                          .click = options.focus_on_click});
+        bool pressed = static_cast<bool>(r) && !off;
+        if (f.focused && (ui.keys().take(key::space) || take_enter(ui))) {
             pressed = true;
         }
         pressed = pressed || f.mnemonic;
@@ -602,9 +850,9 @@ namespace nkx::ui {
         if (custom) {
             painter.button(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
                                                    .pressed = r.active, .focused = f.focused,
-                                                   .disabled = options.disabled, .is_default = is_default,
+                                                   .disabled = off, .is_default = is_default && !off,
                                                    .checked = false, .font = ctx->style.font});
-            return pressed;
+            return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.left, r.bounds};
         }
         const struct nk_user_font* font = ctx->style.font;
         const float fh = font != nullptr ? font->height : 0;
@@ -616,7 +864,7 @@ namespace nkx::ui {
         if (f.focused) {
             ring(ui, nk_rect(r.bounds.x + 3, r.bounds.y + 3, r.bounds.w - 6, r.bounds.h - 6));
         }
-        return pressed;
+        return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.left, r.bounds};
     }
 
     namespace {
@@ -634,11 +882,13 @@ namespace nkx::ui {
         }
     }
 
-    bool checkbox(context& ui, std::string_view label, bool& value, const button_options& options) {
+    nkx::widget_result checkbox(context& ui, std::string_view label, bool& value, const button_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
         const std::string text = without_mnemonic(label);
+        const nkx::disabled scope(ui, options.disabled);
+        const bool off = effectively_disabled(ctx);
         const struct nk_style_toggle saved = ctx->style.checkbox;
         if (custom) {
             hide(ctx->style.checkbox);
@@ -648,28 +898,32 @@ namespace nkx::ui {
         bool changed = r.changed;
         const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
                                          {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
-                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = false});
+                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = false,
+                                          .click = options.focus_on_click});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
             value = !value;
             changed = true;
         }
         if (custom) {
             painter.check_box(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
-                                                      .pressed = r.active, .focused = f.focused, .disabled = false,
+                                                      .pressed = r.active, .focused = f.focused, .disabled = off,
                                                       .is_default = false, .checked = value,
                                                       .font = ctx->style.font});
         } else {
             toggle_extras(ui, label, r.bounds, ctx->style.checkbox.spacing, f.focused);
         }
-        return changed;
+        return nkx::widget_result{changed, r.hovered, r.active, r.entered, r.left, r.bounds};
     }
 
-    bool radio(context& ui, std::string_view label, int& selected, int value, const button_options& options) {
+    nkx::widget_result radio(context& ui, std::string_view label, int& selected, int value,
+                             const button_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
         const std::string text = without_mnemonic(label);
         const int before = selected;
+        const nkx::disabled scope(ui, options.disabled);
+        const bool off = effectively_disabled(ctx);
         const struct nk_style_toggle saved = ctx->style.option;
         if (custom) {
             hide(ctx->style.option);
@@ -678,19 +932,20 @@ namespace nkx::ui {
         ctx->style.option = saved;
         const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
                                          {.mnemonic = mnemonic_of(label), .action = mnemonic_action::press,
-                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = false});
+                                          .takes_text = false, .tab_stop = options.tab_stop, .push_button = false,
+                                          .click = options.focus_on_click});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
             selected = value;
         }
         if (custom) {
             painter.radio_button(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
-                                                         .pressed = r.active, .focused = f.focused, .disabled = false,
+                                                         .pressed = r.active, .focused = f.focused, .disabled = off,
                                                          .is_default = false, .checked = selected == value,
                                                          .font = ctx->style.font});
         } else {
             toggle_extras(ui, label, r.bounds, ctx->style.option.spacing, f.focused);
         }
-        return before != selected;
+        return nkx::widget_result{before != selected, r.hovered, r.active, r.entered, r.left, r.bounds};
     }
 
     namespace {
@@ -708,7 +963,7 @@ namespace nkx::ui {
             const std::uint64_t id = focus_id(name);
             bool& was_active = edit_was_active(ui, id);
             nkx::edit_options o = options;
-            const bool want = ui.keys().focused(window, id);
+            const bool want = !effectively_disabled(ctx) && ui.keys().focused(window, id);
             if (want && !was_active) {
                 o.focus = true; // Tabbed to, or focused by a mnemonic: Nuklear's field takes the keyboard
             }
@@ -740,15 +995,16 @@ namespace nkx::ui {
                                              {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = true,
                                               .tab_stop = tab_stop, .push_button = false});
             if (r.focus_gained) {
-                ui.keys().focus(window, id);
+                ui.keys().focus(ui, window, id);
             }
             if (!f.focused && !r.focus_gained && r.focused) {
                 nkx::edit_unfocus(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
             }
             was_active = r.focused && (f.focused || r.focus_gained);
             painter.edit_frame(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = {}, .hovered = r.hovered,
-                                                       .pressed = false, .focused = f.focused, .disabled = false,
-                                                       .is_default = false, .checked = false, .font = ctx->style.font});
+                                                       .pressed = false, .focused = f.focused,
+                                                       .disabled = effectively_disabled(ctx), .is_default = false,
+                                                       .checked = false, .font = ctx->style.font});
             return r;
         }
     }
@@ -757,7 +1013,7 @@ namespace nkx::ui {
         return edit_field(ui, name, text, options, true);
     }
 
-    bool combo_box(context& ui, std::string_view name, string_list items, int& selected,
+    nkx::widget_result combo_box(context& ui, std::string_view name, string_list items, int& selected,
                    const combo_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
@@ -767,9 +1023,10 @@ namespace nkx::ui {
         const std::uint64_t list = popup_layer::mix(window, id);
         const struct nk_user_font* font = ctx->style.font;
         const int count = static_cast<int>(items.size());
+        const bool off = effectively_disabled(ctx);
 
         struct nk_rect cell{};
-        (void)nk_widget(&cell, ctx);
+        const bool visible = nk_widget(&cell, ctx) != NK_WIDGET_INVALID; // scrolled out: no press
         const struct nk_rect box = nk_rect(cell.x, cell.y, cell.w, std::min(cell.h, painter.combo_height(font)));
         const focus_result f = focusable(ui, id, box,
                                          {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
@@ -782,15 +1039,17 @@ namespace nkx::ui {
                 changed = true;
             }
         };
-        if (const auto chosen = layer.take_dropdown_choice(list)) {
+        if (const auto chosen = layer.take_dropdown_choice(list); chosen && !off) {
             choose(*chosen);
+        }
+        if (off && layer.dropdown_open(list)) {
+            layer.close_dropdown(); // disabled while down: it goes up, unchosen
         }
 
         // The mouse: a press on the box drops the list down, or takes it up
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        if (in.pressed(nkx::mouse_button::left) && in.hovering(box) && ctx->current != nullptr &&
-            !covered(ui, ctx->current->name_string, p)) {
+        if (!off && visible && in.pressed(nkx::mouse_button::left) && hits(ctx, box, p)) {
             if (layer.dropdown_open(list)) {
                 layer.close_dropdown();
             } else if (count > 0) {
@@ -832,15 +1091,17 @@ namespace nkx::ui {
         const std::string_view shown =
             selected >= 0 && selected < count ? items[static_cast<std::size_t>(selected)] : std::string_view{};
         painter.combo_box(nkx::canvas(ui.ref()),
-                          {.bounds = box, .text = shown, .hovered = in.hovering(box), .pressed = open,
-                           .focused = f.focused, .disabled = false, .is_default = false, .checked = false,
+                          {.bounds = box, .text = shown, .hovered = !off && hits(ctx, box, in.mouse_position()), .pressed = open,
+                           .focused = f.focused, .disabled = off, .is_default = false, .checked = false,
                            .font = font},
                           ctx->style);
-        return changed;
+        nkx::widget_result result = observed(ui, box, off);
+        result.changed = changed;
+        return result;
     }
 
-    bool edit_combo(context& ui, std::string_view name, std::string& text, string_list items,
-                    const combo_options& options) {
+    nkx::widget_result edit_combo(context& ui, std::string_view name, string_list items, std::string& text,
+                                  const combo_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const nk_hash window = root_window(ctx);
@@ -869,17 +1130,22 @@ namespace nkx::ui {
                 changed = true;
             }
             edit_was_active(ui, id) = false; // the field focused anew: its text selected
-            ui.keys().focus(window, id);
+            ui.keys().focus(ui, window, id);
         };
-        if (const auto chosen = layer.take_dropdown_choice(list)) {
+        const bool off = effectively_disabled(ctx);
+        if (const auto chosen = layer.take_dropdown_choice(list); chosen && !off) {
             take(*chosen);
         }
+        if (off && layer.dropdown_open(list)) {
+            layer.close_dropdown(); // disabled while down: it goes up, unchosen
+        }
+        const bool focused = !off && ui.keys().focused(window, id);
 
         // The keys, focused: Alt+Down or F4 drop the list down; down, they move in it, Enter (or Alt+Up, F4)
         // chooses; up, Up and Down step through the items into the text. An arrow taken here doesn't reach
         // Nuklear's field (it would move the cursor, undoing the selection)
         bool arrows = false;
-        if (ui.keys().focused(window, id)) {
+        if (focused) {
             if (layer.dropdown_open(list)) {
                 if (take_key(ui, key::up)) { layer.dropdown_step(list, -1); arrows = true; }
                 if (take_key(ui, key::down)) { layer.dropdown_step(list, 1); arrows = true; }
@@ -934,15 +1200,14 @@ namespace nkx::ui {
         // The mouse: a press on the button drops the list down, or takes it up, and focuses the field
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        if (in.pressed(nkx::mouse_button::left) && in.hovering(button) && ctx->current != nullptr &&
-            !covered(ui, ctx->current->name_string, p)) {
+        if (!off && in.pressed(nkx::mouse_button::left) && hits(ctx, button, p)) {
             if (layer.dropdown_open(list)) {
                 layer.close_dropdown();
             } else if (count > 0) {
                 layer.open_dropdown(list, match(), true);
             }
             if (!ui.keys().focused(window, id)) {
-                ui.keys().focus(window, id);
+                ui.keys().focus(ui, window, id);
             }
         }
         const bool open = layer.dropdown_open(list);
@@ -953,33 +1218,63 @@ namespace nkx::ui {
                                    ui.viewport());
         }
         painter.edit_combo(nkx::canvas(ui.ref()),
-                           {.bounds = box, .text = text, .hovered = in.hovering(button), .pressed = open,
-                            .focused = ui.keys().focused(window, id), .disabled = false, .is_default = false,
+                           {.bounds = box, .text = text, .hovered = !off && hits(ctx, button, in.mouse_position()), .pressed = open,
+                            .focused = !off && ui.keys().focused(window, id), .disabled = off, .is_default = false,
                             .checked = false, .font = font},
                            ctx->style);
-        return changed;
+        nkx::widget_result result = observed(ui, box, off);
+        result.changed = changed;
+        return result;
     }
 
-    void label(context& ui, std::string_view text, const label_options& options) {
+    nkx::display_result label(context& ui, std::string_view text, const label_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         struct nk_rect bounds{};
         if (painter.draws_controls()) {
             (void)nk_widget(&bounds, ctx);
             painter.label(nkx::canvas(ui.ref()), {.bounds = bounds, .text = text, .hovered = false, .pressed = false,
-                                                  .focused = false, .disabled = false, .is_default = false,
+                                                  .focused = false, .disabled = effectively_disabled(ctx),
+                                                  .is_default = false,
                                                   .checked = false, .font = ctx->style.font},
                           options);
         } else {
+            // Aligned as asked (a wrapped label stays left: core's label_wrap, as Nuklear's, has no alignment)
             const std::string plain = without_mnemonic(text);
-            bounds = options.wrap ? nkx::label_wrap(ui, plain).bounds : nkx::label(ui, plain).bounds;
             const struct nk_user_font* font = ui->style.font;
-            const float fh = font != nullptr ? font->height : 0;
-            underline(nkx::canvas(ui.ref()), mark_of(font, text), bounds.x + ui->style.text.padding.x,
-                      bounds.y + std::floor((bounds.h - fh) / 2), fh, ui->style.text.color);
+            const struct nk_vec2 pad = ui->style.text.padding;
+            if (options.wrap) {
+                bounds = nkx::label_wrap(ui, plain).bounds;
+                underline_wrapped(nkx::canvas(ui.ref()), font, plain, mark_of(font, text), bounds, pad,
+                                  ui->style.text.color);
+            } else {
+                bounds = nkx::label(ui, {.align = options.align.as_align()}, plain).bounds;
+                const float fh = font != nullptr ? font->height : 0;
+                const nk_flags a = options.align;
+                // Where Nuklear draws the text (nk_widget_text: its width counts the padding twice, a centred or
+                // right text twice more; never left of the padding; left tested first), at the whole pixel it
+                // draws at
+                const float w = width_of(font, plain);
+                float x = bounds.x + pad.x;
+                if ((a & NK_TEXT_ALIGN_LEFT) == 0 && (a & NK_TEXT_ALIGN_CENTERED) != 0) {
+                    x = std::max(bounds.x + pad.x, bounds.x + pad.x + (bounds.w - w - 6 * pad.x) / 2);
+                } else if ((a & NK_TEXT_ALIGN_LEFT) == 0 && (a & NK_TEXT_ALIGN_RIGHT) != 0) {
+                    x = std::max(bounds.x + pad.x, bounds.x + bounds.w - w - 4 * pad.x);
+                }
+                float y = bounds.y + bounds.h / 2 - fh / 2;
+                if ((a & NK_TEXT_ALIGN_TOP) != 0) {
+                    y = bounds.y + pad.y;
+                } else if ((a & NK_TEXT_ALIGN_BOTTOM) != 0) {
+                    y = bounds.y + bounds.h - fh;
+                }
+                underline(nkx::canvas(ui.ref()), mark_of(font, text), std::trunc(x), std::trunc(y), fh,
+                          ui->style.text.color);
+            }
         }
         (void)focusable(ui, focus_id(text), bounds,
                         {.mnemonic = mnemonic_of(text), .action = mnemonic_action::focus_next, .takes_text = false,
-                         .tab_stop = false, .push_button = false});
+                         .tab_stop = false, .push_button = false, .click = false});
+        const nkx::widget_result o = observed(ui, bounds, false); // a disabled label still reports hover, as core's
+        return nkx::display_result{bounds, o.hovered, o.entered, o.left};
     }
 }

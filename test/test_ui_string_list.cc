@@ -130,7 +130,7 @@ TEST_SUITE("ui::string_list") {
                         (void)nkx::ui::list_row(ui, i, cells);
                     }
                 }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, history); }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", history, text); }
                 nkx_ui_property_grid(ui, "props", {.height = 100, .name_ratio = 0.4f, .row_height = 24}) {
                     (void)nkx::ui::property_row(ui, "Kind", kind, {"Window", "Dialog"}); // a braced list
                     (void)nkx::ui::property_row(ui, "Width", width, {0, 100});           // a range, step 1

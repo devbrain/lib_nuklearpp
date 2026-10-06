@@ -13,6 +13,12 @@
 #include <vector>
 
 namespace nkx::ui {
+    /// The window being built has its widgets disabled (nkx_disabled, or a control disabled by its options, which
+    /// opens that scope): the toolkit's controls then take no mouse, keys or focus (docs/design/toolkit.md §15.3)
+    [[nodiscard]] inline bool effectively_disabled(const nk_context* ctx) noexcept {
+        return ctx->current != nullptr && ctx->current->widgets_disabled != 0;
+    }
+
     /// Enter this frame, used up: the toolkit's key when it is fed keys, else Nuklear's (left in place)
     [[nodiscard]] bool take_enter(context& ui);
 
@@ -41,10 +47,15 @@ namespace nkx::ui {
             bool take(key k, modifiers mods = {}, char32_t ch = 0);
             [[nodiscard]] std::vector<press>& presses() noexcept { return m_presses; }
 
-            /// Registers a focusable widget; `clicked`: a press landed in its bounds this frame
+            /// Registers a focusable widget; `clicked`: a press landed in its bounds this frame. `disabled`: in order
+            /// only (no Tab stop, mnemonic, click focus or default button), focus left on it not reported or
+            /// remembered
             focus_result add(nk_hash window, std::uint64_t id, struct nk_rect bounds, const focus_options& options,
-                             bool clicked);
-            void focus(nk_hash window, std::uint64_t id) noexcept { m_focus = {window, id}; }
+                             bool clicked, bool disabled = false);
+            /// A widget takes the focus (from code, or a control's own logic): its window gets the keyboard, as on a
+            /// click on it, unless it is a modal or an application popup (they have it while open); a focus left in
+            /// another window is parked (docs/design/toolkit.md §17.2)
+            void focus(context& ui, nk_hash window, std::uint64_t id);
             [[nodiscard]] bool focused(nk_hash window, std::uint64_t id) const noexcept {
                 return m_focus == target{window, id};
             }
@@ -73,8 +84,9 @@ namespace nkx::ui {
             };
 
 
-            /// The window keys go to: the top modal's, else Nuklear's active window
-            [[nodiscard]] static nk_hash scope(context& ui);
+            /// The window keys go to (docs/design/toolkit.md §16.1): the top modal, else an open application popup,
+            /// else the window last pressed or activated, else (before any) Nuklear's active window
+            [[nodiscard]] nk_hash scope(context& ui) const;
 
         private:
             std::vector<press> m_queue;
@@ -88,5 +100,8 @@ namespace nkx::ui {
             std::vector<entry> m_order;
             std::vector<entry> m_prev_order;
             std::unordered_map<nk_hash, std::uint64_t> m_remembered;
+            nk_hash m_key_window{0};  ///< the window last pressed or activated
+            nk_hash m_seen_active{0}; ///< the framed window active at the last frame's start
+            nk_hash m_last_scope{0};  ///< the window keys went to last frame
     };
 }

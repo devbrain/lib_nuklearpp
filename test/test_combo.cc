@@ -11,7 +11,9 @@
 
 #include <array>
 #include <cstddef>
+#include <ranges>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using test_support::frames;
@@ -52,6 +54,44 @@ namespace {
             }
         }
         return false;
+    }
+}
+
+namespace {
+    // Items are read in place: a range making strings on the fly is rejected (its text would dangle:
+    // docs/design/toolkit.md §15.1)
+    template<typename Range>
+    concept combo_items = requires(nkx::context_ref ctx, int& selected, const Range& items) {
+        nkx::combo(ctx, selected, items);
+    };
+    using made_strings =
+        decltype(std::views::iota(0, 3) | std::views::transform([](int i) { return std::to_string(i); }));
+    using made_views =
+        decltype(std::views::iota(0, 3) | std::views::transform([](int) { return std::string_view("x"); }));
+    static_assert(!combo_items<made_strings>);
+    static_assert(combo_items<made_views>);
+    static_assert(combo_items<std::vector<std::string>>);
+    static_assert(combo_items<std::array<const char*, 2>>);
+    static_assert(nkx::detail::in_place_text_range<std::vector<std::string_view>>);
+
+    // Choices made on the fly are read by value
+    enum class pick { a, b };
+    using made_choices = decltype(std::views::iota(0, 2) | std::views::transform([](int i) {
+                                      return nkx::combo_choice<pick>{static_cast<pick>(i), "x"};
+                                  }));
+    template<typename Range>
+    concept choice_items = requires(nkx::context_ref ctx, pick& selected, const Range& choices) {
+        nkx::combo(ctx, nkx::combo_options{}, selected, choices);
+    };
+    static_assert(choice_items<made_choices>);
+
+    /// Instantiated (not run): the body reads choices made on the fly without a reference to a temporary
+    [[maybe_unused]] void combo_of_made_choices(nkx::context_ref ctx) {
+        pick selected = pick::a;
+        const auto choices = std::views::iota(0, 2) | std::views::transform([](int i) {
+                                 return nkx::combo_choice<pick>{static_cast<pick>(i), "x"};
+                             });
+        (void)nkx::combo(ctx, nkx::combo_options{}, selected, choices);
     }
 }
 

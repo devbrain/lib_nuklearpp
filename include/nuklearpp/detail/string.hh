@@ -10,6 +10,7 @@
 #include <string>
 #include <algorithm>
 #include <limits>
+#include <ranges>
 #include <utility>
 #include <nuklearpp/nuklear.hh>
 
@@ -39,6 +40,20 @@ namespace nkx::detail {
      */
     template<typename T>
     concept text_like = string_like<T> || string_custom_like<T>;
+
+    /**
+     * @brief A random-access, sized range of texts that can be read in place: its elements are lvalues of a text
+     * type, or values of std::string_view or const char* (a range making strings on the fly, such as a transform
+     * returning std::string, would leave a view of a destroyed temporary). Core's combos and the toolkit's
+     * string_list take these (docs/design/toolkit.md §15.1).
+     */
+    template<typename R>
+    concept in_place_text_range =
+        std::ranges::random_access_range<const R> && std::ranges::sized_range<const R> &&
+        (std::is_lvalue_reference_v<std::ranges::range_reference_t<const R>>
+             ? text_like<std::remove_cvref_t<std::ranges::range_reference_t<const R>>>
+             : (std::same_as<std::remove_cv_t<std::ranges::range_reference_t<const R>>, std::string_view> ||
+                std::same_as<std::remove_cv_t<std::ranges::range_reference_t<const R>>, const char*>));
 
     /**
      * @brief Types guaranteed to be null-terminated C-strings (const char*, char arrays, std::string)

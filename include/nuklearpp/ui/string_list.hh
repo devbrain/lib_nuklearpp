@@ -6,6 +6,8 @@
  * an array of C strings, read in place (docs/design/toolkit.md §14.2)
  */
 
+#include <nuklearpp/detail/string.hh>
+
 #include <concepts>
 #include <cstddef>
 #include <initializer_list>
@@ -16,15 +18,11 @@
 
 namespace nkx::ui {
     namespace detail {
-        /// A range string_list can read in place: random access and sized, its elements lvalues that convert to
-        /// string_view, or string_view / C string values (a range of strings by value would leave a view dangling)
+        /// A range string_list can read in place: core's in_place_text_range (no strings made on the fly), its
+        /// elements convertible to string_view
         template<typename R>
-        concept string_source =
-            std::ranges::random_access_range<const R> && std::ranges::sized_range<const R> &&
-            (std::is_lvalue_reference_v<std::ranges::range_reference_t<const R>>
-                 ? std::is_convertible_v<std::ranges::range_reference_t<const R>, std::string_view>
-                 : (std::same_as<std::remove_cv_t<std::ranges::range_reference_t<const R>>, std::string_view> ||
-                    std::same_as<std::remove_cv_t<std::ranges::range_reference_t<const R>>, const char*>));
+        concept string_source = nkx::detail::in_place_text_range<R> &&
+                                std::is_convertible_v<std::ranges::range_reference_t<const R>, std::string_view>;
     }
 
 #if defined(__has_cpp_attribute)

@@ -10,6 +10,7 @@
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/string_list.hh>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -39,8 +40,9 @@ namespace nkx::ui {
             /// Records a title for next frame's tracking
             void add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below, float above_y,
                            bool opens_on_press = true, std::string_view text = {}, nk_hash window = 0,
-                           bool system = false);
-            void add_trigger(std::uint64_t id, struct nk_rect trigger);
+                           bool system = false, bool in_popup = false);
+            /// `in_popup`: declared in the window's open Nuklear popup
+            void add_trigger(std::uint64_t id, struct nk_rect trigger, nk_hash window, bool in_popup);
 
             /// Begins building menu `path` at chain level `depth` if it is open (or closing); false if not. `style`:
             /// its popup's
@@ -93,10 +95,38 @@ namespace nkx::ui {
             void push_modal(std::uint64_t id) { m_modal_building.push_back(id); }
             /// Brings this frame's modals above the other windows, in their order (the last on top)
             void raise_modals(nk_context* ctx) const;
-            /// Records an application popup's window shown this frame
-            void add_popup_window(nk_hash window) { m_popup_windows.push_back(window); }
+            /// Records application popup `id`'s window, shown this frame
+            void add_popup_window(std::uint64_t id, nk_hash window) {
+                m_popup_windows.push_back(window);
+                for (app_popup& p : m_popups) {
+                    if (p.id == id) {
+                        p.window = window;
+                    }
+                }
+            }
+            /// The window of the innermost open application popup opened over the current top modal (or with no
+            /// modal), which has the keyboard (docs/design/toolkit.md §16.1); 0 if none
+            [[nodiscard]] nk_hash keyboard_popup() const noexcept {
+                const nk_hash modal = top_modal_window();
+                for (auto it = m_popups.rbegin(); it != m_popups.rend(); ++it) {
+                    if (it->window != 0 && it->modal == modal) {
+                        return it->window;
+                    }
+                }
+                return 0;
+            }
             /// Brings this frame's application popups above the other windows (not focusing them)
             void raise_popups(nk_context* ctx);
+            /// `window` is a modal's (this frame's or the last)
+            [[nodiscard]] bool modal_window(nk_hash window) const noexcept {
+                const auto mine = [&](const modal_rec& m) { return m.window == window; };
+                return std::ranges::any_of(m_modals, mine) || std::ranges::any_of(m_prev_modals, mine);
+            }
+            /// `window` is an application popup's (shown this frame or the last)
+            [[nodiscard]] bool popup_window(nk_hash window) const noexcept {
+                return std::ranges::find(m_popup_windows, window) != m_popup_windows.end() ||
+                       std::ranges::find(m_prev_popup_windows, window) != m_prev_popup_windows.end();
+            }
             void pop_modal() {
                 if (!m_modal_building.empty()) {
                     m_modal_building.pop_back();
@@ -120,12 +150,15 @@ namespace nkx::ui {
             void key_escape() noexcept { m_escape_pending = true; }
             /// Something Escape closes is open: a menu, an application popup, a modal
             [[nodiscard]] bool wants_escape() const noexcept {
-                return !m_chain.empty() || !m_popups.empty() || !m_modals.empty() || m_drop.has_value();
+                // (a menu bar lit by Alt too: Escape leaves it)
+                return !m_chain.empty() || !m_popups.empty() || !m_modals.empty() || m_drop.has_value() || m_kbd_bar;
             }
 
             // ------------------------------------------------------------------------------- application popups
 
             void open_popup(std::uint64_t id, struct nk_rect anchor);
+            /// The mouse may reach the windows under it: no modal, or over the top modal or a popup above it
+            [[nodiscard]] bool allowed(struct nk_vec2 p) const;
             void close_popup(std::uint64_t id);
             [[nodiscard]] bool popup_open(std::uint64_t id) const noexcept;
             /// The popup's rectangle this frame (below its anchor, in the viewport), and remembers it
@@ -196,11 +229,14 @@ namespace nkx::ui {
                 std::string text;     ///< with `&` marks (for mnemonics)
                 nk_hash window{0};    ///< the window it was declared in (0: none: any window's)
                 bool system{false};   ///< a system menu box (Alt+Space; not Alt's first title)
+                bool in_popup{false}; ///< declared in its window's open Nuklear popup
             };
 
             struct trigger_rec {
                 std::uint64_t id{0};
                 struct nk_rect rect{};
+                nk_hash window{0}; ///< the window it was declared in (0: none)
+                bool in_popup{false};
             };
 
             /// One open popup of the chain: a title's menu, then its open submenus
@@ -224,6 +260,8 @@ namespace nkx::ui {
                 std::uint64_t id{0};
                 struct nk_rect anchor{};
                 struct nk_rect bounds{}; ///< last placed
+                nk_hash modal{0};        ///< the top modal when it opened
+                nk_hash window{0};       ///< its window, once shown
             };
 
             void track(context& ui);
@@ -236,7 +274,8 @@ namespace nkx::ui {
             void track_popups(context& ui, bool pressed, struct nk_vec2 p);
             void open_title(const title_rec& t, bool held);
             void close() noexcept;
-            [[nodiscard]] const title_rec* title_at(struct nk_vec2 p) const;
+            /// Last frame's title at `p`, its window not covered there (the hit test: docs/design/toolkit.md §17.1)
+            [[nodiscard]] const title_rec* title_at(const nk_context* ctx, struct nk_vec2 p) const;
             [[nodiscard]] const title_rec* chain_title() const;
             /// The deepest open popup's item under `p`: level and index, or {-1, -1}
             [[nodiscard]] std::pair<int, int> item_at(struct nk_vec2 p) const;
@@ -246,8 +285,6 @@ namespace nkx::ui {
             void mask(nk_context* ctx);
             void unmask(nk_context* ctx);
             void hide_mouse(nk_context* ctx);
-            /// The mouse may reach the windows under it: no modal, or over the top modal or a popup above it
-            [[nodiscard]] bool allowed(struct nk_vec2 p) const;
             void take_escape();
 
             // The record: last frame's (tracked against) and this frame's
@@ -289,7 +326,7 @@ namespace nkx::ui {
                 nk_hash window{0};
             };
             std::vector<modal_rec> m_modals, m_prev_modals;
-            std::vector<nk_hash> m_popup_windows;
+            std::vector<nk_hash> m_popup_windows, m_prev_popup_windows;
             std::vector<std::uint64_t> m_modal_building;
             bool m_escape_pending{false};
             std::uint64_t m_escaped_modal{0};

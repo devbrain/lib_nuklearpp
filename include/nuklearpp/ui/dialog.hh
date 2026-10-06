@@ -86,6 +86,9 @@ namespace nkx::ui {
         int cancel_index{-1};      ///< Escape presses it (-1: none)
         float button_width{0};     ///< 0: the widest label's, at least 80
         float button_height{0};    ///< 0: from the font and the button style
+        /// Disabled buttons, a bit each (bit i: button i): `1u << 0` disables OK until the input is valid, leaving
+        /// Cancel and Escape. Enter and Escape don't answer for a disabled button
+        std::uint32_t disabled{0};
     };
 
     /**

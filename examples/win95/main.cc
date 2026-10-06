@@ -159,7 +159,9 @@ class win95_app : public examples::app {
             for (const auto& w : m_windows) {
                 tasks.push_back({.title = w->title(), .icon = &m_theme->icon(w->icon(), 16), .active = w->name() == active});
             }
-            // A bar above the windows, which doesn't take activation
+            // A bar above the windows, which doesn't take activation; the Start menu is the bar's (a press reaches
+            // its button only where the bar shows)
+            win95::shell::start_choice chosen{};
             nkx_ui_bar(ui, win95::shell::taskbar::window_name, bar.nk()) {
                 m_taskbar->paint(ctx, nkx::ui::is_menu_open(ui, win95::shell::start_menu::title), tasks);
                 const auto in = nkx::input(ctx);
@@ -180,8 +182,8 @@ class win95_app : public examples::app {
                         }
                     }
                 }
+                chosen = m_start->build(ui, m_taskbar->start_button());
             }
-            const win95::shell::start_choice chosen = m_start->build(ui, m_taskbar->start_button());
             switch (chosen.command) {
                 case win95::shell::start_command::run: m_dialogs->open_run(m_taskbar->work_area()); break;
                 case win95::shell::start_command::shut_down: m_dialogs->open_shut_down(); break;

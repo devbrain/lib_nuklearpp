@@ -148,6 +148,9 @@ namespace nkx::ui {
             [[nodiscard]] bool on_scrollbar(struct nk_vec2 p) const;
             /// A press on a scroll bar or an item is held
             [[nodiscard]] bool captured() const noexcept;
+            /// Lets a held press go without its release: no click, no move, no scrolling past what it did (the
+            /// widget calls it while disabled: docs/design/toolkit.md §16.2)
+            void cancel() noexcept;
             [[nodiscard]] scrollbar_state& vertical() noexcept { return m_vbar; }
             [[nodiscard]] scrollbar_state& horizontal() noexcept { return m_hbar; }
 

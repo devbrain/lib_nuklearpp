@@ -7,6 +7,9 @@
 
 #include <nuklearpp/input.hh>
 
+#include "keyboard_state.hh"
+#include "window_tracker.hh"
+
 #include <algorithm>
 #include <cmath>
 
@@ -249,11 +252,16 @@ namespace nkx::ui {
         if (ctx->current == nullptr) {
             return false;
         }
-        // The window's input: none under a popup or modal (read-only), none outside its visible part
+        // The window's input: none under a popup or modal (read-only), none outside its visible part. Disabled, it
+        // lets a held press go (docs/design/toolkit.md §16.2)
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        const bool takes = !ctx->current->widgets_disabled && (ctx->current->layout->flags & NK_WINDOW_ROM) == 0 &&
-                           inside(ctx->current->layout->clip, p);
+        const bool off = effectively_disabled(ctx);
+        if (off) {
+            state.cancel();
+        }
+        const bool takes = !off && (ctx->current->layout->flags & NK_WINDOW_ROM) == 0 &&
+                           hits(ctx, ctx->current->layout->clip, p); // (the hit test: §17.1)
         const scrollbar_metrics m = scrollbar_metrics_of(ui);
         const bool changed = state.update(bounds, m, p, takes && in.pressed(nkx::mouse_button::left),
                                           in.down(nkx::mouse_button::left), options);

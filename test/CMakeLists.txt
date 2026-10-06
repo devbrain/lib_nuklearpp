@@ -46,12 +46,15 @@ target_link_libraries(nuklearpp_unittest
 )
 
 if (NUKLEARPP_BUILD_UI)
-    target_sources(nuklearpp_unittest PRIVATE test_ui_context.cc test_ui_menu.cc test_ui_dialog.cc test_ui_widgets.cc test_ui_keyboard.cc test_ui_window.cc test_ui_tree.cc test_ui_property_grid.cc test_ui_file_selector.cc test_ui_scrollbar.cc test_ui_icon_view.cc test_ui_scopes.cc test_ui_string_list.cc test_ui_geometry.cc test_ui_text.cc ui_frames.hh)
+    target_sources(nuklearpp_unittest PRIVATE test_ui_context.cc test_ui_menu.cc test_ui_dialog.cc test_ui_widgets.cc test_ui_keyboard.cc test_ui_window.cc test_ui_tree.cc test_ui_property_grid.cc test_ui_file_selector.cc test_ui_scrollbar.cc test_ui_icon_view.cc test_ui_scopes.cc test_ui_string_list.cc test_ui_geometry.cc test_ui_text.cc test_ui_disabled.cc test_ui_results.cc test_ui_adapters.cc test_ui_hit.cc ui_frames.hh)
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_ui)
 endif ()
 
 if (NUKLEARPP_BUILD_SDLPP_BACKEND)
     target_sources(nuklearpp_unittest PRIVATE test_sdlpp_backend.cc)
+    if (NUKLEARPP_BUILD_UI)
+        target_sources(nuklearpp_unittest PRIVATE test_sdlpp_toolkit.cc)
+    endif ()
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_sdlpp)
     # The built-in font the backend was configured with, for the tests that measure it
     target_compile_definitions(nuklearpp_unittest PRIVATE

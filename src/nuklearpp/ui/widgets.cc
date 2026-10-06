@@ -8,10 +8,12 @@
 #include <nuklearpp/ui/window.hh>
 
 #include <nuklearpp/input.hh>
+#include <nuklearpp/style.hh>
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 
 #include "keyboard_state.hh"
+#include "window_tracker.hh"
 
 #include <algorithm>
 #include <climits>
@@ -84,7 +86,7 @@ namespace nkx::ui {
         start();
     }
 
-    splitter::splitter(context& ui, splitter_state& state, std::string_view name, const splitter_options& options)
+    splitter::splitter(context& ui, std::string_view name, splitter_state& state, const splitter_options& options)
         : m_ui(ui),
           m_state(&state),
           m_name(name),
@@ -127,9 +129,13 @@ namespace nkx::ui {
             struct nk_rect gap{};
             (void)nk_widget(&gap, ctx);
             const auto in = nkx::input(m_ui);
-            const bool over = in.hovering(gap);
+            const bool off = effectively_disabled(ctx);
+            const bool over = !off && hits(ctx, gap, in.mouse_position()); // (the hit test: §17.1)
             if (in.pressed(nkx::mouse_button::left) && over) {
                 m_state->dragging = true;
+            }
+            if (off) {
+                m_state->dragging = false; // disabled mid-drag: the drag ends
             }
             if (m_state->dragging) {
                 if (in.down(nkx::mouse_button::left)) {
@@ -292,24 +298,19 @@ namespace nkx::ui {
                 nk_style_push_style_item(ctx, &ctx->style.button.normal, ctx->style.button.active);
                 nk_style_push_style_item(ctx, &ctx->style.button.hover, ctx->style.button.active);
             }
-            if (options.grayed) {
-                nk_widget_disable_begin(ctx);
-            }
-            const bool clicked = draw(ctx);
-            if (options.grayed) {
-                nk_widget_disable_end(ctx);
+            bool clicked = false;
+            {
+                // Grayed: core's scope, which nests (Nuklear's raw end would end an enclosing disabled scope)
+                const nkx::disabled scope(ui, options.grayed);
+                clicked = draw(ctx);
             }
             if (options.checked) {
                 nk_style_pop_style_item(ctx);
                 nk_style_pop_style_item(ctx);
             }
-            // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened)
-            const struct nk_window* root = ctx->current;
-            while (root != nullptr && root->parent != nullptr) {
-                root = root->parent;
-            }
-            if (!options.tooltip.empty() && nkx::input(ui).hovering(nk_layout_space_rect_to_screen(ctx, slot)) &&
-                root != nullptr && !covered(ui, root->name_string, nkx::input(ui).mouse_position())) {
+            // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened): §17.1
+            if (!options.tooltip.empty() &&
+                hits(ctx, nk_layout_space_rect_to_screen(ctx, slot), nkx::input(ui).mouse_position())) {
                 const std::string tip(options.tooltip);
                 nk_tooltip(ctx, tip.c_str());
             }
@@ -357,6 +358,10 @@ namespace nkx::ui {
         return tab_bar_with(ui, focus_id(name), labels, ui.state<int>(name));
     }
 
+    int tab_bar(context& ui, std::string_view name, string_list labels, int& current) {
+        return tab_bar_with(ui, focus_id(name), labels, current);
+    }
+
     int tab_bar(context& ui, string_list labels, int& current) {
         std::string all;
         for (const std::string_view l : labels) {
@@ -377,12 +382,13 @@ namespace nkx::ui {
         current = std::clamp(current, 0, n - 1);
         // Keys: Left and Right when focused; Ctrl+Tab and Ctrl+Shift+Tab anywhere in the window
         const nk_hash window = root_window(ctx);
-        const bool focused = ui.keys().focused(window, id);
+        const bool off = effectively_disabled(ctx);
+        const bool focused = !off && ui.keys().focused(window, id);
         if (focused) {
             if (take_key(ui, key::left)) current = std::max(0, current - 1);
             if (take_key(ui, key::right)) current = std::min(n - 1, current + 1);
         }
-        if (keyboard::scope(ui) == window) {
+        if (!off && ui.keys().scope(ui) == window) {
             if (take_key(ui, key::tab, {.shift = false, .ctrl = true, .alt = false})) current = (current + 1) % n;
             if (take_key(ui, key::tab, {.shift = true, .ctrl = true, .alt = false})) current = (current + n - 1) % n;
         }
@@ -400,7 +406,7 @@ namespace nkx::ui {
             nk_layout_space_push(ctx, nk_rect(x, 0, w, h));
             struct nk_rect r{};
             (void)nk_widget(&r, ctx);
-            const bool over = in.hovering(r);
+            const bool over = !off && hits(ctx, r, in.mouse_position()); // (the hit test: §17.1)
             if (over && in.pressed(nkx::mouse_button::left)) {
                 current = i;
             }
@@ -460,7 +466,7 @@ namespace nkx::ui {
         start(name, row_count, options);
     }
 
-    list::list(context& ui, list_state& state, std::string_view name, int row_count, const list_options& options)
+    list::list(context& ui, std::string_view name, list_state& state, int row_count, const list_options& options)
         : m_ui(ui),
           m_state(&state) {
         start(name, row_count, options);
@@ -512,7 +518,13 @@ namespace nkx::ui {
             header(options, outer_w);
         }
         m_id = focus_id(name);
-        m_focused = m_ui.keys().focused(root_window(ctx), m_id);
+        m_multi = options.multi;
+        if (!m_multi && m_state->selection.size() > 1) {
+            // (a selection made elsewhere: the focus row's, else the first)
+            const bool keep_focus = std::ranges::binary_search(m_state->selection, m_state->focus_row);
+            m_state->select_only(keep_focus ? m_state->focus_row : m_state->selection.front());
+        }
+        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(root_window(ctx), m_id);
         if (m_focused) {
             keys(row_count, body_h, options.multi);
         }
@@ -566,7 +578,7 @@ namespace nkx::ui {
         }
 
         // A divider's grip: 3 pixels either side of a cell's right edge; dragged, it resizes the column
-        if (in.pressed(nkx::mouse_button::left)) {
+        if (!effectively_disabled(ctx) && in.pressed(nkx::mouse_button::left) && hits(ctx, bar, mouse)) {
             for (std::size_t i = 0; i + 1 < cells.size(); ++i) {
                 const float edge = cells[i].bounds.x + cells[i].bounds.w;
                 if (std::abs(mouse.x - edge) <= 3 && mouse.y >= bar.y && mouse.y < bar.y + bar.h) {
@@ -586,6 +598,9 @@ namespace nkx::ui {
                     }
                 }
             }
+        }
+        if (effectively_disabled(ctx)) {
+            m_state->dragging_divider = -1; // disabled mid-drag: the drag ends
         }
         if (m_state->dragging_divider >= 0) {
             if (in.down(nkx::mouse_button::left)) {
@@ -701,14 +716,15 @@ namespace nkx::ui {
         const struct nk_rect last = rects.back();
         result.bounds = nk_rect(first.x, first.y, last.x + last.w - first.x, first.h);
         const auto in = nkx::input(ui);
-        result.hovered = in.hovering(result.bounds);
+        result.hovered = !effectively_disabled(ctx) && hits(ctx, result.bounds, in.mouse_position()); // (§17.1)
 
         list_state& s = l->state();
         if (result.hovered && in.pressed(nkx::mouse_button::left)) {
             result.clicked = true;
             s.focus_row = row;
-            const bool ctrl = nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
-            const bool shift = nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
+            // Ctrl and Shift only in a list that selects several rows (§17.4)
+            const bool ctrl = l->multi() && nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
+            const bool shift = l->multi() && nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
             if (shift && s.anchor >= 0) {
                 s.selection.clear();
                 for (int r = std::min(s.anchor, row); r <= std::max(s.anchor, row); ++r) {

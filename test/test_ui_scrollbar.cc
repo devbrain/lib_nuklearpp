@@ -1,11 +1,12 @@
 /**
  * @file test_ui_scrollbar.cc
  * @brief Unit tests for the toolkit's scroll bars: the layout under two looks' metrics, the arrows, the track, the
- * thumb (live and on release), and the widget's painter
+ * thumb (live and on release), and the widget's painter; a disabled widget lets a held press go
  */
 
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/style.hh>
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
@@ -159,5 +160,33 @@ TEST_SUITE("ui::scrollbar") {
         f.run(release(205, 214), body);
         CHECK(nkx::ui::scrollbar_metrics_of(*f.ui).thickness == doctest::Approx(16));
         nkx::ui::set_scrollbar_painter(*f.ui, nullptr);
+    }
+
+    TEST_CASE("the widget disabled while its thumb is dragged: the thumb stops where it was") {
+        menu_frames f;
+        scrollbar_state s;
+        s.set_range(0, 100, 10, 1);
+        bool off = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                const nkx::disabled scope(ui, off);
+                (void)nkx::ui::scrollbar(ui, s, nk_rect(200, 20, 16, 200));
+            }
+        };
+        f.run(move(0, 0), body);
+        const float top = s.view(nk_rect(200, 20, 16, 200), nkx::ui::scrollbar_metrics_of(*f.ui)).thumb.y;
+        f.run(press(205, top + 3), body);
+        f.run(move(205, top + 60), body);
+        REQUIRE(s.captured());
+        const int reached = s.position();
+        REQUIRE(reached > 0);
+        off = true;
+        f.run(move(205, top + 120), body);
+        CHECK_FALSE(s.captured());
+        CHECK(s.position() == reached);
+        off = false;
+        f.run(move(205, top + 150), body); // enabled again, the button still down: ignored
+        f.run(release(205, top + 150), body);
+        CHECK(s.position() == reached);
     }
 }

@@ -123,4 +123,42 @@ TEST_SUITE("ui::text") {
         CHECK(f.where("Clicked 2 times").has_value());
         CHECK(f.where("Total 2").has_value());
     }
+
+    TEST_CASE("one part: the options' place doesn't change the text or its mnemonic") {
+        ui_test::menu_frames f;
+        const std::string name = "&Name:", city = "&City:";
+        std::string name_field, city_field;
+        bool city_focused = false, run = false;
+        const nkx::ui::label_options plain{};
+        const nkx::ui::button_options none{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 2) {
+                    nkx::ui::label(ui, name, plain);
+                    (void)nkx::ui::edit(ui, "name", name_field);
+                }
+                nkx_row(ui, 28, 2) {
+                    nkx::ui::label(ui, plain, city); // options first
+                    city_focused = nkx::ui::edit(ui, "city", city_field).focused;
+                }
+                nkx_row(ui, 28, 1) { run = nkx::ui::button(ui, none, std::string("&Run")) || run; }
+                nkx_row(ui, 28, 1) { nkx::ui::label(ui, plain, 42); } // one number
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        CHECK(f.where("City:").has_value());
+        CHECK_FALSE(f.where("&City:").has_value()); // the mark isn't shown, options first or not
+        CHECK(f.where("42").has_value());
+        // Its & is a mnemonic: Alt+C focuses the field after it
+        f.ui->key_event(nkx::ui::key::character, true, {.alt = true}, U'C');
+        f.ui->key_event(nkx::ui::key::character, false, {.alt = true}, U'C');
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(city_focused);
+        f.ui->key_event(nkx::ui::key::character, true, {.alt = true}, U'R');
+        f.ui->key_event(nkx::ui::key::character, false, {.alt = true}, U'R');
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(run);
+    }
 }

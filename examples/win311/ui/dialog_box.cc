@@ -82,10 +82,12 @@ namespace win311::ui {
             const int visible = std::max(1, area.h / rh);
             state.vbar.set_range(0, std::max(0, count - visible), visible, 1);
             const auto in = nkx::input(ui);
+            const bool off = ui.native()->current->widgets_disabled != 0; // WS_DISABLED: no clicks
             const struct nk_vec2 p = in.mouse_position();
-            (void)state.vbar.update(bar.nk(), wm::scroll_metrics, p, in.pressed(nkx::mouse_button::left),
+            (void)state.vbar.update(bar.nk(), wm::scroll_metrics, p,
+                                   !off && in.pressed(nkx::mouse_button::left),
                                    in.down(nkx::mouse_button::left), wm::scroll_options);
-            if (area.contains(p) && in.wheel().y != 0) {
+            if (!off && area.contains(p) && in.wheel().y != 0) {
                 state.vbar.scroll_lines(-static_cast<int>(in.wheel().y) * 3);
             }
             const auto show = [&](int i) {
@@ -96,7 +98,7 @@ namespace win311::ui {
                 }
             };
             bool chosen = false;
-            if (area.contains(p) && count > 0) {
+            if (!off && area.contains(p) && count > 0) {
                 const int i = state.vbar.position() + (static_cast<int>(p.y) - area.y) / rh;
                 if (i < count && in.pressed(nkx::mouse_button::left)) {
                     state.selected = i;
@@ -175,8 +177,10 @@ namespace win311::ui {
             const int visible = std::max(1, area.w / icon_column);
             state.hbar.set_range(0, std::max(0, count - visible), visible, 1);
             const auto in = nkx::input(ui);
+            const bool off = ui.native()->current->widgets_disabled != 0; // WS_DISABLED: no clicks
             const struct nk_vec2 p = in.mouse_position();
-            (void)state.hbar.update(bar.nk(), wm::scroll_metrics, p, in.pressed(nkx::mouse_button::left),
+            (void)state.hbar.update(bar.nk(), wm::scroll_metrics, p,
+                                   !off && in.pressed(nkx::mouse_button::left),
                                    in.down(nkx::mouse_button::left), wm::scroll_options);
             const auto show = [&](int i) {
                 if (i < state.hbar.position()) {
@@ -186,7 +190,7 @@ namespace win311::ui {
                 }
             };
             bool chosen = false;
-            if (area.contains(p) && count > 0) {
+            if (!off && area.contains(p) && count > 0) {
                 const int i = state.hbar.position() + (static_cast<int>(p.x) - area.x) / icon_column;
                 if (i < count && in.pressed(nkx::mouse_button::left)) {
                     state.selected = i;

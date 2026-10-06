@@ -12,7 +12,10 @@
  * toolkit): the toolkit has focusable versions of the dialog controls.
  */
 
+#include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
+#include <nuklearpp/label.hh>
+#include <nuklearpp/widget.hh>
 #include <nuklearpp/detail/format.hh>
 #include <nuklearpp/detail/string.hh>
 #include <nuklearpp/edit.hh>
@@ -27,6 +30,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 namespace nkx::ui {
     // ===========================================================================================================
@@ -45,8 +49,9 @@ namespace nkx::ui {
         char32_t mnemonic{0};                     ///< the letter (upper case, any script), 0: none
         mnemonic_action action{mnemonic_action::none};
         bool takes_text{false};                   ///< a text field: plain letters type, they aren't mnemonics
-        bool tab_stop{true};                      ///< false: only a mnemonic or a click focuses it (labels)
+        bool tab_stop{true};                      ///< false: Tab and Shift+Tab pass it by
         bool push_button{false};                  ///< a push button (focused, it is the dialog's default)
+        bool click{true};                         ///< a click focuses it (false: labels; docs/design/toolkit.md §17.3)
     };
 
     struct focus_result {
@@ -57,7 +62,8 @@ namespace nkx::ui {
 
     /**
      * Registers the widget `id` (unique in its window) at `bounds` (screen) as focusable, in Tab order, and tells
-     * whether it has the focus. A click in `bounds` focuses it. For custom widgets; the toolkit's controls call it.
+     * whether it has the focus. A click in `bounds` focuses it, unless `options.click` is false (a label). For custom
+     * widgets; the toolkit's controls call it.
      */
     NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, any_rect bounds,
                                          const focus_options& options = {});
@@ -65,7 +71,8 @@ namespace nkx::ui {
     /// The ID focusable() wants for a name
     [[nodiscard]] NKX_UI_EXPORT std::uint64_t focus_id(std::string_view name) noexcept;
 
-    /// Gives `id` in the current window the focus (from the next frame on)
+    /// Gives `id` in the current window the focus (from the next frame on); the window gets the keyboard, so Tab
+    /// moves on within it, as after a click on the widget
     NKX_UI_EXPORT void set_focus(context& ui, std::uint64_t id);
 
     /// The letter a `&` marks in `text` (UTF-8): its code point, upper case; or 0
@@ -114,12 +121,15 @@ namespace nkx::ui {
     struct button_options {
         bool is_default{false}; ///< the dialog's default button (drawn so while no other button has the focus)
         bool disabled{false};
-        bool tab_stop{true};    ///< false: Tab passes it by (a click or its mnemonic still focuses it)
+        bool tab_stop{true};    ///< false: Tab passes it by (its mnemonic still focuses it, and a click unless
+                                ///< focus_on_click is false)
         std::string_view identity{}; ///< its identity in the window when the label is empty or repeats; default: the label
+        bool focus_on_click{true};   ///< false: a click doesn't focus it (a toolbar's button: docs/design/toolkit.md §17.3)
     };
 
     /// A push button: true when clicked, or pressed with Space / Enter while focused, or by its mnemonic
-    [[nodiscard]] NKX_UI_EXPORT bool button(context& ui, std::string_view label, const button_options& options = {});
+    [[nodiscard]] NKX_UI_EXPORT nkx::button_result button(context& ui, std::string_view label,
+                                                           const button_options& options = {});
 
     namespace detail {
         /// What the formatted forms of label and button take: text, a number (not bool, not a wide character), or
@@ -130,8 +140,8 @@ namespace nkx::ui {
             ((std::integral<T> || std::floating_point<T>) && !std::same_as<T, bool> && !std::same_as<T, wchar_t> &&
              !std::same_as<T, char8_t> && !std::same_as<T, char16_t> && !std::same_as<T, char32_t>);
 
-        /// The text a formatted label or button shows: a string literal's `&` marks its mnemonic; any other part's
-        /// `&` is a literal one (doubled), so data never makes a mnemonic
+        /// A part of a formatted label or button joined with others: a string literal's `&` marks its mnemonic; any
+        /// other part's `&` is a literal one (doubled), so joined data never makes a mnemonic
         template<typename T>
         void append_text_part(std::string& out, const T& part) {
             const std::string_view text = nkx::detail::to_text(part);
@@ -147,73 +157,131 @@ namespace nkx::ui {
             }
         }
 
-        /// The parts joined (in a per-thread buffer: valid until the next formatted label or button)
+        /// The parts joined. One text part is passed as given, its `&` marks included, as the one-text forms take
+        /// it (docs/design/toolkit.md §15.2): the view lives as long as the argument. Anything else is joined into a
+        /// per-thread buffer of the toolkit's, valid until the next formatted label or button (not core's: a
+        /// painter formatting text of its own doesn't overwrite it)
         template<typename... Parts>
         [[nodiscard]] std::string_view text_of(const Parts&... parts) {
-            thread_local std::string buffer;
-            buffer.clear();
-            (append_text_part(buffer, parts), ...);
-            return buffer;
+            if constexpr (sizeof...(Parts) == 1 && (nkx::detail::text_like<Parts> && ...)) {
+                return nkx::detail::to_text(parts...);
+            } else {
+                thread_local std::string buffer;
+                buffer.clear();
+                if constexpr (sizeof...(Parts) == 1) {
+                    buffer += nkx::detail::to_text(parts...); // a number: no & to read
+                } else {
+                    (append_text_part(buffer, parts), ...);
+                }
+                return buffer;
+            }
         }
     }
 
     /**
      * A push button whose label is its parts joined, as core's buttons format theirs: `button(ui, "&Open ", name)`.
-     * A string literal's `&` marks the mnemonic; other parts' `&` show as such. The focus identity is the label: for
-     * a label that changes while focused (a counter), give `button_options::identity` in the form with options.
+     * Of joined parts, a string literal's `&` marks the mnemonic and other parts' `&` show as such. The focus identity
+     * is the label: for a label that changes while focused (a counter), give `button_options::identity` in the form
+     * with options.
      */
     template<typename A, typename B, typename... Rest>
         requires(detail::text_part<A> && detail::text_part<B> && (detail::text_part<Rest> && ...))
-    [[nodiscard]] bool button(context& ui, const A& a, const B& b, const Rest&... rest) {
+    [[nodiscard]] nkx::button_result button(context& ui, const A& a, const B& b, const Rest&... rest) {
         return button(ui, detail::text_of(a, b, rest...));
     }
 
-    /// A formatted button with options first, as core's take them: `button(ui, {.is_default = true}, "Save ", n)`
+    /// A formatted button with options first, as core's take them: `button(ui, {.is_default = true}, "Save ", n)`.
+    /// One part is the label as given (its `&` marks included), as in `button(ui, label, options)`
     template<typename A, typename... Rest>
         requires(detail::text_part<A> && (detail::text_part<Rest> && ...))
-    [[nodiscard]] bool button(context& ui, const button_options& options, const A& a, const Rest&... rest) {
+    [[nodiscard]] nkx::button_result button(context& ui, const button_options& options, const A& a,
+                                            const Rest&... rest) {
         return button(ui, detail::text_of(a, rest...), options);
     }
 
-    struct label_options {
-        bool wrap{false};                     ///< word-wrap within the cell (else one line)
-        nk_flags align{NK_TEXT_LEFT};         ///< NK_TEXT_LEFT, NK_TEXT_CENTERED or NK_TEXT_RIGHT
+    /**
+     * @brief A label's alignment: Nuklear's `NK_TEXT_*` values (kept as given), or core's `nkx::align` flags (an
+     * axis left out is filled in: left, middle). Painters read it as `nk_flags`
+     * (`options.align & NK_TEXT_ALIGN_RIGHT`).
+     */
+    struct text_align {
+        nk_flags value{NK_TEXT_LEFT};
+
+        constexpr text_align() noexcept = default;
+        constexpr text_align(nk_flags f) noexcept // NOLINT(google-explicit-constructor)
+            : value(f) {
+        }
+        constexpr text_align(nkx::align a) noexcept // NOLINT(google-explicit-constructor)
+            : value(nkx::detail::resolve_align(a)) {
+        }
+        constexpr text_align(nkx::flags<nkx::align> a) noexcept // NOLINT(google-explicit-constructor)
+            : value(nkx::detail::resolve_align(a)) {
+        }
+        constexpr operator nk_flags() const noexcept { return value; } // NOLINT(google-explicit-constructor)
+        /// As core's alignment flags (for nkx::label)
+        [[nodiscard]] constexpr nkx::flags<nkx::align> as_align() const noexcept {
+            return nkx::flags<nkx::align>(value & (nkx::detail::horizontal_align_mask | nkx::detail::vertical_align_mask));
+        }
     };
 
-    /// A check box: true when it changed (`options`: tab_stop; is_default and disabled don't apply)
-    NKX_UI_EXPORT bool checkbox(context& ui, std::string_view label, bool& value, const button_options& options = {});
+    struct label_options {
+        bool wrap{false};   ///< word-wrap within the cell (else one line)
+        text_align align{}; ///< NK_TEXT_LEFT, NK_TEXT_CENTERED, NK_TEXT_RIGHT, or nkx::align::right and the like
+    };
+
+    /// A check box: true when it changed (`options`: tab_stop and disabled; is_default doesn't apply)
+    NKX_UI_EXPORT nkx::widget_result checkbox(context& ui, std::string_view label, bool& value,
+                                              const button_options& options = {});
 
     /// A radio button of a group sharing `selected`: true when it became the selected one
-    NKX_UI_EXPORT bool radio(context& ui, std::string_view label, int& selected, int value,
-                             const button_options& options = {});
+    NKX_UI_EXPORT nkx::widget_result radio(context& ui, std::string_view label, int& selected, int value,
+                                           const button_options& options = {});
+
+    /**
+     * A radio button over any enum or integral type: `radio(ui, "&Easy", app.difficulty, difficulty::easy)`. The value
+     * isn't deduced, so `radio(ui, "x", a_short, 3)` works.
+     */
+    template<typename T>
+        requires(std::is_enum_v<T> ||
+                 (std::integral<T> && !std::same_as<T, int> && !std::same_as<T, bool>))
+    nkx::widget_result radio(context& ui, std::string_view label, T& selected, std::type_identity_t<T> value,
+                             const button_options& options = {}) {
+        int on = selected == value ? 1 : 0; // the int form over one bit: this button's
+        nkx::widget_result r = radio(ui, label, on, 1, options);
+        if (r.changed) {
+            selected = value;
+        }
+        return r;
+    }
 
     /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
     NKX_UI_EXPORT nkx::edit_result edit(context& ui, std::string_view name, std::string& text,
                                         const nkx::edit_options& options = {});
 
     /// A label whose `&` letter focuses the next focusable widget (`&Name:` before its text field)
-    NKX_UI_EXPORT void label(context& ui, std::string_view text, const label_options& options = {});
+    NKX_UI_EXPORT nkx::display_result label(context& ui, std::string_view text, const label_options& options = {});
 
     /**
      * A label of its parts joined, as core's labels format theirs: `label(ui, "Volume: ", nkx::fixed(v, 1), " dB")`.
-     * A string literal's `&` marks the mnemonic (the next field's); other parts' `&` show as such.
+     * Of joined parts, a string literal's `&` marks the mnemonic (the next field's); other parts' `&` show as such.
      */
     template<typename A, typename B, typename... Rest>
         requires(detail::text_part<A> && detail::text_part<B> && (detail::text_part<Rest> && ...))
-    void label(context& ui, const A& a, const B& b, const Rest&... rest) {
-        label(ui, detail::text_of(a, b, rest...));
+    nkx::display_result label(context& ui, const A& a, const B& b, const Rest&... rest) {
+        return label(ui, detail::text_of(a, b, rest...));
     }
 
-    /// A formatted label with options first, as core's take them: `label(ui, {.wrap = true}, "Path: ", path)`
+    /// A formatted label with options first, as core's take them: `label(ui, {.wrap = true}, "Path: ", path)`.
+    /// One part is the text as given (its `&` marks included), as in `label(ui, text, options)`
     template<typename A, typename... Rest>
         requires(detail::text_part<A> && (detail::text_part<Rest> && ...))
-    void label(context& ui, const label_options& options, const A& a, const Rest&... rest) {
-        label(ui, detail::text_of(a, rest...), options);
+    nkx::display_result label(context& ui, const label_options& options, const A& a, const Rest&... rest) {
+        return label(ui, detail::text_of(a, rest...), options);
     }
 
     struct combo_options {
         int visible_rows{8};   ///< the drop-down list's height, in rows (it scrolls past them)
-        bool tab_stop{true};
+        bool tab_stop{true}; ///< false: Tab passes it by (a click or its mnemonic still focuses it)
     };
 
     /**
@@ -222,8 +290,8 @@ namespace nkx::ui {
      * too. True when `selected` changed. The box is as tall as the painter says; the cell can be taller (a dialog
      * template's combo box counts its list).
      */
-    NKX_UI_EXPORT bool combo_box(context& ui, std::string_view name, string_list items, int& selected,
-                                 const combo_options& options = {});
+    NKX_UI_EXPORT nkx::widget_result combo_box(context& ui, std::string_view name, string_list items,
+                                               int& selected, const combo_options& options = {});
 
     /**
      * An editable combo box (Windows' CBS_DROPDOWN): a text field (focusable as `name`) with a button dropping a
@@ -231,8 +299,15 @@ namespace nkx::ui {
      * the text matches highlighted); Up and Down step through the items into the text. True when `text` changed
      * (typed or chosen). The box is as tall as the painter's combo_height; the cell can be taller.
      */
-    NKX_UI_EXPORT bool edit_combo(context& ui, std::string_view name, std::string& text,
-                                  string_list items, const combo_options& options = {});
+    NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, std::string_view name, string_list items,
+                                                std::string& text, const combo_options& options = {});
+
+    /// The former order (docs/design/toolkit.md §15.7: the items before the value, as combo_box takes them)
+    [[deprecated("use edit_combo(ui, name, items, text, options)")]]
+    inline nkx::widget_result edit_combo(context& ui, std::string_view name, std::string& text, string_list items,
+                                         const combo_options& options = {}) {
+        return edit_combo(ui, name, items, text, options);
+    }
 
     // ===========================================================================================================
     // Control painter: how the focusable controls look

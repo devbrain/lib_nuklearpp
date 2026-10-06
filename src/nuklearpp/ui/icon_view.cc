@@ -43,16 +43,6 @@ namespace nkx::ui {
             return w;
         }
 
-        /// A window above `win` covers `p` (nkx::ui::covered, from the window itself)
-        [[nodiscard]] bool covered_above(const struct nk_window* win, struct nk_vec2 p) noexcept {
-            for (const struct nk_window* w = win->next; w != nullptr; w = w->next) {
-                if ((w->flags & NK_WINDOW_HIDDEN) == 0 && inside(w->bounds, p)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         /// `win` is the active window: the top modal, else the toolkit's active framed window, else (a window the
         /// toolkit doesn't frame) Nuklear's focused one
         [[nodiscard]] bool active_window(const context& ui, const struct nk_window* win) noexcept {
@@ -238,6 +228,17 @@ namespace nkx::ui {
 
     bool icon_view_state::captured() const noexcept {
         return m_pressed >= 0 || m_vbar.captured() || m_hbar.captured();
+    }
+
+    void icon_view_state::cancel() noexcept {
+        m_vbar.cancel();
+        m_hbar.cancel();
+        m_on_bar = false;
+        if (m_pressed >= 0) {
+            m_pressed = -1;
+            m_moved = false;
+            m_drag = nk_vec2(0, 0);
+        }
     }
 
     // --------------------------------------------------------------------------------------------- the mouse
@@ -482,9 +483,13 @@ namespace nkx::ui {
         // The mouse is the view's where its window shows and no window above covers it (an inactive window's view
         // takes the wheel, and a press, which activates the window too)
         const struct nk_window* root = root_window(ctx);
-        // (Nuklear makes every window under the top one read-only: not a test here)
-        const bool takes = !ctx->current->widgets_disabled && (root->flags & NK_WINDOW_NO_INPUT) == 0 &&
-                           inside(ctx->current->layout->clip, p) && !covered_above(root, p);
+        // (Nuklear makes every window under the top one read-only: not a test here). Disabled, it lets a held press
+        // go: a drag begun before reports no move when released after
+        const bool off = effectively_disabled(ctx);
+        if (off) {
+            state.cancel();
+        }
+        const bool takes = !off && hits(ctx, ctx->current->layout->clip, p); // (§16.1)
         const icon_view_events mouse = state.update(p, takes && in.pressed(mouse_button::left),
                                                     takes && in.pressed(mouse_button::double_click),
                                                     in.down(mouse_button::left), takes ? in.wheel() : nk_vec2(0, 0));

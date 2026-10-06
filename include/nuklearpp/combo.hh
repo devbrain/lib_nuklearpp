@@ -45,9 +45,9 @@ namespace nkx {
     };
 
     namespace detail {
+        /// A combo's items: texts read in place (not strings made on the fly: they would dangle)
         template<typename Range>
-        concept text_range = std::ranges::random_access_range <const Range> && std::ranges::sized_range <const Range> &&
-                             text_like <std::ranges::range_value_t <const Range>>;
+        concept text_range = in_place_text_range<Range>;
 
         template<typename Range, typename T>
         concept choice_range = std::ranges::random_access_range <const Range> &&
@@ -173,7 +173,9 @@ namespace nkx {
     widget_result combo(context_ref ctx, const combo_options& options, T& selected, const Range& choices) {
         const auto count = static_cast <std::size_t>(std::ranges::size(choices));
         const auto first = std::ranges::begin(choices);
-        auto choice_at = [&first](std::size_t i) -> const combo_choice <T>& {
+        // The range's own reference type: a reference into a vector, a value from a range making its choices on the
+        // fly (never a reference to a temporary)
+        auto choice_at = [&first](std::size_t i) -> std::ranges::range_reference_t <const Range> {
             return first[static_cast <std::ranges::range_difference_t <const Range>>(i)];
         };
         std::string_view header;

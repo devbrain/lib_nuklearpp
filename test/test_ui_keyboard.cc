@@ -197,7 +197,7 @@ TEST_SUITE("ui::keyboard") {
         int last_built = -1;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_ui_list(ui, files, "files", 500, {.height = 200, .multi = true}) {
+                nkx_ui_list(ui, "files", files, 500, {.height = 200, .multi = true}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         last_built = i;
                         if (nkx::ui::list_row(ui, i, {std::to_string(i)}).activated) activated = i;
@@ -501,7 +501,7 @@ TEST_SUITE("ui::edit_combo") {
             void operator()(nkx::ui::context& ui) {
                 nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                     nkx_row(ui, 28, 1) {
-                        if (nkx::ui::edit_combo(ui, "open", text, items, {.visible_rows = 2})) {
+                        if (nkx::ui::edit_combo(ui, "open", items, text, {.visible_rows = 2})) {
                             ++changes;
                         }
                     }
@@ -662,7 +662,7 @@ TEST_SUITE("ui::edit_combo with Nuklear's keys") {
         std::string text;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", items, text); }
             }
         };
         f.run(move(0, 0), body);

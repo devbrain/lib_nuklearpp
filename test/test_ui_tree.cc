@@ -26,7 +26,7 @@ namespace {
         void operator()(nkx::ui::context& ui) {
             textures_built = false;
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
-                nkx_ui_tree(ui, state, "assets", {.height = 250, .row_height = 20}) {
+                nkx_ui_tree(ui, "assets", state, {.height = 250, .row_height = 20}) {
                     nkx_ui_tree_node(ui, "Textures", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
                         textures_built = true;
                         nkx_ui_tree_node(ui, "stone", {.leaf = true}) {}
@@ -124,7 +124,7 @@ TEST_SUITE("ui::tree") {
         nkx::ui::tree_state state;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
-                nkx_ui_tree(ui, state, "long", {.height = 100, .row_height = 20}) {
+                nkx_ui_tree(ui, "long", state, {.height = 100, .row_height = 20}) {
                     for (int i = 0; i < 30; ++i) {
                         nkx_ui_tree_node(ui, "item " + std::to_string(i), {.leaf = true}) {}
                     }

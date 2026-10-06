@@ -190,14 +190,15 @@ namespace nkx::ui {
             nk_layout_row(ctx, NK_DYNAMIC, 28, 2, ratios);
             if (button(ui, "&Up", {.is_default = false, .disabled = at_root || !s.directory.has_parent_path() ||
                                                                  s.directory == s.directory.root_path(),
-                                   .tab_stop = false, .identity = {}})) { // a toolbar's: Tab passes it
+                                   .tab_stop = false, .identity = {}, .focus_on_click = false})) {
+                // (a toolbar's: Tab passes it, a click leaves the focus where it is)
                 enter(s, s.directory.parent_path());
             }
             nkx::label(ui, s.directory.string());
 
             // The directory: a sortable list, directories first
             const float below = 3 * (28 + ctx->style.window.spacing.y) + ctx->style.window.padding.y;
-            nkx_ui_list(ui, s.list, window + ".list", static_cast<int>(s.entries.size()),
+            nkx_ui_list(ui, window + ".list", s.list, static_cast<int>(s.entries.size()),
                         {.height = std::max(60.0f, remaining_height(ui) - below), .row_height = 0,
                          .columns = {{"Name", 0}, {"Size", 80}, {"Modified", 130}}, .multi = false}) {
                 for (const int i : visible_rows(ui)) {

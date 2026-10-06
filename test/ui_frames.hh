@@ -25,6 +25,7 @@ namespace ui_test {
             float x, y;
         };
         std::vector<text> texts;
+        std::vector<struct nk_rect> fills; ///< the filled rectangles drawn last frame
 
         menu_frames() {
             nk_init_default(&ctx, &font);
@@ -46,8 +47,13 @@ namespace ui_test {
                 body(*ui);
             }
             texts.clear();
+            fills.clear();
             const struct nk_command* cmd = nullptr;
             nk_foreach(cmd, &ctx) {
+                if (cmd->type == NK_COMMAND_RECT_FILLED) {
+                    const auto* r = reinterpret_cast<const struct nk_command_rect_filled*>(cmd);
+                    fills.push_back(nk_rect(r->x, r->y, r->w, r->h));
+                }
                 if (cmd->type == NK_COMMAND_TEXT) {
                     const auto* t = reinterpret_cast<const struct nk_command_text*>(cmd);
                     texts.push_back({std::string(t->string, static_cast<std::size_t>(t->length)),

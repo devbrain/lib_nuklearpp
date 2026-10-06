@@ -152,23 +152,34 @@ namespace nkx::ui {
         const float total = n * bw + (n - 1) * spacing;
         const float lead = std::max(0.0f, (nk_window_get_content_region(ctx).w - total) / 2);
 
+        DEBUG_ENFORCE((labels.size() <= 32 || options.disabled == 0) &&
+                      "nkx::ui::dialog_buttons: the disabled mask covers the first 32 buttons");
+        const auto disabled_at = [&](int i) {
+            return i >= 0 && i < 32 && (options.disabled & (1u << static_cast<unsigned>(i))) != 0;
+        };
         int result = -1;
         nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
         int i = 0;
         for (const std::string_view label : labels) {
             nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
-            if (button(ui, label)) { // focusable: Space or Enter presses the focused one, its mnemonic too
+            // focusable: Space or Enter presses the focused one, its mnemonic too
+            if (button(ui, label, {.disabled = disabled_at(i)})) {
                 result = i;
             }
             ++i;
         }
         nk_layout_space_end(ctx);
 
+        // Enter and Escape answer for the default and cancel buttons, unless they are disabled (by `disabled`, or
+        // nkx_disabled around the buttons: docs/design/toolkit.md §15.3)
         const std::uint64_t me = layer.current_modal();
-        if (result < 0 && options.default_index >= 0 && me != 0 && me == layer.top_modal() && take_enter(ui)) {
+        const bool off = effectively_disabled(ctx);
+        if (result < 0 && !off && options.default_index >= 0 && !disabled_at(options.default_index) && me != 0 &&
+            me == layer.top_modal() && take_enter(ui)) {
             result = options.default_index;
         }
-        if (result < 0 && options.cancel_index >= 0 && layer.escaped(me)) {
+        if (result < 0 && !off && options.cancel_index >= 0 && !disabled_at(options.cancel_index) &&
+            layer.escaped(me)) {
             result = options.cancel_index;
         }
         return result;

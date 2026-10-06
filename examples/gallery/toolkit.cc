@@ -135,7 +135,7 @@ namespace gallery {
     void toolkit_window::tree_page(nkx::ui::context& ui) {
         // A tree over a small model: nested node scopes, built only where expanded; the keys work when it has the
         // focus (Tab to it)
-        nkx_ui_tree(ui, m_tree, "toolkit.tree") {
+        nkx_ui_tree(ui, "toolkit.tree", m_tree) {
             nkx_ui_tree_node(ui, "Project", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
                 nkx_ui_tree_node(ui, "src", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
                     for (const char* file : {"main.cc", "app.cc", "app.hh", "theme.cc"}) {

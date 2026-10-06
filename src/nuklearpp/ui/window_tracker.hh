@@ -15,6 +15,21 @@
 #include <vector>
 
 namespace nkx::ui {
+    /// A window above `win` covers `p`. From the window itself: a lookup by name fails for a name longer than
+    /// Nuklear keeps (NK_WINDOW_MAX_NAME)
+    [[nodiscard]] bool covered_above(const nk_context* ctx, const struct nk_window* win, struct nk_vec2 p) noexcept;
+    /// A window's open Nuklear popup (a core combo's list, a contextual menu, nk_popup_begin's), as Nuklear's own
+    /// hover test counts it; or null
+    [[nodiscard]] const struct nk_window* open_popup_of(const struct nk_window* w) noexcept;
+    /// The topmost shown window at `p` (its bounds, a minimized window's title bar, or its open Nuklear popup), windows
+    /// without input included; null over none
+    [[nodiscard]] const struct nk_window* window_at(const nk_context* ctx, struct nk_vec2 p) noexcept;
+    /// The top-level window being built (a group's is its window's), or null
+    [[nodiscard]] const struct nk_window* building_window(const nk_context* ctx) noexcept;
+    /// The toolkit's hit test (docs/design/toolkit.md §16.1): `p` is in `r`, in the visible part of the panel being
+    /// built (its clip), in a window that takes input, and no window above covers it
+    [[nodiscard]] bool hits(const nk_context* ctx, struct nk_rect r, struct nk_vec2 p) noexcept;
+
     /// Moves `win` to the top of Nuklear's stacking order without focusing it (Nuklear's own way, as
     /// nk_window_set_focus does, also makes it the window Nuklear's input goes to)
     void raise_window(nk_context* ctx, struct nk_window* win) noexcept;
@@ -108,6 +123,7 @@ namespace nkx::ui {
                 std::array<bool, NK_BUTTON_MAX> clicked_hidden{};
             };
             std::optional<saved_mouse> m_saved_mouse;
+            nk_hash m_capture{0}; ///< the window a held left press began in (it keeps the mouse: §17.1)
 
             std::vector<record> m_frames, m_prev_frames;
             std::vector<layered> m_layered, m_prev_layered;

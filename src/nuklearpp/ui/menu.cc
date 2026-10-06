@@ -7,6 +7,7 @@
 #include <nuklearpp/ui/popup.hh>
 
 #include "popup_layer.hh"
+#include "window_tracker.hh"
 
 #include <algorithm>
 #include <climits>
@@ -338,18 +339,28 @@ namespace nkx::ui {
             nk_layout_space_push(ctx, nk_rect(bar->x, 0, w, bar->height));
             state = nk_widget(&bounds, ctx);
         }
+        // The press area: the part that shows (a title past the window's edge takes no press)
+        struct nk_rect hot = bounds;
+        if (!bar->placed && ctx->current != nullptr && ctx->current->layout != nullptr) {
+            const struct nk_rect clip = ctx->current->layout->clip;
+            const float x0 = std::max(hot.x, clip.x), y0 = std::max(hot.y, clip.y);
+            const float x1 = std::min(hot.x + hot.w, clip.x + clip.w), y1 = std::min(hot.y + hot.h, clip.y + clip.h);
+            hot = nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
+        }
         bar->x += w;
         // Its menu drops below the bar (and its line)
         const float bottom = bar->placed ? bar->bottom : bounds.y + bar->height + bar->line;
         const std::uint64_t id = popup_layer::mix(bar->group, popup_layer::hash(title));
-        layer.add_title(id, bar->group, bounds, nk_vec2(bounds.x, bottom), bounds.y, true, title, root_window(ctx),
+        layer.add_title(id, bar->group, hot, nk_vec2(bounds.x, bottom), bounds.y, true, title, root_window(ctx),
                         false);
         if (state != NK_WIDGET_INVALID) {
             ui.current_menu_painter().bar_title(nkx::canvas(ui.ref()),
                                                 {.bounds = bounds,
                                                  .text = title,
                                                  .open = layer.is_lit(id),
-                                                 .hovered = inside(bounds, ctx->input.mouse.pos)},
+                                                 .hovered = inside(hot, ctx->input.mouse.pos) &&
+                                                            window_at(ctx, ctx->input.mouse.pos) ==
+                                                                building_window(ctx)},
                                                 m, ui.current_theme());
         }
         m_open = layer.push_menu(id, 0);
@@ -384,7 +395,16 @@ namespace nkx::ui {
         const struct nk_rect trigger = trigger_arg.value;
         popup_layer& layer = ui.layer();
         const std::uint64_t id = popup_layer::mix(popup_layer::hash("##nkx.context"), popup_layer::hash(name));
-        layer.add_trigger(id, trigger);
+        // Clipped to the part of the panel that shows (a trigger scrolled out of a group takes no click)
+        const nk_context* ctx = ui.native();
+        struct nk_rect r = trigger;
+        if (ctx->current != nullptr && ctx->current->layout != nullptr) {
+            const struct nk_rect clip = ctx->current->layout->clip;
+            const float x0 = std::max(r.x, clip.x), y0 = std::max(r.y, clip.y);
+            const float x1 = std::min(r.x + r.w, clip.x + clip.w), y1 = std::min(r.y + r.h, clip.y + clip.h);
+            r = nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
+        }
+        layer.add_trigger(id, r, root_window(ctx), ctx->current != nullptr && ctx->current->parent != nullptr);
         m_open = layer.push_menu(id, 0);
     }
 
@@ -426,7 +446,7 @@ namespace nkx::ui {
         m_begun = true;
         m_shown = nk_begin(ctx, window.c_str(), r, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER) != 0;
         if (ctx->current != nullptr) {
-            layer.add_popup_window(ctx->current->name);
+            layer.add_popup_window(id, ctx->current->name);
         }
     }
 

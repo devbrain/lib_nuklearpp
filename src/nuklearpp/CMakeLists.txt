@@ -273,6 +273,10 @@ if (NUKLEARPP_BUILD_SDLPP_BACKEND)
             backend/sdlpp_context.cc
             backend/sdlpp_font.cc
     )
+    if (TARGET nuklearpp_ui)
+        # Header-only; using it requires nuklearpp_ui too (docs/design/toolkit.md §15.5)
+        target_sources(nuklearpp_sdlpp PUBLIC ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_toolkit.hh)
+    endif ()
 
     generate_export_header(nuklearpp_sdlpp
         BASE_NAME NKX_SDLPP

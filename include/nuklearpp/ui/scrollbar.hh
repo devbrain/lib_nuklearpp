@@ -84,6 +84,9 @@ namespace nkx::ui {
             [[nodiscard]] bool enabled() const noexcept { return m_maximum > m_minimum; }
             /// A press that started on the bar is held
             [[nodiscard]] bool captured() const noexcept { return m_hold != scroll_part::none; }
+            /// Lets a held press go without its release: a thumb dragged with live_thumb off keeps the position it
+            /// had (docs/design/toolkit.md §16.2)
+            void cancel() noexcept { m_hold = scroll_part::none; }
             [[nodiscard]] scroll_axis axis() const noexcept { return m_axis; }
 
             /**

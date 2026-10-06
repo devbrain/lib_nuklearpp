@@ -10,6 +10,8 @@
 #include <nuklearpp/value.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "keyboard_state.hh"
+#include "window_tracker.hh"
 #include "popup_layer.hh"
 
 #include <algorithm>
@@ -18,10 +20,6 @@
 
 namespace nkx::ui {
     namespace {
-        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-        }
-
         /// The grid being built, its name cell drawn and the value's cell next in the layout; null outside one
         property_grid* begin_row(context& ui, std::string_view name) {
             property_grid* grid = ui.building().grid;
@@ -58,7 +56,7 @@ namespace nkx::ui {
         start(name, options);
     }
 
-    property_grid::property_grid(context& ui, property_grid_state& state, std::string_view name,
+    property_grid::property_grid(context& ui, std::string_view name, property_grid_state& state,
                                  const property_grid_options& options)
         : m_ui(ui),
           m_state(&state) {
@@ -109,8 +107,8 @@ namespace nkx::ui {
         // A click on the header opens or closes it
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        if (visible != NK_WIDGET_INVALID && in.pressed(nkx::mouse_button::left) && inside(row, p) &&
-            inside(ctx->current->layout->clip, p)) {
+        if (visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && in.pressed(nkx::mouse_button::left) &&
+            hits(ctx, row, p)) { // (the hit test: §17.1)
             auto& closed = m_grid->state().closed;
             if (!closed.erase(id)) {
                 closed.insert(id);
@@ -146,7 +144,8 @@ namespace nkx::ui {
         }
         const std::string identity = field_name(*grid, name); // no label: the row's name is the grid's
         return nkx::ui::checkbox(ui, "", value, {.is_default = false, .disabled = false, .tab_stop = true,
-                                                 .identity = identity});
+                                                 .identity = identity})
+            .changed;
     }
 
     bool property_row(context& ui, std::string_view name, int& value, number_range<int> range) {
@@ -164,8 +163,21 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return false;
         }
-        return static_cast<bool>(nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max,
-                                               range.step));
+        const bool was_nan = std::isnan(value);
+        const bool changed = static_cast<bool>(
+            nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step));
+        return changed && !(was_nan && std::isnan(value)); // (Nuklear reports a NaN changed: NaN != NaN)
+    }
+
+    bool property_row(context& ui, std::string_view name, double& value, number_range<double> range) {
+        const property_grid* grid = begin_row(ui, name);
+        if (grid == nullptr) {
+            return false;
+        }
+        const bool was_nan = std::isnan(value);
+        const bool changed = static_cast<bool>(
+            nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step));
+        return changed && !(was_nan && std::isnan(value));
     }
 
     bool property_row(context& ui, std::string_view name, int& value, string_list choices) {

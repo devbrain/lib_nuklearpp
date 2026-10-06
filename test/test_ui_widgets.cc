@@ -79,7 +79,7 @@ TEST_SUITE("ui::widgets") {
         const auto body = [&](nkx::ui::context& ui) {
             panes = 0;
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
-                nkx_ui_splitter(ui, split, "s", {.height = 200, .initial = 0.5f, .min_pane = 50}) {
+                nkx_ui_splitter(ui, "s", split, {.height = 200, .initial = 0.5f, .min_pane = 50}) {
                     nkx_ui_pane(ui) { ++panes; }
                     nkx_ui_pane(ui) { ++panes; }
                 }
@@ -257,7 +257,7 @@ TEST_SUITE("ui::widgets") {
         nkx::ui::list_state files;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
-                nkx_ui_list(ui, files, "files", 10, {.height = 200, .columns = {{"Name", 120}, {"Size", 0}}}) {
+                nkx_ui_list(ui, "files", files, 10, {.height = 200, .columns = {{"Name", 120}, {"Size", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         (void)nkx::ui::list_row(ui, i, {"a", "b"});
                     }
@@ -273,5 +273,35 @@ TEST_SUITE("ui::widgets") {
         f.run(release(edge + 30, y), body);
         CHECK(files.widths[0] == doctest::Approx(150));
         CHECK(files.sort_column == -1); // a divider drag isn't a click on the header
+    }
+
+    TEST_CASE("named tab bars with the caller's state: the same labels, separate focus; renaming keeps it") {
+        menu_frames f;
+        int first = 0, second = 0;
+        std::string two = "Two";
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                (void)nkx::ui::tab_bar(ui, "upper", {"One", "Two"}, first);
+                (void)nkx::ui::tab_bar(ui, "lower", {std::string_view("One"), std::string_view(two)}, second);
+            }
+        };
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::tab, true);
+        f.ui->key_event(nkx::ui::key::tab, false);
+        f.ui->key_event(nkx::ui::key::tab, true);
+        f.ui->key_event(nkx::ui::key::tab, false); // the second bar
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::right, true);
+        f.ui->key_event(nkx::ui::key::right, false);
+        f.run(move(0, 0), body);
+        CHECK(first == 0);
+        CHECK(second == 1);
+        two = "Second"; // renamed: still the focused bar
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::left, true);
+        f.ui->key_event(nkx::ui::key::left, false);
+        f.run(move(0, 0), body);
+        CHECK(second == 0);
+        CHECK(first == 0);
     }
 }

@@ -194,10 +194,11 @@ namespace wincommon::ui {
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = look.font(m_template);
             nkx_font_scope(ui, font.native()) {
-                std::uint16_t default_id = id_ok;
+                // The default button (BS_DEFPUSHBUTTON): Enter presses it, unless it is disabled
+                std::optional<std::uint16_t> default_id = id_ok;
                 for (const dialog_control& ctl : m_template.controls) {
                     if (ctl.kind == control_kind::button && (ctl.style & 0x0F) == 1) {
-                        default_id = ctl.id;
+                        default_id = (ctl.style & ws_disabled) != 0 ? std::nullopt : std::optional(ctl.id);
                     }
                 }
                 // The controls, at their template rectangles relative to the client area (a look's own control
@@ -211,6 +212,9 @@ namespace wincommon::ui {
                         continue;
                     }
                     const irect r = to_pixels(ctl.x, ctl.y, ctl.width, ctl.height);
+                    // WS_DISABLED: the control takes no mouse, keys or focus, and is drawn grayed (all kinds, the
+                    // look's own too)
+                    const nkx::disabled grayed(ui, (ctl.style & ws_disabled) != 0);
                     if (const control_outcome own = look.control(ui, m_name, ctl, state, r); own.handled) {
                         if (own.result) {
                             result = own.result;
@@ -289,7 +293,7 @@ namespace wincommon::ui {
                                                                painter.combo_height(&font.native())) / row);
                             const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
                             if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
-                                (void)nkx::ui::edit_combo(ui, combo, text, state.items,
+                                (void)nkx::ui::edit_combo(ui, combo, state.items, text,
                                                           {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
                             } else {
                                 (void)nkx::ui::combo_box(ui, combo, state.items, state.selected,
@@ -304,7 +308,7 @@ namespace wincommon::ui {
                     }
                 }
                 nk_layout_space_end(ctx);
-                if (!result && nkx::ui::dialog_enter(ui)) {
+                if (!result && default_id && nkx::ui::dialog_enter(ui)) {
                     result = default_id;
                 }
                 if (!result && nkx::ui::dialog_escape(ui)) {

@@ -56,7 +56,12 @@ namespace nkx::ui {
     class NKX_UI_EXPORT [[nodiscard]] splitter {
         public:
             splitter(context& ui, std::string_view name, const splitter_options& options = {});
-            splitter(context& ui, splitter_state& state, std::string_view name, const splitter_options& options = {});
+            splitter(context& ui, std::string_view name, splitter_state& state, const splitter_options& options = {});
+            /// The former order (docs/design/toolkit.md §16.5: the name before the state)
+            [[deprecated("use splitter(ui, name, state, options)")]]
+            splitter(context& ui, splitter_state& state, std::string_view name, const splitter_options& options = {})
+                : splitter(ui, name, state, options) {
+            }
             ~splitter();
             splitter(const splitter&) = delete;
             splitter& operator=(const splitter&) = delete;
@@ -181,7 +186,11 @@ namespace nkx::ui {
 
     /// A tab bar: draws the tabs and returns the current one (kept under `name`). A press on a tab selects it.
     [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels);
-    /// The same with the caller's current tab
+    /// The same with the caller's current tab, identified by `name` (its keyboard focus: two bars with the same
+    /// labels stay apart, and renaming a tab keeps the focus)
+    NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels, int& current);
+    /// The caller's current tab, identified by its labels: two bars with the same labels share the focus, and
+    /// changing a label changes the identity (the named form above doesn't)
     NKX_UI_EXPORT int tab_bar(context& ui, string_list labels, int& current);
 
     struct tab_page_options {
@@ -219,7 +228,8 @@ namespace nkx::ui {
         float height{0};       ///< 0: the rest of the window
         float row_height{0};   ///< 0: from the font
         std::vector<list_column> columns{}; ///< empty: one column and no header
-        bool multi{false};     ///< Ctrl+click toggles a row, Shift+click selects a range
+        bool multi{false};     ///< Ctrl+click toggles a row, Shift+click selects a range (false: one row; the
+                               ///< modifiers are ignored, and a selection of several rows is cut to one: §17.4)
     };
 
     /// A list view's state: selection, column widths, sorting, the row activated this frame
@@ -241,7 +251,12 @@ namespace nkx::ui {
     class NKX_UI_EXPORT [[nodiscard]] list {
         public:
             list(context& ui, std::string_view name, int row_count, const list_options& options = {});
-            list(context& ui, list_state& state, std::string_view name, int row_count, const list_options& options = {});
+            list(context& ui, std::string_view name, list_state& state, int row_count, const list_options& options = {});
+            /// The former order (docs/design/toolkit.md §15.7: the name before the state, as framed windows take it)
+            [[deprecated("use list(ui, name, state, row_count, options)")]]
+            list(context& ui, list_state& state, std::string_view name, int row_count, const list_options& options = {})
+                : list(ui, name, state, row_count, options) {
+            }
             ~list();
             list(const list&) = delete;
             list& operator=(const list&) = delete;
@@ -258,6 +273,8 @@ namespace nkx::ui {
             [[nodiscard]] context& toolkit() noexcept { return m_ui; }
             /// The list has the keyboard's focus
             [[nodiscard]] bool focused() const noexcept { return m_focused; }
+            /// Several rows may be selected (list_options::multi)
+            [[nodiscard]] bool multi() const noexcept { return m_multi; }
 
         private:
             void start(std::string_view name, int row_count, const list_options& options);
@@ -273,6 +290,7 @@ namespace nkx::ui {
             bool m_open{false};
             bool m_focused{false};
             bool m_scroll_to_focus{false};
+            bool m_multi{false};
             std::uint64_t m_id{0};
             list* m_outer{nullptr};
     };
@@ -370,7 +388,7 @@ namespace nkx::ui {
 }
 
 /**
- * @brief Two panes with a draggable gap; the split is kept under `name` (or pass a splitter_state&).
+ * @brief Two panes with a draggable gap; the split is kept under `name` (or pass a splitter_state& after the name).
  *
  * Form: `nkx_ui_splitter(ui, "main", {.direction = nkx::ui::split::horizontal, .height = 300}) {
  *     nkx_ui_pane(ui) { ... }  nkx_ui_pane(ui) { ... } }`

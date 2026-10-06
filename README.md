@@ -85,7 +85,65 @@ void draw(nkx::context_ref ctx, App& app) {
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
 | `backend/sdlpp.hh` | The lib_sdlpp backend (separate target): `nkx::sdlpp::context` (Nuklear context, input from `sdlpp::event` or a raw `SDL_Event`, rendering through `sdlpp::renderer`); `nkx::sdlpp::font` (TTF/OTF, Windows FON/FNT, BGI and the BIOS fonts through [onyx_font](https://github.com/devbrain/onyx_font), drawn by Nuklear's own text path); `nkx::sdlpp::texture` (images, sub-images and nine-slices of loaded files or pixels); `nkx::sdlpp::system_cursors` (the system cursor Nuklear asks for) |
 
-`nuklearpp.hh` includes everything except the backend.
+`nuklearpp.hh` includes the core: everything in the table above except the backend. The backend
+(`nuklearpp/backend/sdlpp.hh`, target `nuklearpp_sdlpp`) and the toolkit (`nuklearpp/ui/ui.hh`, target
+`nuklearpp_ui`, below) are separate headers and targets.
+
+## The toolkit (`nkx::ui`)
+
+An optional layer over the wrapper (target `nuklearpp_ui`, option `NUKLEARPP_BUILD_UI`, header
+`nuklearpp/ui/ui.hh`) for desktop-style programs:
+- menus, popups, modals and dialogs;
+- framed windows with captions, moving and sizing;
+- the keyboard: focus, Tab, mnemonics and shortcuts;
+- dialog controls, lists, trees, tabs, property grids, icon views;
+- painters that give it any look.
+
+Its design is `docs/design/toolkit.md`.
+
+```cpp
+#include <nuklearpp/backend/sdlpp.hh>
+#include <nuklearpp/backend/sdlpp_toolkit.hh> // SDL keys for the toolkit
+#include <nuklearpp/ui/ui.hh>
+
+// The backend's Nuklear context. It starts and stops SDL's text input on the window it is given: without the window,
+// text fields get no typing
+auto ui = nkx::sdlpp::context::create(renderer, {.window = &window}).value();
+nkx::ui::context toolkit(ui->ref()); // the toolkit's, on the same Nuklear context
+
+// For each SDL event, between the backend's begin_input() and end_input() (convert coordinates first when the
+// renderer is scaled: SDL_ConvertEventToRenderCoordinates):
+nkx::sdlpp::toolkit_event(toolkit, event); // the toolkit's keys: Alt, letters, F-keys (Nuklear's list lacks them)
+ui->handle_sdl_event(event);               // every event, keys included: Nuklear's mouse, text and keys
+
+// Each frame, after end_input() and before render():
+toolkit.set_viewport({0, 0, width, height}); // where menus, popups and dialogs are kept
+nkx_ui_frame(toolkit) {
+    nkx_ui_window(toolkit, "Editor", {.title = "Editor", .sizable = true}) {
+        nkx_ui_menubar(toolkit) {
+            nkx_ui_menu(toolkit, "&File") {
+                if (nkx::ui::menu_item(toolkit, "&Open\tCtrl+O")) open();
+            }
+        }
+        nkx_row(toolkit, 28, 2) {
+            nkx::ui::label(toolkit, "&Name:");
+            (void)nkx::ui::edit(toolkit, "name", name);
+        }
+    }
+}
+```
+
+**Using it:**
+- **Linking:** `nuklearpp_ui` and, for the SDL helper, `nuklearpp_sdlpp`.
+- **Context:** one `nkx::ui::context` per Nuklear context. It converts to `nkx::context_ref`, so core widgets and
+  layout blocks take it too.
+- **Frames:** `nkx_ui_frame` once a frame, around everything built, after input. Menus and the windows' order are
+  settled at its end.
+- **Viewport:** `set_viewport` gives the screen rectangle that menus, popups and maximized windows use.
+- **Keys:** pass every SDL event through `nkx::sdlpp::toolkit_event`, and on to the backend's context as well:
+  the toolkit consumes nothing. A program quitting on Escape asks `toolkit.wants_escape()` first.
+- **A look:** `nkx::ui::set_menu_painter`, `set_window_painter`, `set_control_painter` and the others. The
+  Windows 3.11 and 95 playgrounds (`examples/win311`, `examples/win95`) bundle theirs as engines.
 
 ## Identity rules worth knowing
 
@@ -111,6 +169,7 @@ fetched with CMake `FetchContent`; `-DFETCHCONTENT_SOURCE_DIR_SDLPP=<path>` buil
 | Option | Default | Meaning |
 |---|---|---|
 | `NUKLEARPP_BUILD_SDLPP_BACKEND` | `ON` | Build the `nuklearpp_sdlpp` backend target (`nuklearpp::sdlpp`). The core `nuklearpp` target never depends on SDL. |
+| `NUKLEARPP_BUILD_UI` | `ON` | Build the toolkit target `nuklearpp_ui` (`nuklearpp::ui`): menus, framed windows, the keyboard, dialog controls and painters (see "The toolkit"). |
 | `NUKLEARPP_SDLPP_DEFAULT_FONT` | `bios8x16` | The backend's built-in font: `bios8x16`, `bios8x14`, `bios8x8`, `proggy` (Nuklear's ProggyClean, which turns on `NUKLEARPP_NUKLEAR_FONT_BAKING`) or `none` (set one with `context::set_font` before the first frame). |
 | `NUKLEARPP_NUKLEAR_FONT_BAKING` | `OFF` | Compile Nuklear's own font baker (`nk_font_atlas`, the embedded ProggyClean, TTF loading), about 85 KB of code. Not needed with the sdlpp backend's fonts. |
 | `NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE` | `ON` | Buttons and other clickable widgets fire on mouse release after a press over them, like most desktop toolkits. `OFF` makes them fire on press. Single buttons can still choose with `{.trigger = nkx::trigger::press}`. |

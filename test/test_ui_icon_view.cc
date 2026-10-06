@@ -1,11 +1,12 @@
 /**
  * @file test_ui_icon_view.cc
  * @brief Unit tests for the toolkit's icon views: grid and positioned layouts, titles, scroll bars, the mouse (select,
- * activate, click, drag), the keyboard, and the widget's painter
+ * activate, click, drag), the keyboard, and the widget's painter; a disabled view lets a held press go
  */
 
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/style.hh>
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
@@ -295,5 +296,78 @@ TEST_SUITE("ui::icon_view") {
         REQUIRE_FALSE(painter.items.empty());
         CHECK(painter.items.back().active);
         nkx::ui::set_widget_painter(*f.ui, nullptr);
+    }
+
+    TEST_CASE("cancel lets a held press go: no move, no click; a dragged thumb keeps its position") {
+        icon_view_state s;
+        std::vector<icon_item> items = items_titled({"A"});
+        items[0].position = nk_vec2(10, 10);
+        lay_out(s, items, nk_rect(0, 0, 300, 300),
+                {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+        (void)s.update(nk_vec2(20, 20), true, false, true);
+        (void)s.update(nk_vec2(60, 45), false, false, true);
+        REQUIRE(s.captured());
+        s.cancel();
+        CHECK_FALSE(s.captured());
+        const auto ev = s.update(nk_vec2(60, 45), false, false, false);
+        CHECK_FALSE(ev.moved.has_value());
+        CHECK(ev.clicked == -1);
+
+        // A thumb dragged with live_thumb off: the position it had
+        icon_view_state t;
+        std::vector<icon_item> many = items_titled(std::vector<std::string>(40, "x"));
+        const icon_view_options o{.cell = {80, 70}, .live_thumb = false};
+        lay_out(t, many, nk_rect(0, 0, 200, 150), o);
+        REQUIRE(t.vertical().enabled());
+        const struct nk_rect bar = nk_rect(184, 0, 16, 150);
+        (void)t.update(nk_vec2(bar.x + 8, 24), true, false, true); // the thumb, under the up arrow
+        (void)t.update(nk_vec2(bar.x + 8, 120), false, false, true);
+        REQUIRE(t.captured());
+        t.cancel();
+        CHECK_FALSE(t.captured());
+        (void)t.update(nk_vec2(bar.x + 8, 120), false, false, false);
+        CHECK(t.vertical().position() == 0);
+    }
+
+    TEST_CASE("the widget disabled during a drag reports no move when the button is let go") {
+        menu_frames f;
+        icon_view_state s;
+        std::vector<icon_item> items = items_titled({"A"});
+        items[0].position = nk_vec2(10, 10);
+        bool off = false;
+        nkx::ui::icon_view_events got;
+        bool moved = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                const nkx::disabled scope(ui, off);
+                got = nkx::ui::icon_view(ui, s, "icons", items, nk_rect(0, 0, 300, 200),
+                                         {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0},
+                                          .movable = true, .scrollable = false});
+                moved = moved || got.moved.has_value();
+            }
+        };
+        f.run(move(20, 20), body);
+        f.run(press(20, 20), body);
+        f.run(move(60, 45), body);
+        REQUIRE(s.captured());
+        off = true;
+        f.run(move(70, 50), body);
+        f.run(release(70, 50), body);
+        f.run(move(70, 50), body);
+        CHECK_FALSE(moved);
+        CHECK_FALSE(s.captured());
+
+        // Enabled again while the button is still down: ignored until the next press
+        off = false;
+        f.run(press(20, 20), body);
+        f.run(move(60, 45), body);
+        off = true;
+        f.run(move(60, 45), body);
+        off = false;
+        f.run(move(80, 60), body);
+        f.run(release(80, 60), body);
+        f.run(move(80, 60), body);
+        CHECK_FALSE(moved);
+        CHECK(got.clicked == -1);
     }
 }

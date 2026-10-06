@@ -46,7 +46,7 @@ nuklearpp (core, unchanged)            nuklearpp_sdlpp (new)                    
 ### 3.1 `nkx::sdlpp::context`
 
 ```cpp
-auto ui = nkx::sdlpp::context::create(window, renderer, {.allocator = ...});   // expected<context, std::string>
+auto ui = nkx::sdlpp::context::create(renderer, {.window = &window});         // expected<unique_ptr<context>, string>
 auto font = nkx::sdlpp::font::load(*ui, "MS Sans Serif.fon", 13);                // expected<font, std::string>
 ui->set_font(*font);                                                             // the default font
 

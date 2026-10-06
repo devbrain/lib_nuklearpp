@@ -9,6 +9,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 
 #include "keyboard_state.hh"
+#include "window_tracker.hh"
 #include "popup_layer.hh"
 
 #include <algorithm>
@@ -54,7 +55,7 @@ namespace nkx::ui {
         start(name, options);
     }
 
-    tree_view::tree_view(context& ui, tree_state& state, std::string_view name, const tree_options& options)
+    tree_view::tree_view(context& ui, std::string_view name, tree_state& state, const tree_options& options)
         : m_ui(ui),
           m_state(&state) {
         start(name, options);
@@ -71,7 +72,7 @@ namespace nkx::ui {
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
         m_id = focus_id(name);
-        m_focused = m_ui.keys().focused(root_window(ctx), m_id);
+        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(root_window(ctx), m_id);
         if (m_focused) {
             keys(); // on last frame's rows: this frame shows the result
         }
@@ -217,8 +218,8 @@ namespace nkx::ui {
         // The mouse: the expander toggles; elsewhere on the row a press selects, a double click toggles and activates
         const auto in = nkx::input(m_ui);
         const struct nk_vec2 p = in.mouse_position();
-        const struct nk_rect clip = ctx->current->layout->clip;
-        const bool hovered = visible != NK_WIDGET_INVALID && inside(b, p) && inside(clip, p);
+        const bool hovered =
+            visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && hits(ctx, b, p); // (§17.1)
         if (hovered && in.pressed(nkx::mouse_button::double_click)) {
             if (expandable) {
                 s.expand(id, !s.is_expanded(id));

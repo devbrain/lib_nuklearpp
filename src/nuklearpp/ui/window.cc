@@ -156,15 +156,6 @@ namespace nkx::ui {
             }
         }
 
-        /// A window above `win` covers `p`
-        [[nodiscard]] bool covered(const struct nk_window* win, struct nk_vec2 p) {
-            for (const struct nk_window* w = win->next; w != nullptr; w = w->next) {
-                if ((w->flags & NK_WINDOW_HIDDEN) == 0 && inside(w->bounds, p)) {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         [[nodiscard]] struct nk_rect button_rect(const window_layout& l, frame_part p) noexcept {
             switch (p) {
@@ -385,7 +376,7 @@ namespace nkx::ui {
         const struct nk_vec2 p = p_arg.value;
         const std::string n(name);
         const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
-        return w != nullptr && covered(w, p);
+        return w != nullptr && covered_above(ui.native(), w, p);
     }
 
     void begin_keyboard_move(context& ui, std::string_view name, bool size) {
@@ -414,6 +405,67 @@ namespace nkx::ui {
     }
 
     // ---------------------------------------------------------------------------------------------- the tracker
+
+    const struct nk_window* open_popup_of(const struct nk_window* w) noexcept {
+        return w->popup.win != nullptr && w->popup.active != 0 ? w->popup.win : nullptr;
+    }
+
+    namespace {
+        /// A shown window `w` is at `p`: its bounds (a minimized window's title bar, as tall as Nuklear makes it) or
+        /// its open popup
+        [[nodiscard]] bool at(const nk_context* ctx, const struct nk_window* w, struct nk_vec2 p) noexcept {
+            if ((w->flags & NK_WINDOW_HIDDEN) != 0) {
+                return false;
+            }
+            struct nk_rect r = w->bounds;
+            if ((w->flags & NK_WINDOW_MINIMIZED) != 0 && ctx->style.font != nullptr) {
+                const struct nk_style_window_header& h = ctx->style.window.header;
+                r.h = ctx->style.font->height + 2 * h.padding.y + 2 * h.label_padding.y;
+            }
+            const struct nk_window* popup = open_popup_of(w);
+            return inside(r, p) || (popup != nullptr && inside(popup->bounds, p));
+        }
+    }
+
+    bool covered_above(const nk_context* ctx, const struct nk_window* win, struct nk_vec2 p) noexcept {
+        for (const struct nk_window* w = win->next; w != nullptr; w = w->next) {
+            if (at(ctx, w, p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    const struct nk_window* window_at(const nk_context* ctx, struct nk_vec2 p) noexcept {
+        const struct nk_window* top = nullptr;
+        for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+            if (at(ctx, w, p)) {
+                top = w;
+            }
+        }
+        return top;
+    }
+
+    const struct nk_window* building_window(const nk_context* ctx) noexcept {
+        const struct nk_window* w = ctx->current;
+        while (w != nullptr && w->parent != nullptr) {
+            w = w->parent;
+        }
+        return w;
+    }
+
+    bool hits(const nk_context* ctx, struct nk_rect r, struct nk_vec2 p) noexcept {
+        const struct nk_window* win = building_window(ctx);
+        if (win == nullptr || ctx->current->layout == nullptr || (win->flags & NK_WINDOW_NO_INPUT) != 0) {
+            return false;
+        }
+        // The building window's own open popup covers its controls, unless the popup is being built
+        const struct nk_window* popup = open_popup_of(win);
+        if (popup != nullptr && ctx->current != popup && inside(popup->bounds, p)) {
+            return false;
+        }
+        return inside(r, p) && inside(ctx->current->layout->clip, p) && !covered_above(ctx, win, p);
+    }
 
     void raise_window(nk_context* ctx, struct nk_window* win) noexcept {
         if (win == nullptr || ctx->end == nullptr) {
@@ -484,13 +536,16 @@ namespace nkx::ui {
         saved_mouse s;
         s.pos = m.pos;
         s.prev = m.prev;
-        if (covered(win, m.pos)) {
+        // A drag held from a press in this window keeps the mouse it captured, under a bar too (§17.1): neither the
+        // position nor the press point (which Nuklear's scroll bars move along with the thumb) is hidden
+        const bool captured = m_capture == win->name && m.buttons[NK_BUTTON_LEFT].down != 0;
+        if (!captured && covered_above(ctx, win, m.pos)) {
             s.pos_hidden = true;
             m.pos = m.prev = away;
         }
         for (std::size_t b = 0; b < NK_BUTTON_MAX; ++b) {
             s.clicked[b] = m.buttons[b].clicked_pos;
-            if (covered(win, m.buttons[b].clicked_pos)) {
+            if (!(captured && b == NK_BUTTON_LEFT) && covered_above(ctx, win, m.buttons[b].clicked_pos)) {
                 s.clicked_hidden[b] = true;
                 m.buttons[b].clicked_pos = away;
             }
@@ -559,17 +614,19 @@ namespace nkx::ui {
         // no framed window active
         const nk_context* ctx = ui.native();
         const struct nk_mouse_button& left = ctx->input.mouse.buttons[NK_BUTTON_LEFT];
+        // The window a left press begins in keeps the mouse until the release
+        if (left.down == 0) {
+            m_capture = 0;
+        } else if (left.clicked != 0) {
+            const struct nk_window* at_press = window_at(ctx, ctx->input.mouse.pos);
+            m_capture = at_press != nullptr ? at_press->name : 0;
+        }
         const struct nk_mouse_button& right = ctx->input.mouse.buttons[NK_BUTTON_RIGHT];
         if (m_drag.kind == drag_kind::none && ((left.clicked != 0 && left.down) || (right.clicked != 0 && right.down))) {
-            const struct nk_vec2 p = ctx->input.mouse.pos;
-            const struct nk_window* top = nullptr;
-            for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
-                if ((w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) | NK_WINDOW_NO_INPUT | NK_WINDOW_BACKGROUND)) == 0 &&
-                    inside(w->bounds, p)) {
-                    top = w;
-                }
-            }
-            if (top != nullptr && !known(top->name) && activates(top->name)) {
+            const struct nk_window* top = window_at(ctx, ctx->input.mouse.pos);
+            if (top != nullptr && (top->flags & (static_cast<nk_flags>(NK_WINDOW_NO_INPUT) | NK_WINDOW_BACKGROUND)) == 0 &&
+                !known(top->name) && activates(top->name) && !ui.layer().popup_window(top->name) &&
+                ui.layer().allowed(ctx->input.mouse.pos)) { // (not a press a modal blocks)
                 m_active = 0;
             }
         }
@@ -717,7 +774,10 @@ namespace nkx::ui {
         if (win != nullptr) {
             const struct nk_vec2 p = ctx->input.mouse.pos;
             window_tracker::drag& d = tr.dragging();
-            const frame_part part = covered(win, p) ? frame_part::none : hit_test(view, l, p);
+            // (nothing over it there: a window above, its own open core popup)
+            const struct nk_window* own_popup = open_popup_of(win);
+            const bool over = covered_above(ctx, win, p) || (own_popup != nullptr && inside(own_popup->bounds, p));
+            const frame_part part = over ? frame_part::none : hit_test(view, l, p);
             const bool mine_drag = d.kind != window_tracker::drag_kind::none && d.window == mine;
             if (mine_drag) {
                 const float dx = p.x - d.press.x, dy = p.y - d.press.y;
