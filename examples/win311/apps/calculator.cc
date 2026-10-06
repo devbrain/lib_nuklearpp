@@ -257,35 +257,18 @@ namespace win311::apps {
                 const nkx::sdlpp::font& font = t.system_font();
                 const int fh = static_cast<int>(font.height());
 
-                // The menu bar: titles as wide as their text in average characters, plus one on each side
-                const irect bar{cx, cy, client_w, menu_h};
-                look::fill(c, bar, t.color(sys_color::menu));
-                look::fill(c, {cx, bar.bottom(), client_w, 1}, t.color(sys_color::window_frame));
-                const int unit = look::average_char_width(font);
-                int x = cx;
-                for (const res::menu_item& title : m_menu) {
-                    const int w = ((look::text_width(font, title.text) + unit / 2) / unit + 2) * unit;
-                    const irect hot{x, cy, w, menu_h};
-                    x += w;
-                    const bool lit = nkx::ui::is_menu_lit(ui, title.text, menu_group);
-                    if (lit) {
-                        look::fill(c, hot, t.color(sys_color::highlight));
-                    }
-                    look::text(c, font, title.text, hot.x + unit, hot.y,
-                               t.color(lit ? sys_color::highlight_text : sys_color::menu_text));
-                    nkx_ui_menu_at(ui, title.text, hot.nk(),
-                                   {.group = menu_group,
-                                    .below = nk_vec2(static_cast<float>(hot.x), static_cast<float>(bar.bottom() + 1)),
-                                    .above_y = static_cast<float>(hot.y),
-                                    .opens_on_press = true,
-                                    .system_box = false}) {
-                        for (const res::menu_item& it : title.children) {
-                            if (it.separator) {
-                                nkx::ui::menu_separator(ui);
-                            } else if (nkx::ui::menu_item(ui, it.text, {.grayed = it.grayed,
-                                                                        .checked = it.id == cmd::standard,
-                                                                        .radio = false})) {
-                                chosen = it.id;
+                // The menu bar: the toolkit's, laid out and drawn by Windows 3.1's menu painter
+                nkx_ui_menubar(ui, {.bounds = irect{cx, cy, client_w, menu_h + 1}.nk(), .group = menu_group}) {
+                    for (const res::menu_item& title : m_menu) {
+                        nkx_ui_menu(ui, title.text) {
+                            for (const res::menu_item& it : title.children) {
+                                if (it.separator) {
+                                    nkx::ui::menu_separator(ui);
+                                } else if (nkx::ui::menu_item(ui, it.text, {.grayed = it.grayed,
+                                                                            .checked = it.id == cmd::standard,
+                                                                            .radio = false})) {
+                                    chosen = it.id;
+                                }
                             }
                         }
                     }

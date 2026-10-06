@@ -76,6 +76,93 @@ namespace {
 }
 
 TEST_SUITE("ui::menu") {
+    TEST_CASE("a menu bar laid out by its painter: title widths, the bar, where menus drop") {
+        // Titles 10 pixels wide a character (the test font: 8 a byte), a 20-pixel bar with a 2-pixel line, menus
+        // overlapping the line by 1
+        class bar_painter final : public nkx::ui::menu_painter {
+            public:
+                mutable std::vector<struct nk_rect> bars;
+                mutable std::vector<nkx::ui::title_view> titles;
+                mutable std::vector<struct nk_rect> popups;
+                [[nodiscard]] nkx::ui::menu_metrics metrics(const nkx::ui::resolved_theme& t,
+                                                            const struct nk_user_font* font) const override {
+                    nkx::ui::menu_metrics m = nkx::ui::default_menu_painter().metrics(t, font);
+                    m.bar_height = 20;
+                    m.bar_line = 2;
+                    m.bar_inset = 3;
+                    m.bar_overlap = 1;
+                    return m;
+                }
+                void popup(const nkx::canvas&, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics&,
+                           const nkx::ui::resolved_theme&) const override {
+                    popups.push_back(v.bounds);
+                }
+                void bar_title(const nkx::canvas&, const nkx::ui::title_view& v, const nkx::ui::menu_metrics&,
+                               const nkx::ui::resolved_theme&) const override {
+                    titles.push_back(v);
+                }
+                [[nodiscard]] float title_width(const nkx::ui::menu_metrics&, std::string_view text) const override {
+                    return 10.0f * static_cast<float>(nkx::ui::without_mnemonic(text).size());
+                }
+                void bar(const nkx::canvas&, struct nk_rect bounds, const nkx::ui::menu_metrics&,
+                         const nkx::ui::resolved_theme&) const override {
+                    bars.push_back(bounds);
+                }
+        };
+        menu_frames f;
+        bar_painter painter;
+        nkx::ui::set_menu_painter(*f.ui, &painter);
+        std::string chosen;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                // A system box in the bar's group, then a bar placed at (50, 40), indented past the box
+                nkx_ui_menu_at(ui, "box", nk_rect(50, 40, 20, 20), {.group = "main", .system_box = true}) {
+                    if (nkx::ui::menu_item(ui, "Close")) chosen = "close";
+                }
+                nkx_ui_menubar(ui, {.bounds = nk_rect(50, 40, 300, 22), .group = "main", .indent = 20}) {
+                    nkx_ui_menu(ui, "&File") {
+                        if (nkx::ui::menu_item(ui, "Open")) chosen = "open";
+                    }
+                    nkx_ui_menu(ui, "&Edit") {
+                        if (nkx::ui::menu_item(ui, "Undo")) chosen = "undo";
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        REQUIRE(painter.bars.size() == 1);
+        CHECK(painter.bars[0].x == doctest::Approx(50));
+        CHECK(painter.bars[0].h == doctest::Approx(22));
+        REQUIRE(painter.titles.size() == 2);
+        CHECK(painter.titles[0].bounds.x == doctest::Approx(50 + 20)); // the indent (more than the inset)
+        CHECK(painter.titles[0].bounds.w == doctest::Approx(40));      // "File": the painter's width
+        CHECK(painter.titles[0].bounds.h == doctest::Approx(20));
+        CHECK(painter.titles[1].bounds.x == doctest::Approx(50 + 20 + 40));
+
+        // Edit's menu drops below the bar and its line, less the overlap
+        f.run(press(115, 50), body);
+        f.run(release(115, 50), body);
+        REQUIRE(nkx::ui::is_menu_open(*f.ui, "&Edit", "main"));
+        REQUIRE_FALSE(painter.popups.empty());
+        CHECK(painter.popups.back().x == doctest::Approx(110));
+        CHECK(painter.popups.back().y == doctest::Approx(40 + 20 + 2 - 1));
+        // The titles of the group switch along: the box's too
+        f.run(move(60, 50), body);
+        f.run(move(61, 50), body);
+        CHECK(nkx::ui::is_menu_open(*f.ui, "box", "main"));
+        nkx::ui::set_menu_painter(*f.ui, nullptr);
+        (void)chosen;
+    }
+
+    TEST_CASE("the default menu bar: titles as wide as their text and padding, no line") {
+        menu_frames f;
+        nkx::ui::menu_metrics m = nkx::ui::default_menu_painter().metrics(f.ui->current_theme(), &f.font);
+        CHECK(nkx::ui::default_menu_painter().title_width(m, "&File") ==
+              doctest::Approx(32 + 2 * m.title_padding)); // 4 bytes of 8 pixels
+        CHECK(m.bar_line == doctest::Approx(0));
+        CHECK(m.bar_overlap == doctest::Approx(0));
+    }
+
     TEST_CASE("a marked letter of several UTF-8 bytes is underlined whole") {
         nk_user_font font = test_support::make_font(); // 8 pixels a byte
         nk_context ctx{};

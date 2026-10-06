@@ -273,6 +273,23 @@ must leave room for that.
 
 Context menus are the same tracker with no bar: `nkx_ui_context_menu(ui, trigger_rect) { items }`.
 
+**Menu bars laid out by the painter** (engines step 2; both Windows playgrounds' bars):
+- The menu painter gives the bar's layout: `title_width(m, text)` (default: the text and `title_padding` a side;
+  Windows 3.1's rounds the text to average characters), and in `menu_metrics` the titles' height (`bar_height`), a
+  line under them (`bar_line`), the first title's inset (`bar_inset`), and how far a menu overlaps the bar
+  (`bar_overlap`: Windows 3.1's border covers the line). Its `bar(canvas, bounds, ...)` draws the bar under the
+  titles (default: nothing).
+- `menubar_options`: `bounds` places the bar at a rectangle in the window being built, for windows that lay out
+  their own frame (Program Manager draws its frame in its client area); `group` shares Alt's and the mouse's
+  switching with `nkx_ui_menu_at` titles of the same group (system menu boxes); `indent` leaves room before the
+  first title (a maximized child's system box).
+
+```cpp
+nkx_ui_menubar(ui, {.bounds = bar, .group = "progman", .indent = box_w}) {
+    nkx_ui_menu(ui, "&File") { ... }
+}
+```
+
 **Icons and popup styles** (from the Windows 95 playground's Start menu, `win95_shell.md`):
 - An item may have an icon: `menu_item_options::icon`, an `nk_image` valid until the frame ends. It is recorded with
   the item and passed to the painter in `item_view::icon`.

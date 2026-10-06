@@ -30,6 +30,8 @@ namespace win95::shell {
                        const nkx::ui::resolved_theme& theme) const override;
             void bar_title(const nkx::canvas& c, const nkx::ui::title_view& view, const nkx::ui::menu_metrics& m,
                            const nkx::ui::resolved_theme& theme) const override;
+            void bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics& m,
+                     const nkx::ui::resolved_theme& theme) const override;
 
         private:
             const look::theme* m_theme;

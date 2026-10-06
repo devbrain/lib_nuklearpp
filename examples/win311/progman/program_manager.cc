@@ -935,22 +935,6 @@ namespace win311::progman {
         }
     }
 
-    std::vector<irect> program_manager::bar_titles() const {
-        // Each title is its text width in average characters (rounded), plus one character on each side; a
-        // maximized group's system menu box comes first
-        const wm::frame_layout l = layout();
-        const nkx::sdlpp::font& font = m_theme->system_font();
-        const int unit = look::average_char_width(font);
-        int x = l.menu_bar.x + (maximized_child() >= 0 ? m_metrics.box : 0);
-        std::vector<irect> out;
-        for (const res::menu_item& item : m_menu) {
-            const int w = ((look::text_width(font, item.text) + unit / 2) / unit + 2) * unit;
-            out.push_back({x, l.menu_bar.y, w, m_metrics.bar});
-            x += w;
-        }
-        return out;
-    }
-
     std::vector<res::menu_item> program_manager::system_menu(int owner) const {
         std::vector<res::menu_item> items = owner < 0 ? m_system_menu : m_child_system_menu;
         const wm::show s = owner < 0 ? m_place.state : m_groups[static_cast<std::size_t>(owner)].place().state;
@@ -1015,7 +999,7 @@ namespace win311::progman {
                          : "group." + std::to_string(m_groups[static_cast<std::size_t>(owner)].number()) + ".icon";
     }
 
-    void program_manager::declare_menus(nkx::ui::context& ui) {
+    void program_manager::declare_menus(nkx::ui::context& ui, bool in_window) {
         // Commands run after every menu is declared: they reorder and reshape the groups
         std::vector<std::pair<std::uint16_t, int>> chosen;
         const auto items = [&](const std::vector<res::menu_item>& list, int owner) {
@@ -1042,8 +1026,10 @@ namespace win311::progman {
         };
 
         if (m_place.state == wm::show::minimized) {
-            icon_menu(-1, m_desktop_icon);
-        } else {
+            if (!in_window) {
+                icon_menu(-1, m_desktop_icon);
+            }
+        } else if (in_window) {
             // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
             const wm::frame_layout l = layout();
             const auto bar_title = [&](const std::string& title, irect hot, float below_y, bool system, const auto& body) {
@@ -1060,13 +1046,32 @@ namespace win311::progman {
             if (nkx::ui::menu_double_clicked(ui, box_title(-1), "progman")) {
                 chosen.emplace_back(sc::close, -1);
             }
-            if (const int max = maximized_child(); max >= 0) {
+            const int max = maximized_child();
+            if (max >= 0) {
                 const irect box{l.menu_bar.x, l.menu_bar.y, m_metrics.box, m_metrics.bar};
                 bar_title(box_title(max), box, static_cast<float>(l.menu_bar.bottom()), true, [&] { items(system_menu(max), max); });
             }
-            const std::vector<irect> titles = bar_titles();
-            for (std::size_t i = 0; i < titles.size(); ++i) {
-                bar_title(m_menu[i].text, titles[i], static_cast<float>(l.menu_bar.bottom()), false, [&] { items(bar_menu(i), -1); });
+            // The menu bar: the toolkit's, laid out and drawn by Windows 3.1's menu painter; a maximized group's
+            // system menu box comes first
+            nkx_ui_menubar(ui, {.bounds = irect{l.menu_bar.x, l.menu_bar.y, l.menu_bar.w, l.menu_bar.h + 1}.nk(),
+                                .group = "progman",
+                                .indent = max >= 0 ? static_cast<float>(m_metrics.box) : 0.0f}) {
+                for (std::size_t i = 0; i < m_menu.size(); ++i) {
+                    nkx_ui_menu(ui, m_menu[i].text) {
+                        items(bar_menu(i), -1);
+                    }
+                }
+            }
+            // Over the bar, a maximized group's system menu box and restore button
+            if (max >= 0) {
+                const nkx::canvas c(ui.ref());
+                const look::theme& t = *m_theme;
+                look::bitmap_part(c, t, look::obm::sysmenu, {m_metrics.box, 0, m_metrics.box, m_metrics.bar},
+                                  l.menu_bar.x, l.menu_bar.y, nkx::ui::is_menu_lit(ui, box_title(max), "progman"));
+                const bool down = m_drag.what == wm::drag::kind::button && m_drag_is_child && m_drag.inside &&
+                                  m_drag.window == max;
+                const irect restore = menu_restore_button();
+                look::bitmap(c, t, down ? look::obm::restore_pressed : look::obm::restore, restore.x, restore.y);
             }
             // The active group's system menu box (another group's activates it first: press())
             if (!m_groups.empty() && m_groups.back().place().state == wm::show::normal) {
@@ -1495,35 +1500,7 @@ namespace win311::progman {
         const look::theme& t = *m_theme;
         const nkx::canvas c(ctx);
         const wm::frame_layout l = layout();
-        const int max = maximized_child();
-        const auto open = [&](const std::string& menu) {
-            return m_ui != nullptr && nkx::ui::is_menu_lit(*m_ui, menu, "progman"); // open, or Alt's highlight
-        };
-        // The frame and caption are the window painter's (wm::window_look); the menu bar is ours
-        look::fill(c, l.menu_bar, t.color(sys_color::menu));
-        look::fill(c, {l.menu_bar.x, l.menu_bar.bottom(), l.menu_bar.w, 1}, t.color(sys_color::window_frame));
-
-        // Menu titles (a maximized group puts its system menu box first and its restore button last)
-        if (max >= 0) {
-            look::bitmap_part(c, t, look::obm::sysmenu, {m_metrics.box, 0, m_metrics.box, m_metrics.bar},
-                              l.menu_bar.x, l.menu_bar.y, open(box_title(max)));
-            const bool down = m_drag.what == wm::drag::kind::button && m_drag_is_child && m_drag.inside &&
-                              m_drag.window == max;
-            const irect restore = menu_restore_button();
-            look::bitmap(c, t, down ? look::obm::restore_pressed : look::obm::restore, restore.x, restore.y);
-        }
-        const nkx::sdlpp::font& font = t.system_font();
-        const int unit = look::average_char_width(font);
-        const std::vector<irect> titles = bar_titles();
-        for (std::size_t i = 0; i < titles.size(); ++i) {
-            const bool lit = open(m_menu[i].text);
-            if (lit) {
-                look::fill(c, titles[i], t.color(sys_color::highlight));
-            }
-            look::text(c, font, m_menu[i].text, titles[i].x + unit, titles[i].y,
-                       t.color(lit ? sys_color::highlight_text : sys_color::menu_text));
-        }
-
+        // The frame and caption are the window painter's (wm::window_look), the menu bar the toolkit's (declare_menus)
         // The client area: the workspace, then the groups back to front
         const irect client_area = l.client;
         look::fill(c, client_area, t.color(sys_color::app_workspace));
@@ -1593,6 +1570,7 @@ namespace win311::progman {
         };
         nkx_ui_window(ui, window_name, m_window, options) {
             paint(ui.ref());
+            declare_menus(ui, true); // the menu bar is drawn in the window; its titles switch along with the boxes
         }
         m_place.normal = {static_cast<int>(m_window.bounds.x), static_cast<int>(m_window.bounds.y),
                           static_cast<int>(m_window.bounds.w), static_cast<int>(m_window.bounds.h)};

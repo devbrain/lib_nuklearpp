@@ -19,7 +19,6 @@ namespace win95::shell {
         constexpr std::uint16_t frame_menu = 263;     // SHDOCVW.DLL's folder frame menu
         constexpr std::uint16_t about_command = 41218; // its Help > About
         constexpr std::uint16_t close_command = 40993; // its File > Close
-        constexpr int title_pad = 6;                  // a menu bar title's text from its sides
         constexpr int status_h = 20;
         constexpr int icon_size = 32;
 
@@ -236,30 +235,13 @@ namespace win95::shell {
                 }
             }
 
-            // The menu bar: SHDOCVW's folder frame menu
+            // The menu bar: SHDOCVW's folder frame menu, as the toolkit's menu bar (laid out by Windows 95's painter)
             const irect bar{client.x, client.y, client.w, bar_h};
-            look::fill(c, bar, t.color(sys_color::menu));
             std::optional<std::uint16_t> chosen;
-            {
-                {
-                    int x = bar.x + 1;
-                    const std::string group = m_name + ".menu";
-                    for (const auto& title : m_menu) {
-                        const int w = look::text_width(font, title.text) + 2 * title_pad;
-                        const irect hot{x, bar.y, w, bar_h - 1};
-                        x += w;
-                        const bool lit = nkx::ui::is_menu_lit(ui, title.text, group);
-                        if (lit) {
-                            look::fill(c, hot, t.color(sys_color::highlight));
-                        }
-                        look::text(c, font, title.text, hot.x + title_pad, hot.y + (hot.h - fh) / 2,
-                                   t.color(lit ? sys_color::highlight_text : sys_color::menu_text));
-                        nkx_ui_menu_at(ui, title.text, hot.nk(),
-                                       {.group = group,
-                                        .below = nk_vec2(static_cast<float>(hot.x), static_cast<float>(bar.bottom())),
-                                        .above_y = static_cast<float>(hot.y)}) {
-                            build_items(ui, title.children, chosen);
-                        }
+            nkx_ui_menubar(ui, {.bounds = bar.nk(), .group = m_name + ".menu"}) {
+                for (const auto& title : m_menu) {
+                    nkx_ui_menu(ui, title.text) {
+                        build_items(ui, title.children, chosen);
                     }
                 }
             }

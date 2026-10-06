@@ -98,6 +98,12 @@ namespace nkx::ui {
 
     menu_painter::~menu_painter() = default;
 
+    float menu_painter::title_width(const menu_metrics& m, std::string_view text) const {
+        return mnemonic_text_width(m.font, text) + 2 * m.title_padding;
+    }
+
+    void menu_painter::bar(const nkx::canvas&, struct nk_rect, const menu_metrics&, const resolved_theme&) const {}
+
     menu_metrics menu_painter::popup_metrics(const menu_metrics& m, const popup_style& style) const {
         // What the style doesn't set stays the look's
         menu_metrics r = m;
@@ -267,20 +273,50 @@ namespace nkx::ui {
 
     // -------------------------------------------------------------------------------------------------- scopes
 
-    menubar::menubar(context& ui)
-        : m_ui(ui) {
+    menubar::menubar(context& ui, const menubar_options& options)
+        : m_ui(ui),
+          m_placed(options.bounds.has_value()) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_menubar must be used inside a window");
-        nk_menubar_begin(ctx);
-        nk_layout_space_begin(ctx, NK_STATIC, metrics_of(ui).item_height, INT_MAX);
-        ui.layer().begin_bar(popup_layer::mix(ctx->current->name, popup_layer::hash("##nkx.menubar")));
+        if (ctx->current == nullptr) {
+            return;
+        }
+        const menu_painter& painter = ui.current_menu_painter();
+        const menu_metrics m = metrics_of(ui);
+        const float title_h = m.bar_height > 0 ? m.bar_height : m.item_height;
+        struct nk_rect bar{};
+        if (m_placed) {
+            bar = *options.bounds;
+        } else {
+            nk_menubar_begin(ctx);
+            nk_layout_space_begin(ctx, NK_STATIC, title_h + m.bar_line, INT_MAX);
+            bar = nk_layout_space_bounds(ctx);
+        }
+        painter.bar(nkx::canvas(ui.ref()), bar, m, ui.current_theme());
+        const std::uint64_t group = options.group.empty()
+                                        ? popup_layer::mix(ctx->current->name, popup_layer::hash("##nkx.menubar"))
+                                        : popup_layer::hash(options.group);
+        // Titles from the inset (or the application's indent); placed: in screen coordinates, else the layout's
+        const float first = std::max(m.bar_inset, options.indent);
+        ui.layer().begin_bar({.group = group,
+                              .x = m_placed ? bar.x + first : first,
+                              .y = m_placed ? bar.y : 0,
+                              .height = title_h,
+                              .line = m.bar_line - m.bar_overlap,
+                              .bottom = bar.y + title_h + m.bar_line - m.bar_overlap,
+                              .placed = m_placed});
     }
 
     menubar::~menubar() {
         nk_context* ctx = m_ui.native();
+        if (ctx->current == nullptr) {
+            return;
+        }
         m_ui.layer().end_bar();
-        nk_layout_space_end(ctx);
-        nk_menubar_end(ctx);
+        if (!m_placed) {
+            nk_layout_space_end(ctx);
+            nk_menubar_end(ctx);
+        }
     }
 
     menu::menu(in_bar_tag, context& ui, std::string_view title)
@@ -293,14 +329,21 @@ namespace nkx::ui {
         }
         nk_context* ctx = ui.native();
         const menu_metrics m = metrics_of(ui);
-        const float w = mnemonic_text_width(m.font, title) + 2 * m.title_padding;
-        nk_layout_space_push(ctx, nk_rect(bar->x, 0, w, m.item_height));
-        bar->x += w;
+        const float w = ui.current_menu_painter().title_width(m, title);
         struct nk_rect bounds{};
-        const enum nk_widget_layout_states state = nk_widget(&bounds, ctx);
+        enum nk_widget_layout_states state = NK_WIDGET_VALID;
+        if (bar->placed) {
+            bounds = nk_rect(bar->x, bar->y, w, bar->height);
+        } else {
+            nk_layout_space_push(ctx, nk_rect(bar->x, 0, w, bar->height));
+            state = nk_widget(&bounds, ctx);
+        }
+        bar->x += w;
+        // Its menu drops below the bar (and its line)
+        const float bottom = bar->placed ? bar->bottom : bounds.y + bar->height + bar->line;
         const std::uint64_t id = popup_layer::mix(bar->group, popup_layer::hash(title));
-        layer.add_title(id, bar->group, bounds, nk_vec2(bounds.x, bounds.y + bounds.h), bounds.y, true, title,
-                        root_window(ctx), false);
+        layer.add_title(id, bar->group, bounds, nk_vec2(bounds.x, bottom), bounds.y, true, title, root_window(ctx),
+                        false);
         if (state != NK_WIDGET_INVALID) {
             ui.current_menu_painter().bar_title(nkx::canvas(ui.ref()),
                                                 {.bounds = bounds,

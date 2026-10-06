@@ -47,7 +47,10 @@ namespace win95::shell {
                 .title_padding = 6,
                 .submenu_overlap = 6,
                 .band = 0,
-                .icon_size = 0};
+                .icon_size = 0,
+                .bar_height = static_cast<float>(m_theme->appearance().menu_height),
+                .bar_line = 1,
+                .bar_inset = 1};
     }
 
     nkx::ui::menu_metrics menu_look::popup_metrics(const nkx::ui::menu_metrics& m, const nkx::ui::popup_style& style) const {
@@ -129,6 +132,12 @@ namespace win95::shell {
                 }
             }
         }
+    }
+
+    void menu_look::bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics&,
+                        const nkx::ui::resolved_theme&) const {
+        // The menu color, its last row too (Windows 95's bar has no line under it)
+        look::fill(c, irect::of(bounds), m_theme->color(sys_color::menu));
     }
 
     void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::title_view& v, const nkx::ui::menu_metrics& m,

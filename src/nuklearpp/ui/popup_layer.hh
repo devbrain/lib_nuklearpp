@@ -67,12 +67,19 @@ namespace nkx::ui {
 
             // ---------------------------------------------------------------------------------- menus: the bar
 
-            /// The menu bar being built: its titles' group and the next title's x (in the bar's layout space)
+            /// The menu bar being built: its titles' group, the next title's x, the titles' top and height, where
+            /// their menus drop (the bar's bottom, its line included); `placed`: at the application's rectangle
+            /// (screen coordinates), else in the window's menu bar (its layout space)
             struct bar_state {
                 std::uint64_t group{0};
                 float x{0};
+                float y{0};
+                float height{0};
+                float line{0};
+                float bottom{0};
+                bool placed{false};
             };
-            void begin_bar(std::uint64_t group) { m_bar = bar_state{group, 0}; }
+            void begin_bar(const bar_state& b) { m_bar = b; }
             void end_bar() { m_bar.reset(); }
             [[nodiscard]] std::optional<bar_state>& bar() noexcept { return m_bar; }
 

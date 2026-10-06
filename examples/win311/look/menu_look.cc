@@ -25,7 +25,13 @@ namespace win311::look {
                 .shortcut_gap = static_cast<float>(unit),
                 .right_margin = static_cast<float>(check),
                 .title_padding = static_cast<float>(unit),
-                .submenu_overlap = 0};
+                .submenu_overlap = 0,
+                .band = 0,
+                .icon_size = 0,
+                .bar_height = static_cast<float>(m_bar_height),
+                .bar_line = 1,
+                .bar_inset = 0,
+                .bar_overlap = 1};
     }
 
     void menu_look::popup(const nkx::canvas& c, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics&,
@@ -62,6 +68,22 @@ namespace win311::look {
                 halftone(c, t, r, t.color(sys_color::highlight));
             }
         }
+    }
+
+    float menu_look::title_width(const nkx::ui::menu_metrics&, std::string_view text) const {
+        // The text's width in average characters, rounded, and one on each side
+        const nkx::sdlpp::font& font = m_theme->system_font();
+        const int unit = average_char_width(font);
+        return static_cast<float>(((text_width(font, text) + unit / 2) / unit + 2) * unit);
+    }
+
+    void menu_look::bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics& m,
+                        const nkx::ui::resolved_theme&) const {
+        using res::sys_color;
+        const irect r = pixels(bounds);
+        const int h = static_cast<int>(m.bar_height);
+        fill(c, {r.x, r.y, r.w, h}, m_theme->color(sys_color::menu));
+        fill(c, {r.x, r.y + h, r.w, 1}, m_theme->color(sys_color::window_frame));
     }
 
     void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::title_view& v, const nkx::ui::menu_metrics& m,

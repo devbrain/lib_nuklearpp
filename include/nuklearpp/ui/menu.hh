@@ -108,6 +108,11 @@ namespace nkx::ui {
         float submenu_overlap{0};  ///< a submenu overlapping its parent popup
         float band{0};             ///< a band inside the left border, before the items (popup_style::band)
         float icon_size{0};        ///< the items' icons, square (popup_style::icon_size); 0: none
+        // The menu bar's layout
+        float bar_height{0};       ///< its titles' height (0: item_height)
+        float bar_line{0};         ///< the bar's line under its titles (the painter's `bar` draws it); menus drop below it
+        float bar_inset{0};        ///< from the bar's left to its first title
+        float bar_overlap{0};      ///< a bar's menu over the bar's bottom (Windows 3.1's border covers its line)
     };
 
     enum class item_kind : std::uint8_t { command, separator, submenu };
@@ -155,6 +160,11 @@ namespace nkx::ui {
                                const resolved_theme& theme) const = 0;
             virtual void bar_title(const nkx::canvas& c, const title_view& view, const menu_metrics& m,
                                    const resolved_theme& theme) const = 0;
+            /// A bar title's width for its text (with `&` marks): by default the text and `title_padding` on each side
+            [[nodiscard]] virtual float title_width(const menu_metrics& m, std::string_view text) const;
+            /// The bar under its titles (its background, its line): by default nothing (the window's background)
+            virtual void bar(const nkx::canvas& c, struct nk_rect bounds, const menu_metrics& m,
+                             const resolved_theme& theme) const;
     };
 
     /// An item, as the layout sees it
@@ -200,16 +210,27 @@ namespace nkx::ui {
     // Scopes (use the macros)
     // ===========================================================================================================
 
-    /// nkx_ui_menubar's scope: the window's menubar, its titles laid out left to right
+    struct menubar_options {
+        /// The bar's rectangle (screen coordinates, in the window being built): for a window that lays out its own
+        /// frame (Program Manager's). Default: the window's menu bar, at its top (Nuklear's)
+        std::optional<struct nk_rect> bounds{};
+        /// Its titles' group, shared with nkx_ui_menu_at titles of the same group (system menu boxes). Default:
+        /// the window's own
+        std::string_view group{};
+        float indent{0}; ///< room before the first title, the painter's inset included (a maximized child's box)
+    };
+
+    /// nkx_ui_menubar's scope: a menubar, its titles laid out left to right as the menu painter says
     class NKX_UI_EXPORT [[nodiscard]] menubar {
         public:
-            explicit menubar(context& ui);
+            explicit menubar(context& ui, const menubar_options& options = {});
             ~menubar();
             menubar(const menubar&) = delete;
             menubar& operator=(const menubar&) = delete;
 
         private:
             context& m_ui;
+            bool m_placed{false};
     };
 
     /// nkx_ui_menu, nkx_ui_menu_at, nkx_ui_submenu and nkx_ui_context_menu's scope: open while its body is built
@@ -237,12 +258,14 @@ namespace nkx::ui {
 }
 
 /**
- * @brief The window's menu bar: its nkx_ui_menu titles go left to right, at the window's top.
+ * @brief A menu bar: its nkx_ui_menu titles go left to right, as wide as the menu painter says, at the window's top
+ * or at a rectangle the application gives (menubar_options).
  *
- * Form: `nkx_ui_menubar(ui) { nkx_ui_menu(ui, "&File") { ... } nkx_ui_menu(ui, "&Edit") { ... } }`
+ * Form: `nkx_ui_menubar(ui) { nkx_ui_menu(ui, "&File") { ... } nkx_ui_menu(ui, "&Edit") { ... } }`, or
+ * `nkx_ui_menubar(ui, {.bounds = bar, .group = "main"}) { ... }`
  */
-#define nkx_ui_menubar(toolkit) \
-    NKX_SCOPE_ALWAYS(::nkx::ui::menubar, nkx_ui_menubar_, toolkit)
+#define nkx_ui_menubar(toolkit, ...) \
+    NKX_SCOPE_ALWAYS(::nkx::ui::menubar, nkx_ui_menubar_, toolkit __VA_OPT__(, ) __VA_ARGS__)
 
 /**
  * @brief A menu bar title; its body runs while its menu is open, declaring the items.

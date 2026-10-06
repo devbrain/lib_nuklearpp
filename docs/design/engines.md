@@ -114,10 +114,11 @@ What both looks built outside the toolkit is what the toolkit should do, with a 
    lines each) had the same behavior: arrows that repeat, a track that pages, a dragged thumb. Only the drawing
    differed, and the thumb's size (fixed vs. proportional). The toolkit has a scroll bar widget and a
    `scrollbar_painter`, the thumb's size a metric; the playgrounds keep only their painters.
-2. **Menu bars in framed windows.** Program Manager, Calculator and the folder windows all draw their titles
-   themselves over `nkx_ui_menu_at`. `nkx_ui_menubar` lays its titles out with the toolkit's metrics, which can't
+2. **Menu bars in framed windows** (done: `toolkit.md` §5.2). Program Manager, Calculator and the folder windows drew their titles
+   themselves over `nkx_ui_menu_at`: `nkx_ui_menubar` laid its titles out with the toolkit's metrics, which couldn't
    say Windows 3.1's (average-character units) or Windows 95's (text plus 6 pixels a side), nor draw the bar's own
-   line. The menu painter gets the bar's layout: its height, a title's width, its line.
+   line. The menu painter now gives the bar's layout (its height, a title's width, its line, how far menus overlap
+   it), and a bar can be placed at a rectangle and share a group with system menu boxes.
 3. **Icon views.** The desktop (in both), Program Manager's group windows and Windows 95's folder windows draw an
    icon grid with wrapped titles, selection (a dithered icon, a highlighted title), the focus rectangle and
    scrolling. The toolkit's list view gets an icon mode, painted by `widget_painter` (an icon and its title).
@@ -160,7 +161,7 @@ a candidate.
 | Step | What | Checked by |
 |---|---|---|
 | 1 (done) | Toolkit scroll bar and `scrollbar_painter` (`toolkit.md` §7.6); both playgrounds on it | toolkit tests; win311's pixel checks, win95's screenshots unchanged |
-| 2 | Menu bar layout from the menu painter; Program Manager, Calculator and folder windows on `nkx_ui_menubar` | the same |
+| 2 (done) | Menu bar layout from the menu painter (`toolkit.md` §5.2); Program Manager, Calculator and folder windows on `nkx_ui_menubar` | the same |
 | 3 | List view icon mode, painted by `widget_painter`; the desktops, group windows and folder windows on it | the same |
 | 4 | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |
 | 5 | `wincommon::look` (primitives) and `wincommon::ui::dialog_box`; both playgrounds on them | pixel checks unchanged |

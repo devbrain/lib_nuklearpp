@@ -242,8 +242,12 @@ B would end up as A wrapped in nkx::menu's name.
 **Decided:** menus are the toolkit's (`toolkit.md`). The tracker and the popup layout moved there; this
 playground keeps the look. The painter is `look::menu_look` (VGA metrics, the popup painting above).
 
-Program Manager declares its menus each frame with `nkx_ui_menu_at` (`program_manager::declare_menus`):
-- one group ("progman") for its system menu box, a maximized group's box and the menu bar titles;
+Program Manager declares its menus each frame (`program_manager::declare_menus`), in its framed window after its
+client area is painted (a minimized Program Manager's icon menu at the frame's top level):
+- one group ("progman") for its system menu box, a maximized group's box and the menu bar titles; the bar is the
+  toolkit's (`nkx_ui_menubar` at the frame's bar rectangle, indented by a maximized group's box), laid out by
+  `look::menu_look`: titles the text rounded to average characters plus one a side, menus dropping over the bar's
+  line (one black line, as Program Manager's always did; Calculator's used to drop below it, unmeasured either way);
 - the active group's box;
 - icons' menus, opened by a click (`open_menu`), not a press, which drags (`opens_on_press = false`).
 

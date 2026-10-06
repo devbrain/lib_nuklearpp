@@ -41,9 +41,10 @@ namespace win311::progman {
             /// Reads the mouse and acts on it (once a frame, in the toolkit's frame, before painting)
             void update(nkx::ui::context& ui);
 
-            /// Declares the menus (the toolkit draws and tracks them) and carries out the chosen commands: after
-            /// the windows, at the frame's top level
-            void declare_menus(nkx::ui::context& ui);
+            /// Declares the menus (the toolkit draws and tracks them) and carries out the chosen commands. At the
+            /// frame's top level, after the windows: a minimized Program Manager's icon menu; `in_window` (in its
+            /// framed window, after its client area is painted): the system menu boxes and the menu bar
+            void declare_menus(nkx::ui::context& ui, bool in_window = false);
 
             /// Windows 3.1's look for the toolkit's menus
             [[nodiscard]] const look::menu_look& menu_painter() const noexcept { return *m_menu_look; }
@@ -89,8 +90,6 @@ namespace win311::progman {
             /// The toolkit's titles of system menu boxes and icons (`owner`: -1 Program Manager, else a group's index)
             [[nodiscard]] std::string box_title(int owner) const;
             [[nodiscard]] std::string icon_title(int owner) const;
-            /// The menu bar titles' rectangles
-            [[nodiscard]] std::vector<irect> bar_titles() const;
             [[nodiscard]] std::vector<res::menu_item> system_menu(int owner) const;
             [[nodiscard]] std::vector<res::menu_item> bar_menu(std::size_t index) const;
             /// The group with Window menu number `number`, or -1
