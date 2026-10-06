@@ -1,4 +1,5 @@
-# The Windows examples' shared readers: NE and PE resources, ANSI code pages, .INI files
+# The Windows examples' shared code: the readers (NE and PE resources, ANSI code pages, .INI files), the drawing
+# primitives both looks share (look/), and the dialog runner (ui/)
 
 if (NOT TARGET wincommon_res)
     add_library(wincommon_res STATIC
@@ -23,4 +24,16 @@ if (NOT TARGET wincommon_res)
             neutrino::onyx_image
     )
     neutrino_target_warnings(wincommon_res)
+endif ()
+
+if (NOT TARGET wincommon_ui)
+    add_library(wincommon_ui STATIC
+        ${CMAKE_CURRENT_LIST_DIR}/look/paint.hh
+        ${CMAKE_CURRENT_LIST_DIR}/look/paint.cc
+        ${CMAKE_CURRENT_LIST_DIR}/ui/dialog_box.hh
+        ${CMAKE_CURRENT_LIST_DIR}/ui/dialog_box.cc
+    )
+    target_include_directories(wincommon_ui PUBLIC ${CMAKE_CURRENT_LIST_DIR}/..)
+    target_link_libraries(wincommon_ui PUBLIC wincommon_res nuklearpp_sdlpp nuklearpp_ui)
+    neutrino_target_warnings(wincommon_ui)
 endif ()

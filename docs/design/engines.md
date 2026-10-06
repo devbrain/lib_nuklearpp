@@ -95,6 +95,17 @@ Both looks wrote the same primitives, nearly line for line (`look/paint` in each
 
 These belong to a shared place (§5). What stays per look: edges, glyphs and anything measured.
 
+**Done** (step 5): they are `wincommon::look` (`examples/wincommon/look/paint`), and each look's `look/paint` brings
+them in with `using` declarations. Two differences stayed as parameters or per look:
+- **The focus rectangle:** Windows 3.1's top and bottom rows stop short of the corners and Windows 95's don't
+  (`focus_rect(..., corners)`).
+- **The inverse color:** Windows 3.1's comes from the 16-color VGA palette, so it stays in win311. The shared one
+  is the XOR with white.
+
+Text is GDI's for both: widths rounded, the mnemonic underlined at ascent + 1 (a pixel wider in a synthetic bold
+font). Windows 95's text used to go through the toolkit's mnemonic text. In the default scheme's MS Sans Serif 8
+that draws the same pixels; with larger fonts, or a bold menu font, the underline now sits where GDI puts it.
+
 ### 3.4 Applying an engine
 
 ```cpp
@@ -133,9 +144,16 @@ What both looks built outside the toolkit is what the toolkit should do, with a 
 
 Not toolkit work, but shared by the two looks:
 
-7. **Dialogs from templates.** `win311::ui::dialog_box` and `win95::ui::dialog_box` (535 and 342 lines) do the same
-   dialog-unit arithmetic and control dispatch; only their drawing calls differ. With painters doing the drawing,
-   one runner serves both (§5).
+7. **Dialogs from templates** (done: `wincommon::ui::dialog_box`). `win311::ui::dialog_box` and
+   `win95::ui::dialog_box` (535 and 342 lines) did the same dialog-unit arithmetic and control dispatch; only their
+   drawing calls differed. One runner now serves both, with a `dialog_look` for what the toolkit's painters don't
+   say:
+   - the font and the frame's size;
+   - the static rectangles' colors, etched lines, group boxes and placeholders;
+   - the look's own controls: Windows 3.1's list boxes, icon list and shortcut key field, and Windows 95's
+     editable combo box.
+
+   Each playground's `ui::dialog_box` is a thin subclass, so its callers didn't change.
 
 The two unused painters (`widget_painter` beyond icon views, `message_box_painter`) stay untested against a real
 look until a playground uses tabs, lists, a status bar or toolkit message boxes. The folder windows' status bar is
@@ -145,8 +163,8 @@ a candidate.
 
 - **Toolkit** (`nkx::ui`): §4 items 1-6.
 - **`examples/wincommon`**: what the Windows looks share, look-independent: the readers (`wincommon::res`, done),
-  the drawing primitives of §3.3 (`wincommon::look`), and the template dialog runner (`wincommon::ui`), which
-  draws through the toolkit's painters and asks its look only for metrics (the dialog font's base units).
+  the drawing primitives of §3.3 (`wincommon::look`, done), and the template dialog runner (`wincommon::ui`,
+  done), which draws through the toolkit's painters and asks its `dialog_look` for the rest.
 - **Each playground**: its theme, its painters, and its shell (Program Manager; the desktop, taskbar and Start
   menu).
 
@@ -166,7 +184,7 @@ a candidate.
 | 2 (done) | Menu bar layout from the menu painter (`toolkit.md` §5.2); Program Manager, Calculator and folder windows on `nkx_ui_menubar` | the same |
 | 3 (done) | Icon views (`toolkit.md` §7.7), painted by `widget_painter`; the desktops, group windows and folder windows on them | the same |
 | 4 (done) | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |
-| 5 | `wincommon::look` (primitives) and `wincommon::ui::dialog_box`; both playgrounds on them | pixel checks unchanged |
+| 5 (done) | `wincommon::look` (primitives) and `wincommon::ui::dialog_box`; both playgrounds on them | pixel checks unchanged |
 | 6 | Engine objects (`win311::engine`, `win95::engine`): theme and painters behind `apply` / `remove` | the playgrounds' `main.cc` reduced to `apply` |
 | 7 | Editable combo box; Unicode mnemonics | toolkit tests; Run's field, Alt+П in the Start menu |
 

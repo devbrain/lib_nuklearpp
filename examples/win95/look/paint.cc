@@ -5,25 +5,10 @@
 
 #include "look/paint.hh"
 
-#include <nuklearpp/ui/menu.hh>
-
 #include <cmath>
 
 namespace win95::look {
     using res::sys_color;
-
-    void fill(const nkx::canvas& c, irect r, struct nk_color color) {
-        if (r.w > 0 && r.h > 0) {
-            c.fill_rect(r.nk(), color);
-        }
-    }
-
-    void frame(const nkx::canvas& c, irect r, struct nk_color top_left, struct nk_color bottom_right) {
-        fill(c, {r.x, r.y, r.w - 1, 1}, top_left);
-        fill(c, {r.x, r.y + 1, 1, r.h - 2}, top_left);
-        fill(c, {r.right() - 1, r.y, 1, r.h}, bottom_right);
-        fill(c, {r.x, r.bottom() - 1, r.w - 1, 1}, bottom_right);
-    }
 
     void draw_edge(const nkx::canvas& c, const theme& t, irect r, edge e) {
         const struct nk_color hi = t.color(sys_color::button_highlight);
@@ -52,15 +37,6 @@ namespace win95::look {
 
     void thin_sunken(const nkx::canvas& c, const theme& t, irect r) {
         frame(c, r, t.color(sys_color::button_shadow), t.color(sys_color::button_highlight));
-    }
-
-    void text(const nkx::canvas& c, const nkx::sdlpp::font& font, std::string_view text, int x, int y,
-              struct nk_color color) {
-        nkx::ui::draw_mnemonic_text(c, &font.native(), text, nk_vec2(static_cast<float>(x), static_cast<float>(y)), color);
-    }
-
-    int text_width(const nkx::sdlpp::font& font, std::string_view text) {
-        return static_cast<int>(nkx::ui::mnemonic_text_width(&font.native(), text));
     }
 
     void glyph(const nkx::canvas& c, const theme& t, int size, char g, irect inner, struct nk_color color) {
@@ -93,41 +69,6 @@ namespace win95::look {
             embossed_glyph(c, t, 10, g, inner);
         } else {
             glyph(c, t, 10, g, inner, t.color(sys_color::button_text));
-        }
-    }
-
-    std::string ellipsized(const nkx::sdlpp::font& font, std::string_view text, int width) {
-        if (text_width(font, text) <= width) {
-            return std::string(text);
-        }
-        std::string cut(text);
-        while (!cut.empty()) {
-            // Drop a whole UTF-8 character
-            std::size_t n = cut.size() - 1;
-            while (n > 0 && (static_cast<unsigned char>(cut[n]) & 0xC0) == 0x80) {
-                --n;
-            }
-            cut.resize(n);
-            if (text_width(font, cut + "...") <= width) {
-                break;
-            }
-        }
-        return cut + "...";
-    }
-
-    void focus_rect(const nkx::canvas& c, irect r, struct nk_color color) {
-        const auto dot = [&](int x, int y) {
-            if (((x + y) & 1) == 0) {
-                c.fill_rect(nk_rect(static_cast<float>(x), static_cast<float>(y), 1, 1), color);
-            }
-        };
-        for (int x = r.x; x < r.right(); ++x) {
-            dot(x, r.y);
-            dot(x, r.bottom() - 1);
-        }
-        for (int y = r.y + 1; y < r.bottom() - 1; ++y) {
-            dot(r.x, y);
-            dot(r.right() - 1, y);
         }
     }
 }

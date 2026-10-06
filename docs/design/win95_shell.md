@@ -162,8 +162,10 @@ is centered as an em, with the baseline at the em's bottom.
 - **Scroll bars** (`look::scrollbar_look`, the toolkit's scroll bar painter): raised arrow buttons, a track of the face dithered with white, a raised
   thumb as long as the page is of the whole.
 
-**Dialogs** (`ui::dialog_box`) are their templates, as win311's are, in MS Sans Serif 8's base units. Unlike
-win311's, the toolkit runs them on this playground's painters, with no system box. An editable combo box
+**Dialogs** (`ui::dialog_box`) are their templates, in MS Sans Serif 8's base units. They use the runner
+win311's dialogs use (`wincommon::ui::dialog_box`), with this look's `ui::dialog_look`: this playground's painters,
+no system box, etched lines and group boxes. The shared runner skips hidden controls and those at negative
+positions, as win311's did; SHELL32's Run, Shut Down and About templates have none. An editable combo box
 (CBS_DROPDOWN) is a text field and a drop button in one sunken box; its list is a toolkit menu (the toolkit's
 combo box only chooses). From SHELL32's templates:
 - **Run (1003):** at the work area's bottom left. RunMRU is its history; a folder typed opens a folder window.

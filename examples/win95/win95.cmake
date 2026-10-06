@@ -46,7 +46,7 @@ add_library(win95_ui STATIC
     win95/shell/folder_window.hh
     win95/shell/folder_window.cc
 )
-target_link_libraries(win95_ui PUBLIC win95_res nuklearpp_sdlpp nuklearpp_ui)
+target_link_libraries(win95_ui PUBLIC win95_res wincommon_ui nuklearpp_sdlpp nuklearpp_ui)
 neutrino_target_warnings(win95_ui)
 
 # The program: the shell

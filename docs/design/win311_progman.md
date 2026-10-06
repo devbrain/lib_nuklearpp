@@ -280,8 +280,10 @@ tests cover the tracking. After the move to the toolkit the comparison with the 
 
 ## 12. Dialogs
 
-`ui::dialog_box` builds a dialog from its template (§6). It is the toolkit's `nkx_ui_dialog`: a framed window of
-kind dialog (`toolkit.md` §7.2) painted by `wm::window_look`. The toolkit runs the frame:
+`ui::dialog_box` builds a dialog from its template (§6). It is the runner both Windows looks share
+(`wincommon::ui::dialog_box`, `engines.md` §4) with this look's `ui::dialog_look`. It is the toolkit's
+`nkx_ui_dialog`: a framed window of kind dialog (`toolkit.md` §7.2) painted by `wm::window_look`. The toolkit runs
+the frame:
 - the caption drags a halftone outline;
 - the system menu has Move and Close;
 - Alt+F4 closes it.
@@ -317,8 +319,15 @@ for them, so the layout is unverified:
 - 12-pixel margins, an icon at (12, 12), the text wrapped at 400 pixels;
 - buttons at least 70 pixels wide and a line plus 10 tall, 12 apart and centered.
 
-**Placement.** A template at 0, 0 is centered; Program Manager centers Exit Windows itself. Others go where
-their template says, in dialog units from the owner's client area (CreateDialog), kept on the screen.
+**Placement.** A template at 0, 0 is centered, and so is one with DS_CENTER, one laid out in pixels, or one without
+an owner; Program Manager centers Exit Windows itself. Others go where their template says, in dialog units from
+the owner's client area (CreateDialog), kept on the screen.
+
+**Since the shared runner** (engines step 5), three things follow the template where they used to be ignored. None
+is in a template the playground shows:
+- a disabled check box or radio button (WS_DISABLED) is grayed;
+- an etched static (Windows 95's SS_ETCHED*) draws nothing;
+- an owner-drawn button (BS_OWNERDRAW) draws nothing, where it used to be drawn as a group box.
 
 **Measured on Program Item Properties** (ToastyTech's `win31progman3.png`). It matches except 48 pixels:
 the text cursor, which our field draws and the screenshot's blinking caret doesn't show, and some edges of the
@@ -380,8 +389,8 @@ the WINDOWS directory, which is the installation, and nothing is ever written.
 - **OBM_COMBO is monochrome:** its white is the button's face, so it is drawn as a mask in the button text color.
   The List Files of Type combo box then matches, outline and button.
 
-List boxes are drawn by `dialog_box`, not the toolkit: the toolkit's list view (§7.1 of `toolkit.md`) is a
-different control, with columns and headers.
+List boxes are this look's own controls (`ui::dialog_look::control`), not the toolkit's: the toolkit's list view
+(§7.1 of `toolkit.md`) is a different control, with columns and headers.
 - **Move** (F7) and **Copy** (F8), dialog #8, take the selected item to the group chosen in a drop-down list.
   The template sorts it (CBS_SORT), so the groups are in alphabetical order. A moved item takes its texture with
   it; a copy gets a new one.

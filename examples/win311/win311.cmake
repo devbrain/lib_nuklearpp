@@ -67,7 +67,7 @@ add_library(win311_ui STATIC
     win311/apps/calculator.hh
     win311/apps/calculator.cc
 )
-target_link_libraries(win311_ui PUBLIC win311_res nuklearpp_sdlpp nuklearpp_ui)
+target_link_libraries(win311_ui PUBLIC win311_res wincommon_ui nuklearpp_sdlpp nuklearpp_ui)
 neutrino_target_warnings(win311_ui)
 
 # The program: Program Manager on the desktop

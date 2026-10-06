@@ -73,6 +73,8 @@ namespace win311::look {
             /// The halftone (a 1-pixel checkerboard of white dots, to be tinted) for the screen rectangle `r`: drawing
             /// it there lines its dots up with the screen's, as Windows' pattern brush does
             [[nodiscard]] struct nk_image halftone(struct nk_rect r) const;
+            /// The screen-size halftone pattern itself (wincommon::look::halftone draws its parts)
+            [[nodiscard]] const nkx::sdlpp::texture& halftone_pattern() const noexcept { return m_halftone; }
 
             /// Releases the textures and fonts (before the context goes)
             void release() noexcept;
