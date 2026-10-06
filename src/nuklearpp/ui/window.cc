@@ -527,6 +527,7 @@ namespace nkx::ui {
         view.buttons = options.buttons;
         view.system_box = options.system_box;
         view.font = ctx->style.font;
+        view.icon = options.icon ? &*options.icon : nullptr;
         const std::string sys_title = system_title(name);
 
         auto target_bounds = [&]() {

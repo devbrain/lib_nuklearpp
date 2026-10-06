@@ -81,6 +81,9 @@ namespace nkx::ui {
         frame_kind kind{frame_kind::window};
         caption buttons{caption::close};
         bool system_box{false};        ///< a box at the caption's left opening the system menu
+        /// The window's icon, for painters that show it (Windows 95 draws it small in the system box); its texture
+        /// must outlive the frame's rendering
+        std::optional<struct nk_image> icon{};
         /// The application declares the system box's menu itself (nkx_ui_menu_at on window_system_box()): the
         /// toolkit lays the box out and paints it, and leaves presses on it alone
         bool own_system_menu{false};
@@ -127,6 +130,7 @@ namespace nkx::ui {
         frame_part pressed{frame_part::none}; ///< a caption button held down with the mouse over it
         bool system_open{false};    ///< its system menu is open
         const struct nk_user_font* font{nullptr};
+        const struct nk_image* icon{nullptr}; ///< window_options::icon
     };
 
     /// Where a frame's parts are (screen coordinates); empty rectangles for parts it hasn't

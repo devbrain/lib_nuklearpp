@@ -7,6 +7,7 @@
 #include <nuklearpp/layout.hh>
 
 #include <string>
+#include <vector>
 
 #include "ui_frames.hh"
 
@@ -64,7 +65,39 @@ namespace {
     }
 }
 
+namespace {
+    /// The default painter, recording the views it frames
+    class view_recorder final : public nkx::ui::window_painter {
+        public:
+            mutable std::vector<nkx::ui::window_view> views;
+            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+                       const nkx::ui::resolved_theme& t) const override {
+                views.push_back(v);
+                nkx::ui::default_window_painter().frame(c, v, l, t);
+            }
+    };
+}
+
 TEST_SUITE("ui::window") {
+    TEST_CASE("a window's icon reaches its painter") {
+        menu_frames f;
+        view_recorder painter;
+        nkx::ui::set_window_painter(*f.ui, &painter);
+        one_window w;
+        w.options.system_box = true;
+        w.options.icon = nk_image_id(42);
+        f.run(move(0, 0), std::ref(w));
+        REQUIRE_FALSE(painter.views.empty());
+        REQUIRE(painter.views.back().icon != nullptr);
+        CHECK(painter.views.back().icon->handle.id == 42);
+        painter.views.clear();
+        w.options.icon.reset();
+        f.run(move(0, 0), std::ref(w));
+        REQUIRE_FALSE(painter.views.empty());
+        CHECK(painter.views.back().icon == nullptr);
+        nkx::ui::set_window_painter(*f.ui, nullptr);
+    }
+
     TEST_CASE("the caption drags the window; the content is laid out in the client area") {
         menu_frames f;
         one_window w;

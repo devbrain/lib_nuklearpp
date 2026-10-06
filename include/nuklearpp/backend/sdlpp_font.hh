@@ -35,6 +35,9 @@ namespace nkx::sdlpp {
         /// For a bitmap or stroke font of a code page onyx_font doesn't know (a Windows Cyrillic font loads as
         /// Latin-1): the code points its bytes 0x80-0xFF show, 0 for none. Read when the font loads.
         const std::array<char32_t, 128>* code_page = nullptr;
+        /// A TrueType font without antialiasing, hinted for 1-bit pixels, as Windows 95 drew TrueType (Marlett's
+        /// caption glyphs)
+        bool monochrome = false;
     };
 
     /// The BIOS fonts compiled into onyx_font

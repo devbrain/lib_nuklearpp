@@ -133,6 +133,9 @@ namespace nkx::sdlpp {
             if (options.code_page != nullptr) {
                 source.set_code_page(onyx_font::code_page{.high = *options.code_page});
             }
+            if (options.monochrome) {
+                source.set_monochrome(true);
+            }
             state->size = size > 0 ? size : native_size;
             state->atlas_size = options.atlas_size;
             state->fallback = options.fallback;

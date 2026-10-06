@@ -41,8 +41,8 @@ namespace nkx::ui {
         bool grayed{false};  ///< shown, highlighted under the mouse, but not chosen
         bool checked{false}; ///< a check mark (or a radio mark with `radio`)
         bool radio{false};
-        /// Its icon, drawn in its popup's icon column (the popup's style gives it room). The image must stay valid
-        /// until the frame ends
+        /// Its icon, drawn in its popup's icon column (the popup's style gives it room). Its texture must outlive
+        /// the frame's rendering
         std::optional<struct nk_image> icon{};
         popup_style popup{}; ///< a submenu's (nkx_ui_submenu): its popup's style; an item's is unused
     };

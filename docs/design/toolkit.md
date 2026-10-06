@@ -528,6 +528,8 @@ nkx_ui_window(ui, "Console", {.title = "Console", .kind = nkx::ui::frame_kind::t
 - **Frame kinds.** `window` (a sizable border if `.sizable`), `dialog` (a fixed frame; what modals use), `tool`
   (a small caption: palettes, HUD panels) and `none` (no frame; `.drag_area` makes part of the content drag it).
   A kind is a hint to the painter, which sets the metrics.
+- **Icon.** `window_options::icon` (an `nk_image` valid until the frame ends) reaches the painter as
+  `window_view::icon`, for looks that show it (Windows 95 draws it small in the system box).
 - **Minimize is the application's.** `.on_minimize`: `collapse` (to the caption, as Nuklear does), `hide`, or
   `report` (the toolkit only sets `minimize_pressed`; the application shows a dock entry, a desktop icon, ...).
   Close only reports, too: the window is built while the application builds it.
