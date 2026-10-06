@@ -55,6 +55,8 @@ add_library(win311_ui STATIC
     win311/wm/desktop.cc
     win311/wm/window_look.hh
     win311/wm/window_look.cc
+    win311/engine/engine.hh
+    win311/engine/engine.cc
     win311/wm/window.hh
     win311/wm/scrollbar.hh
     win311/wm/scrollbar.cc
@@ -87,6 +89,7 @@ if (TARGET doctest::doctest)
         win311/test/test_wm.cc
         win311/test/test_calc.cc
         win311/test/test_file_open.cc
+        win311/test/test_engine.cc
     )
     target_link_libraries(win311_tests PRIVATE win311_ui doctest::doctest)
     neutrino_target_warnings(win311_tests)

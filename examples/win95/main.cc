@@ -6,19 +6,14 @@
  * installation's (its display settings), shown at NKX_WIN95_SCALE times its size (1 by default).
  */
 
+#include "engine/engine.hh"
 #include "example_app.hh"
-#include "look/control_look.hh"
-#include "look/scrollbar.hh"
-#include "look/widget_look.hh"
-#include "look/theme.hh"
-#include "look/window_look.hh"
 #include "res/appearance.hh"
 #include "res/installation.hh"
 #include "res/shell.hh"
 #include "shell/desktop.hh"
 #include "shell/dialogs.hh"
 #include "shell/folder_window.hh"
-#include "shell/menu_look.hh"
 #include "shell/start_menu.hh"
 #include "shell/taskbar.hh"
 
@@ -86,22 +81,15 @@ class win95_app : public examples::app {
                 return;
             }
             m_installation = std::move(*inst);
-            auto theme = win95::look::theme::load(*m_installation, ui);
-            if (!theme) {
-                m_error = theme.error();
+            // Windows 95's look for the toolkit's windows, menus, controls, scroll bars and icon views
+            auto engine = win95::engine::load(*m_installation, ui);
+            if (!engine) {
+                m_error = engine.error();
                 return;
             }
-            m_theme = std::move(*theme);
-            m_menu_look = std::make_unique<win95::shell::menu_look>(*m_theme);
-            m_window_look = std::make_unique<win95::look::window_look>(*m_theme);
-            m_control_look = std::make_unique<win95::look::control_look>(*m_theme);
-            nkx::ui::set_menu_painter(toolkit(), m_menu_look.get());
-            nkx::ui::set_window_painter(toolkit(), m_window_look.get());
-            nkx::ui::set_control_painter(toolkit(), m_control_look.get());
-            m_scrollbar_look = std::make_unique<win95::look::scrollbar_look>(*m_theme);
-            nkx::ui::set_scrollbar_painter(toolkit(), m_scrollbar_look.get());
-            m_widget_look = std::make_unique<win95::look::widget_look>(*m_theme);
-            nkx::ui::set_widget_painter(toolkit(), m_widget_look.get());
+            m_engine = std::move(*engine);
+            m_engine->apply(toolkit());
+            m_theme = &m_engine->theme();
             ui.set_font(m_theme->font());
 
             m_start.emplace(*m_installation, *m_theme);
@@ -256,33 +244,24 @@ class win95_app : public examples::app {
         }
 
         void teardown() noexcept override {
-            nkx::ui::set_menu_painter(toolkit(), nullptr);
-            nkx::ui::set_window_painter(toolkit(), nullptr);
-            nkx::ui::set_control_painter(toolkit(), nullptr);
-            nkx::ui::set_scrollbar_painter(toolkit(), nullptr);
-            nkx::ui::set_widget_painter(toolkit(), nullptr);
+            win95::engine::remove(toolkit());
             m_windows.clear();
             m_dialogs.reset();
             m_desktop.reset();
             m_taskbar.reset();
             m_start.reset();
-            if (m_theme) {
-                m_theme->release();
-            }
+            m_theme = nullptr;
+            m_engine.reset(); // the theme's textures and fonts, before the renderer goes
         }
 
     private:
         std::optional<win95::res::installation> m_installation;
-        std::unique_ptr<win95::look::theme> m_theme;
-        std::unique_ptr<win95::shell::menu_look> m_menu_look;
+        std::unique_ptr<win95::engine> m_engine;
+        const win95::look::theme* m_theme{nullptr}; ///< the engine's
         std::optional<win95::shell::start_menu> m_start;
         std::optional<win95::shell::taskbar> m_taskbar;
         std::optional<win95::shell::desktop> m_desktop;
         std::optional<win95::shell::dialogs> m_dialogs;
-        std::unique_ptr<win95::look::window_look> m_window_look;
-        std::unique_ptr<win95::look::control_look> m_control_look;
-        std::unique_ptr<win95::look::scrollbar_look> m_scrollbar_look;
-        std::unique_ptr<win95::look::widget_look> m_widget_look;
         std::vector<std::unique_ptr<win95::shell::folder_window>> m_windows;
         int m_cascade{0};
         std::string m_activate; ///< a window to activate once it is shown

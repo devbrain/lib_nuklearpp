@@ -2,16 +2,13 @@
 
 /**
  * @file program_manager.hh
- * @brief Program Manager: its window (a toolkit framed window: the toolkit runs its frame, wm::window_look paints
- * it), its menu bar, and the group windows in its client area (MDI), with Windows 3.1's mouse behavior
+ * @brief Program Manager: its window (a toolkit framed window: the toolkit runs its frame, the engine's window look
+ * paints it), its menu bar, and the group windows in its client area (MDI), with Windows 3.1's mouse behavior
  */
 
+#include "engine/engine.hh"
 #include "look/cursors.hh"
-#include "look/control_look.hh"
-#include "look/menu_look.hh"
-#include "look/widget_look.hh"
 #include "wm/desktop.hh"
-#include "wm/window_look.hh"
 #include "ui/dialog_box.hh"
 #include "ui/file_open.hh"
 #include "ui/message_box.hh"
@@ -37,7 +34,7 @@ namespace win311::progman {
             static constexpr const char* desktop_name = wm::desktop::window_name;
 
             [[nodiscard]] static nkx::expected<std::unique_ptr<program_manager>, std::string>
-            create(const res::installation& inst, const look::theme& t, ::sdlpp::renderer& renderer);
+            create(const res::installation& inst, const engine& e, ::sdlpp::renderer& renderer);
 
             /// Reads the mouse and acts on it (once a frame, in the toolkit's frame, before painting)
             void update(nkx::ui::context& ui);
@@ -46,16 +43,6 @@ namespace win311::progman {
             /// frame's top level, after the windows: a minimized Program Manager's icon menu; `in_window` (in its
             /// framed window, after its client area is painted): the system menu boxes and the menu bar
             void declare_menus(nkx::ui::context& ui, bool in_window = false);
-
-            /// Windows 3.1's look for the toolkit's menus
-            [[nodiscard]] const look::menu_look& menu_painter() const noexcept { return *m_menu_look; }
-            /// Windows 3.1's frames for the toolkit's framed windows (dialogs, applications)
-            [[nodiscard]] const wm::window_look& window_painter() const noexcept { return *m_window_look; }
-            /// Windows 3.1's look for the toolkit's dialog controls
-            [[nodiscard]] const look::control_look& control_painter() const noexcept { return *m_control_look; }
-            /// Its icon views' painter (the groups'), and the scroll bars'
-            [[nodiscard]] const look::widget_look& widget_painter() const noexcept { return *m_widget_look; }
-            [[nodiscard]] const wm::scrollbar_look& scrollbar_painter() const noexcept { return *m_scrollbar_look; }
 
             /// Builds the open dialogs and acts on their buttons: at the frame's top level, after the menus
             void dialogs(nkx::ui::context& ui);
@@ -155,6 +142,7 @@ namespace win311::progman {
             void maximize_child(int index);
             void restore_child(int index);
 
+            const engine* m_engine{nullptr};
             const look::theme* m_theme{nullptr};
             wm::metrics m_metrics;
             wm::frame_style m_style{.sizable = true, .minimize_box = true, .maximize_box = true, .menu_bar = true};
@@ -165,11 +153,6 @@ namespace win311::progman {
             std::vector<res::menu_item> m_menu;
             std::vector<res::menu_item> m_system_menu;       ///< USER.EXE's #1: top-level windows
             std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
-            std::unique_ptr<look::menu_look> m_menu_look;
-            std::unique_ptr<look::control_look> m_control_look;
-            std::unique_ptr<wm::window_look> m_window_look;
-            std::unique_ptr<look::widget_look> m_widget_look;
-            std::unique_ptr<wm::scrollbar_look> m_scrollbar_look;
             std::optional<ui::dialog_box> m_about;     ///< SHELL.DLL's About box
             std::optional<ui::dialog_box> m_exit;      ///< Exit Windows
             std::map<std::uint16_t, nkx::sdlpp::texture> m_system_icons; ///< the display driver's (OIC_*)

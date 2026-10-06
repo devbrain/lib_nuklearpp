@@ -75,10 +75,12 @@ namespace win311::progman {
     }
 
     nkx::expected<std::unique_ptr<program_manager>, std::string>
-    program_manager::create(const res::installation& inst, const look::theme& t, ::sdlpp::renderer& renderer) {
+    program_manager::create(const res::installation& inst, const engine& e, ::sdlpp::renderer& renderer) {
         auto pm = std::make_unique<program_manager>();
+        const look::theme& t = e.theme();
+        pm->m_engine = &e;
         pm->m_theme = &t;
-        pm->m_metrics = wm::metrics::from(t.settings().border_width);
+        pm->m_metrics = e.metrics();
         pm->m_place = parse_window(inst.progman_ini().get("Settings", "Window").value_or(""));
 
         const auto exe = inst.module("PROGMAN.EXE");
@@ -109,11 +111,6 @@ namespace win311::progman {
         }
         pm->m_system_menu = std::move(system_menu->front().children);
         pm->m_child_system_menu = std::move(child_system_menu->front().children);
-        pm->m_menu_look = std::make_unique<look::menu_look>(t, pm->m_metrics.bar);
-        pm->m_window_look = std::make_unique<wm::window_look>(t, pm->m_metrics);
-        pm->m_control_look = std::make_unique<look::control_look>(t);
-        pm->m_widget_look = std::make_unique<look::widget_look>(t);
-        pm->m_scrollbar_look = std::make_unique<wm::scrollbar_look>(t);
 
         // The dialogs: SHELL.DLL's About box, Program Manager's Exit Windows (with USER.EXE's information icon)
         pm->m_about = ui::shell_about(inst, "Program Manager", "Microsoft Windows Program Manager", &pm->m_app_icon,
@@ -1207,9 +1204,9 @@ namespace win311::progman {
     void program_manager::layout_groups() {
         for (auto& g : m_groups) {
             if (g.place().state == wm::show::maximized) {
-                g.layout(*m_theme, *m_widget_look, client());
+                g.layout(*m_theme, m_engine->widget_painter(), client());
             } else if (g.place().state == wm::show::normal) {
-                g.layout(*m_theme, *m_widget_look, child_layout(g).client);
+                g.layout(*m_theme, m_engine->widget_painter(), child_layout(g).client);
             }
         }
     }
@@ -1518,7 +1515,7 @@ namespace win311::progman {
                                      title_width(t), t.settings().icon_title_wrap, active,
                                      t.color(sys_color::window_text));
                 } else if (g.place().state == wm::show::maximized) {
-                    g.paint_client(c, t, *m_widget_look, *m_scrollbar_look, active);
+                    g.paint_client(c, t, m_engine->widget_painter(), m_engine->scrollbar_painter(), active);
                 } else {
                     const wm::frame_layout cl = child_layout(g);
                     const bool pressing = m_drag.what == wm::drag::kind::button && m_drag_is_child && m_drag.inside &&
@@ -1529,7 +1526,7 @@ namespace win311::progman {
                                      .pressed = menu_open ? wm::part::sysmenu
                                               : pressing  ? m_drag.grip
                                                           : wm::part::none});
-                    g.paint_client(c, t, *m_widget_look, *m_scrollbar_look, active);
+                    g.paint_client(c, t, m_engine->widget_painter(), m_engine->scrollbar_painter(), active);
                 }
             }
             if (m_drag.moved && (m_drag.what == wm::drag::kind::move || m_drag.what == wm::drag::kind::size)) {

@@ -110,12 +110,20 @@ that draws the same pixels; with larger fonts, or a bold menu font, the underlin
 
 ```cpp
 auto win95 = win95::engine::load(installation, sdl_ui);   // expected<unique_ptr<engine>, string>
-win95->apply(toolkit);   // sets the window, menu, control (and future) painters
-win95->remove(toolkit);  // back to the defaults (before the engine goes)
+win95->apply(toolkit);   // sets the window, menu, control, scroll bar and widget painters
+win95::engine::remove(toolkit);  // back to the defaults (before the engine goes)
 ```
 
-The engine owns its theme (fonts, textures) and its painters; it must outlive their use, as painters must today.
-The playgrounds do this by hand in `main.cc` (three `set_*_painter` calls); the engine object bundles it.
+**Done** (step 6): `win311::engine` and `win95::engine` (`engine/engine` in each playground).
+- **What it owns:** its theme (fonts, textures) and its five painters. It must outlive their use, as painters
+  must.
+- **What it gives:** the theme and each painter, for the application's own drawing. Windows 3.11's also gives its
+  frame metrics.
+- **What it doesn't do:**
+  - set the backend's default font: the application does, from the theme (Windows 95's main.cc does);
+  - set Nuklear's window style: the playgrounds' "we paint every pixel" is theirs, not the look's.
+- **Ownership:** Program Manager used to own Windows 3.11's painters and lend them to `main.cc`. It now takes
+  the engine. Each `main.cc` loads the engine, applies it, and resets it last in `teardown`.
 
 ## 4. Toolkit gaps the playgrounds worked around
 
@@ -185,7 +193,7 @@ a candidate.
 | 3 (done) | Icon views (`toolkit.md` §7.7), painted by `widget_painter`; the desktops, group windows and folder windows on them | the same |
 | 4 (done) | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |
 | 5 (done) | `wincommon::look` (primitives) and `wincommon::ui::dialog_box`; both playgrounds on them | pixel checks unchanged |
-| 6 | Engine objects (`win311::engine`, `win95::engine`): theme and painters behind `apply` / `remove` | the playgrounds' `main.cc` reduced to `apply` |
+| 6 (done) | Engine objects (`win311::engine`, `win95::engine`): theme and painters behind `apply` / `remove` | the playgrounds' `main.cc` reduced to `apply` |
 | 7 | Editable combo box; Unicode mnemonics | toolkit tests; Run's field, Alt+П in the Start menu |
 
 Each step is reviewed and committed separately.

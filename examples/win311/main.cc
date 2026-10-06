@@ -7,12 +7,11 @@
  */
 
 #include "apps/calculator.hh"
+#include "engine/engine.hh"
 #include "example_app.hh"
 #include "look/cursors.hh"
-#include "look/theme.hh"
 #include "progman/program_manager.hh"
 #include "res/installation.hh"
-#include "wm/scrollbar.hh"
 
 #include <sdlpp/app/entry_point.hh>
 
@@ -56,26 +55,23 @@ class win311_app : public examples::app {
                 return;
             }
             m_installation = std::move(*inst);
-            auto theme = win311::look::theme::load(*m_installation, ui);
-            if (!theme) {
-                m_error = theme.error();
+            // Windows 3.1's look for the toolkit's windows, menus, controls, scroll bars and icon views
+            auto engine = win311::engine::load(*m_installation, ui);
+            if (!engine) {
+                m_error = engine.error();
                 return;
             }
-            m_theme = std::move(*theme);
-            auto pm = win311::progman::program_manager::create(*m_installation, *m_theme, ui.renderer());
+            m_engine = std::move(*engine);
+            m_engine->apply(toolkit());
+            const win311::look::theme& theme = m_engine->theme();
+            auto pm = win311::progman::program_manager::create(*m_installation, *m_engine, ui.renderer());
             if (!pm) {
                 m_error = pm.error();
                 return;
             }
             m_progman = std::move(*pm);
-            m_desktop.emplace(*m_theme);
-            nkx::ui::set_menu_painter(toolkit(), &m_progman->menu_painter());
-            nkx::ui::set_control_painter(toolkit(), &m_progman->control_painter());
-            nkx::ui::set_window_painter(toolkit(), &m_progman->window_painter());
-            nkx::ui::set_widget_painter(toolkit(), &m_progman->widget_painter());
-            m_scrollbar_look.emplace(*m_theme);
-            nkx::ui::set_scrollbar_painter(toolkit(), &*m_scrollbar_look);
-            if (auto calc = win311::apps::calculator::create(*m_installation, *m_theme, ui.renderer())) {
+            m_desktop.emplace(theme);
+            if (auto calc = win311::apps::calculator::create(*m_installation, theme, ui.renderer())) {
                 m_calc = std::move(*calc);
             } else {
                 SDL_Log("%s", calc.error().c_str());
@@ -128,7 +124,7 @@ class win311_app : public examples::app {
             nkx_window(ctx, win311::wm::desktop::window_name, screen,
                        window_flags::background | window_flags::no_scrollbar) {
                 win311::look::fill(nkx::canvas(ctx), {0, 0, win311::look::screen_width, win311::look::screen_height},
-                                   m_theme->color(win311::res::sys_color::background));
+                                   m_engine->theme().color(win311::res::sys_color::background));
                 m_desktop->paint(ctx);
             }
             m_progman->build_window(toolkit());
@@ -156,29 +152,22 @@ class win311_app : public examples::app {
         }
 
         void teardown() noexcept override {
-            nkx::ui::set_menu_painter(toolkit(), nullptr);
-            nkx::ui::set_control_painter(toolkit(), nullptr);
-            nkx::ui::set_window_painter(toolkit(), nullptr);
-            nkx::ui::set_scrollbar_painter(toolkit(), nullptr);
-            nkx::ui::set_widget_painter(toolkit(), nullptr);
-            m_scrollbar_look.reset();
+            win311::engine::remove(toolkit());
             m_cursors.reset();
             m_calc.reset();
             m_progman.reset();
-            if (m_theme) {
-                m_theme->release();
-            }
+            m_desktop.reset();
+            m_engine.reset(); // the theme's textures, before the renderer goes
         }
 
     private:
         std::optional<win311::res::installation> m_installation;
-        std::unique_ptr<win311::look::theme> m_theme;
+        std::unique_ptr<win311::engine> m_engine;
         std::unique_ptr<win311::progman::program_manager> m_progman;
         std::unique_ptr<win311::apps::calculator> m_calc;
         std::optional<win311::wm::desktop> m_desktop;
         bool m_calc_requested{false};
         std::optional<win311::look::cursors> m_cursors;
-        std::optional<win311::wm::scrollbar_look> m_scrollbar_look;
         std::string m_error;
 };
 

@@ -45,6 +45,8 @@ add_library(win95_ui STATIC
     win95/shell/dialogs.cc
     win95/shell/folder_window.hh
     win95/shell/folder_window.cc
+    win95/engine/engine.hh
+    win95/engine/engine.cc
 )
 target_link_libraries(win95_ui PUBLIC win95_res wincommon_ui nuklearpp_sdlpp nuklearpp_ui)
 neutrino_target_warnings(win95_ui)
@@ -64,6 +66,7 @@ if (TARGET doctest::doctest)
         win95/test/main.cc
         win95/test/test_res.cc
         win95/test/test_shell.cc
+        win95/test/test_engine.cc
     )
     target_link_libraries(win95_tests PRIVATE win95_ui doctest::doctest)
     neutrino_target_warnings(win95_tests)

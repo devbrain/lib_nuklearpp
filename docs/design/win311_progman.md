@@ -44,7 +44,8 @@ We reproduce that layout (icon, wrapped text, centered buttons) from the system 
 
 ```
 win311/
-  main.cc               the app: loads the installation, owns the desktop
+  main.cc               the app: loads the installation and the engine, owns the desktop
+  engine/               the Windows 3.11 engine: the theme and the toolkit painters, applied to the toolkit
   res/                  reading the installation (no UI): ne_resources (menus, dialogs, strings, icons,
                         bitmaps, cursors via libexe), grp_file, ini_file, system (fonts, metrics, colors)
   look/                 painting with nkx::canvas: bevels, frames and captions, buttons, check boxes,

@@ -144,6 +144,9 @@ button, minimize 6x2 at +4, +9, maximize 9x9 at +3, +2. The theme loads Marlett 
 (scroll and combo box arrows: 7x4) and 13 pixels (check marks, the radio button's five parts). Every glyph's cell
 is centered as an em, with the baseline at the em's bottom.
 
+**The engine** (`engine/engine`, `engines.md` §3.4) owns the theme and the painters below and the menu look,
+and applies them to the toolkit. `main.cc` loads it, and sets the backend's default font from its theme.
+
 **Frames** (`look::window_look`, a toolkit window painter), measured on the screenshots:
 - **Frame:** a sizable window's is 4 pixels (the raised edge, then 2 of the border color), a dialog's 3.
 - **Caption:** CaptionHeight (18) high, in the active or inactive caption color. The window's small icon is at
