@@ -36,8 +36,12 @@ namespace win95::look {
                            const struct nk_style& style) const override;
             void drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v,
                            const struct nk_style& style) const override;
+            /// An editable combo box: one sunken white box, the text field in it up to the button
+            [[nodiscard]] struct nk_rect edit_combo_field(struct nk_rect box) const override;
+            void edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v,
+                            const struct nk_style& style) const override;
 
-            /// A combo box's drop button (also an editable combo box's), at the right of `box`
+            /// A combo box's drop button, at the right of `box`
             void drop_button(const nkx::canvas& c, struct nk_rect box, bool pressed) const;
 
         private:

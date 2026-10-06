@@ -191,6 +191,16 @@ namespace win95::look {
              t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
     }
 
+    struct nk_rect control_look::edit_combo_field(struct nk_rect box) const {
+        // The button (16) and the edge after it take 18; the field's own sunken edge ends under the box's
+        return nk_rect(box.x, box.y, box.w - 16, box.h);
+    }
+
+    void control_look::edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&) const {
+        draw_edge(c, *m_theme, irect::of(v.bounds), edge::sunken);
+        drop_button(c, v.bounds, v.pressed);
+    }
+
     void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&) const {
         // A black line round white rows; the highlighted one in the highlight colors
         const theme& t = *m_theme;

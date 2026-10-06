@@ -3,8 +3,7 @@
 /**
  * @file dialog_box.hh
  * @brief A dialog from its template, as Windows 95 shows it: the shared runner (wincommon::ui::dialog_box) with
- * Windows 95's dialog look: MS Sans Serif 8, etched lines and group boxes, sunken placeholders, and an editable combo
- * box (Run's)
+ * Windows 95's dialog look: MS Sans Serif 8, etched lines and group boxes, sunken placeholders
  */
 
 #include "look/paint.hh"
@@ -37,10 +36,6 @@ namespace win95::ui {
                            int base_x) const override;
             /// A sunken white box
             void placeholder(const nkx::canvas& c, irect r) const override;
-            /// An editable combo box (CBS_DROPDOWN): its text field, and its button opening the history
-            wincommon::ui::control_outcome control(nkx::ui::context& ui, std::string_view name,
-                                                   const wincommon::res::dialog_control& ctl,
-                                                   wincommon::ui::control_state& state, irect r) const override;
 
         private:
             const look::theme* m_theme;

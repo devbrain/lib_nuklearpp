@@ -20,13 +20,14 @@ namespace nkx::ui {
         public:
             struct press {
                 key k{key::none};
-                char ch{0};
+                char32_t ch{0};    ///< key::character's: the layout's character (upper case)
                 modifiers mods{};
                 bool used{false};
+                char32_t latin{0}; ///< the Latin letter of the same key, on a layout of another script (or 0)
             };
 
             /// A key event, between frames
-            void event(key k, bool down, modifiers mods, char ch);
+            void event(key k, bool down, modifiers mods, char32_t ch, char32_t latin);
             /// This frame's presses (the events since the last frame)
             void begin_frame();
             /// Tab, Shift+Tab and mnemonics, after the popup layer took the keys it wanted
@@ -35,8 +36,9 @@ namespace nkx::ui {
 
             /// Keys have come from the backend or the application (else Enter falls back to Nuklear's)
             [[nodiscard]] bool fed() const noexcept { return m_fed; }
-            /// Uses up a press of `k` with exactly `mods` (and `ch`, for key::character); false if there is none
-            bool take(key k, modifiers mods = {}, char ch = 0);
+            /// Uses up a press of `k` with exactly `mods` (and `ch`, for key::character: the layout's character or the
+            /// key's Latin letter); false if there is none
+            bool take(key k, modifiers mods = {}, char32_t ch = 0);
             [[nodiscard]] std::vector<press>& presses() noexcept { return m_presses; }
 
             /// Registers a focusable widget; `clicked`: a press landed in its bounds this frame

@@ -1,7 +1,8 @@
 # Drawing engines: whole looks for unchanged toolkit code
 
-Status: design, revised after the Windows 3.11 and Windows 95 playgrounds (`win311_progman.md`,
-`win95_shell.md`). Nothing in it is implemented as such: the two playgrounds are its input.
+Status: done (the plan's steps 1 to 7, §7). Revised after the Windows 3.11 and Windows 95 playgrounds
+(`win311_progman.md`, `win95_shell.md`), which are its input; both now run on engines (`win311::engine`,
+`win95::engine`). What is postponed is in §8.
 
 ## 1. Goal
 
@@ -146,9 +147,12 @@ What both looks built outside the toolkit is what the toolkit should do, with a 
    windows. It was a Nuklear window without input so that pressing it didn't take activation, and a dragged
    window covered it. The toolkit keeps windows on top (bars, `window_options::on_top`) under modals and menus,
    and a bar can leave the active window active when pressed.
-5. **An editable combo box** (Windows 95's Run): the toolkit's combo box only chooses. The playground uses a text
-   field, a drop button and a menu.
-6. **Unicode mnemonics.** Mnemonics are `char`; Alt+П can't match a Cyrillic mark.
+5. **An editable combo box** (done: `nkx::ui::edit_combo`, `toolkit.md` §8). Windows 95's Run needed one, and the
+   toolkit's combo box only chose, so the playground built one from a text field, a drop button and a menu. The
+   shared dialog runner now builds CBS_DROPDOWN combo boxes with the toolkit's, and Run's history drops down as a
+   list, as in Windows 95.
+6. **Unicode mnemonics** (done: `toolkit.md` §8). Mnemonics were `char`, so Alt+П couldn't match a Cyrillic mark.
+   Keys and mnemonics are now code points; a key press carries the layout's letter and its Latin one.
 
 Not toolkit work, but shared by the two looks:
 
@@ -194,7 +198,7 @@ a candidate.
 | 4 (done) | Always-on-top windows, non-activating bars; Windows 95's taskbar on them | toolkit tests; the taskbar stays above a dragged window |
 | 5 (done) | `wincommon::look` (primitives) and `wincommon::ui::dialog_box`; both playgrounds on them | pixel checks unchanged |
 | 6 (done) | Engine objects (`win311::engine`, `win95::engine`): theme and painters behind `apply` / `remove` | the playgrounds' `main.cc` reduced to `apply` |
-| 7 | Editable combo box; Unicode mnemonics | toolkit tests; Run's field, Alt+П in the Start menu |
+| 7 (done) | Editable combo box; Unicode mnemonics | toolkit tests; Run's field, Alt+П in the Start menu |
 
 Each step is reviewed and committed separately.
 

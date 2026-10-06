@@ -24,14 +24,14 @@ namespace nkx::ui {
     // Presses, focus, navigation
     // =========================================================================================================
 
-    void keyboard::event(key k, bool down, modifiers mods, char ch) {
+    void keyboard::event(key k, bool down, modifiers mods, char32_t ch, char32_t latin) {
         m_fed = true;
         if (k == key::alt) {
             // Alt pressed and released alone opens the menu bar
             if (down) {
                 m_alt_alone = true;
             } else if (m_alt_alone) {
-                m_queue.push_back({key::menu, 0, {}, false});
+                m_queue.push_back({key::menu, 0, {}, false, 0});
                 m_alt_alone = false;
             }
             return;
@@ -43,9 +43,9 @@ namespace nkx::ui {
         if (k == key::shift || k == key::ctrl) {
             return;
         }
-        m_queue.push_back({k, ch, mods, false});
+        m_queue.push_back({k, upper_case(ch), mods, false, upper_case(latin)});
         if (k == key::f10 && mods == modifiers{}) {
-            m_queue.push_back({key::menu, 0, {}, false});
+            m_queue.push_back({key::menu, 0, {}, false, 0});
         }
     }
 
@@ -61,9 +61,11 @@ namespace nkx::ui {
         m_order.clear();
     }
 
-    bool keyboard::take(key k, modifiers mods, char ch) {
+    bool keyboard::take(key k, modifiers mods, char32_t ch) {
+        ch = upper_case(ch);
         for (press& p : m_presses) {
-            if (!p.used && p.k == k && p.mods == mods && (k != key::character || p.ch == ch)) {
+            if (!p.used && p.k == k && p.mods == mods &&
+                (k != key::character || p.ch == ch || (p.latin != 0 && p.latin == ch))) {
                 p.used = true;
                 return true;
             }
@@ -270,14 +272,95 @@ namespace nkx::ui {
         ui.keys().focus(root_window(ui.native()), id);
     }
 
-    char mnemonic_of(std::string_view text) noexcept {
+    namespace {
+        /// The code point UTF-8 `s` starts with (0 for an incomplete or invalid sequence)
+        [[nodiscard]] char32_t decode_utf8(std::string_view s) noexcept {
+            if (s.empty()) {
+                return 0;
+            }
+            const auto b = [&](std::size_t i) { return static_cast<char32_t>(static_cast<unsigned char>(s[i])); };
+            const char32_t lead = b(0);
+            const std::size_t n = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3
+                                : (lead & 0xF8) == 0xF0 ? 4 : 0;
+            if (n == 0 || s.size() < n) {
+                return 0;
+            }
+            char32_t c = n == 1 ? lead : n == 2 ? (lead & 0x1F) : n == 3 ? (lead & 0x0F) : (lead & 0x07);
+            for (std::size_t i = 1; i < n; ++i) {
+                if ((b(i) & 0xC0) != 0x80) {
+                    return 0;
+                }
+                c = (c << 6) | (b(i) & 0x3F);
+            }
+            return c;
+        }
+
+        /// The bytes UTF-8 takes for `c`
+        [[nodiscard]] std::size_t utf8_size(char32_t c) noexcept {
+            return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        }
+    }
+
+    char32_t upper_case(char32_t c) noexcept {
+        if (c >= U'a' && c <= U'z') {
+            return c - 32;
+        }
+        if (c < 0xE0) {
+            return c;
+        }
+        if (c <= 0xFE) { // Latin-1 (not ÷)
+            return c == 0xF7 ? c : c - 32;
+        }
+        if (c == 0xFF) {
+            return 0x178;
+        }
+        if (c == 0x131) { // dotless ı: I (İ is the dotted one's)
+            return U'I';
+        }
+        if (c >= 0x100 && c <= 0x17E) { // Latin Extended-A: upper and lower in pairs
+            const bool odd_upper = (c >= 0x139 && c <= 0x148) || c >= 0x179;
+            const bool lower = odd_upper ? (c % 2 == 0) : (c % 2 == 1);
+            return lower && c != 0x138 && c != 0x149 ? c - 1 : c;
+        }
+        if (c >= 0x3B1 && c <= 0x3CB) { // Greek (with dialytika: ϊ, ϋ)
+            return c == 0x3C2 ? 0x3A3 : c - 32;
+        }
+        switch (c) { // Greek with tonos
+            case 0x3AC: return 0x386;
+            case 0x3AD: return 0x388;
+            case 0x3AE: return 0x389;
+            case 0x3AF: return 0x38A;
+            case 0x3CC: return 0x38C;
+            case 0x3CD: return 0x38E;
+            case 0x3CE: return 0x38F;
+            default: break;
+        }
+        if (c >= 0x430 && c <= 0x44F) { // Cyrillic
+            return c - 32;
+        }
+        if (c >= 0x450 && c <= 0x45F) {
+            return c - 80;
+        }
+        if ((c >= 0x460 && c <= 0x481) || (c >= 0x48A && c <= 0x4BF) || (c >= 0x4D0 && c <= 0x52F)) {
+            return c % 2 == 1 ? c - 1 : c;
+        }
+        if (c >= 0x4C1 && c <= 0x4CE) {
+            return c % 2 == 0 ? c - 1 : c;
+        }
+        if (c == 0x4CF) { // palochka
+            return 0x4C0;
+        }
+        return c;
+    }
+
+    char32_t mnemonic_of(std::string_view text) noexcept {
         for (std::size_t i = 0; i + 1 < text.size(); ++i) {
             if (text[i] == '&') {
                 if (text[i + 1] == '&') {
                     ++i;
                     continue;
                 }
-                return static_cast<char>(std::toupper(static_cast<unsigned char>(text[i + 1])));
+                return upper_case(decode_utf8(text.substr(i + 1)));
             }
         }
         return 0;
@@ -297,7 +380,7 @@ namespace nkx::ui {
     namespace {
         struct parsed_keys {
             key k{key::none};
-            char ch{0};
+            char32_t ch{0};
             modifiers mods{};
         };
 
@@ -332,9 +415,9 @@ namespace nkx::ui {
                     if (n >= 1 && n <= 12) {
                         out.k = static_cast<key>(static_cast<int>(key::f1) + n - 1);
                     }
-                } else if (part.size() == 1) {
-                    out.k = key::character;
-                    out.ch = static_cast<char>(std::toupper(static_cast<unsigned char>(part[0])));
+                } else if (const char32_t c = decode_utf8(part); c != 0 && utf8_size(c) == part.size()) {
+                    out.k = key::character; // one character, in any script
+                    out.ch = upper_case(c);
                 }
             }
             return out;
@@ -346,7 +429,7 @@ namespace nkx::ui {
         return p.k != key::none && ui.keys().take(p.k, p.mods, p.ch);
     }
 
-    bool take_key(context& ui, key k, modifiers mods, char ch) {
+    bool take_key(context& ui, key k, modifiers mods, char32_t ch) {
         return ui.keys().take(k, mods, ch);
     }
 
@@ -354,13 +437,14 @@ namespace nkx::ui {
         for (keyboard::press& p : ui.keys().presses()) {
             if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt) {
                 p.used = true;
-                return key_press{p.k, p.mods, p.ch};
+                return key_press{p.k, p.mods, p.ch, p.latin};
             }
         }
         return std::nullopt;
     }
 
-    bool take_char(context& ui, char ch) {
+    bool take_char(context& ui, char32_t ch) {
+        ch = upper_case(ch);
         for (keyboard::press& p : ui.keys().presses()) {
             if (!p.used && p.k == key::character && p.ch == ch && !p.mods.ctrl && !p.mods.alt) {
                 p.used = true;
@@ -411,6 +495,22 @@ namespace nkx::ui {
             c.text({.font = v.font}, nk_rect(text.x, text.y + (h - v.font->height) / 2, text.w, v.font->height),
                    s.label_normal, v.text);
         }
+    }
+
+    struct nk_rect control_painter::edit_combo_field(struct nk_rect box) const {
+        return nk_rect(box.x, box.y, std::max(0.0f, box.w - box.h), box.h);
+    }
+
+    void control_painter::edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const {
+        // Nuklear's combo colors: a frame round the field and the button, a triangle in the button
+        const struct nk_style_combo& s = style.combo;
+        c.stroke_rect(v.bounds, v.focused ? style.text.color : s.border_color, {.thickness = 1, .rounding = s.rounding});
+        const float h = v.bounds.h;
+        const float arrow = std::floor(h / 3);
+        const float ax = v.bounds.x + v.bounds.w - h / 2 - arrow / 2;
+        const float ay = v.bounds.y + (h - arrow / 2) / 2;
+        c.fill_triangle(nk_vec2(ax, ay), nk_vec2(ax + arrow, ay), nk_vec2(ax + arrow / 2, ay + arrow / 2),
+                        s.label_normal);
     }
 
     void control_painter::drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style) const {
@@ -488,7 +588,7 @@ namespace nkx::ui {
 
         const nk_hash window = root_window(ctx);
         const focus_result f = focusable(ui, focus_id(options.identity.empty() ? label : options.identity), r.bounds,
-                                         {.mnemonic = options.disabled ? '\0' : mnemonic_of(label),
+                                         {.mnemonic = options.disabled ? U'\0' : mnemonic_of(label),
                                           .action = mnemonic_action::press, .takes_text = false,
                                           .tab_stop = options.tab_stop && !options.disabled, .push_button = true});
         bool pressed = static_cast<bool>(r) && !options.disabled;
@@ -592,55 +692,68 @@ namespace nkx::ui {
         return before != selected;
     }
 
+    namespace {
+        /// A text field's own state: Nuklear's field had the keyboard last frame
+        [[nodiscard]] bool& edit_was_active(context& ui, std::uint64_t id) {
+            return ui.state<bool>(nkx::ui::id{id ^ 0x5EED5EEDull});
+        }
+
+        /// edit(), as a Tab stop or not
+        nkx::edit_result edit_field(context& ui, std::string_view name, std::string& text,
+                                    const nkx::edit_options& options, bool tab_stop) {
+            nk_context* ctx = ui.native();
+            const control_painter& painter = ui.current_control_painter();
+            const nk_hash window = root_window(ctx);
+            const std::uint64_t id = focus_id(name);
+            bool& was_active = edit_was_active(ui, id);
+            nkx::edit_options o = options;
+            const bool want = ui.keys().focused(window, id);
+            if (want && !was_active) {
+                o.focus = true; // Tabbed to, or focused by a mnemonic: Nuklear's field takes the keyboard
+            }
+            if (o.focus && ctx->current != nullptr) {
+                // Nuklear's field takes its selection and cursor from its window's edit state as it takes the
+                // focus, where the field focused before left its own (past a shorter text's end, Nuklear
+                // asserts). Focused by the keyboard, its text is selected, as in a Windows dialog; focused by the
+                // application, they are kept within its text
+                int glyphs = 0;
+                for (const char ch : text) {
+                    glyphs += (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;
+                }
+                auto& e = ctx->current->edit;
+                if (!options.focus) {
+                    e.sel_start = 0;
+                    e.sel_end = glyphs;
+                    e.cursor = glyphs;
+                } else {
+                    e.sel_start = std::clamp(e.sel_start, 0, glyphs);
+                    e.sel_end = std::clamp(e.sel_end, 0, glyphs);
+                    e.cursor = std::clamp(e.cursor, 0, glyphs);
+                }
+            }
+            const struct nk_style_edit saved = ctx->style.edit;
+            painter.edit_style(ctx->style.edit);
+            nkx::edit_result r = nkx::edit(ui, o, text);
+            ctx->style.edit = saved;
+            const focus_result f = focusable(ui, id, r.bounds,
+                                             {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = true,
+                                              .tab_stop = tab_stop, .push_button = false});
+            if (r.focus_gained) {
+                ui.keys().focus(window, id);
+            }
+            if (!f.focused && !r.focus_gained && r.focused) {
+                nkx::edit_unfocus(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
+            }
+            was_active = r.focused && (f.focused || r.focus_gained);
+            painter.edit_frame(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = {}, .hovered = r.hovered,
+                                                       .pressed = false, .focused = f.focused, .disabled = false,
+                                                       .is_default = false, .checked = false, .font = ctx->style.font});
+            return r;
+        }
+    }
+
     nkx::edit_result edit(context& ui, std::string_view name, std::string& text, const nkx::edit_options& options) {
-        nk_context* ctx = ui.native();
-        const control_painter& painter = ui.current_control_painter();
-        const nk_hash window = root_window(ctx);
-        const std::uint64_t id = focus_id(name);
-        bool& was_active = ui.state<bool>(nkx::ui::id{id ^ 0x5EED5EEDull});
-        nkx::edit_options o = options;
-        const bool want = ui.keys().focused(window, id);
-        if (want && !was_active) {
-            o.focus = true; // Tabbed to, or focused by a mnemonic: Nuklear's field takes the keyboard
-        }
-        if (o.focus && ctx->current != nullptr) {
-            // Nuklear's field takes its selection and cursor from its window's edit state as it takes the focus,
-            // where the field focused before left its own (past a shorter text's end, Nuklear asserts). Focused by the
-            // keyboard, its text is selected, as in a Windows dialog; focused by the application, they are kept
-            // within its text
-            int glyphs = 0;
-            for (const char ch : text) {
-                glyphs += (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;
-            }
-            auto& e = ctx->current->edit;
-            if (!options.focus) {
-                e.sel_start = 0;
-                e.sel_end = glyphs;
-                e.cursor = glyphs;
-            } else {
-                e.sel_start = std::clamp(e.sel_start, 0, glyphs);
-                e.sel_end = std::clamp(e.sel_end, 0, glyphs);
-                e.cursor = std::clamp(e.cursor, 0, glyphs);
-            }
-        }
-        const struct nk_style_edit saved = ctx->style.edit;
-        painter.edit_style(ctx->style.edit);
-        nkx::edit_result r = nkx::edit(ui, o, text);
-        ctx->style.edit = saved;
-        const focus_result f = focusable(ui, id, r.bounds,
-                                         {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = true,
-                                          .tab_stop = true, .push_button = false});
-        if (r.focus_gained) {
-            ui.keys().focus(window, id);
-        }
-        if (!f.focused && !r.focus_gained && r.focused) {
-            nkx::edit_unfocus(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
-        }
-        was_active = r.focused && (f.focused || r.focus_gained);
-        painter.edit_frame(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = {}, .hovered = r.hovered,
-                                                   .pressed = false, .focused = f.focused, .disabled = false,
-                                                   .is_default = false, .checked = false, .font = ctx->style.font});
-        return r;
+        return edit_field(ui, name, text, options, true);
     }
 
     bool combo_box(context& ui, std::string_view name, std::span<const std::string> items, int& selected,
@@ -722,6 +835,127 @@ namespace nkx::ui {
                            .focused = f.focused, .disabled = false, .is_default = false, .checked = false,
                            .font = font},
                           ctx->style);
+        return changed;
+    }
+
+    bool edit_combo(context& ui, std::string_view name, std::string& text, std::span<const std::string> items,
+                    const combo_options& options) {
+        nk_context* ctx = ui.native();
+        const control_painter& painter = ui.current_control_painter();
+        const nk_hash window = root_window(ctx);
+        const std::uint64_t id = focus_id(name);
+        popup_layer& layer = ui.layer();
+        const std::uint64_t list = popup_layer::mix(window, id);
+        const struct nk_user_font* font = ctx->style.font;
+        const int count = static_cast<int>(items.size());
+        const auto match = [&] {
+            for (int i = 0; i < count; ++i) {
+                if (items[static_cast<std::size_t>(i)] == text) {
+                    return i;
+                }
+            }
+            return -1;
+        };
+
+        // An item chosen: it is the text, all of it selected (as the keyboard's focus selects it)
+        bool changed = false;
+        const auto take = [&](int i) {
+            if (i < 0 || i >= count) {
+                return;
+            }
+            if (text != items[static_cast<std::size_t>(i)]) {
+                text = items[static_cast<std::size_t>(i)];
+                changed = true;
+            }
+            edit_was_active(ui, id) = false; // the field focused anew: its text selected
+            ui.keys().focus(window, id);
+        };
+        if (const auto chosen = layer.take_dropdown_choice(list)) {
+            take(*chosen);
+        }
+
+        // The keys, focused: Alt+Down or F4 drop the list down; down, they move in it, Enter (or Alt+Up, F4)
+        // chooses; up, Up and Down step through the items into the text. An arrow taken here doesn't reach
+        // Nuklear's field (it would move the cursor, undoing the selection)
+        bool arrows = false;
+        if (ui.keys().focused(window, id)) {
+            if (layer.dropdown_open(list)) {
+                if (take_key(ui, key::up)) { layer.dropdown_step(list, -1); arrows = true; }
+                if (take_key(ui, key::down)) { layer.dropdown_step(list, 1); arrows = true; }
+                if (take_key(ui, key::page_up)) layer.dropdown_step(list, -options.visible_rows);
+                if (take_key(ui, key::page_down)) layer.dropdown_step(list, options.visible_rows);
+                const bool alt_up = take_key(ui, key::up, {.alt = true});
+                arrows = arrows || alt_up;
+                if (take_key(ui, key::enter) || alt_up || take_key(ui, key::f4)) {
+                    layer.dropdown_choose(list);
+                    if (const auto chosen = layer.take_dropdown_choice(list)) {
+                        take(*chosen);
+                    }
+                }
+            } else {
+                const int at = match();
+                if (take_key(ui, key::up) && count > 0) { take(at < 0 ? 0 : std::max(0, at - 1)); arrows = true; }
+                if (take_key(ui, key::down) && count > 0) { take(at < 0 ? 0 : std::min(count - 1, at + 1)); arrows = true; }
+                const bool alt_down = take_key(ui, key::down, {.alt = true});
+                arrows = arrows || alt_down;
+                if ((alt_down || take_key(ui, key::f4)) && count > 0) {
+                    layer.open_dropdown(list, match(), false);
+                }
+            }
+        }
+        if (arrows) {
+            for (const nk_keys k : {NK_KEY_UP, NK_KEY_DOWN}) {
+                ctx->input.keyboard.keys[k].down = nk_false;
+                ctx->input.keyboard.keys[k].clicked = 0;
+            }
+        }
+
+        // The cell: a group holding the text field where the painter puts it (the rest is the button)
+        const struct nk_rect cell = nk_widget_bounds(ctx);
+        const struct nk_rect box = nk_rect(cell.x, cell.y, cell.w, std::min(cell.h, painter.combo_height(font)));
+        const struct nk_rect field = painter.edit_combo_field(box);
+        const struct nk_rect button = nk_rect(field.x + field.w, box.y, box.x + box.w - (field.x + field.w), box.h);
+        nk_style_push_vec2(ctx, &ctx->style.window.group_padding, nk_vec2(0, 0));
+        nk_style_push_float(ctx, &ctx->style.window.group_border, 0.0f);
+        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_hide());
+        const std::string group = "##nkx.edit_combo." + std::string(name);
+        if (nk_group_begin(ctx, group.c_str(), NK_WINDOW_NO_SCROLLBAR) != 0) {
+            nk_layout_space_begin(ctx, NK_STATIC, field.h, 1);
+            nk_layout_space_push(ctx, nk_rect(field.x - cell.x, field.y - cell.y, field.w, field.h));
+            changed = edit_field(ui, name, text, {}, options.tab_stop).changed || changed;
+            nk_layout_space_end(ctx);
+            nk_group_end(ctx);
+        }
+        nk_style_pop_style_item(ctx);
+        nk_style_pop_float(ctx);
+        nk_style_pop_vec2(ctx);
+
+        // The mouse: a press on the button drops the list down, or takes it up, and focuses the field
+        const auto in = nkx::input(ui);
+        const struct nk_vec2 p = in.mouse_position();
+        if (in.pressed(nkx::mouse_button::left) && in.hovering(button) && ctx->current != nullptr &&
+            !covered(ui, ctx->current->name_string, p)) {
+            if (layer.dropdown_open(list)) {
+                layer.close_dropdown();
+            } else if (count > 0) {
+                layer.open_dropdown(list, match(), true);
+            }
+            if (!ui.keys().focused(window, id)) {
+                ui.keys().focus(window, id);
+            }
+        }
+        const bool open = layer.dropdown_open(list);
+        if (open) {
+            layer.declare_dropdown(list,
+                                   {.anchor = box, .items = items, .row_height = painter.drop_row_height(font),
+                                    .rows = options.visible_rows, .font = font},
+                                   ui.viewport());
+        }
+        painter.edit_combo(nkx::canvas(ui.ref()),
+                           {.bounds = box, .text = text, .hovered = in.hovering(button), .pressed = open,
+                            .focused = ui.keys().focused(window, id), .disabled = false, .is_default = false,
+                            .checked = false, .font = font},
+                           ctx->style);
         return changed;
     }
 

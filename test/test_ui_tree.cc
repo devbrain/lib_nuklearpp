@@ -14,7 +14,7 @@ using namespace ui_test;
 using K = nkx::ui::key;
 
 namespace {
-    void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char ch = 0) {
+    void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char32_t ch = 0) {
         ui.key_event(k, true, mods, ch);
         ui.key_event(k, false, mods, ch);
     }

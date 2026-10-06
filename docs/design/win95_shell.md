@@ -127,9 +127,7 @@ The Start Menu's 49 shortcuts all resolve.
   than the text. The desktop and the folder windows are toolkit icon views (`toolkit.md` §7.7), painted by
   `look::widget_look`.
 
-**Not yet** (after step 4):
-- Keyboard mnemonics with Cyrillic letters: the toolkit's mnemonics are ASCII characters, so Alt+П can't match.
-  The underline is drawn whole (a fix to `draw_mnemonic_text` for UTF-8).
+**Not yet:**
 - Titles that don't fit two lines aren't cut off with "...".
 - The volume icon in the notification area.
 
@@ -169,8 +167,8 @@ and applies them to the toolkit. `main.cc` loads it, and sets the backend's defa
 win311's dialogs use (`wincommon::ui::dialog_box`), with this look's `ui::dialog_look`: this playground's painters,
 no system box, etched lines and group boxes. The shared runner skips hidden controls and those at negative
 positions, as win311's did; SHELL32's Run, Shut Down and About templates have none. An editable combo box
-(CBS_DROPDOWN) is a text field and a drop button in one sunken box; its list is a toolkit menu (the toolkit's
-combo box only chooses). From SHELL32's templates:
+(CBS_DROPDOWN) is the toolkit's (`nkx::ui::edit_combo`): a text field and a drop button in one sunken box, its
+list a drop-down list. Mnemonics take Cyrillic letters (Alt+П, П in an open menu). From SHELL32's templates:
 - **Run (1003):** at the work area's bottom left. RunMRU is its history; a folder typed opens a folder window.
 - **Shut Down (1064):** without the laptops' power states (the other choices move up), over the screen shaded
   with a black halftone. Shutting down or restarting ends the program.

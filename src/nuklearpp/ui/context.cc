@@ -144,8 +144,8 @@ namespace nkx::ui {
         key_event(key::escape, false);
     }
 
-    void context::key_event(key k, bool down, modifiers mods, char ch) {
-        m_keys->event(k, down, mods, ch);
+    void context::key_event(key k, bool down, modifiers mods, char32_t ch, char32_t latin) {
+        m_keys->event(k, down, mods, ch, latin);
     }
 
     bool context::wants_escape() const noexcept {

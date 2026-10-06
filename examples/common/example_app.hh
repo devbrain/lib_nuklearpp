@@ -147,7 +147,7 @@ namespace examples {
                     }
                 }
                 key k = key::none;
-                char ch = 0;
+                char32_t ch = 0;
                 if (last == "Alt") k = key::alt;
                 else if (last == "Tab") k = key::tab;
                 else if (last == "Enter") k = key::enter;
@@ -160,14 +160,31 @@ namespace examples {
                 else if (last == "Left") k = key::left;
                 else if (last == "Right") k = key::right;
                 else if (last.size() >= 2 && last[0] == 'F') k = static_cast<key>(static_cast<int>(key::f1) + std::atoi(last.c_str() + 1) - 1);
-                else if (last.size() == 1) {
-                    k = key::character;
-                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(last[0])));
+                else if (const char32_t c = one_character(last); c != 0) {
+                    k = key::character; // a letter of any script ("Alt+П"), a digit, a symbol
+                    ch = c;
                 }
                 if (k != key::none && m_toolkit) {
                     m_toolkit->key_event(k, true, mods, ch);
                     m_toolkit->key_event(k, false, mods, ch);
                 }
+            }
+
+            /// The one character `s` is (UTF-8), or 0
+            [[nodiscard]] static char32_t one_character(std::string_view s) {
+                if (s.empty()) {
+                    return 0;
+                }
+                const auto lead = static_cast<unsigned char>(s[0]);
+                const std::size_t n = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
+                if (s.size() != n) {
+                    return 0;
+                }
+                char32_t c = n == 1 ? lead : lead & (0x7F >> n);
+                for (std::size_t i = 1; i < n; ++i) {
+                    c = (c << 6) | (static_cast<unsigned char>(s[i]) & 0x3F);
+                }
+                return c;
             }
 
             /// The character of a symbol key or a keypad key (US layout), or 0
@@ -199,7 +216,11 @@ namespace examples {
                 const nkx::ui::modifiers mods{.shift = (k.mod & SDL_KMOD_SHIFT) != 0, .ctrl = (k.mod & SDL_KMOD_CTRL) != 0,
                                               .alt = (k.mod & SDL_KMOD_ALT) != 0};
                 key which = key::none;
-                char ch = 0;
+                char32_t ch = 0;
+                char32_t latin = 0;
+                // The layout's own character for the key: SDL's key events give a layout of another script's
+                // letter keys as Latin letters (its default keycode options), mnemonics want the layout's
+                const SDL_Keycode own = SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_NONE, false);
                 switch (k.key) {
                     case SDLK_TAB: which = key::tab; break;
                     case SDLK_RETURN: case SDLK_KP_ENTER: which = key::enter; break;
@@ -223,18 +244,30 @@ namespace examples {
                             which = static_cast<key>(static_cast<int>(key::f1) + static_cast<int>(k.key - SDLK_F1));
                         } else if ((k.key >= SDLK_A && k.key <= SDLK_Z) || (k.key >= SDLK_0 && k.key <= SDLK_9)) {
                             which = key::character;
-                            ch = static_cast<char>(std::toupper(static_cast<int>(k.key)));
+                            ch = static_cast<char32_t>(std::toupper(static_cast<int>(k.key)));
                             if (mods.shift && k.key >= SDLK_0 && k.key <= SDLK_9) {
-                                ch = ")!@#$%^&*("[k.key - SDLK_0]; // the symbols over the digits (US layout)
+                                // the symbols over the digits (US layout)
+                                ch = static_cast<unsigned char>(")!@#$%^&*("[k.key - SDLK_0]);
                             }
                         } else if (const char sym = symbol_of(k.key, mods.shift); sym != 0) {
                             which = key::character;
-                            ch = sym;
+                            ch = static_cast<unsigned char>(sym);
+                        }
+                        // A letter of the layout's own on a key that isn't a digit (a Cyrillic layout's letters, its
+                        // punctuation keys' letters): that is the character; what SDL's key event gave (a Latin
+                        // letter, a symbol) stays for shortcuts
+                        const bool digit = k.key >= SDLK_0 && k.key <= SDLK_9;
+                        const auto letter = static_cast<char32_t>(own);
+                        if ((own & SDLK_SCANCODE_MASK) == 0 && own >= 0x80 && !digit &&
+                            nkx::ui::upper_case(letter) != letter) {
+                            latin = which == key::character ? ch : 0;
+                            which = key::character;
+                            ch = letter;
                         }
                         break;
                 }
                 if (which != key::none) {
-                    m_toolkit->key_event(which, k.down, mods, ch);
+                    m_toolkit->key_event(which, k.down, mods, ch, latin);
                 }
             }
 

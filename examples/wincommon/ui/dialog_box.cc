@@ -287,9 +287,14 @@ namespace wincommon::ui {
                             const float row = painter.drop_row_height(&font.native());
                             const int rows = static_cast<int>((static_cast<float>(r.h) -
                                                                painter.combo_height(&font.native())) / row);
-                            (void)nkx::ui::combo_box(ui, m_name + ".combo." + std::to_string(ctl.id), state.items,
-                                                     state.selected, {.visible_rows = std::max(1, rows),
-                                                                      .tab_stop = tab_stop});
+                            const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
+                            if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
+                                (void)nkx::ui::edit_combo(ui, combo, text, state.items,
+                                                          {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
+                            } else {
+                                (void)nkx::ui::combo_box(ui, combo, state.items, state.selected,
+                                                         {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
+                            }
                             break;
                         }
                         default: // list boxes, custom controls the look hasn't: placeholders

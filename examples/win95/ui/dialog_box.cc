@@ -5,26 +5,11 @@
 
 #include "ui/dialog_box.hh"
 
-#include "look/control_look.hh"
-
 namespace win95::ui {
     using res::sys_color;
-    using wincommon::ui::control_outcome;
-    using wincommon::ui::control_state;
 
     namespace {
         constexpr int frame = 3; // a dialog's frame (look::window_look)
-
-        [[nodiscard]] std::string literal_ampersands(std::string_view s) {
-            std::string out;
-            for (const char ch : s) {
-                out.push_back(ch);
-                if (ch == '&') {
-                    out.push_back('&');
-                }
-            }
-            return out;
-        }
     }
 
     // ------------------------------------------------------------------------------------------------- the look
@@ -81,45 +66,6 @@ namespace win95::ui {
     void dialog_look::placeholder(const nkx::canvas& c, irect r) const {
         look::fill(c, r, m_theme->color(sys_color::window));
         look::draw_edge(c, *m_theme, r, look::edge::sunken);
-    }
-
-    control_outcome dialog_look::control(nkx::ui::context& ui, std::string_view name,
-                                         const wincommon::res::dialog_control& ctl, control_state& state,
-                                         irect r) const {
-        if (ctl.kind != wincommon::res::control_kind::combo_box || (ctl.style & 3) != 2) {
-            return {};
-        }
-        const look::theme& t = *m_theme;
-        // One sunken white box: the text field in it, the drop button at its right end; the button drops the
-        // history down under the box
-        nk_context* ctx = ui.native();
-        constexpr int button_room = 18; // the button (16) and the edge after it
-        const float h = ui.current_control_painter().combo_height(&t.font().native());
-        const irect box{r.x, r.y, r.w, static_cast<int>(h)};
-        const std::string field_name = std::string(name) + ".combo." + std::to_string(ctl.id);
-        nk_layout_space_push(ctx, nk_rect(static_cast<float>(box.x), static_cast<float>(box.y),
-                                          static_cast<float>(box.w - button_room + 2), static_cast<float>(box.h)));
-        (void)nkx::ui::edit(ui, field_name, state.text);
-        struct nk_rect b{};
-        nk_layout_space_push(ctx, nk_rect(static_cast<float>(box.right() - button_room), static_cast<float>(box.y),
-                                          button_room, static_cast<float>(box.h)));
-        (void)nk_widget(&b, ctx);
-        const std::string title = field_name + ".list";
-        const nkx::canvas c(ui.ref());
-        const irect screen_box{static_cast<int>(b.x) + button_room - box.w, static_cast<int>(b.y), box.w, box.h};
-        look::draw_edge(c, t, screen_box, look::edge::sunken);
-        if (const auto* painter = dynamic_cast<const look::control_look*>(&ui.current_control_painter())) {
-            painter->drop_button(c, screen_box.nk(), nkx::ui::is_menu_open(ui, title));
-        }
-        nkx_ui_menu_at(ui, title, b,
-                       {.below = nk_vec2(static_cast<float>(screen_box.x), static_cast<float>(screen_box.bottom()))}) {
-            for (const std::string& item : state.items) {
-                if (nkx::ui::menu_item(ui, literal_ampersands(item))) {
-                    state.text = item;
-                }
-            }
-        }
-        return {.handled = true};
     }
 
     // ------------------------------------------------------------------------------------------------ the dialog

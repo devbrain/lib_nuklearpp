@@ -208,11 +208,13 @@ namespace nkx::ui {
             void key_escape() noexcept;
 
             /**
-             * A key going down or up, from the backend or the application; `ch` is the letter (upper case) or digit
-             * of key::character. Modifier keys are reported too (key::shift, ...), and `mods` is the state with the
-             * key. Used from the next frame on.
+             * A key going down or up, from the backend or the application; `ch` is key::character's character as the
+             * keyboard layout gives it (a letter of any script, a digit, a symbol; the toolkit upper-cases letters).
+             * `latin`: on a layout of another script, the Latin letter of the same key (shortcuts such as Ctrl+O
+             * match it too; mnemonics match `ch` only). Modifier keys are reported too (key::shift, ...), and `mods`
+             * is the state with the key. Used from the next frame on.
              */
-            void key_event(key k, bool down, modifiers mods = {}, char ch = 0);
+            void key_event(key k, bool down, modifiers mods = {}, char32_t ch = 0, char32_t latin = 0);
 
             /// The keyboard (internal: the toolkit's widgets use it)
             [[nodiscard]] keyboard& keys() noexcept { return *m_keys; }

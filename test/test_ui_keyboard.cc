@@ -16,7 +16,7 @@ using namespace ui_test;
 using K = nkx::ui::key;
 
 namespace {
-    void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char ch = 0) {
+    void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char32_t ch = 0) {
         ui.key_event(k, true, mods, ch);
         ui.key_event(k, false, mods, ch);
     }
@@ -275,7 +275,7 @@ TEST_SUITE("ui::keyboard") {
                 }
             }
         };
-        const auto step = [&](K k, nkx::ui::modifiers mods = {}, char ch = 0) {
+        const auto step = [&](K k, nkx::ui::modifiers mods = {}, char32_t ch = 0) {
             hit(*f.ui, k, mods, ch);
             f.run(move(0, 0), body);
         };
@@ -489,5 +489,197 @@ TEST_SUITE("ui::keyboard") {
         f.run(move(0, 0), body);
         CHECK(nk_window_find(&f.ctx, "W")->edit.sel_end <= 2);
         CHECK(nk_window_find(&f.ctx, "W")->edit.cursor <= 2);
+    }
+}
+
+TEST_SUITE("ui::edit_combo") {
+    namespace {
+        struct history_form {
+            std::vector<std::string> items{"calc", "notepad", "write"};
+            std::string text;
+            int changes = 0;
+            void operator()(nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 28, 1) {
+                        if (nkx::ui::edit_combo(ui, "open", text, items, {.visible_rows = 2})) {
+                            ++changes;
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    TEST_CASE("a click on the button drops the history down; a click on an item puts it in the text") {
+        menu_frames f;
+        history_form s;
+        f.run(move(0, 0), std::ref(s));
+        const struct nk_vec2 button{390, 10}; // the default painter's square button, at the right
+        f.run(at(button), std::ref(s));
+        f.run(press_at(button), std::ref(s));
+        f.run(release_at(button), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        const auto notepad = f.where("notepad");
+        REQUIRE(notepad.has_value());
+        CHECK_FALSE(f.where("write").has_value()); // two rows show
+        f.run(at(*notepad), std::ref(s));
+        f.run(press_at(*notepad), std::ref(s));
+        f.run(release_at(*notepad), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.text == "notepad");
+        CHECK(s.changes == 1);
+        CHECK_FALSE(f.where("calc").has_value()); // the list is up
+    }
+
+    TEST_CASE("keys: typing edits; Down steps into the text; Alt+Down drops it, Down and Enter choose") {
+        menu_frames f;
+        history_form s;
+        f.run(move(0, 0), std::ref(s));
+        hit(*f.ui, K::tab); // the field
+        f.run(move(0, 0), std::ref(s));
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.text == "calc"); // nothing matched: the first
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.text == "notepad");
+        hit(*f.ui, K::down, {.alt = true});
+        f.run(move(0, 0), std::ref(s));
+        CHECK(f.ui->wants_escape()); // down, "notepad" highlighted
+        hit(*f.ui, K::down);
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.text == "notepad"); // the highlight moved, not the text
+        hit(*f.ui, K::enter);
+        f.run(move(0, 0), std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.text == "write");
+        CHECK_FALSE(f.ui->wants_escape());
+        // The text field takes typing (Nuklear's keys): the chosen text is selected, typing replaces it
+        f.run([](nk_context* ctx) { nk_input_char(ctx, 'x'); }, std::ref(s));
+        f.run(move(0, 0), std::ref(s));
+        CHECK(s.text == "x");
+    }
+}
+
+TEST_SUITE("ui::keyboard in any script") {
+    TEST_CASE("upper case and mnemonics: Latin, Latin-1, Greek, Cyrillic") {
+        using nkx::ui::upper_case;
+        CHECK(upper_case(U'q') == U'Q');
+        CHECK(upper_case(U'é') == U'É');
+        CHECK(upper_case(U'÷') == U'÷');
+        CHECK(upper_case(U'ł') == U'Ł');
+        CHECK(upper_case(U'ω') == U'Ω');
+        CHECK(upper_case(U'ς') == U'Σ');
+        CHECK(upper_case(U'п') == U'П');
+        CHECK(upper_case(U'ё') == U'Ё');
+        CHECK(upper_case(U'7') == U'7');
+        CHECK(upper_case(U'ı') == U'I'); // Turkish dotless; the dotted İ stays
+        CHECK(upper_case(U'İ') == U'İ');
+        CHECK(upper_case(U'ϊ') == U'Ϊ');
+        CHECK(upper_case(U'ӏ') == U'Ӏ');
+        CHECK(upper_case(U'ĸ') == U'ĸ');
+        CHECK(nkx::ui::mnemonic_of("&Программы") == U'П');
+        CHECK(nkx::ui::mnemonic_of("Вы&ход") == U'Х');
+        CHECK(nkx::ui::mnemonic_of("&File") == U'F');
+        CHECK(nkx::ui::mnemonic_of("R&&D") == 0);
+    }
+
+    TEST_CASE("a Cyrillic mnemonic: Alt+the layout's letter presses the button; the key's Latin letter doesn't") {
+        menu_frames f;
+        bool exit = false, done = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 2) {
+                    done = nkx::ui::button(ui, "&Done") || done;
+                    exit = nkx::ui::button(ui, "&Выход") || exit;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::character, {.alt = true}, U'ж'); // a letter no button has
+        f.run(move(0, 0), body);
+        CHECK_FALSE(exit);
+        // A Russian layout's D key: "В", its Latin letter D
+        f.ui->key_event(K::character, true, {.alt = true}, U'в', U'D');
+        f.ui->key_event(K::character, false, {.alt = true}, U'в', U'D');
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(exit);
+        CHECK_FALSE(done);
+    }
+
+    TEST_CASE("a Cyrillic menu: Alt+letter opens its title, a letter chooses an item") {
+        menu_frames f;
+        std::string chosen;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_menu_at(ui, "&Файл", nk_rect(2, 2, 40, 16), {.group = "bar"}) {
+                    if (nkx::ui::menu_item(ui, "&Открыть")) chosen = "open";
+                    if (nkx::ui::menu_item(ui, "В&ыход")) chosen = "exit";
+                }
+            }
+        };
+        const auto step = [&](nkx::ui::modifiers mods, char32_t ch) {
+            hit(*f.ui, K::character, mods, ch);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        step({.alt = true}, U'ф');
+        CHECK(nkx::ui::is_menu_open(*f.ui, "&Файл", "bar"));
+        f.run(move(0, 0), body);
+        step({}, U'ы');
+        f.run(move(0, 0), body);
+        CHECK(chosen == "exit");
+    }
+
+    TEST_CASE("a shortcut matches the layout's letter or, on another script's layout, the key's Latin letter") {
+        menu_frames f;
+        int latin = 0, cyrillic = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                if (nkx::ui::shortcut(ui, "Ctrl+O")) ++latin;
+                if (nkx::ui::shortcut(ui, "Ctrl+Ж")) ++cyrillic;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.ui->key_event(K::character, true, {.ctrl = true}, U'щ', U'O'); // Ctrl and the O key, on a Russian layout
+        f.ui->key_event(K::character, false, {.ctrl = true}, U'щ', U'O');
+        f.run(move(0, 0), body);
+        CHECK(latin == 1);
+        hit(*f.ui, K::character, {.ctrl = true}, U'ж');
+        f.run(move(0, 0), body);
+        CHECK(cyrillic == 1);
+        CHECK(latin == 1);
+    }
+}
+
+TEST_SUITE("ui::edit_combo with Nuklear's keys") {
+    TEST_CASE("Down steps into the text, all of it selected, though Nuklear's field gets the key too (as from SDL)") {
+        menu_frames f;
+        std::vector<std::string> items{"calc", "notepad"};
+        std::string text;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
+            }
+        };
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::tab);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        // The backend reports the key to the toolkit and to Nuklear alike
+        hit(*f.ui, K::down);
+        f.run([](nk_context* ctx) {
+            nk_input_key(ctx, NK_KEY_DOWN, nk_true);
+        }, body);
+        f.run([](nk_context* ctx) {
+            nk_input_key(ctx, NK_KEY_DOWN, nk_false);
+        }, body);
+        REQUIRE(text == "calc");
+        f.run([](nk_context* ctx) { nk_input_char(ctx, 'x'); }, body);
+        f.run(move(0, 0), body);
+        CHECK(text == "x"); // the selection replaced, not appended to
     }
 }

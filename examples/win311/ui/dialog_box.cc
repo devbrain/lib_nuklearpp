@@ -39,7 +39,7 @@ namespace win311::ui {
                 for (const nkx::ui::modifiers mods : {nkx::ui::modifiers{.shift = false, .ctrl = true, .alt = true},
                                                       nkx::ui::modifiers{.shift = true, .ctrl = true, .alt = false}}) {
                     for (char ch = '0'; ch <= 'Z'; ++ch) {
-                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_key(ui, key::character, mods, ch)) {
+                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_key(ui, key::character, mods, static_cast<char32_t>(ch))) {
                             continue;
                         }
                         text = std::string(mods.alt ? "Ctrl + Alt + " : "Ctrl + Shift + ") + ch;

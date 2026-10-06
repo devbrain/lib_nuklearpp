@@ -195,8 +195,8 @@ namespace win311::apps {
         // Every key of the frame, in the order typed
         while (const auto k = nkx::ui::next_key(ui)) {
             const bool ctrl = k->mods.ctrl && !k->mods.alt;
-            if (k->k == key::character && !ctrl && !k->mods.alt) {
-                const char ch = k->ch;
+            if (k->k == key::character && !ctrl && !k->mods.alt && k->ch < 0x80) {
+                const char ch = static_cast<char>(k->ch);
                 if (ch >= '0' && ch <= '9') {
                     press(static_cast<action>(static_cast<int>(action::d0) + (ch - '0')));
                     continue;
@@ -214,7 +214,7 @@ namespace win311::apps {
                     default: break;
                 }
             } else if (k->k == key::character && ctrl) {
-                switch (k->ch) {
+                switch (k->latin != 0 ? k->latin : k->ch) { // the key's Latin letter on another script's layout
                     case 'L': press(action::mc); break;
                     case 'R': press(action::mr); break;
                     case 'M': press(action::ms); break;

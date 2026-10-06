@@ -840,6 +840,19 @@ the focus when it opens (where it was, else its first stop). The focused widget 
   default uses Nuklear's combo and menu colors.
 - The gallery's Rename dialog has one.
 
+**Editable combo boxes** (`nkx::ui::edit_combo`, engines step 7: Windows' CBS_DROPDOWN). A text field with a
+button dropping a list down; the list is the same popup-layer list as a combo box's.
+- **Choosing** an item puts it in the text, all of it selected; the field keeps the focus.
+- **The button,** Alt+Down or F4 drop the list down, the item the text matches highlighted. With the list
+  closed, Up and Down step through the items into the text, all of it selected. An arrow it takes doesn't reach
+  Nuklear's field that frame (the backend reports keys to both), or Nuklear would move the cursor and undo the
+  selection.
+- **Built** as a group in the caller's cell holding the text field where the painter puts it, so it works in any
+  layout. The text field is a toolkit `edit`: mnemonics and the dialog's Enter work as for any field, and it is a
+  Tab stop unless `.tab_stop` is false.
+- **The control painter** says where the field goes (`edit_combo_field`) and draws the box and the button over it
+  (`edit_combo`). The default draws a frame and the arrow, as for a combo box.
+
 **Focusable controls.** Core widgets can't take part (they know nothing of the toolkit), so the toolkit has
 versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space or Enter presses it),
 `checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /
@@ -865,13 +878,29 @@ Nuklear's, in the style `edit_style` gives). The context holds it: `nkx::ui::set
 **Mnemonics.** Alt+letter presses the control whose label marks that letter (a label's focuses the field after
 it). In a modal, a plain letter does too, unless the focus is in a text field.
 
-**Typing.** `nkx::ui::take_char(ui, '+')` takes a typed character (letters upper case, digits, symbols; Shift
-as it takes). `nkx::ui::next_key(ui)` takes the frame's presses one by one in the order typed, for widgets that
-take all typing (a calculator's keypad). `examples::app` reports symbol and keypad keys as characters (US
-layout).
+**Letters of any script** (engines step 7). Keys and mnemonics are code points (`char32_t`):
+- `mnemonic_of("&Программы")` is `U'П'`;
+- letters compare upper-cased by `nkx::ui::upper_case`: Latin (Basic, Latin-1, Extended-A), Greek and Cyrillic,
+  without a locale.
 
-**Shortcuts.** `nkx::ui::shortcut(ui, "Ctrl+O")` is true in the frame the keys are pressed, modifiers exact. It is
-declared outside menus (a closed menu's block doesn't run, §5.2): the text after a menu item's tab only shows it.
+A key press carries the layout's character (`ch`) and, on a layout of another script, the same key's Latin letter
+(`latin`). Mnemonics match the layout's character only, as Windows' do. Shortcuts and `take_key` match either, so
+Ctrl+O works on a Russian layout, as Windows accelerators do.
+
+`examples::app` reports a key as SDL's key event gives it (Latin letters, digits, symbols as on a US layout).
+When the layout's own character for the key is a letter of another script and the key isn't a digit (Cyrillic
+letters, including those on punctuation keys), that letter is `ch` and what SDL gave is `latin`. The layout's
+character comes from `SDL_GetKeyFromScancode` without SDL's Latin-letters option. Its input scripts take any
+single character (`key Alt+П`).
+
+**Typing.** `nkx::ui::take_char(ui, '+')` takes a typed character (letters in either case, any script; digits;
+symbols; Shift as it takes). `nkx::ui::next_key(ui)` takes the frame's presses one by one in the order typed, for
+widgets that take all typing (a calculator's keypad). `examples::app` reports symbol and keypad keys as characters
+(US layout).
+
+**Shortcuts.** `nkx::ui::shortcut(ui, "Ctrl+O")` is true in the frame the keys are pressed, modifiers exact (the
+letter may be any script's: "Ctrl+Ж"). It is declared outside menus (a closed menu's block doesn't run, §5.2): the
+text after a menu item's tab only shows it.
 
 **Menus and modals.** A title declared outside any window counts in every window's keys, but not under a modal:
 a dialog's Alt+letter is its own mnemonic, not the application's menu.

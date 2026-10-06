@@ -38,7 +38,7 @@ namespace nkx::ui {
     };
 
     struct focus_options {
-        char mnemonic{0};                         ///< the letter (upper case), 0: none
+        char32_t mnemonic{0};                     ///< the letter (upper case, any script), 0: none
         mnemonic_action action{mnemonic_action::none};
         bool takes_text{false};                   ///< a text field: plain letters type, they aren't mnemonics
         bool tab_stop{true};                      ///< false: only a mnemonic or a click focuses it (labels)
@@ -64,8 +64,12 @@ namespace nkx::ui {
     /// Gives `id` in the current window the focus (from the next frame on)
     NKX_UI_EXPORT void set_focus(context& ui, std::uint64_t id);
 
-    /// The letter a `&` marks in `text` (upper case), or 0
-    [[nodiscard]] NKX_UI_EXPORT char mnemonic_of(std::string_view text) noexcept;
+    /// The letter a `&` marks in `text` (UTF-8): its code point, upper case; or 0
+    [[nodiscard]] NKX_UI_EXPORT char32_t mnemonic_of(std::string_view text) noexcept;
+
+    /// A letter's upper case, as keys and mnemonics compare them: Latin (Basic, Latin-1, Extended-A), Greek and
+    /// Cyrillic; other characters as they are
+    [[nodiscard]] NKX_UI_EXPORT char32_t upper_case(char32_t c) noexcept;
 
     /// Text with its `&` marks removed (`&&` stays one `&`)
     [[nodiscard]] NKX_UI_EXPORT std::string without_mnemonic(std::string_view text);
@@ -79,14 +83,16 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, std::string_view keys);
 
     /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own.
-    /// For key::character, `ch` is the letter (upper case), digit or symbol.
-    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {}, char ch = 0);
+    /// For key::character, `ch` is the letter (either case, any script: the layout's, or the key's Latin letter),
+    /// digit or symbol.
+    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {}, char32_t ch = 0);
 
     /// A key press of this frame
     struct key_press {
         key k{key::none};
         modifiers mods{};
-        char ch{0}; ///< key::character's
+        char32_t ch{0};    ///< key::character's: the layout's character (a letter upper case)
+        char32_t latin{0}; ///< on a layout of another script, the key's Latin letter (upper case), else 0
     };
 
     /// The next key press of this frame not used yet, in the order pressed (then used up): for widgets that take
@@ -94,8 +100,8 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT std::optional<key_press> next_key(context& ui);
 
     /// True in the frame the character `ch` is typed (Shift as it takes; not with Ctrl or Alt), then used up: a
-    /// letter (upper case), a digit or a symbol ('+', '*', '%', ...)
-    [[nodiscard]] NKX_UI_EXPORT bool take_char(context& ui, char ch);
+    /// letter (either case, any script), a digit or a symbol ('+', '*', '%', ...)
+    [[nodiscard]] NKX_UI_EXPORT bool take_char(context& ui, char32_t ch);
 
     // ===========================================================================================================
     // Focusable controls (a row cell each, as core's)
@@ -143,6 +149,15 @@ namespace nkx::ui {
      */
     NKX_UI_EXPORT bool combo_box(context& ui, std::string_view name, std::span<const std::string> items, int& selected,
                                  const combo_options& options = {});
+
+    /**
+     * An editable combo box (Windows' CBS_DROPDOWN): a text field (focusable as `name`) with a button dropping a
+     * list of `items` down. Choosing an item puts it in the text; the button, Alt+Down or F4 drop the list (the item
+     * the text matches highlighted); Up and Down step through the items into the text. True when `text` changed
+     * (typed or chosen). The box is as tall as the painter's combo_height; the cell can be taller.
+     */
+    NKX_UI_EXPORT bool edit_combo(context& ui, std::string_view name, std::string& text,
+                                  std::span<const std::string> items, const combo_options& options = {});
 
     // ===========================================================================================================
     // Control painter: how the focusable controls look
@@ -198,6 +213,12 @@ namespace nkx::ui {
             virtual void combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const;
             /// Its list
             virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style) const;
+            /// Where an editable combo box's text field goes in its `box` (the default: all but a square button at
+            /// the right)
+            [[nodiscard]] virtual struct nk_rect edit_combo_field(struct nk_rect box) const;
+            /// An editable combo box, drawn over its text field (v.bounds: the box; v.pressed: its list is down): the
+            /// default draws a frame and the button's arrow
+            virtual void edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const control_painter& default_control_painter();

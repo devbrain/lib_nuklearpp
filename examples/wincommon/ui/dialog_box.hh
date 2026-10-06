@@ -42,11 +42,11 @@ namespace wincommon::ui {
 
     /// A control's state, kept by the dialog in template order
     struct control_state {
-        std::string text;
+        std::string text;                             ///< also an editable combo box's
         bool checked{false};
         bool hidden{false};
         const nkx::sdlpp::texture* icon{nullptr};     ///< an SS_ICON static's picture
-        std::vector<std::string> items;               ///< a combo box's (an editable one's history)
+        std::vector<std::string> items;               ///< a combo box's list (an editable one's history)
         int selected{-1};                             ///< a combo box's or a list's chosen item
         std::vector<const nkx::sdlpp::texture*> icons; ///< an icon list's
         std::vector<list_row> rows;                   ///< a list box's
