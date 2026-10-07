@@ -144,7 +144,7 @@ namespace win95::shell {
         nkx_ui_window(ui, m_name, m_state,
                       {.title = m_title,
                        .kind = nkx::ui::frame_kind::window,
-                       .buttons = nkx::ui::caption::close | nkx::ui::caption::minimize | nkx::ui::caption::maximize,
+                       .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
                        .system_box = true,
                        .icon = icon,
                        .sizable = true,

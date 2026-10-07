@@ -84,7 +84,7 @@ namespace nkx {
         bool committed = false;    ///< Enter was pressed (with edit_flags::commit_on_enter)
         bool hovered = false;      ///< the mouse is over it
         bool entered = false;      ///< the mouse moved onto it this frame
-        bool left = false;         ///< the mouse moved off it this frame
+        bool exited = false;         ///< the mouse moved off it this frame
         nkx::rect bounds{};   ///< the field's cell
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
@@ -251,7 +251,7 @@ namespace nkx {
                 (events & NK_EDIT_COMMITTED) != 0,
                 s.hovered,
                 s.entered,
-                s.left,
+                s.exited,
                 s.bounds
             };
         }
@@ -513,8 +513,8 @@ namespace nkx {
     }
 
     /// Takes the keyboard away from the window's focused text field
-    inline void edit_unfocus(context_ref ctx) {
-        DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::edit_unfocus must be used inside a window");
+    inline void unfocus_edit(context_ref ctx) {
+        DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::unfocus_edit must be used inside a window");
         nk_edit_unfocus(ctx.native());
     }
 }

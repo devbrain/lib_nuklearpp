@@ -37,15 +37,15 @@ namespace win95::look {
         l.caption = caption;
         int right = caption.right() - 2;
         const int by = caption.y + 2;
-        if (has(v.buttons, nkx::ui::caption::close)) {
+        if (has(v.buttons, nkx::ui::caption_buttons::close)) {
             l.close = nk_rect(static_cast<float>(right - button_w), static_cast<float>(by), button_w, button_h);
             right -= button_w + 2;
         }
-        if (has(v.buttons, nkx::ui::caption::maximize)) {
+        if (has(v.buttons, nkx::ui::caption_buttons::maximize)) {
             l.maximize = nk_rect(static_cast<float>(right - button_w), static_cast<float>(by), button_w, button_h);
             right -= button_w;
         }
-        if (has(v.buttons, nkx::ui::caption::minimize)) {
+        if (has(v.buttons, nkx::ui::caption_buttons::minimize)) {
             l.minimize = nk_rect(static_cast<float>(right - button_w), static_cast<float>(by), button_w, button_h);
             right -= button_w;
         }

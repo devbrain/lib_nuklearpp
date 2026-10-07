@@ -27,17 +27,17 @@ namespace nkx::ui {
     // ===========================================================================================================
 
     /// Caption buttons (combine with |)
-    enum class caption : std::uint8_t {
+    enum class caption_buttons : std::uint8_t {
         none = 0,
         close = 1,
         minimize = 2,
         maximize = 4,
     };
 
-    [[nodiscard]] constexpr caption operator|(caption a, caption b) noexcept {
-        return static_cast<caption>(static_cast<std::uint8_t>(a) | static_cast<std::uint8_t>(b));
+    [[nodiscard]] constexpr caption_buttons operator|(caption_buttons a, caption_buttons b) noexcept {
+        return static_cast<caption_buttons>(static_cast<std::uint8_t>(a) | static_cast<std::uint8_t>(b));
     }
-    [[nodiscard]] constexpr bool has(caption set, caption b) noexcept {
+    [[nodiscard]] constexpr bool has(caption_buttons set, caption_buttons b) noexcept {
         return (static_cast<std::uint8_t>(set) & static_cast<std::uint8_t>(b)) != 0;
     }
 
@@ -80,7 +80,7 @@ namespace nkx::ui {
     struct window_options {
         std::string_view title{};      ///< default: the name
         frame_kind kind{frame_kind::window};
-        caption buttons{caption::close};
+        caption_buttons buttons{caption_buttons::close};
         bool system_box{false};        ///< a box at the caption's left opening the system menu
         /// The window's icon, for painters that show it (Windows 95 draws it small in the system box); its texture
         /// must outlive the frame's rendering
@@ -123,7 +123,7 @@ namespace nkx::ui {
         nkx::rect bounds{};
         std::string_view title;
         frame_kind kind{frame_kind::window};
-        caption buttons{caption::none};
+        caption_buttons buttons{caption_buttons::none};
         bool system_box{false};
         bool sizable{false};
         bool active{false};

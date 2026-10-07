@@ -5,6 +5,8 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/canvas.hh>
+#include <nuklearpp/input.hh>
+#include <nuklearpp/layout.hh>
 #include <nuklearpp/style.hh>
 
 #include "widget_frames.hh"
@@ -221,7 +223,7 @@ TEST_SUITE("nuklearpp_canvas") {
         f.run([=](nk_context* c) { nk_input_motion(c, x + 200, y + 30); }, body);
         CHECK(w.active);
         CHECK_FALSE(w.hovered);
-        CHECK(w.left);
+        CHECK(w.exited);
         CHECK(w.drag.x == doctest::Approx(200.0f));
         CHECK(w.drag.y == doctest::Approx(30.0f));
 
@@ -351,5 +353,42 @@ TEST_SUITE("nuklearpp_canvas") {
         CHECK_FALSE(disabled.hovered);
         CHECK_FALSE(disabled.active);
         CHECK_FALSE(clipped.visible);
+    }
+
+    TEST_CASE("braces wherever core takes geometry: the canvas, its origin, input and spaces (§23.1)") {
+        struct pixel_rect {
+            int x, y, w, h;
+        };
+        frames f;
+        int found = 0;
+        bool hovering = true;
+        nkx::point screen{};
+        draw(f, [&](nkx::context_ref ctx) {
+            const nkx::canvas c(ctx, {100, 50}); // an origin as braces: a point
+            c.fill_rect({15, 15, 210, 210}, marker); // the canvas doc's own example
+            c.line({0, 0}, {10, 10}, marker);
+            nkx::canvas(ctx, pixel_rect{1, 2, 3, 4}).fill_rect(pixel_rect{0, 0, 5, 5}, marker); // a rectangle's corner
+            hovering = nkx::input(ctx).hovering({-100, -100, 1, 1});
+            nkx_space(ctx, 40) {
+                screen = nkx::current_space(ctx).to_screen({3, 4});
+            }
+        }, [&](const struct nk_command* cmd) {
+            if (cmd->type == NK_COMMAND_RECT_FILLED && same(as<nk_command_rect_filled>(cmd).color, marker)) {
+                const auto& r = as<nk_command_rect_filled>(cmd);
+                if (found == 0) {
+                    CHECK(r.x == 115);
+                    CHECK(r.y == 65);
+                    CHECK(r.w == 210);
+                } else {
+                    CHECK(r.x == 1);
+                    CHECK(r.y == 2);
+                    CHECK(r.w == 5);
+                }
+                ++found;
+            }
+        });
+        CHECK(found == 2);
+        CHECK_FALSE(hovering);
+        CHECK(screen.x > 3);
     }
 }

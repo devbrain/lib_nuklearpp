@@ -278,7 +278,7 @@ namespace nkx::ui {
                 nk_tooltip(ctx, tip.c_str());
             }
             // As a push button reports itself (§21.4): its bounds anchor a drop-down menu under it
-            return nkx::button_result{clicked && !options.disabled, o.hovered, o.active, o.entered, o.left, bounds};
+            return nkx::button_result{clicked && !options.disabled, o.hovered, o.active, o.entered, o.exited, bounds};
         }
     }
 
@@ -321,7 +321,7 @@ namespace nkx::ui {
         r.hovered = now;
         r.active = over;
         r.entered = now && !before;
-        r.left = before && !now;
+        r.exited = before && !now;
         if (state.m_held && !in.down(nkx::mouse_button::left)) {
             r.clicked = over;
             r.active = false;

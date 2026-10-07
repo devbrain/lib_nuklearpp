@@ -170,7 +170,7 @@ TEST_SUITE("ui::scrollbar") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 const nkx::disabled scope(ui, off);
-                (void)nkx::ui::scrollbar(ui, s, nk_rect(200, 20, 16, 200));
+                nkx::ui::scrollbar(ui, s, nk_rect(200, 20, 16, 200));
             }
         };
         f.run(move(0, 0), body);

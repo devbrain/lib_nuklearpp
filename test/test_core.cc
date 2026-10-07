@@ -19,8 +19,8 @@ TEST_SUITE("nuklearpp_core") {
         CHECK(exp.has_value());
         CHECK(*exp == 42);
 
-        nkx::result res = {};
-        CHECK(res.has_value());
+        nkx::expected<void, nkx::error_type> done = {};
+        CHECK(done.has_value());
     }
 
     TEST_CASE("pure nuklear context and widgets without any backend") {

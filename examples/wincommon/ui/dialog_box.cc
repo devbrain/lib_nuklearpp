@@ -265,10 +265,10 @@ namespace wincommon::ui {
                                     result = ctl.id;
                                 }
                             } else if (type == 2 || type == 3 || type == 5 || type == 6) {
-                                (void)nkx::ui::checkbox(ui, text, state.checked,
+                                nkx::ui::checkbox(ui, text, state.checked,
                                                         {.disabled = disabled, .tab_stop = tab_stop, .identity = {}});
                             } else if (type == 4 || type == 9) {
-                                (void)nkx::ui::radio(ui, text, m_radio, ctl.id,
+                                nkx::ui::radio(ui, text, m_radio, ctl.id,
                                                      {.disabled = disabled, .tab_stop = tab_stop, .identity = {}});
                             } else if (type == 0x0B) { // BS_OWNERDRAW: its owner draws it; nothing here
                                 b = nkx::cell(ui).bounds;
@@ -279,7 +279,7 @@ namespace wincommon::ui {
                             break;
                         }
                         case control_kind::edit:
-                            (void)nkx::ui::edit(ui, m_name + ".edit." + std::to_string(ctl.id), text);
+                            nkx::ui::edit(ui, m_name + ".edit." + std::to_string(ctl.id), text);
                             break;
                         case control_kind::combo_box: {
                             // The template's height counts the drop-down list: the rows below the box
@@ -289,10 +289,10 @@ namespace wincommon::ui {
                                                                painter.combo_height(&font.native())) / row);
                             const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
                             if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
-                                (void)nkx::ui::edit_combo(ui, combo, text, state.items,
+                                nkx::ui::edit_combo(ui, combo, text, state.items,
                                                           {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
                             } else {
-                                (void)nkx::ui::combo_box(ui, combo, state.selected, state.items,
+                                nkx::ui::combo_box(ui, combo, state.selected, state.items,
                                                          {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
                             }
                             break;

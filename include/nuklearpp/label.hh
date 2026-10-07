@@ -116,11 +116,8 @@ namespace nkx {
         nkx::rect bounds{}; ///< the widget's cell
         bool hovered = false;    ///< the mouse is over the visible part of the cell
         bool entered = false;    ///< the mouse moved onto it this frame
-        bool left = false;       ///< the mouse moved off it this frame
+        bool exited = false;       ///< the mouse moved off it this frame
     };
-
-    /// The former name of nkx::display_result
-    using label_result = display_result;
 
     namespace detail {
         /// An alignment given alone: one nkx::align or a combination

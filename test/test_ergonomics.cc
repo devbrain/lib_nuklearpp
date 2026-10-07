@@ -147,7 +147,7 @@ TEST_SUITE("nuklearpp_ergonomics") {
         const auto stay = w.idle();
         CHECK_FALSE(stay.entered);
         const auto out = w.frame([=](nk_context* c) { nk_input_motion(c, x, y + 300); });
-        CHECK(out.left);
+        CHECK(out.exited);
         CHECK_FALSE(out.hovered);
     }
 

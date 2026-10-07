@@ -12,7 +12,7 @@
 #include "ui_frames.hh"
 
 using namespace ui_test;
-using nkx::ui::caption;
+using nkx::ui::caption_buttons;
 using nkx::ui::show_state;
 
 namespace {
@@ -174,7 +174,7 @@ TEST_SUITE("ui::window") {
         menu_frames f;
         one_window w;
         w.state.bounds = nk_rect(50, 50, 200, 150);
-        w.options.buttons = caption::close | caption::minimize;
+        w.options.buttons = caption_buttons::close | caption_buttons::minimize;
         f.run(move(0, 0), std::ref(w));
         const struct nk_vec2 min = center(layout_of(f, w.state.bounds, w.options).minimize);
         f.run(press_at(min), std::ref(w));
@@ -198,14 +198,14 @@ TEST_SUITE("ui::window") {
         int* kept = nullptr;
         auto body = [&](nkx::ui::context& ui) {
             kept = nullptr;
-            nkx_ui_window(ui, "W", state, {.buttons = caption::minimize, .minimize = nkx::ui::on_minimize::report}) {
+            nkx_ui_window(ui, "W", state, {.buttons = caption_buttons::minimize, .minimize = nkx::ui::on_minimize::report}) {
                 kept = &ui.state<int>("n");
             }
         };
         f.run(move(0, 0), body);
         REQUIRE(kept != nullptr);
         *kept = 7;
-        const struct nk_vec2 min = center(layout_of(f, state.bounds, {.buttons = caption::minimize}).minimize);
+        const struct nk_vec2 min = center(layout_of(f, state.bounds, {.buttons = caption_buttons::minimize}).minimize);
         f.run(press_at(min), body);
         f.run(release_at(min), body);
         CHECK(state.minimize_pressed);
@@ -226,7 +226,7 @@ TEST_SUITE("ui::window") {
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         one_window w;
         w.state.bounds = nk_rect(50, 50, 200, 150);
-        w.options.buttons = caption::close | caption::maximize;
+        w.options.buttons = caption_buttons::close | caption_buttons::maximize;
         f.run(move(0, 0), std::ref(w));
         const struct nk_vec2 max = center(layout_of(f, w.state.bounds, w.options).maximize);
         f.run(press_at(max), std::ref(w));
@@ -316,7 +316,7 @@ TEST_SUITE("ui::window") {
     TEST_CASE("outer_size is the painter's frame around a client size") {
         menu_frames f;
         f.run(move(0, 0), [](nkx::ui::context&) {});
-        const nkx::ui::window_options o{.buttons = caption::close};
+        const nkx::ui::window_options o{.buttons = caption_buttons::close};
         const struct nk_vec2 outer = nkx::ui::outer_size(*f.ui, nk_vec2(100, 60), o);
         const nkx::ui::window_layout l = layout_of(f, nk_rect(0, 0, outer.x, outer.y), o);
         CHECK(l.client.w == doctest::Approx(100));
@@ -328,7 +328,7 @@ TEST_SUITE("ui::window") {
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         one_window w;
         w.state.bounds = nk_rect(50, 50, 200, 150);
-        w.options.buttons = caption::close | caption::maximize;
+        w.options.buttons = caption_buttons::close | caption_buttons::maximize;
         w.options.system_box = true;
         f.run(move(0, 0), std::ref(w));
         const struct nk_vec2 box = center(layout_of(f, w.state.bounds, w.options).system_box);
@@ -583,7 +583,7 @@ TEST_SUITE("ui::window") {
                     nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Open"); }
                 }
                 nkx_ui_toolbar(ui) { (void)nkx::ui::tool_button(ui, "Bold", {.checked = true}); }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit_combo(ui, "open", text, items); }
             }
             nkx_ui_dialog(ui, "D", open, {.size = {120, 80}, .position = nk_vec2(400, 300)}) {}
         };

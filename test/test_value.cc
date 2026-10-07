@@ -101,7 +101,7 @@ TEST_SUITE("nuklearpp_value") {
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 60, 2) {
                 r = nkx::knob(ctx, angle, 0, 360, 1);
-                (void)nkx::knob(ctx, {.zero = nkx::heading::down, .dead_zone = 60.0f}, angle, 0, 360, 1);
+                nkx::knob(ctx, {.zero = nkx::heading::down, .dead_zone = 60.0f}, angle, 0, 360, 1);
             }
         });
         CHECK_FALSE(r.changed);
@@ -126,9 +126,9 @@ TEST_SUITE("nuklearpp_value") {
         frames f;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 30, 3) {
-                (void)nkx::property(ctx, "#Step", value, 0.0, 10.0, 0.5);
-                (void)nkx::property(ctx, "#Step", value, 0.0, 10.0, 0.5); // the same name may repeat
-                (void)nkx::property(ctx, std::string("##Hidden"), value, 0.0, 10.0, 0.5);
+                nkx::property(ctx, "#Step", value, 0.0, 10.0, 0.5);
+                nkx::property(ctx, "#Step", value, 0.0, 10.0, 0.5); // the same name may repeat
+                nkx::property(ctx, std::string("##Hidden"), value, 0.0, 10.0, 0.5);
             }
         });
         CHECK(f.drew("Step"));
@@ -151,8 +151,8 @@ TEST_SUITE("nuklearpp_value") {
         const int fixed = 3;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 30, 2) {
-                (void)nkx::progress(ctx, fixed, 10);
-                (void)nkx::progress(ctx, std::uint8_t{7}, 10);
+                nkx::progress(ctx, fixed, 10);
+                nkx::progress(ctx, std::uint8_t{7}, 10);
             }
         });
         CHECK(true);

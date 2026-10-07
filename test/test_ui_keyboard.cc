@@ -41,7 +41,7 @@ namespace {
                     focused_name = nkx::ui::edit(ui, "name", name).focused;
                 }
                 nkx_row(ui, 28, 1) {
-                    (void)nkx::ui::checkbox(ui, "&Check", check);
+                    nkx::ui::checkbox(ui, "&Check", check);
                 }
             }
         }
@@ -472,8 +472,8 @@ TEST_SUITE("ui::keyboard") {
         bool focus_short = false;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "long", long_text); }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "short", short_text, {.focus = focus_short}); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "long", long_text); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "short", short_text, {.focus = focus_short}); }
             }
         };
         f.run(move(0, 0), body);
@@ -671,7 +671,7 @@ TEST_SUITE("ui::edit_combo with Nuklear's keys") {
         std::string text;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit_combo(ui, "open", text, items); }
             }
         };
         f.run(move(0, 0), body);

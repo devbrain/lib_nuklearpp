@@ -69,7 +69,6 @@
 
 namespace nkx {
     using error_type = std::string;
-    using result = expected<void, error_type>;
 
     template<typename... Args>
     constexpr auto make_unexpectedf(Args&&... args) {

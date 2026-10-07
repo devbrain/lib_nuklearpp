@@ -19,8 +19,8 @@ namespace win311::wm {
 
     frame_style window_look::style_of(const nkx::ui::window_view& v) const {
         return {.sizable = v.sizable || (v.maximized && v.kind == nkx::ui::frame_kind::window),
-                .minimize_box = nkx::ui::has(v.buttons, nkx::ui::caption::minimize),
-                .maximize_box = nkx::ui::has(v.buttons, nkx::ui::caption::maximize),
+                .minimize_box = nkx::ui::has(v.buttons, nkx::ui::caption_buttons::minimize),
+                .maximize_box = nkx::ui::has(v.buttons, nkx::ui::caption_buttons::maximize),
                 .menu_bar = false,
                 .mdi_child = false};
     }

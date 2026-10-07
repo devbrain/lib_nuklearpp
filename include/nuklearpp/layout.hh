@@ -608,31 +608,21 @@ namespace nkx {
             }
 
             /// Space coordinates (origin at the space's top-left corner) to screen coordinates
-            template<detail::vector2_like Point>
-                requires (!detail::rect_like <Point>)
-            [[nodiscard]] struct nk_vec2 to_screen(const Point& local) const noexcept {
-                const struct nk_vec2 p = detail::to_nk_vec2(local);
-                return nk_vec2(p.x + m_origin.x, p.y + m_origin.y);
+            [[nodiscard]] nkx::point to_screen(nkx::point local) const noexcept {
+                return {local.x + m_origin.x, local.y + m_origin.y};
             }
 
-            template<detail::rect_like Rect>
-            [[nodiscard]] struct nk_rect to_screen(const Rect& local) const noexcept {
-                const struct nk_rect r = detail::to_nk_rect(local);
-                return nk_rect(r.x + m_origin.x, r.y + m_origin.y, r.w, r.h);
+            [[nodiscard]] nkx::rect to_screen(nkx::rect local) const noexcept {
+                return local.moved(m_origin.x, m_origin.y);
             }
 
             /// Screen coordinates (e.g. the mouse position) to space coordinates
-            template<detail::vector2_like Point>
-                requires (!detail::rect_like <Point>)
-            [[nodiscard]] struct nk_vec2 to_local(const Point& screen) const noexcept {
-                const struct nk_vec2 p = detail::to_nk_vec2(screen);
-                return nk_vec2(p.x - m_origin.x, p.y - m_origin.y);
+            [[nodiscard]] nkx::point to_local(nkx::point screen) const noexcept {
+                return {screen.x - m_origin.x, screen.y - m_origin.y};
             }
 
-            template<detail::rect_like Rect>
-            [[nodiscard]] struct nk_rect to_local(const Rect& screen) const noexcept {
-                const struct nk_rect r = detail::to_nk_rect(screen);
-                return nk_rect(r.x - m_origin.x, r.y - m_origin.y, r.w, r.h);
+            [[nodiscard]] nkx::rect to_local(nkx::rect screen) const noexcept {
+                return screen.moved(-m_origin.x, -m_origin.y);
             }
 
         private:
@@ -687,16 +677,12 @@ namespace nkx {
             [[nodiscard]] nkx::rect bounds() const noexcept { return m_view.bounds(); }
 
             /// Space coordinates (origin at the space's top-left corner) to screen coordinates
-            template<typename Geometry>
-            [[nodiscard]] auto to_screen(const Geometry& local) const noexcept -> decltype(std::declval <const space_view&>().to_screen(local)) {
-                return m_view.to_screen(local);
-            }
+            [[nodiscard]] nkx::point to_screen(nkx::point local) const noexcept { return m_view.to_screen(local); }
+            [[nodiscard]] nkx::rect to_screen(nkx::rect local) const noexcept { return m_view.to_screen(local); }
 
             /// Screen coordinates (e.g. the mouse position) to space coordinates
-            template<typename Geometry>
-            [[nodiscard]] auto to_local(const Geometry& screen) const noexcept -> decltype(std::declval <const space_view&>().to_local(screen)) {
-                return m_view.to_local(screen);
-            }
+            [[nodiscard]] nkx::point to_local(nkx::point screen) const noexcept { return m_view.to_local(screen); }
+            [[nodiscard]] nkx::rect to_local(nkx::rect screen) const noexcept { return m_view.to_local(screen); }
 
             /// The geometry alone (what nkx::current_space gives inside the space)
             [[nodiscard]] const space_view& view() const noexcept { return m_view; }

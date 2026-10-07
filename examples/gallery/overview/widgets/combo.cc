@@ -83,7 +83,7 @@ namespace gallery::overview::widgets {
                     for (int day = 1; day <= days; ++day) {
                         if (nkx::button(ctx, day)) {
                             date.tm_mday = day;
-                            nkx::menu_close(ctx);
+                            nkx::close_menu(ctx);
                         }
                     }
                 }
@@ -180,7 +180,7 @@ namespace gallery::overview::widgets {
                     nkx_row(ctx, 150, 1) {
                         if (const auto r = nkx::chart(ctx, nkx::columns(values, {.min = 0, .max = 50}))) {
                             chart_value = r.clicked_point->value;
-                            nkx::menu_close(ctx);
+                            nkx::close_menu(ctx);
                         }
                     }
                 }

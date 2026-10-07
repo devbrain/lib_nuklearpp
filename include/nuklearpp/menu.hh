@@ -170,7 +170,7 @@ namespace nkx {
     };
 
     // =========================================================================
-    // nkx::menu_item, nkx::menu_close
+    // nkx::menu_item, nkx::close_menu
     // =========================================================================
 
     /// Options of nkx::menu_item
@@ -208,7 +208,7 @@ namespace nkx {
                         }
                     }
                 });
-            return button_result{clicked, state.hovered, state.active, state.entered, state.left, state.bounds};
+            return button_result{clicked, state.hovered, state.active, state.entered, state.exited, state.bounds};
         }
     }
 
@@ -239,11 +239,11 @@ namespace nkx {
     }
 
     /// Closes the open menu from inside it (e.g. after a checkbox in the menu changed); it disappears next frame
-    inline void menu_close(context_ref ctx) {
+    inline void close_menu(context_ref ctx) {
         const nk_window* current = ctx.native()->current;
         DEBUG_ENFORCE(current != nullptr && current->layout != nullptr && current->parent != nullptr &&
                       (static_cast <int>(current->layout->type) & static_cast <int>(NK_PANEL_SET_POPUP)) != 0 &&
-                      "nkx::menu_close must be called inside an open menu");
+                      "nkx::close_menu must be called inside an open menu");
         nk_menu_close(ctx.native());
     }
 }
@@ -277,7 +277,7 @@ namespace nkx {
  * - `nkx_menu(ctx, title, icon, size)`      the icon right of the title
  * - `nkx_menu(ctx, nkx::menu_id{"id"}, icon, size)`   only an icon; the id identifies the menu
  *
- * Inside, lay out rows; clicking an nkx::menu_item closes the menu, nkx::menu_close closes it from code.
+ * Inside, lay out rows; clicking an nkx::menu_item closes the menu, nkx::close_menu closes it from code.
  * @code
  * nkx_menu(ctx, "File", {120, 200}) {
  *     nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Open")) open(); }

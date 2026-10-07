@@ -328,7 +328,7 @@ namespace nkx::ui {
     };
 
     /// A row of the list being built: one text per column
-    NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
+    [[nodiscard]] NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
                                            const list_row_options& options = {});
 
     /// The state of list `name` in the current window (to read its selection outside its scope; inside the window,

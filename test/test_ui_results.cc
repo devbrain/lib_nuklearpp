@@ -67,7 +67,7 @@ TEST_SUITE("ui::results") {
         CHECK_FALSE(button.hovered);
         f.run(ui_test::at(centre(shown.bounds)), body);
         CHECK(shown.hovered);
-        CHECK(combo.left);
+        CHECK(combo.exited);
         // A press on the check box: changed, as before
         const struct nk_vec2 box = nk_vec2(check.bounds.x + 6, check.bounds.y + check.bounds.h / 2);
         f.run(ui_test::at(box), body);
@@ -148,7 +148,7 @@ TEST_SUITE("ui::results") {
         f.run(ui_test::release_at(p), body);
         CHECK(static_cast<bool>(tool)); // clicked
         f.run(ui_test::move(0, 0), body);
-        CHECK(tool.left);
+        CHECK(tool.exited);
         CHECK(row.bounds.w > 0);
         CHECK_FALSE(static_cast<bool>(row)); // not changed
     }
@@ -216,7 +216,7 @@ TEST_SUITE("ui::results") {
         f.run(ui_test::press(60, 60), body);
         f.run(ui_test::move(200, 200), body);
         CHECK_FALSE(key.active);
-        CHECK(key.left);
+        CHECK(key.exited);
         f.run(ui_test::release(200, 200), body);
         CHECK_FALSE(static_cast<bool>(key));
 

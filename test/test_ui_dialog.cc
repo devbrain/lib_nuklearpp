@@ -336,7 +336,7 @@ TEST_SUITE("ui::dialog") {
         nkx::ui::window_view v{};
         v.bounds = nkx::ui::modal_state_of(*f.ui, "M").bounds;
         v.kind = nkx::ui::frame_kind::dialog;
-        v.buttons = nkx::ui::caption::close;
+        v.buttons = nkx::ui::caption_buttons::close;
         v.font = f.ctx.style.font;
         const nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, f.ui->current_theme());
         const struct nk_vec2 close = nk_vec2(l.close.x + l.close.w / 2, l.close.y + l.close.h / 2);

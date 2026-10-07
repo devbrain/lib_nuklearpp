@@ -243,13 +243,13 @@ TEST_SUITE("nuklearpp_button") {
         const auto away = b.move_away();
         CHECK(first.hovered);
         CHECK(first.entered);
-        CHECK_FALSE(first.left);
+        CHECK_FALSE(first.exited);
         CHECK(second.hovered);
         CHECK_FALSE(second.entered);
-        CHECK_FALSE(second.left); // Nuklear's own LEFT flag is set here
+        CHECK_FALSE(second.exited); // Nuklear's own LEFT flag is set here
         CHECK_FALSE(away.hovered);
-        CHECK(away.left);
-        CHECK_FALSE(b.move_away().left); // only on the frame it happens
+        CHECK(away.exited);
+        CHECK_FALSE(b.move_away().exited); // only on the frame it happens
     }
 
     TEST_CASE("a disabled button reports no hover state") {
@@ -262,7 +262,7 @@ TEST_SUITE("nuklearpp_button") {
         const auto away = b.move_away();
         CHECK_FALSE(over.hovered);
         CHECK_FALSE(over.entered);
-        CHECK_FALSE(away.left);
+        CHECK_FALSE(away.exited);
     }
 
     TEST_CASE("a clipped button reports nothing, not the previous widget's state") {

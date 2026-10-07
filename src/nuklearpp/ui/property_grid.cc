@@ -138,7 +138,7 @@ namespace nkx::ui {
             return {};
         }
         const nkx::edit_result r = nkx::ui::edit(ui, field_name(*grid, name), value);
-        return nkx::widget_result{r.changed, r.hovered, false, r.entered, r.left, r.bounds};
+        return nkx::widget_result{r.changed, r.hovered, false, r.entered, r.exited, r.bounds};
     }
 
     nkx::widget_result property_row(context& ui, std::string_view name, bool& value) {

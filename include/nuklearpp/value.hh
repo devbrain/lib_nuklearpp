@@ -22,14 +22,6 @@ namespace nkx {
         template<typename T>
         concept number_value = (std::integral <T> && !std::same_as <T, bool>) || std::floating_point <T>;
 
-        /// Kept for compatibility: the value types of sliders and knobs
-        template<typename T>
-        concept slider_value = number_value <T>;
-
-        /// Kept for compatibility: the value types of properties
-        template<typename T>
-        concept property_value = number_value <T>;
-
         /**
          * The type Nuklear's call works on for a `T` value: int for integers, float for floating point; with
          * `with_double`, double for floating point types other than float (properties have a double version).

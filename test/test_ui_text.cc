@@ -135,7 +135,7 @@ TEST_SUITE("ui::text") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 2) {
                     nkx::ui::label(ui, name, plain);
-                    (void)nkx::ui::edit(ui, "name", name_field);
+                    nkx::ui::edit(ui, "name", name_field);
                 }
                 nkx_row(ui, 28, 2) {
                     nkx::ui::label(ui, plain, city); // options first

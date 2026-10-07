@@ -67,7 +67,7 @@ namespace win95::shell {
         return r;
     }
 
-    void menu_look::popup(const nkx::canvas& c, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics& m,
+    void menu_look::popup(const nkx::canvas& c, const nkx::ui::menu_popup_view& v, const nkx::ui::menu_metrics& m,
                           const nkx::ui::resolved_theme& theme) const {
         (void)theme;
         const look::theme& t = *m_theme;
@@ -90,9 +90,9 @@ namespace win95::shell {
         const nkx::sdlpp::font& font = t.font();
         const int fh = static_cast<int>(font.native().height);
         const int icon = static_cast<int>(m.icon_size);
-        for (const nkx::ui::item_view& it : v.items) {
+        for (const nkx::ui::menu_item_view& it : v.items) {
             const irect r = irect::of(it.bounds);
-            if (it.kind == nkx::ui::item_kind::separator) {
+            if (it.kind == nkx::ui::menu_item_kind::separator) {
                 const int y = r.y + r.h / 2 - 2;
                 look::fill(c, {r.x, y, r.w, 1}, t.color(sys_color::button_shadow));
                 look::fill(c, {r.x, y + 1, r.w, 1}, t.color(sys_color::button_highlight));
@@ -123,7 +123,7 @@ namespace win95::shell {
             if (!it.shortcut.empty()) {
                 look::text(c, font, it.shortcut, static_cast<int>(v.shortcut_x), y, it.grayed ? t.color(sys_color::gray_text) : ink);
             }
-            if (it.kind == nkx::ui::item_kind::submenu) {
+            if (it.kind == nkx::ui::menu_item_kind::submenu) {
                 // Marlett's arrow: a triangle 4 pixels wide, 7 high, pointing right
                 const int ax = r.right() - 10;
                 const int ay = y + 2;
@@ -140,7 +140,7 @@ namespace win95::shell {
         look::fill(c, irect::of(bounds), m_theme->color(sys_color::menu));
     }
 
-    void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::title_view& v, const nkx::ui::menu_metrics& m,
+    void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::menu_title_view& v, const nkx::ui::menu_metrics& m,
                               const nkx::ui::resolved_theme& theme) const {
         (void)theme;
         const look::theme& t = *m_theme;

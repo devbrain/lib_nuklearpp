@@ -22,7 +22,7 @@ namespace {
         nk_input_end(&ctx);
         if (nk_begin(&ctx, "W", nk_rect(0, 0, 300, 200), NK_WINDOW_TITLE | NK_WINDOW_MOVABLE)) {
             nk_layout_row_dynamic(&ctx, 30, 1);
-            (void)nkx::edit(nkx::context_ref(&ctx), text);
+            nkx::edit(nkx::context_ref(&ctx), text);
         }
         nk_end(&ctx);
         const nkx::cursor wanted = nkx::wanted_cursor(nkx::context_ref(&ctx)); // after the UI, before nk_clear

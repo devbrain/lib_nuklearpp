@@ -201,13 +201,13 @@ namespace nkx::ui {
             slot = nk_rect(right, l.caption.y + 2, bs, bs);
             right -= 2;
         };
-        if (has(v.buttons, caption::close)) {
+        if (has(v.buttons, caption_buttons::close)) {
             place(l.close);
         }
-        if (has(v.buttons, caption::maximize)) {
+        if (has(v.buttons, caption_buttons::maximize)) {
             place(l.maximize);
         }
-        if (has(v.buttons, caption::minimize)) {
+        if (has(v.buttons, caption_buttons::minimize)) {
             place(l.minimize);
         }
         float left = l.caption.x + 4;
@@ -869,7 +869,7 @@ namespace nkx::ui {
                                  .start = view.bounds, .press = p, .current = view.bounds, .inside = true};
                             break;
                         case frame_part::caption:
-                            if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption::maximize)) {
+                            if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption_buttons::maximize)) {
                                 act(frame_part::maximize);
                             } else if (pressed(ctx, NK_BUTTON_DOUBLE) && view.collapsed) {
                                 state.show = show_state::normal;
@@ -917,7 +917,7 @@ namespace nkx::ui {
 
             // Alt+F4 closes the active window
             const nk_hash active = top_modal != 0 ? top_modal : tr.active();
-            if (options.close_keys && has(options.buttons, caption::close) && active == mine &&
+            if (options.close_keys && has(options.buttons, caption_buttons::close) && active == mine &&
                 shortcut(ui, "Alt+F4")) {
                 state.closed = true;
             }
@@ -1015,23 +1015,23 @@ namespace nkx::ui {
                                          .outline = options.move == move_mode::outline,
                                          .last_mouse = ctx->input.mouse.pos};
                     }
-                    if (!dialog && menu_item(ui, "Mi&nimize", {.disabled = !has(options.buttons, caption::minimize) ||
+                    if (!dialog && menu_item(ui, "Mi&nimize", {.disabled = !has(options.buttons, caption_buttons::minimize) ||
                                                               state.show == show_state::minimized,
                                                     .checked = false, .radio = false})) {
                         act(frame_part::minimize);
                     }
-                    if (!dialog && menu_item(ui, "Ma&ximize", {.disabled = !has(options.buttons, caption::maximize) ||
+                    if (!dialog && menu_item(ui, "Ma&ximize", {.disabled = !has(options.buttons, caption_buttons::maximize) ||
                                                               state.show == show_state::maximized,
                                                     .checked = false, .radio = false})) {
                         act(frame_part::maximize);
                     }
                     menu_separator(ui);
-                    if (menu_item(ui, "&Close\tAlt+F4", {.disabled = !has(options.buttons, caption::close),
+                    if (menu_item(ui, "&Close\tAlt+F4", {.disabled = !has(options.buttons, caption_buttons::close),
                                                          .checked = false, .radio = false})) {
                         state.closed = true;
                     }
                 }
-                if (menu_double_clicked(ui, sys_title) && has(options.buttons, caption::close)) {
+                if (menu_double_clicked(ui, sys_title) && has(options.buttons, caption_buttons::close)) {
                     state.closed = true;
                 }
             }

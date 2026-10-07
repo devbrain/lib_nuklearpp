@@ -165,12 +165,12 @@ namespace gallery {
         nkx_ui_property_grid(ui, "toolkit.properties") {
             nkx_ui_property_section(ui, "Document") {
                 if (nkx::ui::property_row(ui, "Name", m_name)) m_last = "Renamed to " + m_name;
-                (void)nkx::ui::property_row(ui, "Kind", m_kind, m_kinds);
-                (void)nkx::ui::property_row(ui, "Word wrap", m_wrap);
+                nkx::ui::property_row(ui, "Kind", m_kind, m_kinds);
+                nkx::ui::property_row(ui, "Word wrap", m_wrap);
             }
             nkx_ui_property_section(ui, "View") {
-                (void)nkx::ui::property_row(ui, "Zoom (%)", m_zoom, {10, 400, 10});
-                (void)nkx::ui::property_row(ui, "Line spacing", m_spacing, {0.5f, 3.0f, 0.1f});
+                nkx::ui::property_row(ui, "Zoom (%)", m_zoom, {10, 400, 10});
+                nkx::ui::property_row(ui, "Line spacing", m_spacing, {0.5f, 3.0f, 0.1f});
             }
             nkx_ui_property_section(ui, "About") {
                 nkx::ui::property_row(ui, "Toolkit", std::string_view("nkx::ui"));
@@ -222,11 +222,11 @@ namespace gallery {
                 nkx::ui::label(ui, "&New name:");
             }
             nkx_row(ui, 28, 1) {
-                (void)nkx::ui::edit(ui, "name", m_edited);
+                nkx::ui::edit(ui, "name", m_edited);
             }
             // A drop-down list: a click, Alt+Down or F4 drops it down above every window
             nkx_row(ui, 28, 1) {
-                (void)nkx::ui::combo_box(ui, "kind", m_kind, m_kinds, {.visible_rows = 4});
+                nkx::ui::combo_box(ui, "kind", m_kind, m_kinds, {.visible_rows = 4});
             }
             switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
                 case 0:
@@ -242,7 +242,7 @@ namespace gallery {
         }
         nkx_ui_popup(ui, "toolkit.colors", {220, 250}) {
             nkx_row(ui, 180, 1) {
-                (void)nkx::color_picker(ui, m_color);
+                nkx::color_picker(ui, m_color);
             }
             nkx_row(ui, 28, 1) {
                 if (nkx::button(ui, "OK")) {

@@ -1,6 +1,6 @@
 /**
  * @file test_menu.cc
- * @brief Unit tests for nkx::menubar, nkx::menu, nkx::menu_item and nkx::menu_close
+ * @brief Unit tests for nkx::menubar, nkx::menu, nkx::menu_item and nkx::close_menu
  */
 
 #include <doctest/doctest.h>
@@ -95,7 +95,7 @@ TEST_SUITE("nuklearpp_menu") {
         CHECK_FALSE(open);
     }
 
-    TEST_CASE("menu_close closes the menu from inside") {
+    TEST_CASE("close_menu closes the menu from inside") {
         frames f;
         struct nk_rect header{};
         bool open = false;
@@ -108,7 +108,7 @@ TEST_SUITE("nuklearpp_menu") {
                     open = true;
                     nkx_row(ctx, 25, 1) { nkx::label(ctx, "inside"); }
                     if (close_now) {
-                        nkx::menu_close(ctx);
+                        nkx::close_menu(ctx);
                     }
                 }
             }

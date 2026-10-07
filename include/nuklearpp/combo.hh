@@ -240,7 +240,7 @@ namespace nkx {
      *
      * - `size` is the popup's width (0 = the header's width) and maximum height. It comes before the header (unlike
      *   nkx_menu's, after the title) because the header is any number of arguments, joined like a label's. Inside, lay out rows as in a window;
-     *   nkx::menu_item rows close it when clicked, and nkx::menu_close closes it from code.
+     *   nkx::menu_item rows close it when clicked, and nkx::close_menu closes it from code.
      * - The header can change every frame: dropdowns are told apart by their order in the window (shared with
      *   nkx::combo), so call them every frame in the same order. One popup per window at a time.
      * - The content runs only while it is open.

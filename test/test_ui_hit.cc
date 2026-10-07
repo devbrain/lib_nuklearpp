@@ -119,7 +119,7 @@ TEST_SUITE("ui::hit") {
                         nk_label(ui.native(), "first", NK_TEXT_LEFT);
                         nk_layout_row_dynamic(ui.native(), 28, 1);
                         hidden = nkx::next_widget_bounds(ui);
-                        (void)nkx::ui::combo_box(ui, "kind", kind, kinds);
+                        nkx::ui::combo_box(ui, "kind", kind, kinds);
                         nk_group_end(ui.native());
                     }
                 }
@@ -410,7 +410,7 @@ TEST_SUITE("ui::hit") {
         f.run(at(p), body);
         f.run(at(p), body);
         CHECK_FALSE(got.hovered);
-        CHECK_FALSE(got.left);
+        CHECK_FALSE(got.exited);
     }
 
     TEST_CASE("an application popup opened over a modal has the keyboard; the modal doesn't take it back") {
@@ -516,7 +516,7 @@ TEST_SUITE("ui::hit") {
                     nkx_ui_pane(ui) { gap = nk_window_get_content_region(ui.native()); }
                     nkx_ui_pane(ui) { second_pane = nk_window_get_content_region(ui.native()); }
                 }
-                (void)nkx::ui::scrollbar(ui, bar, nk_rect(380, 20, 16, 200));
+                nkx::ui::scrollbar(ui, bar, nk_rect(380, 20, 16, 200));
             }
             if (above) {
                 nkx_window(ui, "Above", nk_rect(0, 0, 400, 500), nkx::window_flags::no_scrollbar) {}
@@ -573,7 +573,7 @@ TEST_SUITE("ui::hit") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 // Built before the popup begins this frame (Nuklear then makes the window read-only only after)
-                (void)nkx::ui::scrollbar(ui, bar, nk_rect(50, 40, 16, 140));
+                nkx::ui::scrollbar(ui, bar, nk_rect(50, 40, 16, 140));
                 nkx_row(ui, 24, 1, 200.0f) {
                     header = nkx::next_widget_bounds(ui);
                     nkx_dropdown(ui, {200, 200}, "Pick") {
@@ -637,7 +637,7 @@ TEST_SUITE("ui::hit") {
                 }
                 nkx_row(ui, 28, 1) {
                     label_bounds = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::label(ui, "A label");
+                    nkx::ui::label(ui, "A label");
                 }
             }
         };
@@ -810,7 +810,7 @@ TEST_SUITE("ui::hit") {
         nkx::ui::scrollbar_state bar;
         bar.set_range(0, 100, 10, 1);
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_window(ui, "F", state) { (void)nkx::ui::scrollbar(ui, bar, nk_rect(300, 80, 16, 150)); }
+            nkx_ui_window(ui, "F", state) { nkx::ui::scrollbar(ui, bar, nk_rect(300, 80, 16, 150)); }
             nkx_ui_bar(ui, "Taskbar", nk_rect(0, 200, 400, 60)) {}
         };
         f.run(move(0, 0), body);
@@ -1246,7 +1246,7 @@ TEST_SUITE("ui::hit") {
         std::string text;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "field", text); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "field", text); }
                 if (now == 1) {
                     nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "field"));
                     now = 0;
@@ -1280,7 +1280,7 @@ TEST_SUITE("ui::hit") {
         bool open = false;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                (void)nkx::ui::scrollbar(ui, bar, nk_rect(300, 20, 16, 200));
+                nkx::ui::scrollbar(ui, bar, nk_rect(300, 20, 16, 200));
             }
             nkx_ui_modal(ui, "Modal", open, {.size = {100, 60}}) {}
         };
@@ -1312,7 +1312,7 @@ TEST_SUITE("ui::hit") {
                         (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "field", text); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "field", text); }
                 answer = std::max(answer, nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}));
                 if (popup && nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                             nk_rect(0, 0, 100, 60)) != 0) {
@@ -1669,7 +1669,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) {
                     field = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::edit(ui, "field", text);
+                    nkx::ui::edit(ui, "field", text);
                 }
                 if (popup && nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                             nk_rect(20, 100, 200, 100)) != 0) {
@@ -1739,7 +1739,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) {
                     box = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::combo_box(ui, "kind", kind, kinds);
+                    nkx::ui::combo_box(ui, "kind", kind, kinds);
                 }
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "core", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(20, 150, 150, 60)) != 0) {

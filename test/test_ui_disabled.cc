@@ -97,12 +97,12 @@ TEST_SUITE("ui::disabled") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) {
                     box = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::checkbox(ui, "&Wrap", checked, {.disabled = true});
+                    nkx::ui::checkbox(ui, "&Wrap", checked, {.disabled = true});
                 }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::radio(ui, "&First", choice, 0, {.disabled = true}); }
+                nkx_row(ui, 28, 1) { nkx::ui::radio(ui, "&First", choice, 0, {.disabled = true}); }
                 nkx_row(ui, 28, 1) {
                     second = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::radio(ui, "&Second", choice, 1, {.disabled = true});
+                    nkx::ui::radio(ui, "&Second", choice, 1, {.disabled = true});
                 }
             }
         };
@@ -128,7 +128,7 @@ TEST_SUITE("ui::disabled") {
                 nkx_disabled(ui) {
                     nkx_row(ui, 28, 1) {
                         combo = nkx::next_widget_bounds(ui);
-                        (void)nkx::ui::combo_box(ui, "kind", kind, kinds);
+                        nkx::ui::combo_box(ui, "kind", kind, kinds);
                     }
                     (void)nkx::ui::tab_bar(ui, {"One", "Two"}, tab);
                     nkx_ui_list(ui, "files", 3, {.height = 100}) {
@@ -259,8 +259,8 @@ TEST_SUITE("ui::disabled") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_disabled(ui, disabled) {
-                    nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "field", text); }
-                    nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", combo_text, history); }
+                    nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "field", text); }
+                    nkx_row(ui, 28, 1) { nkx::ui::edit_combo(ui, "open", combo_text, history); }
                 }
             }
         };
@@ -440,11 +440,11 @@ TEST_SUITE("ui::disabled") {
                 nkx_ui_toolbar(ui) { tool = nkx::ui::tool_button(ui, "Save", {.disabled = true}) || tool; }
                 nkx_row(ui, 28, 1) {
                     combo = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::combo_box(ui, "kind", kind, kinds, {.disabled = true});
+                    nkx::ui::combo_box(ui, "kind", kind, kinds, {.disabled = true});
                 }
                 nkx_row(ui, 28, 1) {
                     field = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::edit(ui, "field", text, {.disabled = true});
+                    nkx::ui::edit(ui, "field", text, {.disabled = true});
                 }
             }
         };

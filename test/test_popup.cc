@@ -121,7 +121,7 @@ TEST_SUITE("nuklearpp_popup") {
             nkx_popup(ctx, open, "Info", {10, 10, 100, 60}) {
                 ++runs;
                 if (close_now) {
-                    nkx::menu_close(ctx); // closes the enclosing popup
+                    nkx::close_menu(ctx); // closes the enclosing popup
                     close_now = false;
                 }
             }

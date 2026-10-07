@@ -73,7 +73,7 @@ namespace nkx {
         bool hovered = false; ///< the mouse is over it
         bool active = false;  ///< held down
         bool entered = false; ///< the mouse moved onto it this frame
-        bool left = false;    ///< the mouse moved off it this frame
+        bool exited = false;    ///< the mouse moved off it this frame
         nkx::rect bounds{}; ///< the button's cell, e.g. to anchor a context menu (also set when clipped)
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
@@ -168,7 +168,7 @@ namespace nkx {
             const bool clicked = press_from_repeater
                                      ? fired && nk_input_is_mouse_pressed(&native->input, NK_BUTTON_LEFT)
                                      : fired;
-            return button_result{clicked, state.hovered, state.active, state.entered, state.left, state.bounds};
+            return button_result{clicked, state.hovered, state.active, state.entered, state.exited, state.bounds};
         }
 
         template<typename... Args>

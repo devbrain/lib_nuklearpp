@@ -93,15 +93,13 @@ namespace nkx {
             }
 
             /// The mouse is inside `rect` (screen coordinates), whatever is drawn there
-            template<detail::rect_like Rect>
-            [[nodiscard]] bool hovering(const Rect& rect) const noexcept {
-                return nk_input_is_mouse_hovering_rect(m_in, detail::to_nk(rect)) != 0;
+            [[nodiscard]] bool hovering(nkx::rect rect) const noexcept {
+                return nk_input_is_mouse_hovering_rect(m_in, rect) != 0;
             }
 
             /// The mouse was inside `rect` last frame (e.g. to keep hold of a splitter dragged faster than it moves)
-            template<detail::rect_like Rect>
-            [[nodiscard]] bool was_hovering(const Rect& rect) const noexcept {
-                return nk_input_is_mouse_prev_hovering_rect(m_in, detail::to_nk(rect)) != 0;
+            [[nodiscard]] bool was_hovering(nkx::rect rect) const noexcept {
+                return nk_input_is_mouse_prev_hovering_rect(m_in, rect) != 0;
             }
 
             [[nodiscard]] bool key_down(key k) const noexcept {
@@ -197,14 +195,13 @@ namespace nkx {
      * counts. Clicks don't count while the window takes no input (a popup is open over it, or widgets are
      * disabled), nor outside the visible part of the cell. Call it right after the widget, in the same window.
      */
-    template<detail::rect_like Rect>
-    [[nodiscard]] bool clicked(context_ref ctx, const Rect& bounds, mouse_button button = mouse_button::left) {
+    [[nodiscard]] inline bool clicked(context_ref ctx, nkx::rect bounds, mouse_button button = mouse_button::left) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::clicked must be used inside a window or group");
         const nk_context* native = ctx.native();
         if (native->current->widgets_disabled || (native->current->layout->flags & NK_WINDOW_ROM) != 0) {
             return false;
         }
-        const struct nk_rect cell = detail::to_nk(bounds);
+        const struct nk_rect cell = bounds;
         const struct nk_rect clip = detail::current_panel(ctx)->clip;
         const struct nk_vec2 mouse = native->input.mouse.pos;
         return NK_INBOX(mouse.x, mouse.y, clip.x, clip.y, clip.w, clip.h) &&

@@ -71,7 +71,7 @@ void draw(nkx::context_ref ctx, App& app) {
 | `edit.hh` | `nkx::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nkx::text_editor` (undo/redo); flags, filters, password fields |
 | `combo.hh` | `nkx::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum), `nkx_dropdown` (any content) |
 | `tree.hh` | `nkx_tree`, `nkx_tree_state` (your `bool`), `nkx_tree_element` (selectable title), also declared without the macro (`if (auto t = nkx::tree(ctx, kind, "Title"))`); an image may precede the title |
-| `menu.hh` | `nkx_menubar`, `nkx_menu`, `nkx::menu_item`, `nkx::menu_close` |
+| `menu.hh` | `nkx_menubar`, `nkx_menu`, `nkx::menu_item`, `nkx::close_menu` |
 | `popup.hh` | `nkx_popup` (driven by your `bool`, scrollable from code), `nkx_context_menu`, `nkx::tooltip`, `nkx_tooltip_panel` |
 | `chart.hh` | `nkx::chart` with `nkx::lines` / `nkx::columns` from data or a function; reports the hovered and clicked point |
 | `color_picker.hh` | `nkx::color_picker` for any color type with writable channels |
@@ -128,7 +128,7 @@ nkx_ui_frame(toolkit) {
         }
         nkx_row(toolkit, 28, 2) {
             nkx::ui::label(toolkit, "&Name:");
-            (void)nkx::ui::edit(toolkit, "name", name);
+            nkx::ui::edit(toolkit, "name", name);
         }
     }
 }
@@ -142,7 +142,20 @@ nkx_ui_frame(toolkit) {
   settled at its end.
 - **Viewport:** `set_viewport` gives the screen rectangle that menus, popups and maximized windows use.
 - **Keys:** pass every SDL event through `nkx::sdlpp::toolkit_event`, and on to the backend's context as well:
-  the toolkit consumes nothing. A program quitting on Escape asks `toolkit.wants_escape()` first.
+  the toolkit consumes nothing. Nuklear has no Escape key: the SDL helper passes it to the toolkit, and a backend of
+  your own calls `toolkit.key_escape()`. The next frame closes the innermost thing open, a menu, else the last popup,
+  else the top modal. A program quitting on Escape asks `toolkit.wants_escape()` first.
+- **Which layer:** core's widgets (`nkx::button`, `nkx::checkbox`, ...) work in any program, inside toolkit windows
+  too; the toolkit's (`nkx::ui::button`, `nkx::ui::checkbox`, ...) take the keyboard's focus, Tab, mnemonics and the
+  painters' look. In a toolkit program, use the toolkit's where it has one: a core button in a dialog gets no Tab
+  stop.
+- **Argument order:** core takes the context and the options first, and its text last (it joins any number of text
+  arguments: `nkx::checkbox(ctx, value, "Show ", count, " items")`; a property's name, which is its identity, comes
+  before its value); the toolkit takes the context, the name, the state, the values, then the options
+  (`nkx::ui::checkbox(ui, "&Bold", bold, {.disabled = locked})`).
+- **Results:** a function whose result is its event (a button's click, a menu item's choice, a message box's answer)
+  is `[[nodiscard]]`; one that writes to your state (`edit`, `checkbox`, `radio`, `combo_box`, `property_row`, a
+  slider) reports the change as well but may be called for its effect alone, without a `(void)`.
 - **Popups and modals:** built at the frame's top level, after the windows; they open and close this way:
 
   | What | Built with | Opened by | Closed by |
@@ -210,6 +223,13 @@ own state.
   test fonts and the system fonts, for one sample or the whole UI). One file per window; the overview has a
   directory, with one file per tab and one per section of its Widgets and Layout tabs.
 
+- `examples/win311` (`example_win311_progman`): Windows 3.11's Program Manager, recreated from a real installation
+  read at run time (set `NKX_WIN311_DIR` to its `WINDOWS` directory): its windows, menus, dialogs, icons and
+  Calculator, drawn by its own engine of painters.
+- `examples/win95` (`example_win95_shell`): Windows 95's shell (the desktop, the task bar and Start menu, folder
+  windows), from an installation (`NKX_WIN95_DIR`; `NKX_WIN95_SCALE` scales the screen).
+- `examples/wincommon`: what the two share (resource readers, the dialog-template runner, painting helpers).
+
 ```bash
 ./build/bin/example_nuklear_gallery
 # save a screenshot after a few frames and quit (NKX_EXAMPLE_SCREENSHOT_FRAME picks the frame, 5 by default)
@@ -232,6 +252,6 @@ cover behavior (clicks, drags, typing, popups opening and closing), not just com
 include/nuklearpp/          public headers (the table above), detail/ helpers, allocator/, backend/
 src/nuklearpp/              the library and Nuklear's implementation unit; backend/ for lib_sdlpp
 test/                       doctest suites, widget_frames.hh (frame and input harness)
-examples/                   common/ (the shared app class), basic, layout_demo, gallery
+examples/                   common/ (the shared app class), basic, layout_demo, gallery, win311, win95, wincommon
 cmake/                      package config templates, the Nuklear UTF-8 patch
 ```

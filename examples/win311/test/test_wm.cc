@@ -117,18 +117,18 @@ TEST_SUITE("win311 wm") {
     }
 
     TEST_CASE("the toolkit's popup layout with Windows 3.1's metrics: a minimized Notepad's system menu at VGA") {
-        using nkx::ui::item_kind;
+        using nkx::ui::menu_item_kind;
         const nk_user_font font = vga_font();
         // What look::menu_look gives for VGA: check mark 14, average character 8, menu bar 18
         const nkx::ui::menu_metrics m{.font = &font, .border = 1, .item_height = 18, .separator_height = 7,
                                       .label_left = 15, .shortcut_gap = 8, .right_margin = 14, .title_padding = 8,
                                       .submenu_overlap = 0};
         const std::array<nkx::ui::popup_item_desc, 9> items{{
-            {"&Restore", "", item_kind::command}, {"&Move", "", item_kind::command},
-            {"&Size", "", item_kind::command}, {"Mi&nimize", "", item_kind::command},
-            {"Ma&ximize", "", item_kind::command}, {"", "", item_kind::separator},
-            {"&Close", "Alt+F4", item_kind::command}, {"", "", item_kind::separator},
-            {"S&witch To...", "Ctrl+Esc", item_kind::command},
+            {"&Restore", "", menu_item_kind::command}, {"&Move", "", menu_item_kind::command},
+            {"&Size", "", menu_item_kind::command}, {"Mi&nimize", "", menu_item_kind::command},
+            {"Ma&ximize", "", menu_item_kind::command}, {"", "", menu_item_kind::separator},
+            {"&Close", "Alt+F4", menu_item_kind::command}, {"", "", menu_item_kind::separator},
+            {"S&witch To...", "Ctrl+Esc", menu_item_kind::command},
         }};
         const nkx::ui::popup_geometry g = nkx::ui::lay_out_popup(items, m, nk_vec2(97, 266));
         const auto same = [](struct nk_rect r, irect e) {

@@ -55,7 +55,7 @@ namespace {
             struct popup_rec {
                 struct nk_rect bounds;
                 nkx::ui::menu_metrics metrics;
-                std::vector<nkx::ui::item_view> items;
+                std::vector<nkx::ui::menu_item_view> items;
             };
             mutable std::vector<popup_rec> popups;
 
@@ -63,12 +63,12 @@ namespace {
                                                         const struct nk_user_font* font) const override {
                 return nkx::ui::default_menu_painter().metrics(t, font);
             }
-            void popup(const nkx::canvas& c, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics& m,
+            void popup(const nkx::canvas& c, const nkx::ui::menu_popup_view& v, const nkx::ui::menu_metrics& m,
                        const nkx::ui::resolved_theme& t) const override {
                 popups.push_back({v.bounds, m, {v.items.begin(), v.items.end()}});
                 nkx::ui::default_menu_painter().popup(c, v, m, t);
             }
-            void bar_title(const nkx::canvas& c, const nkx::ui::title_view& v, const nkx::ui::menu_metrics& m,
+            void bar_title(const nkx::canvas& c, const nkx::ui::menu_title_view& v, const nkx::ui::menu_metrics& m,
                            const nkx::ui::resolved_theme& t) const override {
                 nkx::ui::default_menu_painter().bar_title(c, v, m, t);
             }
@@ -82,7 +82,7 @@ TEST_SUITE("ui::menu") {
         class bar_painter final : public nkx::ui::menu_painter {
             public:
                 mutable std::vector<struct nk_rect> bars;
-                mutable std::vector<nkx::ui::title_view> titles;
+                mutable std::vector<nkx::ui::menu_title_view> titles;
                 mutable std::vector<struct nk_rect> popups;
                 [[nodiscard]] nkx::ui::menu_metrics metrics(const nkx::ui::resolved_theme& t,
                                                             const struct nk_user_font* font) const override {
@@ -93,11 +93,11 @@ TEST_SUITE("ui::menu") {
                     m.bar_overlap = 1;
                     return m;
                 }
-                void popup(const nkx::canvas&, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics&,
+                void popup(const nkx::canvas&, const nkx::ui::menu_popup_view& v, const nkx::ui::menu_metrics&,
                            const nkx::ui::resolved_theme&) const override {
                     popups.push_back(v.bounds);
                 }
-                void bar_title(const nkx::canvas&, const nkx::ui::title_view& v, const nkx::ui::menu_metrics&,
+                void bar_title(const nkx::canvas&, const nkx::ui::menu_title_view& v, const nkx::ui::menu_metrics&,
                                const nkx::ui::resolved_theme&) const override {
                     titles.push_back(v);
                 }
@@ -194,9 +194,9 @@ TEST_SUITE("ui::menu") {
         nkx::ui::menu_metrics m{.font = nullptr, .border = 3, .item_height = 32, .separator_height = 9,
                                 .label_left = 45, .shortcut_gap = 0, .right_margin = 20, .title_padding = 0,
                                 .submenu_overlap = 6, .band = 21, .icon_size = 32};
-        const std::vector<nkx::ui::popup_item_desc> items{{.label = "", .shortcut = "", .kind = nkx::ui::item_kind::command},
-                                                          {.label = "", .shortcut = "", .kind = nkx::ui::item_kind::separator},
-                                                          {.label = "", .shortcut = "", .kind = nkx::ui::item_kind::command}};
+        const std::vector<nkx::ui::popup_item_desc> items{{.label = "", .shortcut = "", .kind = nkx::ui::menu_item_kind::command},
+                                                          {.label = "", .shortcut = "", .kind = nkx::ui::menu_item_kind::separator},
+                                                          {.label = "", .shortcut = "", .kind = nkx::ui::menu_item_kind::command}};
         const auto g = nkx::ui::lay_out_popup(items, m, nk_vec2(2, 217));
         CHECK(g.bounds.w == doctest::Approx(3 + 21 + 45 + 20 + 3));
         CHECK(g.bounds.h == doctest::Approx(3 + 32 + 9 + 32 + 3));

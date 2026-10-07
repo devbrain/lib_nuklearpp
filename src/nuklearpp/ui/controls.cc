@@ -108,7 +108,7 @@ namespace nkx::ui {
         o.hovered = now;
         o.active = now && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, r, nk_true) != 0;
         o.entered = now && !before;
-        o.left = before && !now;
+        o.exited = before && !now;
         return o;
     }
 
@@ -256,7 +256,7 @@ namespace nkx::ui {
                                                    .pressed = r.active, .focused = f.focused,
                                                    .disabled = off, .is_default = is_default && !off,
                                                    .checked = false, .font = ctx->style.font});
-            return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.left, r.bounds};
+            return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.exited, r.bounds};
         }
         const struct nk_user_font* font = ctx->style.font;
         const float fh = font != nullptr ? font->height : 0;
@@ -268,7 +268,7 @@ namespace nkx::ui {
         if (f.focused) {
             ring(ui, nk_rect(r.bounds.x + 3, r.bounds.y + 3, r.bounds.w - 6, r.bounds.h - 6));
         }
-        return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.left, r.bounds};
+        return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.exited, r.bounds};
     }
 
     namespace {
@@ -317,7 +317,7 @@ namespace nkx::ui {
         } else {
             toggle_extras(ui, marks, r.bounds, ctx->style.checkbox.spacing, f.focused);
         }
-        return nkx::widget_result{changed, r.hovered, r.active, r.entered, r.left, r.bounds};
+        return nkx::widget_result{changed, r.hovered, r.active, r.entered, r.exited, r.bounds};
     }
 
     nkx::widget_result radio(context& ui, std::string_view label, int& selected, int value,
@@ -351,7 +351,7 @@ namespace nkx::ui {
         } else {
             toggle_extras(ui, marks, r.bounds, ctx->style.option.spacing, f.focused);
         }
-        return nkx::widget_result{before != selected, r.hovered, r.active, r.entered, r.left, r.bounds};
+        return nkx::widget_result{before != selected, r.hovered, r.active, r.entered, r.exited, r.bounds};
     }
 
     namespace {
@@ -406,7 +406,7 @@ namespace nkx::ui {
                 ui.keys().focus(ui, window, id);
             }
             if (!held && !f.focused && !r.focus_gained && r.focused) {
-                nkx::edit_unfocus(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
+                nkx::unfocus_edit(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
             }
             if (!held) {
                 was_active = r.focused && (f.focused || r.focus_gained);
@@ -725,6 +725,6 @@ namespace nkx::ui {
                         {.mnemonic = mnemonic_letter(text), .action = mnemonic_action::focus_next, .takes_text = false,
                          .tab_stop = false, .push_button = false, .click = false});
         const nkx::widget_result o = observed(ui, bounds, false); // a disabled label still reports hover, as core's
-        return nkx::display_result{bounds, o.hovered, o.entered, o.left};
+        return nkx::display_result{bounds, o.hovered, o.entered, o.exited};
     }
 }

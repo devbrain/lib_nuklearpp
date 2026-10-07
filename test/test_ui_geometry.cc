@@ -116,7 +116,7 @@ TEST_SUITE("ui::geometry") {
                     menu_built = true;
                     (void)nkx::ui::menu_item(ui, "&Delete");
                 }
-                (void)nkx::ui::scrollbar(ui, bar, {380, 0, 16, 200});
+                nkx::ui::scrollbar(ui, bar, {380, 0, 16, 200});
                 (void)nkx::ui::icon_view(ui, "icons", icons, {}, {0, 100, 300, 100});
                 (void)nkx::ui::focusable(ui, nkx::ui::focus_id(ui, "custom"), {x, 220, w, h});
             }

@@ -91,7 +91,7 @@ namespace {
         const auto choices = std::views::iota(0, 2) | std::views::transform([](int i) {
                                  return nkx::combo_choice<pick>{static_cast<pick>(i), "x"};
                              });
-        (void)nkx::combo(ctx, nkx::combo_options{}, selected, choices);
+        nkx::combo(ctx, nkx::combo_options{}, selected, choices);
     }
 }
 
@@ -194,7 +194,7 @@ TEST_SUITE("nuklearpp_combo") {
         CHECK(f.drew("+"));
     }
 
-    TEST_CASE("a dropdown's content runs while open; menu_close closes it") {
+    TEST_CASE("a dropdown's content runs while open; close_menu closes it") {
         frames f;
         struct nk_rect header{};
         bool open = false;
@@ -207,7 +207,7 @@ TEST_SUITE("nuklearpp_combo") {
                     open = true;
                     nkx_row(ctx, 25, 1) { nkx::label(ctx, "inside"); }
                     if (close_now) {
-                        nkx::menu_close(ctx);
+                        nkx::close_menu(ctx);
                     }
                 }
             }

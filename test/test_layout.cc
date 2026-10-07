@@ -1171,7 +1171,7 @@ TEST_SUITE("nuklearpp_layout") {
         nkx_row(t.ref(), 300, 1) {
             nkx_group(t.ref(), "g", nkx::group_flags::no_scrollbar) {
                 const float rest = nkx::remaining_height(t.ref());
-                (void)nkx::reserve(t.ref(), rest);
+                nkx::reserve(t.ref(), rest);
                 const struct nk_panel* p = t.ctx.current->layout;
                 const float content_end = p->at_y + p->row.height + t.ctx.style.window.group_padding.y;
                 CHECK(content_end <= p->bounds.y + p->bounds.h + 0.5f);

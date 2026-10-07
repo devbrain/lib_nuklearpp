@@ -328,8 +328,8 @@ namespace nkx::ui {
         } else if (k >= 0 && i >= 0) {
             m_chain.resize(static_cast<std::size_t>(k) + 1);
             const item_rec& it = m_layouts[static_cast<std::size_t>(k)].recs[static_cast<std::size_t>(i)];
-            m_chain.back().highlighted = it.kind == item_kind::separator ? -1 : i;
-            if (it.kind == item_kind::submenu && !it.grayed) {
+            m_chain.back().highlighted = it.kind == menu_item_kind::separator ? -1 : i;
+            if (it.kind == menu_item_kind::submenu && !it.grayed) {
                 m_chain.push_back(level{it.sub_path, -1});
             }
         } else if (k < 0 && !m_chain.empty()) {
@@ -343,7 +343,7 @@ namespace nkx::ui {
             m_held = false;
             if (k >= 0 && i >= 0) {
                 const item_rec& it = m_layouts[static_cast<std::size_t>(k)].recs[static_cast<std::size_t>(i)];
-                if (it.kind == item_kind::command) {
+                if (it.kind == menu_item_kind::command) {
                     if (!it.grayed) {
                         // The closing pass: the chosen menu's blocks run once more, and the item reports
                         for (const level& l : m_chain) {
@@ -404,7 +404,7 @@ namespace nkx::ui {
             if (d < m_layouts.size() && m_layouts[d].path == m_chain[d].path) {
                 const auto& recs = m_layouts[d].recs;
                 for (std::size_t i = 0; i < recs.size(); ++i) {
-                    if (recs[i].kind != item_kind::separator) {
+                    if (recs[i].kind != menu_item_kind::separator) {
                         m_chain[d].highlighted = static_cast<int>(i);
                         break;
                     }
@@ -492,7 +492,7 @@ namespace nkx::ui {
             int i = m_chain[d].highlighted;
             for (int tries = 0; tries < n; ++tries) {
                 i = i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n;
-                if (l->recs[static_cast<std::size_t>(i)].kind != item_kind::separator) {
+                if (l->recs[static_cast<std::size_t>(i)].kind != menu_item_kind::separator) {
                     m_chain[d].highlighted = i;
                     return;
                 }
@@ -516,7 +516,7 @@ namespace nkx::ui {
         } else if (kb.take(key::up)) {
             step(-1);
         } else if (kb.take(key::right)) {
-            if (lit != nullptr && lit->kind == item_kind::submenu && !lit->grayed) {
+            if (lit != nullptr && lit->kind == menu_item_kind::submenu && !lit->grayed) {
                 m_chain.push_back(level{lit->sub_path, -1});
                 m_kbd_first = true;
             } else if (d == 0) {
@@ -529,9 +529,9 @@ namespace nkx::ui {
                 next_title(-1);
             }
         } else if (kb.take(key::enter)) {
-            if (lit != nullptr && lit->kind == item_kind::command && !lit->grayed) {
+            if (lit != nullptr && lit->kind == menu_item_kind::command && !lit->grayed) {
                 choose(d, *lit);
-            } else if (lit != nullptr && lit->kind == item_kind::submenu && !lit->grayed) {
+            } else if (lit != nullptr && lit->kind == menu_item_kind::submenu && !lit->grayed) {
                 m_chain.push_back(level{lit->sub_path, -1});
                 m_kbd_first = true;
             }
@@ -558,12 +558,12 @@ namespace nkx::ui {
                 }
                 for (std::size_t i = 0; i < l->recs.size(); ++i) {
                     const item_rec& it = l->recs[i];
-                    if (it.kind == item_kind::separator || it.grayed || mnemonic_letter(it.label) != p.ch) {
+                    if (it.kind == menu_item_kind::separator || it.grayed || mnemonic_letter(it.label) != p.ch) {
                         continue;
                     }
                     p.used = true;
                     m_chain[d].highlighted = static_cast<int>(i);
-                    if (it.kind == item_kind::submenu) {
+                    if (it.kind == menu_item_kind::submenu) {
                         m_chain.push_back(level{it.sub_path, -1});
                         m_kbd_first = true;
                     } else {
@@ -616,14 +616,14 @@ namespace nkx::ui {
         return m_building.back();
     }
 
-    bool popup_layer::add_item(std::uint64_t item, std::string_view text, item_kind kind,
+    bool popup_layer::add_item(std::uint64_t item, std::string_view text, menu_item_kind kind,
                                const menu_item_options& options, std::uint64_t sub_path) {
         if (m_building.empty()) {
             return false;
         }
         const building b = m_building.back();
         if (!m_closing.empty()) {
-            return kind == item_kind::command && b.path == m_chosen_path && item == m_chosen_item;
+            return kind == menu_item_kind::command && b.path == m_chosen_path && item == m_chosen_item;
         }
         if (b.level >= m_items.size()) {
             m_items.resize(b.level + 1);
@@ -749,7 +749,7 @@ namespace nkx::ui {
         const resolved_theme theme = ui.current_theme();
         for (std::size_t k = 0; k < m_layouts.size() && k < m_chain.size(); ++k) {
             const level_layout& l = m_layouts[k];
-            std::vector<item_view> items;
+            std::vector<menu_item_view> items;
             items.reserve(l.recs.size());
             for (std::size_t i = 0; i < l.recs.size(); ++i) {
                 const item_rec& r = l.recs[i];

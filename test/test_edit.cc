@@ -158,7 +158,7 @@ TEST_SUITE("nuklearpp_edit") {
         CHECK(entered.committed);
         CHECK(command == "run");
         CHECK(t.frame(no_input).focused); // Nuklear keeps the keyboard on the field
-        t.f.run(no_input, [](nkx::context_ref ctx) { nkx::edit_unfocus(ctx); });
+        t.f.run(no_input, [](nkx::context_ref ctx) { nkx::unfocus_edit(ctx); });
         CHECK_FALSE(t.frame(no_input).focused);
     }
 

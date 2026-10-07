@@ -42,7 +42,7 @@ TEST_SUITE("nuklearpp_image") {
             nkx_row(ctx, 40, 2) {
                 cell = nkx::next_widget_bounds(ctx);
                 plain = nkx::image(ctx, k_icon);
-                (void)nkx::image(ctx, {.tint = nk_rgba(255, 0, 0, 128)}, k_icon);
+                nkx::image(ctx, {.tint = nk_rgba(255, 0, 0, 128)}, k_icon);
             }
         });
         REQUIRE(f.images.size() == 2);

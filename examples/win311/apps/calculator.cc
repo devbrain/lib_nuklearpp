@@ -243,7 +243,7 @@ namespace win311::apps {
             nkx_ui_window(ui, window_name, m_state,
                           {.title = "Calculator",
                            .kind = nkx::ui::frame_kind::window,
-                           .buttons = nkx::ui::caption::close | nkx::ui::caption::minimize,
+                           .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize,
                            .system_box = true,
                            .minimize = nkx::ui::on_minimize::report,
                            .move = nkx::ui::move_mode::outline}) {

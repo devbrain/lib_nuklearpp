@@ -98,7 +98,7 @@ namespace nkx::ui {
         }
         const window_options wo{.title = options.title,
                                 .kind = frame_kind::dialog,
-                                .buttons = options.closable ? caption::close : caption::none,
+                                .buttons = options.closable ? caption_buttons::close : caption_buttons::none,
                                 .system_box = options.system_box,
                                 .movable = options.movable,
                                 .move = options.move,
@@ -311,7 +311,7 @@ namespace nkx::ui {
         // The frame's insets are the window painter's; the client area has the style's padding
         const struct nk_vec2 size = outer_size(ui, nk_vec2(content_w + 2 * ws.padding.x,
                                                            content_h + 2 * ws.padding.y + ws.spacing.y),
-                                               {.kind = frame_kind::dialog, .buttons = caption::none});
+                                               {.kind = frame_kind::dialog, .buttons = caption_buttons::none});
 
         bool open = true;
         std::optional<message_answer> result;

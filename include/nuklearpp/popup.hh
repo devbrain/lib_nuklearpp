@@ -52,7 +52,7 @@ namespace nkx {
      * @endcode
      *
      * - `open` is the state: nothing is drawn while it is false. Setting it to false (inside the popup or
-     *   elsewhere) closes the popup; when the popup is closed otherwise (its close button, nkx::menu_close inside
+     *   elsewhere) closes the popup; when the popup is closed otherwise (its close button, nkx::close_menu inside
      *   it), `open` becomes false. Nuklear itself would show the popup again on the next begin.
      * - The popup blocks its window: the window and its parents take no input while it is open.
      * - `bounds` is relative to the window's content area. The title is the popup's identity (unique in the
@@ -82,7 +82,7 @@ namespace nkx {
                     if (!m_open) {
                         nk_popup_close(native); // unblock the window now; not beginning it again keeps it closed
                     } else if ((native->current->flags & NK_WINDOW_HIDDEN) != 0) {
-                        m_open = false; // closed from inside (nkx::menu_close, nk_popup_close): keep it closed
+                        m_open = false; // closed from inside (nkx::close_menu, nk_popup_close): keep it closed
                     }
                     nk_popup_end(native);
                 }
@@ -163,7 +163,7 @@ namespace nkx {
 
     /**
      * @brief A context menu: opens on a right-click inside `trigger`, with nkx::menu_item rows; closes when an item
-     * is clicked, on a click outside it, or with nkx::menu_close.
+     * is clicked, on a click outside it, or with nkx::close_menu.
      *
      * @code
      * const auto swatch = nkx::color_button(ctx, color);

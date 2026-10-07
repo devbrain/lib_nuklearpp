@@ -57,7 +57,7 @@ namespace nkx::ui {
             [[nodiscard]] std::optional<building> current() const noexcept;
 
             /// Records an item of the menu being built; true if it was chosen
-            bool add_item(std::uint64_t item, std::string_view text, item_kind kind, const menu_item_options& options,
+            bool add_item(std::uint64_t item, std::string_view text, menu_item_kind kind, const menu_item_options& options,
                           std::uint64_t sub_path = 0);
 
             [[nodiscard]] bool is_open(std::uint64_t title) const noexcept;
@@ -225,7 +225,7 @@ namespace nkx::ui {
                 std::uint64_t id{0};
                 std::string label;
                 std::string shortcut;
-                item_kind kind{item_kind::command};
+                menu_item_kind kind{menu_item_kind::command};
                 bool grayed{false};
                 bool checked{false};
                 bool radio{false};

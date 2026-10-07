@@ -34,7 +34,7 @@ namespace win311::look {
                 .bar_overlap = 1};
     }
 
-    void menu_look::popup(const nkx::canvas& c, const nkx::ui::popup_view& v, const nkx::ui::menu_metrics&,
+    void menu_look::popup(const nkx::canvas& c, const nkx::ui::menu_popup_view& v, const nkx::ui::menu_metrics&,
                           const nkx::ui::resolved_theme&) const {
         using res::sys_color;
         const theme& t = *m_theme;
@@ -44,9 +44,9 @@ namespace win311::look {
         outline(c, outer, t.color(sys_color::window_frame));
         const int label_x = static_cast<int>(v.label_x);
         const int shortcut_x = static_cast<int>(v.shortcut_x);
-        for (const nkx::ui::item_view& it : v.items) {
+        for (const nkx::ui::menu_item_view& it : v.items) {
             const irect r = pixels(it.bounds);
-            if (it.kind == nkx::ui::item_kind::separator) {
+            if (it.kind == nkx::ui::menu_item_kind::separator) {
                 fill(c, {r.x, r.y + 3, r.w, 1}, t.color(sys_color::window_frame));
                 continue;
             }
@@ -86,7 +86,7 @@ namespace win311::look {
         fill(c, {r.x, r.y + h, r.w, 1}, m_theme->color(sys_color::window_frame));
     }
 
-    void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::title_view& v, const nkx::ui::menu_metrics& m,
+    void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::menu_title_view& v, const nkx::ui::menu_metrics& m,
                               const nkx::ui::resolved_theme&) const {
         using res::sys_color;
         const theme& t = *m_theme;

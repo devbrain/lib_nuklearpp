@@ -93,16 +93,16 @@ namespace nkx::ui {
                 .submenu_overlap = t.popup_border_width};
     }
 
-    void menu_painter::popup(const nkx::canvas& c, const popup_view& v, const menu_metrics& m,
+    void menu_painter::popup(const nkx::canvas& c, const menu_popup_view& v, const menu_metrics& m,
                              const resolved_theme& t) const {
         c.fill_rect(v.bounds, t.menu_background);
         if (m.border > 0) {
             c.stroke_rect(v.bounds, t.popup_border, {.thickness = m.border});
         }
         const float fh = m.font != nullptr ? m.font->height : 0;
-        for (const item_view& it : v.items) {
+        for (const menu_item_view& it : v.items) {
             const struct nk_rect r = it.bounds;
-            if (it.kind == item_kind::separator) {
+            if (it.kind == menu_item_kind::separator) {
                 c.fill_rect(nk_rect(r.x + m.border, r.y + std::floor(r.h / 2), r.w - 2 * m.border, 1),
                             t.separator);
                 continue;
@@ -133,14 +133,14 @@ namespace nkx::ui {
                 c.line(nk_vec2(cx, cy), nk_vec2(cx + s / 3, cy + s / 2), ink, 1.5f);
                 c.line(nk_vec2(cx + s / 3, cy + s / 2), nk_vec2(cx + s, cy - s / 2), ink, 1.5f);
             }
-            if (it.kind == item_kind::submenu) {
+            if (it.kind == menu_item_kind::submenu) {
                 const float ax = r.x + r.w - m.right_margin / 2 - s / 4;
                 c.fill_triangle(nk_vec2(ax, cy - s / 2), nk_vec2(ax, cy + s / 2), nk_vec2(ax + s / 2, cy), ink);
             }
         }
     }
 
-    void menu_painter::bar_title(const nkx::canvas& c, const title_view& v, const menu_metrics& m,
+    void menu_painter::bar_title(const nkx::canvas& c, const menu_title_view& v, const menu_metrics& m,
                                  const resolved_theme& t) const {
         if (v.open) {
             c.fill_rect(v.bounds, t.menu_highlight);
@@ -163,8 +163,8 @@ namespace nkx::ui {
         float widest_label = 0, widest_shortcut = 0;
         float inner_h = 0;
         for (const popup_item_desc& it : items) {
-            inner_h += it.kind == item_kind::separator ? m.separator_height : m.item_height;
-            if (it.kind == item_kind::separator) {
+            inner_h += it.kind == menu_item_kind::separator ? m.separator_height : m.item_height;
+            if (it.kind == menu_item_kind::separator) {
                 continue;
             }
             widest_label = std::max(widest_label, mnemonic_text_width(m.font, it.label));
@@ -180,7 +180,7 @@ namespace nkx::ui {
         g.shortcut_x = g.label_x + widest_label + m.shortcut_gap;
         float y = at.y + m.border;
         for (const popup_item_desc& it : items) {
-            const float ih = it.kind == item_kind::separator ? m.separator_height : m.item_height;
+            const float ih = it.kind == menu_item_kind::separator ? m.separator_height : m.item_height;
             g.items.push_back(nk_rect(at.x + m.border + m.band, y, inner_w, ih));
             y += ih;
         }
@@ -194,16 +194,16 @@ namespace nkx::ui {
     // --------------------------------------------------------------------------------------------------- items
 
     bool menu_item(context& ui, std::string_view text, const menu_item_options& options) {
-        return ui.layer().add_item(label_id(text), text, item_kind::command, options);
+        return ui.layer().add_item(label_id(text), text, menu_item_kind::command, options);
     }
 
     bool menu_item(context& ui, id ident, std::string_view text, const menu_item_options& options) {
-        return ui.layer().add_item(identity::mix(identity::hash("##id"), ident.value), text, item_kind::command,
+        return ui.layer().add_item(identity::mix(identity::hash("##id"), ident.value), text, menu_item_kind::command,
                                    options);
     }
 
     void menu_separator(context& ui) {
-        (void)ui.layer().add_item(0, {}, item_kind::separator, {});
+        (void)ui.layer().add_item(0, {}, menu_item_kind::separator, {});
     }
 
     // -------------------------------------------------------------------------------------------------- titles
@@ -338,7 +338,7 @@ namespace nkx::ui {
             return; // the parent menu is closed: nothing to build
         }
         const std::uint64_t path = identity::mix(parent->path, label_id(label));
-        (void)layer.add_item(label_id(label), label, item_kind::submenu, options, path);
+        (void)layer.add_item(label_id(label), label, menu_item_kind::submenu, options, path);
         m_open = !options.disabled && layer.push_menu(path, parent->level + 1, options.popup);
     }
 

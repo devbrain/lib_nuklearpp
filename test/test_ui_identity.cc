@@ -88,10 +88,10 @@ TEST_SUITE("ui::identity") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_id_scope(ui, "font") {
-                    nkx_row(ui, 28, 1) { (void)nkx::ui::checkbox(ui, "&Bold", bold_a); }
+                    nkx_row(ui, 28, 1) { nkx::ui::checkbox(ui, "&Bold", bold_a); }
                 }
                 nkx_ui_id_scope(ui, "title") {
-                    nkx_row(ui, 28, 1) { (void)nkx::ui::checkbox(ui, "&Bold", bold_b); }
+                    nkx_row(ui, 28, 1) { nkx::ui::checkbox(ui, "&Bold", bold_b); }
                 }
             }
         };

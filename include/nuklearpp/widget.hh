@@ -24,7 +24,7 @@ namespace nkx {
         bool hovered = false; ///< the mouse is over it
         bool active = false;  ///< pressed: the left button went down over it and is still held
         bool entered = false; ///< the mouse moved onto it this frame
-        bool left = false;    ///< the mouse moved off it this frame
+        bool exited = false;    ///< the mouse moved off it this frame
         nkx::rect bounds{}; ///< the widget's cell, e.g. to anchor a context menu (also set when clipped)
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
@@ -38,7 +38,7 @@ namespace nkx {
             bool hovered = false;
             bool active = false;
             bool entered = false;
-            bool left = false;
+            bool exited = false;
             nkx::rect bounds{};
         };
 
@@ -91,7 +91,7 @@ namespace nkx {
         }
 
         [[nodiscard]] constexpr widget_result make_result(bool changed, const widget_state& s) noexcept {
-            return widget_result{changed, s.hovered, s.active, s.entered, s.left, s.bounds};
+            return widget_result{changed, s.hovered, s.active, s.entered, s.exited, s.bounds};
         }
     }
 }

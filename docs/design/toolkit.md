@@ -292,7 +292,7 @@ nkx_ui_menubar(ui, {.bounds = bar, .group = "progman", .indent = box_w}) {
 
 **Icons and popup styles** (from the Windows 95 playground's Start menu, `win95_shell.md`):
 - An item may have an icon: `menu_item_options::icon`, an `nk_image` valid until the frame ends. It is recorded with
-  the item and passed to the painter in `item_view::icon`.
+  the item and passed to the painter in `menu_item_view::icon`.
 - A popup may differ from its look's usual ones: `popup_style` gives its items' height, the size of the icons it
   has room for, and a band inside its left border that the painter fills (the Start menu's banner). A title's popup
   takes `title_options::popup`; a submenu's takes its item's `menu_item_options::popup`.
@@ -374,8 +374,8 @@ Each widget kind has a painter interface: the drawing and the metrics its layout
 struct menu_painter {  // each method has the default look (§21.6)
     virtual menu_metrics metrics(const resolved_theme&, const nk_user_font*) const;  // item height, separator, margins
     virtual menu_metrics popup_metrics(const menu_metrics&, const popup_style&) const;  // a styled popup's (§5.2)
-    virtual void popup(const nkx::canvas&, const popup_view&, const menu_metrics&, const resolved_theme&) const;
-    virtual void bar_title(const nkx::canvas&, const title_view&, const menu_metrics&, const resolved_theme&) const;
+    virtual void popup(const nkx::canvas&, const menu_popup_view&, const menu_metrics&, const resolved_theme&) const;
+    virtual void bar_title(const nkx::canvas&, const menu_title_view&, const menu_metrics&, const resolved_theme&) const;
     virtual ~menu_painter();
 };
 ```
@@ -525,7 +525,7 @@ scrolling), the toolkit does the frame's behavior, and a painter draws all of th
 nkx::ui::window_state inventory{.bounds = {40, 40, 300, 400}};       // caller's: saved with the game's layout
 
 nkx_ui_window(ui, "Inventory", inventory, {.title = "Inventory",
-                                           .buttons = nkx::ui::caption::close | nkx::ui::caption::minimize,
+                                           .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize,
                                            .sizable = true, .min_size = {200, 150}}) {
     ...widgets, in the client area...
 }
@@ -2099,3 +2099,73 @@ conditional; `nkx::at` takes braces, as `place` does; `tooltip_options::offset`,
 numbers, and `inset` past the middle leaves an empty rectangle at the middle. An `nkx::point` is a position, not a
 size: it doesn't convert to `nkx::size` (a foreign `{x, y}` type and Nuklear's vec2 still do), which caught the
 playgrounds passing points as sizes.
+
+## 23. Core cleanups (step 5 of the review's plan)
+
+The last group of the review's findings: core's conventions applied unevenly, compatibility names the "no deprecated
+forms" commit missed, names that read wrong, and the README's gaps. Each subsection is implemented and reviewed on its
+own, in this order.
+
+### 23.1 Braces wherever core takes geometry (done)
+
+Core's templates over geometry types (the canvas's drawing methods and its origin, `custom_widget_result::moved_by`,
+`nkx::input`'s `hovering` and `was_hovering`, `nkx::clicked`, a space's `to_screen` and `to_local`) can't deduce from
+braces: the canvas doc's own `c.fill_rect({15, 15, 210, 210}, ...)` doesn't compile. Their geometry parameters take
+`nkx::rect` and `nkx::point` (§22.4), which take braces and any type of the concept; colors stay templates. A space's
+conversions keep their rule (a rectangle to a rectangle, a point to a point) with one overload for each, returning
+`nkx::rect` and `nkx::point`.
+
+A point parameter took a rectangle too (its top-left corner); `nkx::point` doesn't convert from one, so that no longer
+compiles (a polyline's points included). The canvas origin keeps it, as a constructor of its own: coordinates
+relative to a cell's or a space's corner.
+
+### 23.2 Compatibility leftovers (done)
+
+`nkx::label_result` (an alias of `display_result`), the `slider_value` and `property_value` concepts (both
+`number_value`) and `nkx::result` (an alias nothing uses) go; their uses take the names they alias.
+
+### 23.3 Results: `exited`, not `left` (done)
+
+Every result's "the mouse moved off it this frame" is `left`, which reads as a direction next to `bounds` (and
+`frame_part::left`). It becomes `exited`, the pair of `entered`, in all of them (`button_result`, `widget_result`,
+`display_result`, `edit_result`, `custom_widget_result`).
+
+### 23.4 Names (done)
+
+- Verb first, as `focus_window`, `set_window_bounds` and `close_popup` are: `menu_close` becomes `close_menu`,
+  `edit_unfocus` becomes `unfocus_edit`.
+- The menu painter's views and kinds say they are the menu's (their names are generic next to `icon_item_view`, the
+  application popups and the window's title): `menu_popup_view`, `menu_item_view`, `menu_title_view`,
+  `menu_item_kind`.
+- `enum class caption` (the caption's buttons) is named as a field of the same name isn't: `window_layout::caption` is
+  the caption bar's rectangle. It becomes `caption_buttons` (`.buttons = caption_buttons::close`).
+
+### 23.5 `[[nodiscard]]` and `(void)` (done)
+
+The rule, stated in the README: a function whose result is its event (a button's click, a menu item's choice, a
+message box's answer) is `[[nodiscard]]`; one that writes its result to the caller's state (`edit`, `checkbox`,
+`radio`, `combo_box`, `edit_combo`, `property_row`) reports it as well but may be called for its effect alone. The
+`(void)` written before the second kind (the README's own snippet among them) goes.
+
+### 23.6 README (done)
+
+What a newcomer misses: which layer to use (core's widgets in any program, the toolkit's where it runs: its
+controls take the keyboard's focus, core's don't), the two layers' argument orders (core: options first, its
+text last, as it joins any number of text arguments; the toolkit: the name, the state, the values, the options),
+`key_escape()`, and the Windows 3.11, Windows 95 and common playgrounds.
+
+The rule of §23.5 made `nkx::ui::icon_view` and `nkx::ui::list_row` `[[nodiscard]]` too: their results are events
+(an activation, a click) the caller's state doesn't keep.
+
+### 23.7 Left as they are
+
+Four of the review's findings are matters of taste, left out on purpose:
+- `nkx_row(ctx, 30)` is 30 columns of an automatic height (Nuklear's own reading); a height is the second argument
+  of every other form, and changing the one-argument form would break the rows that rely on it silently.
+- The short names `fill`, `ratio`, `item` and `columns` live in `nkx`, written qualified (`nkx::fill`); they
+  collide with `std` only under two using-directives.
+- Fonts go as Nuklear's `nk_user_font` (a reference, or a pointer that may be null, as the style holds one); the SDL
+  backend's font converts to the reference. A font type of the wrapper's own would be one more conversion.
+- Option fields are ordered as their struct reads (the common ones first where it was cheap); designated
+  initializers name only what they set, and the build's warning about missing initializers is the project's own
+  choice.

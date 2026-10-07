@@ -1561,7 +1561,7 @@ namespace win311::progman {
         const nkx::ui::window_options options{
             .title = caption,
             .kind = nkx::ui::frame_kind::window,
-            .buttons = nkx::ui::caption::close | nkx::ui::caption::minimize | nkx::ui::caption::maximize,
+            .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
             .system_box = true,
             .own_system_menu = true, // USER's, in the menu bar's group (declare_menus)
             .system_menu_open = nkx::ui::is_menu_lit(ui, box_title(-1), "progman"),

@@ -103,7 +103,7 @@ TEST_SUITE("ui::string_list") {
         const std::vector<std::string> pages{"General", "Advanced"};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::combo_box(ui, "kind", selected, {"Integer", "Real"}); }
+                nkx_row(ui, 28, 1) { nkx::ui::combo_box(ui, "kind", selected, {"Integer", "Real"}); }
                 (void)nkx::ui::tab_bar(ui, pages, current);
                 (void)nkx::ui::tab_bar(ui, "named", {"One", "Two"});
             }
@@ -130,10 +130,10 @@ TEST_SUITE("ui::string_list") {
                         (void)nkx::ui::list_row(ui, i, cells);
                     }
                 }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, history); }
+                nkx_row(ui, 28, 1) { nkx::ui::edit_combo(ui, "open", text, history); }
                 nkx_ui_property_grid(ui, "props", {.height = 100, .name_ratio = 0.4f, .row_height = 24}) {
-                    (void)nkx::ui::property_row(ui, "Kind", kind, {"Window", "Dialog"}); // a braced list
-                    (void)nkx::ui::property_row(ui, "Width", width, {0, 100});           // a range, step 1
+                    nkx::ui::property_row(ui, "Kind", kind, {"Window", "Dialog"}); // a braced list
+                    nkx::ui::property_row(ui, "Width", width, {0, 100});           // a range, step 1
                 }
             }
             nkx_ui_dialog(ui, "D", open, {.size = {200, 100}, .title = "D", .position = nk_vec2(300, 200)}) {

@@ -116,12 +116,12 @@ namespace nkx::ui {
         float bar_overlap{0};      ///< a bar's menu over the bar's bottom (Windows 3.1's border covers its line)
     };
 
-    enum class item_kind : std::uint8_t { command, separator, submenu };
+    enum class menu_item_kind : std::uint8_t { command, separator, submenu };
 
-    struct item_view {
+    struct menu_item_view {
         std::string_view label;    ///< with `&` marks
         std::string_view shortcut; ///< the text after the tab
-        item_kind kind{item_kind::command};
+        menu_item_kind kind{menu_item_kind::command};
         bool grayed{false};
         bool checked{false};
         bool radio{false};
@@ -130,14 +130,14 @@ namespace nkx::ui {
         const struct nk_image* icon{nullptr};
     };
 
-    struct popup_view {
+    struct menu_popup_view {
         nkx::rect bounds{};   ///< with its border
         float label_x{0};          ///< where labels start
         float shortcut_x{0};       ///< where shortcut texts start
-        std::span<const item_view> items;
+        std::span<const menu_item_view> items;
     };
 
-    struct title_view {
+    struct menu_title_view {
         nkx::rect bounds{};
         std::string_view text;     ///< with `&` marks
         bool open{false};
@@ -159,10 +159,10 @@ namespace nkx::ui {
             /// labels after the icons
             [[nodiscard]] virtual menu_metrics popup_metrics(const menu_metrics& m, const popup_style& style) const;
             /// A popup: its background, its border, its items. By default flat, Nuklear-like, from the theme
-            virtual void popup(const nkx::canvas& c, const popup_view& view, const menu_metrics& m,
+            virtual void popup(const nkx::canvas& c, const menu_popup_view& view, const menu_metrics& m,
                                const resolved_theme& theme) const;
             /// A bar title: by default its text, on the highlight while its menu is open
-            virtual void bar_title(const nkx::canvas& c, const title_view& view, const menu_metrics& m,
+            virtual void bar_title(const nkx::canvas& c, const menu_title_view& view, const menu_metrics& m,
                                    const resolved_theme& theme) const;
             /// A bar title's width for its text (with `&` marks): by default the text and `title_padding` on each side
             [[nodiscard]] virtual float title_width(const menu_metrics& m, std::string_view text) const;
@@ -175,7 +175,7 @@ namespace nkx::ui {
     struct popup_item_desc {
         std::string_view label;    ///< with `&` marks
         std::string_view shortcut;
-        item_kind kind{item_kind::command};
+        menu_item_kind kind{menu_item_kind::command};
     };
 
     /// A popup's geometry

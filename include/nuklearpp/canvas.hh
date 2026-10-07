@@ -33,26 +33,16 @@ namespace nkx {
     };
 
     namespace detail {
-        /// The x, y of any point type; for a rectangle, its top-left corner
-        template<vector2_like P>
-        [[nodiscard]] constexpr struct nk_vec2 point_of(const P& p) noexcept {
-            if constexpr (rect_like <P>) {
-                const struct nk_rect r = to_nk_rect(p);
-                return {r.x, r.y};
-            } else {
-                return to_nk_vec2(p);
-            }
-        }
-
         /// A reused buffer of x, y pairs for polylines and polygons
         [[nodiscard]] inline std::vector <float>& point_buffer() {
             thread_local std::vector <float> points;
             return points;
         }
 
+        /// A range of points (any point type; not rectangles: §23.1)
         template<typename Range>
         concept point_range = std::ranges::input_range <const Range> &&
-                              vector2_like <std::ranges::range_value_t <const Range>>;
+                              std::convertible_to <std::ranges::range_value_t <const Range>, nkx::point>;
     }
 
     /**
@@ -102,12 +92,16 @@ namespace nkx {
                 : canvas(ctx, nk_vec2(0, 0)) {
             }
 
-            /// Coordinates relative to `origin`: a point, or a rectangle's top-left corner
-            template<detail::vector2_like Origin>
-            canvas(context_ref ctx, const Origin& origin)
+            /// Coordinates relative to `origin`
+            canvas(context_ref ctx, nkx::point origin)
                 : m_ctx(ctx),
                   m_buffer(begin_canvas(ctx)),
-                  m_origin(detail::point_of(origin)) {
+                  m_origin(origin) {
+            }
+
+            /// Coordinates relative to a rectangle's top-left corner (a cell's, a space's)
+            canvas(context_ref ctx, nkx::rect area)
+                : canvas(ctx, area.position()) {
             }
 
             [[nodiscard]] struct nk_command_buffer* native() const noexcept { return m_buffer; }
@@ -115,20 +109,19 @@ namespace nkx {
 
             // ---------------------------------------------------------------- rectangles
 
-            template<detail::rect_like R, detail::color_like C>
-            void fill_rect(const R& rect, const C& color, const shape_options& options = {}) const {
+            template<detail::color_like C>
+            void fill_rect(nkx::rect rect, const C& color, const shape_options& options = {}) const {
                 nk_fill_rect(m_buffer, screen(rect), options.rounding, detail::to_nk_color(color));
             }
 
-            template<detail::rect_like R, detail::color_like C>
-            void stroke_rect(const R& rect, const C& color, const shape_options& options = {}) const {
+            template<detail::color_like C>
+            void stroke_rect(nkx::rect rect, const C& color, const shape_options& options = {}) const {
                 nk_stroke_rect(m_buffer, screen(rect), options.rounding, options.thickness, detail::to_nk_color(color));
             }
 
             /// A rectangle shaded between a color for each side
-            template<detail::rect_like R, detail::color_like C1, detail::color_like C2, detail::color_like C3,
-                     detail::color_like C4>
-            void fill_rect_gradient(const R& rect, const C1& left, const C2& top, const C3& right,
+            template<detail::color_like C1, detail::color_like C2, detail::color_like C3, detail::color_like C4>
+            void fill_rect_gradient(nkx::rect rect, const C1& left, const C2& top, const C3& right,
                                     const C4& bottom) const {
                 nk_fill_rect_multi_color(m_buffer, screen(rect), detail::to_nk_color(left), detail::to_nk_color(top),
                                          detail::to_nk_color(right), detail::to_nk_color(bottom));
@@ -136,36 +129,36 @@ namespace nkx {
 
             // ---------------------------------------------------------------- circles and ellipses
 
-            template<detail::vector2_like P, detail::color_like C>
-            void fill_circle(const P& center, float radius, const C& color) const {
+            template<detail::color_like C>
+            void fill_circle(nkx::point center, float radius, const C& color) const {
                 nk_fill_circle(m_buffer, circle_box(center, radius), detail::to_nk_color(color));
             }
 
-            template<detail::vector2_like P, detail::color_like C>
-            void stroke_circle(const P& center, float radius, const C& color, float thickness = 1.0f) const {
+            template<detail::color_like C>
+            void stroke_circle(nkx::point center, float radius, const C& color, float thickness = 1.0f) const {
                 nk_stroke_circle(m_buffer, circle_box(center, radius), thickness, detail::to_nk_color(color));
             }
 
             /// The ellipse inside `rect` (Nuklear's own form of a circle)
-            template<detail::rect_like R, detail::color_like C>
-            void fill_ellipse(const R& rect, const C& color) const {
+            template<detail::color_like C>
+            void fill_ellipse(nkx::rect rect, const C& color) const {
                 nk_fill_circle(m_buffer, screen(rect), detail::to_nk_color(color));
             }
 
-            template<detail::rect_like R, detail::color_like C>
-            void stroke_ellipse(const R& rect, const C& color, float thickness = 1.0f) const {
+            template<detail::color_like C>
+            void stroke_ellipse(nkx::rect rect, const C& color, float thickness = 1.0f) const {
                 nk_stroke_circle(m_buffer, screen(rect), thickness, detail::to_nk_color(color));
             }
 
             /// A pie slice from angle `from` to `to`, in radians
-            template<detail::vector2_like P, detail::color_like C>
-            void fill_arc(const P& center, float radius, float from, float to, const C& color) const {
+            template<detail::color_like C>
+            void fill_arc(nkx::point center, float radius, float from, float to, const C& color) const {
                 const struct nk_vec2 c = screen_point(center);
                 nk_fill_arc(m_buffer, c.x, c.y, radius, from, to, detail::to_nk_color(color));
             }
 
-            template<detail::vector2_like P, detail::color_like C>
-            void stroke_arc(const P& center, float radius, float from, float to, const C& color,
+            template<detail::color_like C>
+            void stroke_arc(nkx::point center, float radius, float from, float to, const C& color,
                             float thickness = 1.0f) const {
                 const struct nk_vec2 c = screen_point(center);
                 nk_stroke_arc(m_buffer, c.x, c.y, radius, from, to, thickness, detail::to_nk_color(color));
@@ -173,17 +166,16 @@ namespace nkx {
 
             // ---------------------------------------------------------------- lines and triangles
 
-            template<detail::vector2_like A, detail::vector2_like B, detail::color_like C>
-            void line(const A& from, const B& to, const C& color, float thickness = 1.0f) const {
+            template<detail::color_like C>
+            void line(nkx::point from, nkx::point to, const C& color, float thickness = 1.0f) const {
                 const struct nk_vec2 a = screen_point(from);
                 const struct nk_vec2 b = screen_point(to);
                 nk_stroke_line(m_buffer, a.x, a.y, b.x, b.y, thickness, detail::to_nk_color(color));
             }
 
             /// A Bezier curve from `from` to `to`, shaped by two control points
-            template<detail::vector2_like A, detail::vector2_like B, detail::vector2_like D, detail::vector2_like E,
-                     detail::color_like C>
-            void curve(const A& from, const B& control0, const D& control1, const E& to, const C& color,
+            template<detail::color_like C>
+            void curve(nkx::point from, nkx::point control0, nkx::point control1, nkx::point to, const C& color,
                        float thickness = 1.0f) const {
                 const struct nk_vec2 a = screen_point(from);
                 const struct nk_vec2 c0 = screen_point(control0);
@@ -193,16 +185,16 @@ namespace nkx {
                                 detail::to_nk_color(color));
             }
 
-            template<detail::vector2_like A, detail::vector2_like B, detail::vector2_like D, detail::color_like C>
-            void fill_triangle(const A& a, const B& b, const D& c, const C& color) const {
+            template<detail::color_like C>
+            void fill_triangle(nkx::point a, nkx::point b, nkx::point c, const C& color) const {
                 const struct nk_vec2 p0 = screen_point(a);
                 const struct nk_vec2 p1 = screen_point(b);
                 const struct nk_vec2 p2 = screen_point(c);
                 nk_fill_triangle(m_buffer, p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, detail::to_nk_color(color));
             }
 
-            template<detail::vector2_like A, detail::vector2_like B, detail::vector2_like D, detail::color_like C>
-            void stroke_triangle(const A& a, const B& b, const D& c, const C& color, float thickness = 1.0f) const {
+            template<detail::color_like C>
+            void stroke_triangle(nkx::point a, nkx::point b, nkx::point c, const C& color, float thickness = 1.0f) const {
                 const struct nk_vec2 p0 = screen_point(a);
                 const struct nk_vec2 p1 = screen_point(b);
                 const struct nk_vec2 p2 = screen_point(c);
@@ -236,9 +228,9 @@ namespace nkx {
             // ---------------------------------------------------------------- text and images
 
             /// Text in `rect`, joined as in nkx::label (no wrapping; cut at the rectangle's width)
-            template<detail::rect_like R, detail::color_like C, typename... Args>
+            template<detail::color_like C, typename... Args>
                 requires (sizeof...(Args) > 0)
-            void text(const canvas_text_options& options, const R& rect, const C& color, const Args&... args) const {
+            void text(const canvas_text_options& options, nkx::rect rect, const C& color, const Args&... args) const {
                 const struct nk_user_font* font = options.font != nullptr ? options.font : m_ctx.native()->style.font;
                 DEBUG_ENFORCE(font != nullptr && "nkx::canvas::text needs a font (the style's, or options.font)");
                 const std::string_view content = detail::to_text(args...);
@@ -246,21 +238,19 @@ namespace nkx {
                              options.background.value_or(nk_rgba(0, 0, 0, 0)), detail::to_nk_color(color));
             }
 
-            template<detail::rect_like R, detail::color_like C, typename... Args>
+            template<detail::color_like C, typename... Args>
                 requires (sizeof...(Args) > 0)
-            void text(const R& rect, const C& color, const Args&... args) const {
+            void text(nkx::rect rect, const C& color, const Args&... args) const {
                 text(canvas_text_options{}, rect, color, args...);
             }
 
             /// An image stretched to `rect`, tinted (white = as is)
-            template<detail::rect_like R>
-            void image(const R& rect, const struct nk_image& img, struct nk_color tint = nk_rgb(255, 255, 255)) const {
+            void image(nkx::rect rect, const struct nk_image& img, struct nk_color tint = nk_rgb(255, 255, 255)) const {
                 nk_draw_image(m_buffer, screen(rect), &img, tint);
             }
 
             /// A nine-slice image stretched to `rect`, tinted (white = as is)
-            template<detail::rect_like R>
-            void nine_slice(const R& rect, const struct nk_nine_slice& slice,
+            void nine_slice(nkx::rect rect, const struct nk_nine_slice& slice,
                             struct nk_color tint = nk_rgb(255, 255, 255)) const {
                 nk_draw_nine_slice(m_buffer, screen(rect), &slice, tint);
             }
@@ -268,23 +258,19 @@ namespace nkx {
             // ---------------------------------------------------------------- clipping and coordinates
 
             /// Limits drawing to `rect` until the returned scope ends
-            template<detail::rect_like R>
-            [[nodiscard]] clip_scope clip(const R& rect) const {
+            [[nodiscard]] clip_scope clip(nkx::rect rect) const {
                 return clip_scope(m_buffer, screen(rect));
             }
 
             /// A rectangle in this canvas's coordinates, in screen coordinates
-            template<detail::rect_like R>
-            [[nodiscard]] struct nk_rect screen(const R& rect) const noexcept {
+            [[nodiscard]] struct nk_rect screen(nkx::rect rect) const noexcept {
                 const struct nk_rect r = detail::to_nk_rect(rect);
                 return nk_rect(r.x + m_origin.x, r.y + m_origin.y, r.w, r.h);
             }
 
             /// A point in this canvas's coordinates, in screen coordinates
-            template<detail::vector2_like P>
-            [[nodiscard]] struct nk_vec2 screen_point(const P& point) const noexcept {
-                const struct nk_vec2 p = detail::point_of(point);
-                return nk_vec2(p.x + m_origin.x, p.y + m_origin.y);
+            [[nodiscard]] struct nk_vec2 screen_point(nkx::point point) const noexcept {
+                return nk_vec2(point.x + m_origin.x, point.y + m_origin.y);
             }
 
         private:
@@ -293,8 +279,7 @@ namespace nkx {
                 return nk_window_get_canvas(ctx.native());
             }
 
-            template<detail::vector2_like P>
-            [[nodiscard]] struct nk_rect circle_box(const P& center, float radius) const noexcept {
+            [[nodiscard]] struct nk_rect circle_box(nkx::point center, float radius) const noexcept {
                 const struct nk_vec2 c = screen_point(center);
                 return nk_rect(c.x - radius, c.y - radius, 2 * radius, 2 * radius);
             }
@@ -341,7 +326,7 @@ namespace nkx {
         bool visible = false;     ///< false when the cell is scrolled out of view: skip drawing
         bool hovered = false;     ///< the mouse is over the visible part of the cell
         bool entered = false;     ///< the mouse moved onto it this frame
-        bool left = false;        ///< the mouse moved off it this frame
+        bool exited = false;        ///< the mouse moved off it this frame
         bool active = false;      ///< pressed: the left button went down over it and is still held
         bool clicked = false;     ///< a click completed this frame (following the button trigger)
         nkx::point drag{};    ///< the mouse movement this frame while active (e.g. for splitters, dragging)
@@ -368,12 +353,10 @@ namespace nkx {
          *
          * For a move that is always exactly `drag`, {.drag_moves = true} does this for you; don't combine the two.
          */
-        template<detail::vector2_like Offset>
-            requires (!detail::rect_like <Offset>)
-        void moved_by(const Offset& offset) const {
+        void moved_by(nkx::point offset) const {
             DEBUG_ENFORCE(context != nullptr && "nkx::custom_widget_result::moved_by: no widget was placed");
             if (active) {
-                detail::move_press(context, detail::to_nk_vec2(offset));
+                detail::move_press(context, offset);
             }
         }
 
@@ -429,7 +412,7 @@ namespace nkx {
         const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, widget.bounds);
         widget.hovered = over;
         widget.entered = over && !was_over;
-        widget.left = !over && was_over;
+        widget.exited = !over && was_over;
         widget.active = nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, widget.bounds, nk_true) != 0;
         widget.clicked = over && detail::click_fired(native, widget.bounds);
         if (widget.active) {

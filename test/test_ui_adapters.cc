@@ -39,7 +39,7 @@ TEST_SUITE("ui::adapters") {
         f.ui->set_control_painter(&painter);
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::label(ui, "Right", {.wrap = false, .align = nkx::align::right}); }
+                nkx_row(ui, 28, 1) { nkx::ui::label(ui, "Right", {.wrap = false, .align = nkx::align::right}); }
             }
         };
         f.run(ui_test::move(0, 0), body);
@@ -56,7 +56,7 @@ TEST_SUITE("ui::adapters") {
         nkx::ui::text_align align = nkx::align::right;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::label(ui, "&Name", {.wrap = false, .align = align}); }
+                nkx_row(ui, 28, 1) { nkx::ui::label(ui, "&Name", {.wrap = false, .align = align}); }
             }
         };
         const auto check = [&](const char* what) {
@@ -83,7 +83,7 @@ TEST_SUITE("ui::adapters") {
         f.ctx.style.text.padding = nk_vec2(2, 1);
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 80, 1, 100.0f) { (void)nkx::ui::label(ui, "Find what &now", {.wrap = true}); }
+                nkx_row(ui, 80, 1, 100.0f) { nkx::ui::label(ui, "Find what &now", {.wrap = true}); }
             }
         };
         f.run(ui_test::move(0, 0), body);
@@ -109,18 +109,18 @@ TEST_SUITE("ui::adapters") {
         struct nk_rect hard{}, three{};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::radio(ui, "&Easy", level, difficulty::easy); }
+                nkx_row(ui, 28, 1) { nkx::ui::radio(ui, "&Easy", level, difficulty::easy); }
                 nkx_row(ui, 28, 1) {
                     hard = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::radio(ui, "&Hard", level, difficulty::hard);
+                    nkx::ui::radio(ui, "&Hard", level, difficulty::hard);
                 }
                 nkx_row(ui, 28, 1) {
                     three = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::radio(ui, "&Three", count, 3);
+                    nkx::ui::radio(ui, "&Three", count, 3);
                 }
                 nkx_ui_property_grid(ui, "props", {.height = 100, .name_ratio = 0.4f, .row_height = 24}) {
-                    (void)nkx::ui::property_row(ui, "Ratio", ratio, {0.0, 1.0, 0.1});
-                    (void)nkx::ui::property_row(ui, "Width", width, {0, 4096});
+                    nkx::ui::property_row(ui, "Ratio", ratio, {0.0, 1.0, 0.1});
+                    nkx::ui::property_row(ui, "Width", width, {0, 4096});
                 }
             }
         };
@@ -149,7 +149,7 @@ TEST_SUITE("ui::adapters") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_property_grid(ui, "props", {.height = 100, .name_ratio = 0.4f, .row_height = 24}) {
                     changed = nkx::ui::property_row(ui, "Fine", fine, {0.0, 1.0, 1e-9}) || changed;
-                    (void)nkx::ui::property_row(ui, "Wide", wide, {0.0L, 1.0L, 0.125L});
+                    nkx::ui::property_row(ui, "Wide", wide, {0.0L, 1.0L, 0.125L});
                 }
             }
         };
