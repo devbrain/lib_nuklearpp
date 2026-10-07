@@ -477,4 +477,44 @@ TEST_SUITE("ui::menu") {
         CHECK_FALSE(nkx::ui::is_popup_open(*f.ui, "colors"));
         CHECK_FALSE(behind);
     }
+
+    TEST_CASE("context menus of one name in two windows, or two identity scopes, are two menus (§24.1)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_ui_context_menu(ui, "row", nkx::rect(0, 0, 200, 200)) { (void)nkx::ui::menu_item(ui, "A-item"); }
+            }
+            nkx_window(ui, "B", nk_rect(300, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                nkx_ui_id_scope(ui, "first") {
+                    nkx_ui_context_menu(ui, "row", nkx::rect(300, 0, 200, 100)) {
+                        (void)nkx::ui::menu_item(ui, "B1-item");
+                    }
+                }
+                nkx_ui_id_scope(ui, "second") {
+                    nkx_ui_context_menu(ui, "row", nkx::rect(300, 100, 200, 100)) {
+                        (void)nkx::ui::menu_item(ui, "B2-item");
+                    }
+                }
+            }
+        };
+        const auto right_click = [&](float x, float y) {
+            f.run(ui_test::move(x, y), body);
+            f.run(ui_test::button(NK_BUTTON_RIGHT, x, y, true), body);
+            f.run(ui_test::button(NK_BUTTON_RIGHT, x, y, false), body);
+            f.run(ui_test::move(x, y), body);
+        };
+        f.run(ui_test::move(0, 0), body);
+        right_click(50, 50);
+        CHECK(f.where("A-item").has_value());
+        CHECK_FALSE(f.where("B1-item").has_value());
+        CHECK_FALSE(f.where("B2-item").has_value());
+        f.ui->key_escape();
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        right_click(350, 150); // the second scope's
+        CHECK(f.where("B2-item").has_value());
+        CHECK_FALSE(f.where("B1-item").has_value());
+        CHECK_FALSE(f.where("A-item").has_value());
+    }
 }

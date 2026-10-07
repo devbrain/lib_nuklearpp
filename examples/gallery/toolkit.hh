@@ -48,6 +48,7 @@ namespace gallery {
             std::vector<std::string> m_kinds{"Document", "Picture", "Sound", "Spreadsheet", "Program", "Folder"};
             int m_kind{0};
             nkx::ui::tree_state m_tree;
+            std::vector<std::string> m_sources{"main.cc", "app.cc", "app.hh", "theme.cc"}; ///< the tree's src files
             float m_spacing{1.0f};
             bool m_opening{false};
     };

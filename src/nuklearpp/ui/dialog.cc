@@ -70,7 +70,9 @@ namespace nkx::ui {
         popup_layer& layer = m_ui.layer();
         const std::uint64_t id = identity::hash(name);
         if (!dialog && layer.escaped(id)) {
-            open = false; // Escape closes a modal; a dialog takes it as its cancel button (dialog_buttons)
+            // Escape closes a closable modal (the layer escapes only those: §24.2); a dialog takes it as its cancel
+            // button (dialog_buttons)
+            open = false;
             return;
         }
         const std::string window(name);
@@ -116,7 +118,7 @@ namespace nkx::ui {
             open = false; // its close button, Close, Alt+F4
             m_shown = false;
         }
-        layer.add_modal(id, b.bounds, ctx->current->name);
+        layer.add_modal(id, b.bounds, ctx->current->name, dialog || options.closable);
         layer.push_modal(id);
     }
 
@@ -174,10 +176,10 @@ namespace nkx::ui {
         const float total = n * bw + (n - 1) * spacing;
         const float lead = std::max(0.0f, (nkx::content_region(ui).w - total) / 2);
 
-        DEBUG_ENFORCE((labels.size() <= 32 || options.disabled == 0) &&
-                      "nkx::ui::dialog_buttons: the disabled mask covers the first 32 buttons");
+        DEBUG_ENFORCE((labels.size() <= 32 || options.disabled_mask == 0) &&
+                      "nkx::ui::dialog_buttons: disabled_mask covers the first 32 buttons");
         const auto disabled_at = [&](int i) {
-            return i >= 0 && i < 32 && (options.disabled & (1u << static_cast<unsigned>(i))) != 0;
+            return i >= 0 && i < 32 && (options.disabled_mask & (1u << static_cast<unsigned>(i))) != 0;
         };
         int result = -1;
         nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
@@ -252,7 +254,7 @@ namespace nkx::ui {
         return lines;
     }
 
-    std::optional<message_answer> message_box(context& ui, std::string_view id, std::string_view text,
+    std::optional<message_answer> message_box(context& ui, std::string_view name_arg, std::string_view text,
                                       const message_box_options& options) {
         nk_context* ctx = ui.native();
         const struct nk_user_font* font = ctx->style.font;
@@ -315,7 +317,7 @@ namespace nkx::ui {
 
         bool open = true;
         std::optional<message_answer> result;
-        const std::string name = "##nkx.msgbox." + std::string(id);
+        const std::string name = "##nkx.msgbox." + std::string(name_arg);
         {
             const modal box(modal::dialog_tag{}, ui, name, open,
                             {.size = size,

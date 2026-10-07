@@ -399,4 +399,28 @@ TEST_SUITE("ui::dialog") {
         CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "Child"));
         CHECK(nkx::ui::is_modal_open(*f.ui, "Parent"));
     }
+
+    TEST_CASE("a modal that isn't closable swallows Escape, which closes nothing; a closable one closes (§24.2)") {
+        menu_frames f;
+        bool stuck = true, plain = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_modal(ui, "Working", stuck, {.size = {200, 80}, .closable = false}) {}
+            nkx_ui_modal(ui, "Plain", plain, {.size = {200, 80}}) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.ui->wants_escape()); // it swallows Escape: an application quitting on it doesn't quit under it
+        f.ui->key_escape();
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(stuck);
+        stuck = false;
+        plain = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.ui->wants_escape());
+        f.ui->key_escape();
+        f.run(move(0, 0), body);
+        CHECK_FALSE(plain);
+    }
 }

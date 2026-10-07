@@ -34,7 +34,8 @@ namespace nkx::ui {
     struct modal_options {
         nkx::size size{320, 160}; ///< the outer size, when it opens
         std::string_view title{};  ///< default: the name
-        bool closable{true};       ///< a close button, and Alt+F4 (they set `open` to false)
+        bool closable{true};       ///< a close button, Alt+F4 and Escape (they set `open` to false; a dialog's Escape
+                                   ///< is its cancel button, closable or not)
         bool movable{true};
         bool system_box{false};    ///< a system menu box (Move, Close)
         move_mode move{move_mode::live};
@@ -109,7 +110,7 @@ namespace nkx::ui {
         float button_height{0};    ///< 0: from the font and the button style
         /// Disabled buttons, a bit each (bit i: button i): `1u << 0` disables OK until the input is valid, leaving
         /// Cancel and Escape. Enter and Escape don't answer for a disabled button
-        std::uint32_t disabled{0};
+        std::uint32_t disabled_mask{0};
     };
 
     /**
@@ -149,7 +150,7 @@ namespace nkx::ui {
      * }
      * @endcode
      */
-    [[nodiscard]] NKX_UI_EXPORT std::optional<message_answer> message_box(context& ui, std::string_view id, std::string_view text,
+    [[nodiscard]] NKX_UI_EXPORT std::optional<message_answer> message_box(context& ui, std::string_view name, std::string_view text,
                                                                   const message_box_options& options = {});
 
     /// What a message box's layout needs from its look

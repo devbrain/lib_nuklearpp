@@ -47,7 +47,7 @@ namespace nkx {
          *
          * `touch_padding` widens the hover area as the widget's style does. hovered and entered come from
          * last_widget_state, cleared first because a clipped widget returns before Nuklear writes it. active and
-         * left are computed from the mouse instead, because Nuklear's flags are unreliable: it sets LEFT while
+         * exited are computed from the mouse instead, because Nuklear's flags are unreliable: it sets LEFT while
          * the mouse stays over a widget and never when it moves off (the widget is read-only once the mouse isn't
          * over it), and a slider replaces ACTIVE with HOVERED while it is dragged over itself.
          */

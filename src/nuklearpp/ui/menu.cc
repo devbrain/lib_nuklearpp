@@ -346,7 +346,9 @@ namespace nkx::ui {
         : m_ui(ui) {
         const struct nk_rect trigger = trigger_arg;
         popup_layer& layer = ui.layer();
-        const std::uint64_t id = identity::mix(identity::hash("##nkx.context"), identity::hash(name));
+        // The window's, within the identity scopes (§24.1): two windows' menus of one name are two menus
+        const std::uint64_t id = identity::mix(identity::mix(identity::hash("##nkx.context"), root_window(ui.native())),
+                                               ui.scoped(identity::hash(name)));
         // Clipped to the part of the panel that shows (a trigger scrolled out of a group takes no click)
         const nk_context* ctx = ui.native();
         struct nk_rect r = trigger;

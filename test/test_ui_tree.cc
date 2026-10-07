@@ -8,6 +8,8 @@
 
 #include <string>
 
+#include <vector>
+
 #include "ui_frames.hh"
 
 using namespace ui_test;
@@ -139,5 +141,35 @@ TEST_SUITE("ui::tree") {
         f.run(move(0, 0), body);
         CHECK(f.where("item 29").has_value());
         CHECK_FALSE(f.where("item 0").has_value());
+    }
+
+    TEST_CASE("a node built with an identity is it: the state's selection and activation are the caller's key (§24.4)") {
+        menu_frames f;
+        nkx::ui::tree_state state;
+        const std::vector<std::string> files{"alpha", "beta", "gamma"};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_tree(ui, "files", state, {.height = 200, .row_height = 20}) {
+                    for (std::size_t i = 0; i < files.size(); ++i) {
+                        nkx_ui_tree_node(ui, nkx::ui::id{100 + i}, files[i], {.leaf = true}) {}
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        const auto beta = f.where("beta");
+        REQUIRE(beta.has_value());
+        f.run(press_at(*beta), body);
+        f.run(release_at(*beta), body);
+        CHECK(state.selected == 101);
+        const auto gamma = f.where("gamma");
+        REQUIRE(gamma.has_value());
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(gamma->x), static_cast<int>(gamma->y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(gamma->x), static_cast<int>(gamma->y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(gamma->x), static_cast<int>(gamma->y), nk_true);
+        }, body);
+        CHECK(state.activated == 102);
+        f.run(release_at(*gamma), body);
     }
 }

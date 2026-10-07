@@ -272,7 +272,7 @@ TEST_SUITE("ui::widgets") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
                 nkx_ui_list(ui, "files", files, 10, {.height = 200, .columns = {{"Name", 120}, {"Size", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"a", "b"});
+                        nkx::ui::list_row(ui, i, {"a", "b"});
                     }
                 }
             }
@@ -328,7 +328,7 @@ TEST_SUITE("ui::widgets") {
                 nkx_ui_list(ui, "huge", rows, 1'000'000, {.height = 200, .row_height = 20}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         last_built = std::max(last_built, i);
-                        (void)nkx::ui::list_row(ui, i, {"row"});
+                        nkx::ui::list_row(ui, i, {"row"});
                     }
                 }
             }
@@ -360,7 +360,7 @@ TEST_SUITE("ui::widgets") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_list(ui, "huge", rows, 1'000'000, {.height = 200, .row_height = row_height, .multi = true}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row"});
+                        nkx::ui::list_row(ui, i, {"row"});
                     }
                 }
             }
@@ -402,7 +402,7 @@ TEST_SUITE("ui::widgets") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
                 nkx_ui_list(ui, "files", 2, {.height = 200, .columns = {{"Name", 120}, {"Size", 80}, {"Type", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"a", "b"}, {.icon = i == 1 ? &icon : nullptr});
+                        nkx::ui::list_row(ui, i, {"a", "b"}, {.icon = i == 1 ? &icon : nullptr});
                     }
                 }
             }

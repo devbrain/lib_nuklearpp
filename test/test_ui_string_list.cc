@@ -127,7 +127,7 @@ TEST_SUITE("ui::string_list") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_list(ui, "files", 1, {.height = 60, .columns = {{"Name", 0}, {"Size", 60}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, cells);
+                        nkx::ui::list_row(ui, i, cells);
                     }
                 }
                 nkx_row(ui, 28, 1) { nkx::ui::edit_combo(ui, "open", text, history); }

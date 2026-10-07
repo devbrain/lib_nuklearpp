@@ -114,6 +114,7 @@ namespace nkx::ui {
         public:
             /// A node whose ID is its parent's and its label's
             tree_node(context& ui, std::string_view label, const tree_node_options& options = {});
+            /// A node whose ID is `ident` itself (not 0): tree_state::selected and activated are it (§24.4)
             tree_node(context& ui, id ident, std::string_view label, const tree_node_options& options = {});
             ~tree_node();
             tree_node(const tree_node&) = delete;

@@ -6,7 +6,7 @@
  * (docs/design/toolkit.md §7)
  *
  * Each widget's state is kept by the toolkit under a name (for as long as its window lives), or is the caller's:
- * pass your own state object instead of the name.
+ * pass your own state object after the name (`*_state_of` reaches a kept one).
  */
 
 #include <nuklearpp/geometry.hh>
@@ -178,6 +178,12 @@ namespace nkx::ui {
     // ===========================================================================================================
 
     class press_state;
+    /**
+     * A region the application draws that acts as a push button (a calculator's key; docs/design/toolkit.md §22.3):
+     * a left press where it shows and nothing covers it holds it, and let go over it, it is clicked. It reports as
+     * nkx::button does: `active` while held with the mouse over it (draw it down), `clicked` on the release over it.
+     * A modal over its window, or a disabled scope, lets a held press go. Inside the window being built.
+     */
     [[nodiscard]] NKX_UI_EXPORT nkx::button_result press_area(context& ui, press_state& state, nkx::rect bounds);
 
     /// A press on a press_area, held while the button is down: plain data the caller keeps. Build the area every
@@ -194,19 +200,13 @@ namespace nkx::ui {
             bool m_held{false};
     };
 
-    /**
-     * A region the application draws that acts as a push button (a calculator's key; docs/design/toolkit.md §22.3):
-     * a left press where it shows and nothing covers it holds it, and let go over it, it is clicked. It reports as
-     * nkx::button does: `active` while held with the mouse over it (draw it down), `clicked` on the release over it.
-     * A modal over its window, or a disabled scope, lets a held press go. Inside the window being built.
-     */
 
     // ===========================================================================================================
     // Tabs
     // ===========================================================================================================
 
-    /// A tab bar: draws the tabs and returns the current one (kept under `name`, out of reach: to read or set it from
-    /// outside, pass the current tab to the form below). A press on a tab selects it.
+    /// A tab bar: draws the tabs and returns the current one (kept under `name`: tab_state_of reads or sets it, or
+    /// pass the current tab to the form below). A press on a tab selects it.
     [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels);
     /// The same with the caller's current tab, identified by `name` (its keyboard focus: two bars with the same
     /// labels stay apart, and renaming a tab keeps the focus)
@@ -328,7 +328,7 @@ namespace nkx::ui {
     };
 
     /// A row of the list being built: one text per column
-    [[nodiscard]] NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
+    NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
                                            const list_row_options& options = {});
 
     /// The state of list `name` in the current window (to read its selection outside its scope; inside the window,

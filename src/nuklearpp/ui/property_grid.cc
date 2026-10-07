@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <type_traits>
 
 namespace nkx::ui {
     namespace {
@@ -41,6 +42,68 @@ namespace nkx::ui {
         /// The value's identity in the window: the grid's, the section's and the row's names
         [[nodiscard]] std::string field_name(const property_grid& grid, std::string_view name) {
             return grid.name() + "/" + grid.section() + "/" + std::string(name);
+        }
+
+        /// A number row (§24.3): core's number field, with the focus the other rows have (Tab, a click, the ring);
+        /// focused, the arrow keys step it within its range (Up and Right forward, Down and Left back)
+        template<typename T>
+        [[nodiscard]] nkx::widget_result number_row(context& ui, const property_grid& grid, std::string_view name,
+                                                    T& value, number_range<T> range) {
+            const std::string field = field_name(grid, name);
+            const nkx::rect cell = nkx::next_widget_bounds(ui);
+            const bool focused = focusable(ui, focus_id(ui, field), cell,
+                                           {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
+                                            .tab_stop = true, .push_button = false})
+                                     .focused;
+            // Nuklear's field while its text is typed: the arrows are its cursor's then, and the focus leaving it
+            // (Tab) hands its text over as Nuklear does when another field takes over: saved, then committed as the
+            // field is built (§24.3). A "##" name is keyed by its place among the window's fields
+            nk_window* win = ui.native()->current;
+            const std::string label = "##" + field;
+            const nk_hash hash = nk_murmur_hash(label.c_str(), static_cast<int>(label.size()), win->property.seq);
+            constexpr int property_edit = 1; // Nuklear's NK_PROPERTY_EDIT (an enum of its implementation)
+            const bool typing =
+                win->property.active != 0 && win->property.name == hash && win->property.state == property_edit;
+            if (typing && !focused) {
+                win->property.prev_state = property_edit;
+                win->property.prev_name = hash;
+                win->property.prev_length = win->property.length;
+                std::copy_n(win->property.buffer, win->property.length, win->property.prev_buffer);
+                win->property.active = 0;
+                win->property.state = 0;
+                win->edit.active = nk_false;
+            }
+            bool stepped = false;
+            bool nan = false;
+            if constexpr (std::is_floating_point_v<T>) {
+                nan = std::isnan(value);
+            }
+            if (focused && !typing && !nan) {
+                // In a wider type: a step past the range's end stops there (no overflow)
+                using wide = std::conditional_t<std::is_integral_v<T>, long long, long double>;
+                const auto step = [&](T by) {
+                    const T next = static_cast<T>(std::clamp<wide>(static_cast<wide>(value) + static_cast<wide>(by),
+                                                                   static_cast<wide>(range.min),
+                                                                   static_cast<wide>(range.max)));
+                    stepped = stepped || next != value;
+                    value = next;
+                };
+                if (take_key(ui, key::up) || take_key(ui, key::right)) {
+                    step(range.step);
+                }
+                if (take_key(ui, key::down) || take_key(ui, key::left)) {
+                    step(static_cast<T>(-range.step));
+                }
+            }
+            nkx::widget_result r = nkx::property(ui, label, value, range.min, range.max, range.step);
+            if constexpr (std::is_floating_point_v<T>) {
+                r.changed = r.changed && !(nan && std::isnan(value)); // (Nuklear reports a NaN changed: NaN != NaN)
+            }
+            r.changed = r.changed || stepped;
+            if (focused) {
+                ui.current_widget_painter().focus_ring(nkx::canvas(ui.ref()), cell, ui.current_theme());
+            }
+            return r;
         }
     }
 
@@ -155,8 +218,7 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return {};
         }
-        // Nuklear's number field: "##" hides its label and keys it by its place among the window's fields
-        return nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step);
+        return number_row(ui, *grid, name, value, range);
     }
 
     nkx::widget_result property_row(context& ui, std::string_view name, float& value, number_range<float> range) {
@@ -164,10 +226,7 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return {};
         }
-        const bool was_nan = std::isnan(value);
-        nkx::widget_result r = nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step);
-        r.changed = r.changed && !(was_nan && std::isnan(value)); // (Nuklear reports a NaN changed: NaN != NaN)
-        return r;
+        return number_row(ui, *grid, name, value, range);
     }
 
     nkx::widget_result property_row(context& ui, std::string_view name, double& value, number_range<double> range) {
@@ -175,10 +234,7 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return {};
         }
-        const bool was_nan = std::isnan(value);
-        nkx::widget_result r = nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step);
-        r.changed = r.changed && !(was_nan && std::isnan(value));
-        return r;
+        return number_row(ui, *grid, name, value, range);
     }
 
     nkx::widget_result property_row(context& ui, std::string_view name, int& value, string_list choices) {

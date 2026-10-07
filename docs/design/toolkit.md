@@ -1283,7 +1283,7 @@ property section headers. Property rows are made of these, except number rows, w
 flag. A drag under way (a splitter, a column divider) ends when its control becomes disabled.
 
 **Dialogs.**
-- `dialog_buttons_options::disabled` disables single buttons, a bit each: `.disabled = 1u << 0` disables OK until
+- `dialog_buttons_options::disabled_mask` (§24.6) disables single buttons, a bit each: `.disabled_mask = 1u << 0` disables OK until
   the input is valid, leaving Cancel and Escape. Enter and Escape don't answer for a disabled button. Inside a
   disabled scope, all of them are disabled, Escape included.
 - The template dialog runner (`wincommon::ui::dialog_box`) runs each control with `WS_DISABLED` in a disabled
@@ -2154,8 +2154,8 @@ controls take the keyboard's focus, core's don't), the two layers' argument orde
 text last, as it joins any number of text arguments; the toolkit: the name, the state, the values, the options),
 `key_escape()`, and the Windows 3.11, Windows 95 and common playgrounds.
 
-The rule of §23.5 made `nkx::ui::icon_view` and `nkx::ui::list_row` `[[nodiscard]]` too: their results are events
-(an activation, a click) the caller's state doesn't keep.
+The rule of §23.5 made `nkx::ui::icon_view` `[[nodiscard]]` too: its result is events (an activation, a click) the
+caller's state doesn't keep. (`list_row` was made so too, wrongly: §24.5.)
 
 ### 23.7 Left as they are
 
@@ -2169,3 +2169,72 @@ Four of the review's findings are matters of taste, left out on purpose:
 - Option fields are ordered as their struct reads (the common ones first where it was cheap); designated
   initializers name only what they set, and the build's warning about missing initializers is the project's own
   choice.
+
+## 24. Defects from the second API review
+
+A second review of the wrapper's consistency and ergonomics (core, toolkit, and the examples as users) found these
+defects; the consistency changes and the missing building blocks follow in §25 and §26. Each subsection is implemented
+and reviewed on its own.
+
+### 24.1 Context menus are their window's (done)
+
+A context menu's identity was its name alone: two windows each with `nkx_ui_context_menu(ui, "row", ...)` opened one
+popup with both windows' items, and an identity scope (§19.4) didn't keep them apart. Its identity takes the window
+being built and the identity scopes, as a list's or a focus identity does. Nothing asks for a context menu by name
+from elsewhere, so nothing else changes.
+
+Menu titles (a bar's, `nkx_ui_menu_at`'s) stay application-wide, as windows', popups' and modals' names are: an
+application opens a menu by its title from anywhere (`open_menu` on an icon's click, from the frame's top level), and
+the title with its group is the identity. The identity scope's doc and the menu forms' say so; titles of one name in
+two windows need a group each (or two names).
+
+### 24.2 A modal that can't be closed ignores Escape (done)
+
+`modal_options::closable` took the close button and Alt+F4 away, but Escape still closed the modal. Escape closes a
+modal only when it is closable; a dialog still takes Escape as its cancel button (§11), closable or not. A modal that
+isn't closable still swallows Escape (`wants_escape()` is true under it): an application quitting on Escape doesn't
+quit under a "Working..." box.
+
+### 24.3 A property grid's number rows take the keyboard (done)
+
+The int, float and double rows were core's number fields, which have no focus: Tab passed over them. They register
+with the focus as the other rows do (Tab, a click), show the focus ring, and while focused the arrow keys step the
+value (Up and Right by the range's step, Down and Left back), within the range (stepped in a wider type: the end
+stops it, it doesn't wrap). While its text is typed (a click into the field), the arrows are the text cursor's; the
+focus leaving it then (Tab) commits the typed text, as Nuklear does when another field takes over, instead of leaving
+Nuklear's field holding the keys.
+
+### 24.4 A tree node's identity is the caller's (done)
+
+A node built with an identity (`nkx_ui_tree_node(ui, nkx::ui::id{key}, label)`) was stored under a mix of it, which
+nothing public computed: an application couldn't tell which node `tree_state::selected` or `activated` was. The node's
+identity is now the caller's own value, so `state.activated == key` answers it. (Nodes named by their labels keep
+`tree_node_id(parent, label)`.)
+
+### 24.5 `list_row` writes the caller's state (done)
+
+§23.5 made `list_row` `[[nodiscard]]`, but a list row writes its result to the list's state (the selection,
+`list_state::activated`): by the README's rule it is the second kind, and the header's own example ignores it. It isn't
+`[[nodiscard]]`; the `(void)` before it goes. `icon_view` keeps the attribute: its state keeps no activation.
+
+### 24.6 `dialog_buttons`' mask is `disabled_mask` (done)
+
+`dialog_buttons_options::disabled` was a bit mask under the name every other options struct gives a `bool`:
+`{.disabled = busy}` compiled and disabled the first button only. It is `disabled_mask`.
+
+### 24.7 `custom_widget`'s `entered` and `exited` (done)
+
+`custom_widget` tested the mouse against the panel's visible part this frame but not the last one, so a cell partly
+scrolled out reported an `exited` without its `entered` (or none). Both frames are tested the same way, as labels do.
+
+### 24.8 Canvas tints of any color type (done)
+
+`canvas::image` and `nine_slice` took their tint as Nuklear's color only; every other canvas color is any color type.
+Theirs are too (white by default).
+
+### 24.9 Docs (done)
+
+The doc comments the review found stale or wrong are fixed: a widget's own state goes after its name, not instead of
+it; a tab bar's kept tab is reachable (`tab_state_of`); `press_area`'s doc sits on it; the popup example builds;
+`widget.hh` says `exited`; `custom_widget_result`'s doc is on it; `theme.hh`'s missing word; `window.hh`'s compatibility
+include goes; `message_box`'s parameter is `name` (it shadowed the type `nkx::ui::id`).

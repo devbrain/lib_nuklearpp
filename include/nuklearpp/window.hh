@@ -13,7 +13,6 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/scope_guard.hh>
-#include <nuklearpp/input.hh> // nkx::wants_mouse lived here; it is in input.hh now
 
 namespace nkx {
     /**

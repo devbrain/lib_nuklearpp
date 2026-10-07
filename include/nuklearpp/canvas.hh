@@ -244,15 +244,16 @@ namespace nkx {
                 text(canvas_text_options{}, rect, color, args...);
             }
 
-            /// An image stretched to `rect`, tinted (white = as is)
-            void image(nkx::rect rect, const struct nk_image& img, struct nk_color tint = nk_rgb(255, 255, 255)) const {
-                nk_draw_image(m_buffer, screen(rect), &img, tint);
+            /// An image stretched to `rect`, tinted by any color (white = as is)
+            template<detail::color_like C = struct nk_color>
+            void image(nkx::rect rect, const struct nk_image& img, const C& tint = nk_rgb(255, 255, 255)) const {
+                nk_draw_image(m_buffer, screen(rect), &img, detail::to_nk_color(tint));
             }
 
-            /// A nine-slice image stretched to `rect`, tinted (white = as is)
-            void nine_slice(nkx::rect rect, const struct nk_nine_slice& slice,
-                            struct nk_color tint = nk_rgb(255, 255, 255)) const {
-                nk_draw_nine_slice(m_buffer, screen(rect), &slice, tint);
+            /// A nine-slice image stretched to `rect`, tinted by any color (white = as is)
+            template<detail::color_like C = struct nk_color>
+            void nine_slice(nkx::rect rect, const struct nk_nine_slice& slice, const C& tint = nk_rgb(255, 255, 255)) const {
+                nk_draw_nine_slice(m_buffer, screen(rect), &slice, detail::to_nk_color(tint));
             }
 
             // ---------------------------------------------------------------- clipping and coordinates
@@ -306,7 +307,6 @@ namespace nkx {
     // nkx::custom_widget
     // =========================================================================
 
-    /// A cell reserved for drawing, and the mouse's interaction with it this frame. Tests as `clicked`.
     namespace detail {
         /// Moves the left button's press position (and, in release-trigger builds, the down position) by `offset`,
         /// so a widget moved by `offset` still has the press inside it
@@ -321,6 +321,7 @@ namespace nkx {
         }
     }
 
+    /// A cell reserved for drawing, and the mouse's interaction with it this frame. Tests as `clicked`.
     struct custom_widget_result {
         nkx::rect bounds{};  ///< the cell
         bool visible = false;     ///< false when the cell is scrolled out of view: skip drawing
@@ -409,7 +410,9 @@ namespace nkx {
         }
         const struct nk_input* in = &native->input;
         const bool over = nk_input_is_mouse_hovering_rect(in, widget.bounds) && nk_input_is_mouse_hovering_rect(in, panel_clip);
-        const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, widget.bounds);
+        // The visible part on both frames, as labels test it (§24.7)
+        const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, widget.bounds) &&
+                              nk_input_is_mouse_prev_hovering_rect(in, panel_clip);
         widget.hovered = over;
         widget.entered = over && !was_over;
         widget.exited = !over && was_over;

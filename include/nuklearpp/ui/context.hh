@@ -331,7 +331,8 @@ namespace nkx::ui {
 
     /**
      * nkx_ui_id_scope's scope: identities made inside it (focus_id, kept state's names: a list's, a tree's, a
-     * splitter's…) are within `part` too, so equal labels or names in two scopes are two things. Scopes nest.
+     * splitter's…, a context menu's) are within `part` too, so equal labels or names in two scopes are two things.
+     * Scopes nest. Names that are application-wide aren't scoped: windows', popups', modals' and menu titles'.
      */
     class [[nodiscard]] id_scope {
         public:

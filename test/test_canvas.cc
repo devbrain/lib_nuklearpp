@@ -7,11 +7,13 @@
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/input.hh>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/window.hh>
 #include <nuklearpp/style.hh>
 
 #include "widget_frames.hh"
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <algorithm>
 #include <tuple>
@@ -390,5 +392,51 @@ TEST_SUITE("nuklearpp_canvas") {
         CHECK(found == 2);
         CHECK_FALSE(hovering);
         CHECK(screen.x > 3);
+    }
+
+    TEST_CASE("custom widget: entered and exited test the visible part on both frames (§24.7)") {
+        frames f;
+        nkx::custom_widget_result w;
+        struct nk_rect clip{};
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) {
+                nkx_group(ctx, "g", nkx::group_flags::no_scrollbar) {
+                    clip = nkx::content_region(ctx);
+                    nkx_row(ctx, 200, 1) { w = nkx::custom_widget(ctx); } // past the group's bottom
+                }
+            }
+        };
+        f.run(no_input, body);
+        REQUIRE(w.bounds.y + w.bounds.h > clip.y + clip.h + 20);
+        const int x = static_cast<int>(w.bounds.x + 10);
+        const int hidden = static_cast<int>(clip.y + clip.h + 10); // in the cell, out of sight
+        const int shown = static_cast<int>(clip.y + clip.h - 10);
+        f.run([=](nk_context* c) { nk_input_motion(c, x, hidden); }, body);
+        CHECK_FALSE(w.hovered);
+        f.run([=](nk_context* c) { nk_input_motion(c, x, shown); }, body);
+        CHECK(w.hovered);
+        CHECK(w.entered); // from out of sight into view
+        f.run([=](nk_context* c) { nk_input_motion(c, x, hidden); }, body);
+        CHECK(w.exited);
+        f.run([=](nk_context* c) { nk_input_motion(c, x, hidden + 5); }, body);
+        CHECK_FALSE(w.exited); // moving out of sight isn't leaving again
+    }
+
+    TEST_CASE("an image's and a nine-slice's tint is any color type (§24.8)") {
+        struct rgba {
+            std::uint8_t r, g, b, a;
+        };
+        frames f;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 40, 1) {
+                const nkx::canvas c(ctx);
+                c.image({0, 0, 10, 10}, nk_image_id(7), rgba{1, 2, 3, 255});
+                c.image({0, 0, 10, 10}, nk_image_id(8)); // white by default
+            }
+        });
+        REQUIRE(f.images.size() == 2);
+        CHECK(f.images[0].tint.r == 1);
+        CHECK(f.images[0].tint.b == 3);
+        CHECK(f.images[1].tint.g == 255);
     }
 }

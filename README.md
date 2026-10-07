@@ -161,7 +161,7 @@ nkx_ui_frame(toolkit) {
   | What | Built with | Opened by | Closed by |
   |---|---|---|---|
   | Application popup | `nkx_ui_popup(ui, name, size)` | `open_popup(ui, name, anchor)` | `close_popup`, Escape, a press outside |
-  | Modal | `nkx_ui_modal(ui, name, options)` | `open_modal(ui, name)` | `close_modal`, Escape, its close button, Alt+F4 |
+  | Modal | `nkx_ui_modal(ui, name, options)` | `open_modal(ui, name)` | `close_modal`; when `closable` (the default), Escape, its close button, Alt+F4 |
   | Dialog | `nkx_ui_dialog(ui, name, options)` | `open_modal(ui, name)` | `close_modal` (on `dialog_buttons`' answer: Escape is its cancel button), its close button, Alt+F4 |
   | Modal or dialog, your flag | `nkx_ui_modal(ui, name, open, options)`, `nkx_ui_dialog(...)` | `open = true` | `open = false`; as above, the toolkit clears it |
   | Message box | `message_box(ui, name, text, options)` | building it | not building it (once it answers) |

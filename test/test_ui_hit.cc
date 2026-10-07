@@ -500,7 +500,7 @@ TEST_SUITE("ui::hit") {
                 tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
                 selection = nkx::ui::list_state_of(ui, "files").selection;
@@ -667,7 +667,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_list(ui, multi ? "many" : "one", 4, {.height = 150, .columns = {{"Name", 0}}, .multi = multi}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
                 selection = nkx::ui::list_state_of(ui, multi ? "many" : "one").selection;
@@ -782,7 +782,7 @@ TEST_SUITE("ui::hit") {
                 tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
                 selection = nkx::ui::list_state_of(ui, "files").selection;
@@ -998,7 +998,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_list(ui, "one", rows, 4, {.height = 150, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
             }
@@ -1309,7 +1309,7 @@ TEST_SUITE("ui::hit") {
             nkx_ui_modal(ui, "Dialog", open, {.size = {300, 260}}) {
                 nkx_ui_list(ui, "files", rows, 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
                 nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "field", text); }
@@ -1629,7 +1629,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_list(ui, "files", rows, 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
                 shortcut = nkx::ui::shortcut(ui, "Ctrl+O") || shortcut;

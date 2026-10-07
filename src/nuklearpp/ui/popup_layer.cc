@@ -141,7 +141,7 @@ namespace nkx::ui {
             close();
         } else if (!m_popups.empty()) {
             m_popups.pop_back();
-        } else if (!m_prev_modals.empty()) {
+        } else if (!m_prev_modals.empty() && m_prev_modals.back().escapes) {
             m_escaped_modal = m_prev_modals.back().id;
         }
     }

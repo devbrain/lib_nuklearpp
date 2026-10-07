@@ -54,7 +54,7 @@ TEST_SUITE("ui::identity") {
                 tab = nkx::ui::tab_bar(ui, "files", labels);
                 nkx_ui_list(ui, "files", 3, {.height = 60, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                        nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
                 nkx_ui_tree(ui, "files", {.height = 60, .row_height = 20}) {
@@ -120,7 +120,7 @@ TEST_SUITE("ui::identity") {
         const auto list = [](nkx::ui::context& ui) {
             nkx_ui_list(ui, "files", 3, {.height = 60, .columns = {{"Name", 0}}}) {
                 for (const int i : nkx::ui::visible_rows(ui)) {
-                    (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                    nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                 }
             }
         };
@@ -166,7 +166,7 @@ TEST_SUITE("ui::identity") {
             nkx_ui_list(ui, "files", 40, {.height = 80, .columns = {{"Name", 0}}}) {
                 for (const int i : nkx::ui::visible_rows(ui)) {
                     if (first < 0) first = i;
-                    (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
+                    nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                 }
             }
         };

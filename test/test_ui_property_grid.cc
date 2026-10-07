@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 #include <nuklearpp/window.hh>
 
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -95,5 +96,82 @@ TEST_SUITE("ui::property_grid") {
         f.ui->key_event(K::down, false);
         f.run(move(combo.x, combo.y), std::ref(p));
         CHECK(p.kind == 1);
+    }
+
+    TEST_CASE("number rows take the keyboard: Tab reaches them, the arrows step within the range (§24.3)") {
+        menu_frames f;
+        std::string name = "x";
+        int count = 9;
+        float scale = 0.5f;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_property_grid(ui, "props", {.height = 200, .name_ratio = 0.4f, .row_height = 24}) {
+                    nkx::ui::property_row(ui, "Name", name);
+                    nkx::ui::property_row(ui, "Count", count, {0, 10, 2});
+                    nkx::ui::property_row(ui, "Scale", scale, {0.0f, 1.0f, 0.25f});
+                }
+            }
+        };
+        const auto key = [&](K k) {
+            f.ui->key_event(k, true);
+            f.ui->key_event(k, false);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        key(K::tab); // Name
+        key(K::tab); // Count
+        key(K::up);
+        CHECK(count == 10); // 9 + 2, within the range
+        key(K::down);
+        key(K::left);
+        CHECK(count == 6);
+        key(K::tab); // Scale
+        key(K::right);
+        CHECK(scale == doctest::Approx(0.75f));
+        CHECK(count == 6); // the keys are the focused row's
+    }
+
+    TEST_CASE("a number row being typed in: the arrows are the text's, Tab away commits it; a step stops at the range's "
+              "end (§24.3)") {
+        menu_frames f;
+        int count = 5;
+        int big = std::numeric_limits<int>::max();
+        float scale = 0.5f;
+        nkx::widget_result count_row{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_property_grid(ui, "props", {.height = 200, .name_ratio = 0.4f, .row_height = 24}) {
+                    count_row = nkx::ui::property_row(ui, "Count", count, {0, 100, 1});
+                    nkx::ui::property_row(ui, "Big", big, {0, std::numeric_limits<int>::max(), 1});
+                    nkx::ui::property_row(ui, "Scale", scale, {0.0f, 1.0f, 0.25f});
+                }
+            }
+        };
+        const auto key = [&](K k) {
+            f.ui->key_event(k, true);
+            f.ui->key_event(k, false);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        // The number's text, at the right before the arrow (the middle drags)
+        const struct nk_vec2 mid = nk_vec2(count_row.bounds.x + count_row.bounds.w - 22,
+                                           count_row.bounds.y + count_row.bounds.h / 2);
+        f.run(press_at(mid), body); // into the field's text
+        f.run(release_at(mid), body);
+        f.run([&](nk_context* c) { nk_input_unicode(c, '7'); }, body);
+        // Left as a backend sends it: to the toolkit and to Nuklear
+        f.ui->key_event(K::left, true);
+        f.ui->key_event(K::left, false);
+        f.run([&](nk_context* c) {
+            nk_input_key(c, NK_KEY_LEFT, nk_true);
+        }, body);
+        f.run([&](nk_context* c) { nk_input_key(c, NK_KEY_LEFT, nk_false); }, body);
+        CHECK(count == 5); // the arrow moved the text's cursor, not the value
+        key(K::tab);       // away, the typed text committed
+        f.run(move(0, 0), body);
+        CHECK(count == 57);
+
+        key(K::up); // Big has the focus now: at its end, it stays
+        CHECK(big == std::numeric_limits<int>::max());
     }
 }

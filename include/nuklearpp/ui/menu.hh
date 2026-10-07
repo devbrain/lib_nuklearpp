@@ -320,7 +320,9 @@ namespace nkx::ui {
  * system menu boxes, icons and bars the application lays out itself.
  *
  * Form: `nkx_ui_menu_at(ui, "system", box, {.group = "main", .below = {box.x, box.y + box.h}}) { items }`, or
- * `nkx_ui_menu_at(ui, "system", box) { items }` (below the rectangle, no group)
+ * `nkx_ui_menu_at(ui, "system", box) { items }` (below the rectangle, no group). A title with its group is the
+ * menu's identity, application-wide as a window's name (open_menu reaches it from anywhere): two windows' boxes need
+ * two titles, or a group each
  */
 #define nkx_ui_menu_at(toolkit, title, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::menu_at, nkx_ui_menu_at_, toolkit, title, __VA_ARGS__)
@@ -334,7 +336,8 @@ namespace nkx::ui {
     NKX_SCOPE_IF_OPEN(::nkx::ui::submenu, nkx_ui_submenu_, toolkit, __VA_ARGS__)
 
 /**
- * @brief A context menu: a right click in `trigger` (a screen rectangle) opens it at the mouse.
+ * @brief A context menu: a right click in `trigger` (a screen rectangle) opens it at the mouse. Its name is its
+ * window's, within the identity scopes (docs/design/toolkit.md §24.1).
  *
  * Form: `nkx_ui_context_menu(ui, "row", row_bounds) { ...items... }`
  */

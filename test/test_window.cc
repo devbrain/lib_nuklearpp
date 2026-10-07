@@ -4,6 +4,7 @@
  */
 
 #include <doctest/doctest.h>
+#include <nuklearpp/input.hh>
 #include <nuklearpp/window.hh>
 
 #include <string>

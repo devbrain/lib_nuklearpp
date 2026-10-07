@@ -438,7 +438,7 @@ namespace nkx {
     }
 
     /**
-     * @brief Rebuilds the whole style from  (Nuklear's nk_style_from_table).
+     * @brief Rebuilds the whole style from a color table (Nuklear's nk_style_from_table).
      *
      * Everything is reset, not only colors: rounding, padding, borders and style images return to Nuklear's
      * defaults; only the font is kept. So apply a theme first and your own style changes after it, and not while

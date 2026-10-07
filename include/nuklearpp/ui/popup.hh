@@ -9,11 +9,11 @@
  * @code
  * nkx_ui_frame(ui) {
  *     nkx_window(ui, "Editor", ...) {
- *         if (nkx::button(ui, "Color...")) nkx::ui::open_popup(ui, "colors", button_bounds);
+ *         if (auto b = nkx::ui::button(ui, "&Color...")) nkx::ui::open_popup(ui, "colors", b.bounds);
  *     }
  *     nkx_ui_popup(ui, "colors", {220, 260}) {
  *         nkx::color_picker(ui, color);
- *         if (nkx::button(ui, "OK")) nkx::ui::close_popup(ui, "colors");
+ *         if (nkx::ui::button(ui, "OK")) nkx::ui::close_popup(ui, "colors");
  *     }
  * }
  * @endcode

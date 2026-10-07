@@ -175,7 +175,8 @@ namespace nkx::ui {
 
     tree_node::tree_node(context& ui, id ident, std::string_view label, const tree_node_options& options)
         : m_ui(ui) {
-        build(identity::mix(ident.value, 0x7E57EE5ull), label, options);
+        DEBUG_ENFORCE(ident.value != 0 && "nkx_ui_tree_node: an identity is not 0 (tree_state's \"none\")");
+        build(ident.value, label, options); // the caller's own: tree_state::selected == key (§24.4)
     }
 
     void tree_node::build(std::uint64_t id, std::string_view label, const tree_node_options& options) {

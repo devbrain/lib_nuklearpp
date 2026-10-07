@@ -90,8 +90,8 @@ namespace nkx::ui {
             // ------------------------------------------------------------------------------------- modals, keys
 
             /// Records a modal window shown this frame (in the order shown: the last is on top)
-            void add_modal(std::uint64_t id, struct nk_rect bounds, nk_hash window) {
-                m_modals.push_back({id, bounds, window});
+            void add_modal(std::uint64_t id, struct nk_rect bounds, nk_hash window, bool escapes) {
+                m_modals.push_back({id, bounds, window, escapes});
             }
             void push_modal(std::uint64_t id) { m_modal_building.push_back(id); }
             /// Brings this frame's modals above the other windows, in their order (the last on top)
@@ -165,6 +165,7 @@ namespace nkx::ui {
             /// Something Escape closes is open: a menu, an application popup, a modal
             [[nodiscard]] bool wants_escape() const noexcept {
                 // (a menu bar lit by Alt too: Escape leaves it)
+                // (a modal that isn't closable too: it swallows Escape, which closes nothing: §24.2)
                 return !m_chain.empty() || !m_popups.empty() || !m_modals.empty() || m_drop.has_value() || m_kbd_bar;
             }
 
@@ -338,6 +339,7 @@ namespace nkx::ui {
                 std::uint64_t id{0};
                 struct nk_rect bounds{};
                 nk_hash window{0};
+                bool escapes{true}; ///< Escape is its: a closable modal's close, a dialog's cancel (§24.2)
             };
             std::vector<modal_rec> m_modals, m_prev_modals;
             std::vector<nk_hash> m_popup_windows, m_prev_popup_windows;
