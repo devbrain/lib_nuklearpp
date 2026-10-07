@@ -563,6 +563,4 @@ namespace nkx::ui {
     };
 
     [[nodiscard]] NKX_UI_EXPORT const control_painter& default_control_painter();
-    /// The painter the focusable controls use (null: the default); it must outlive its use
-    NKX_UI_EXPORT void set_control_painter(context& ui, const control_painter* painter);
 }

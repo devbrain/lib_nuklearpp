@@ -82,7 +82,7 @@ TEST_SUITE("ui::window") {
     TEST_CASE("a window's icon reaches its painter") {
         menu_frames f;
         view_recorder painter;
-        nkx::ui::set_window_painter(*f.ui, &painter);
+        f.ui->set_window_painter(&painter);
         one_window w;
         w.options.system_box = true;
         w.options.icon = nk_image_id(42);
@@ -95,7 +95,7 @@ TEST_SUITE("ui::window") {
         f.run(move(0, 0), std::ref(w));
         REQUIRE_FALSE(painter.views.empty());
         CHECK(painter.views.back().icon == nullptr);
-        nkx::ui::set_window_painter(*f.ui, nullptr);
+        f.ui->set_window_painter(nullptr);
     }
 
     TEST_CASE("the caption drags the window; the content is laid out in the client area") {

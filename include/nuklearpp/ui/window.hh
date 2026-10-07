@@ -163,8 +163,6 @@ namespace nkx::ui {
     };
 
     [[nodiscard]] NKX_UI_EXPORT const window_painter& default_window_painter();
-    /// The painter framed windows use (null: the default); it must outlive its use
-    NKX_UI_EXPORT void set_window_painter(context& ui, const window_painter* painter);
 
     /// The part of a laid-out frame under `p` (the toolkit's hit test, for painters' tests)
     [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const window_view& v, const window_layout& l, struct nk_vec2 p);

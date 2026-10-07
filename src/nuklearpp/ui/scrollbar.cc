@@ -226,9 +226,6 @@ namespace nkx::ui {
         return painter;
     }
 
-    void set_scrollbar_painter(context& ui, const scrollbar_painter* painter) {
-        ui.set_scrollbar_painter(painter);
-    }
 
     // -------------------------------------------------------------------------------------------- the widget
 

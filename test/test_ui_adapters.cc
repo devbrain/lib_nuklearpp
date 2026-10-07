@@ -36,7 +36,7 @@ TEST_SUITE("ui::adapters") {
     TEST_CASE("a label's alignment as nkx::align reaches the painter as Nuklear's flags, middle by default") {
         ui_test::menu_frames f;
         align_recorder painter;
-        nkx::ui::set_control_painter(*f.ui, &painter);
+        f.ui->set_control_painter(&painter);
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::label(ui, "Right", {.wrap = false, .align = nkx::align::right}); }
@@ -47,7 +47,7 @@ TEST_SUITE("ui::adapters") {
         CHECK((painter.align & NK_TEXT_ALIGN_MIDDLE) != 0);
         nkx::ui::label_options legacy{.wrap = false, .align = NK_TEXT_CENTERED};
         CHECK(static_cast<nk_flags>(legacy.align) == static_cast<nk_flags>(NK_TEXT_CENTERED));
-        nkx::ui::set_control_painter(*f.ui, nullptr);
+        f.ui->set_control_painter(nullptr);
     }
 
     TEST_CASE("the default painter aligns a label, and its mnemonic's underline with it (§16.3)") {

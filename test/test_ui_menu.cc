@@ -111,7 +111,7 @@ TEST_SUITE("ui::menu") {
         };
         menu_frames f;
         bar_painter painter;
-        nkx::ui::set_menu_painter(*f.ui, &painter);
+        f.ui->set_menu_painter(&painter);
         std::string chosen;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
@@ -150,7 +150,7 @@ TEST_SUITE("ui::menu") {
         f.run(move(60, 50), body);
         f.run(move(61, 50), body);
         CHECK(nkx::ui::is_menu_open(*f.ui, "box", "main"));
-        nkx::ui::set_menu_painter(*f.ui, nullptr);
+        f.ui->set_menu_painter(nullptr);
         (void)chosen;
     }
 
@@ -226,7 +226,7 @@ TEST_SUITE("ui::menu") {
     TEST_CASE("a menu's and a submenu's styles and their items' icons reach the painter") {
         menu_frames f;
         recording_painter painter;
-        nkx::ui::set_menu_painter(*f.ui, &painter);
+        f.ui->set_menu_painter(&painter);
         struct nk_image big = nk_image_id(7), small = nk_image_id(8);
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_menu_at(ui, "Start", nk_rect(2, 370, 54, 22),
@@ -271,7 +271,7 @@ TEST_SUITE("ui::menu") {
         REQUIRE(sub.items[0].icon != nullptr);
         CHECK(sub.items[0].icon->handle.id == 8);
         CHECK(sub.bounds.y == doctest::Approx(top.items[0].bounds.y - sub.metrics.border)); // beside its item
-        nkx::ui::set_menu_painter(*f.ui, nullptr);
+        f.ui->set_menu_painter(nullptr);
     }
 
     TEST_CASE("press on a title, drag to an item, release: chosen in that frame; nothing behind sees it") {

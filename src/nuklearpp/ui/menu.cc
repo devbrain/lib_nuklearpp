@@ -79,91 +79,83 @@ namespace nkx::ui {
         return r;
     }
 
-    namespace {
-        class flat_painter final : public menu_painter {
-            public:
-                [[nodiscard]] menu_metrics metrics(const resolved_theme& t, const struct nk_user_font* font) const override {
-                    const float fh = font != nullptr ? font->height : 13.0f;
-                    const float pad = t.menu_item_padding;
-                    return {.font = font,
-                            .border = t.popup_border_width,
-                            .item_height = t.menu_item_height,
-                            .separator_height = t.separator_height,
-                            .label_left = pad + fh,     // the check mark's column
-                            .shortcut_gap = fh * 1.5f,
-                            .right_margin = pad + fh,   // the submenu arrow's column
-                            .title_padding = std::max(pad, fh / 2),
-                            .submenu_overlap = t.popup_border_width};
-                }
+    menu_metrics menu_painter::metrics(const resolved_theme& t, const struct nk_user_font* font) const {
+        const float fh = font != nullptr ? font->height : 13.0f;
+        const float pad = t.menu_item_padding;
+        return {.font = font,
+                .border = t.popup_border_width,
+                .item_height = t.menu_item_height,
+                .separator_height = t.separator_height,
+                .label_left = pad + fh,     // the check mark's column
+                .shortcut_gap = fh * 1.5f,
+                .right_margin = pad + fh,   // the submenu arrow's column
+                .title_padding = std::max(pad, fh / 2),
+                .submenu_overlap = t.popup_border_width};
+    }
 
-                void popup(const nkx::canvas& c, const popup_view& v, const menu_metrics& m,
-                           const resolved_theme& t) const override {
-                    c.fill_rect(v.bounds, t.menu_background);
-                    if (m.border > 0) {
-                        c.stroke_rect(v.bounds, t.popup_border, {.thickness = m.border});
-                    }
-                    const float fh = m.font != nullptr ? m.font->height : 0;
-                    for (const item_view& it : v.items) {
-                        const struct nk_rect r = it.bounds;
-                        if (it.kind == item_kind::separator) {
-                            c.fill_rect(nk_rect(r.x + m.border, r.y + std::floor(r.h / 2), r.w - 2 * m.border, 1),
-                                        t.separator);
-                            continue;
-                        }
-                        if (it.highlighted) {
-                            c.fill_rect(r, t.menu_highlight);
-                        }
-                        if (it.icon != nullptr && m.icon_size > 0) {
-                            c.image(nk_rect(v.label_x - m.icon_size - 4, r.y + std::floor((r.h - m.icon_size) / 2),
-                                            m.icon_size, m.icon_size),
-                                    *it.icon);
-                        }
-                        const struct nk_color ink = it.grayed        ? t.disabled_text
-                                                    : it.highlighted ? t.menu_highlight_text
-                                                                     : t.menu_text;
-                        const float ty = r.y + std::floor((r.h - fh) / 2);
-                        draw_mnemonic_text(c, m.font, it.label, nk_vec2(v.label_x, ty), ink);
-                        if (!it.shortcut.empty()) {
-                            draw_mnemonic_text(c, m.font, it.shortcut, nk_vec2(v.shortcut_x, ty), ink);
-                        }
-                        // The mark's column: left of the label; the submenu arrow's: at the right
-                        const float s = std::max(4.0f, std::floor(fh * 0.4f));
-                        const float cx = v.label_x - m.label_left / 2 - s / 2;
-                        const float cy = r.y + r.h / 2;
-                        if (it.checked && it.radio) {
-                            c.fill_circle(nk_vec2(cx + s / 2, cy), s / 2, ink);
-                        } else if (it.checked) {
-                            c.line(nk_vec2(cx, cy), nk_vec2(cx + s / 3, cy + s / 2), ink, 1.5f);
-                            c.line(nk_vec2(cx + s / 3, cy + s / 2), nk_vec2(cx + s, cy - s / 2), ink, 1.5f);
-                        }
-                        if (it.kind == item_kind::submenu) {
-                            const float ax = r.x + r.w - m.right_margin / 2 - s / 4;
-                            c.fill_triangle(nk_vec2(ax, cy - s / 2), nk_vec2(ax, cy + s / 2), nk_vec2(ax + s / 2, cy), ink);
-                        }
-                    }
-                }
+    void menu_painter::popup(const nkx::canvas& c, const popup_view& v, const menu_metrics& m,
+                             const resolved_theme& t) const {
+        c.fill_rect(v.bounds, t.menu_background);
+        if (m.border > 0) {
+            c.stroke_rect(v.bounds, t.popup_border, {.thickness = m.border});
+        }
+        const float fh = m.font != nullptr ? m.font->height : 0;
+        for (const item_view& it : v.items) {
+            const struct nk_rect r = it.bounds;
+            if (it.kind == item_kind::separator) {
+                c.fill_rect(nk_rect(r.x + m.border, r.y + std::floor(r.h / 2), r.w - 2 * m.border, 1),
+                            t.separator);
+                continue;
+            }
+            if (it.highlighted) {
+                c.fill_rect(r, t.menu_highlight);
+            }
+            if (it.icon != nullptr && m.icon_size > 0) {
+                c.image(nk_rect(v.label_x - m.icon_size - 4, r.y + std::floor((r.h - m.icon_size) / 2),
+                                m.icon_size, m.icon_size),
+                        *it.icon);
+            }
+            const struct nk_color ink = it.grayed        ? t.disabled_text
+                                        : it.highlighted ? t.menu_highlight_text
+                                                         : t.menu_text;
+            const float ty = r.y + std::floor((r.h - fh) / 2);
+            draw_mnemonic_text(c, m.font, it.label, nk_vec2(v.label_x, ty), ink);
+            if (!it.shortcut.empty()) {
+                draw_mnemonic_text(c, m.font, it.shortcut, nk_vec2(v.shortcut_x, ty), ink);
+            }
+            // The mark's column: left of the label; the submenu arrow's: at the right
+            const float s = std::max(4.0f, std::floor(fh * 0.4f));
+            const float cx = v.label_x - m.label_left / 2 - s / 2;
+            const float cy = r.y + r.h / 2;
+            if (it.checked && it.radio) {
+                c.fill_circle(nk_vec2(cx + s / 2, cy), s / 2, ink);
+            } else if (it.checked) {
+                c.line(nk_vec2(cx, cy), nk_vec2(cx + s / 3, cy + s / 2), ink, 1.5f);
+                c.line(nk_vec2(cx + s / 3, cy + s / 2), nk_vec2(cx + s, cy - s / 2), ink, 1.5f);
+            }
+            if (it.kind == item_kind::submenu) {
+                const float ax = r.x + r.w - m.right_margin / 2 - s / 4;
+                c.fill_triangle(nk_vec2(ax, cy - s / 2), nk_vec2(ax, cy + s / 2), nk_vec2(ax + s / 2, cy), ink);
+            }
+        }
+    }
 
-                void bar_title(const nkx::canvas& c, const title_view& v, const menu_metrics& m,
-                               const resolved_theme& t) const override {
-                    if (v.open) {
-                        c.fill_rect(v.bounds, t.menu_highlight);
-                    }
-                    const float fh = m.font != nullptr ? m.font->height : 0;
-                    draw_mnemonic_text(c, m.font, v.text,
-                                       nk_vec2(v.bounds.x + m.title_padding, v.bounds.y + std::floor((v.bounds.h - fh) / 2)),
-                                       v.open ? t.menu_highlight_text : t.menu_text);
-                }
-        };
+    void menu_painter::bar_title(const nkx::canvas& c, const title_view& v, const menu_metrics& m,
+                                 const resolved_theme& t) const {
+        if (v.open) {
+            c.fill_rect(v.bounds, t.menu_highlight);
+        }
+        const float fh = m.font != nullptr ? m.font->height : 0;
+        draw_mnemonic_text(c, m.font, v.text,
+                           nk_vec2(v.bounds.x + m.title_padding, v.bounds.y + std::floor((v.bounds.h - fh) / 2)),
+                           v.open ? t.menu_highlight_text : t.menu_text);
     }
 
     const menu_painter& default_menu_painter() {
-        static const flat_painter painter;
+        static const menu_painter painter;
         return painter;
     }
 
-    void set_menu_painter(context& ui, const menu_painter* painter) {
-        ui.set_menu_painter(painter);
-    }
 
     // -------------------------------------------------------------------------------------------------- layout
 

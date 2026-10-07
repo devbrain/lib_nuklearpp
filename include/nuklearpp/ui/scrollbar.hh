@@ -58,8 +58,6 @@ namespace nkx::ui {
     };
 
     [[nodiscard]] NKX_UI_EXPORT const scrollbar_painter& default_scrollbar_painter();
-    /// The painter scroll bars use (null: the default); it must outlive its use
-    NKX_UI_EXPORT void set_scrollbar_painter(context& ui, const scrollbar_painter* painter);
 
     struct scrollbar_options {
         bool live_thumb{true}; ///< the position follows a dragged thumb (false: on its release, as Program Manager)

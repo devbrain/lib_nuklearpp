@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace nkx::ui {
@@ -137,6 +138,13 @@ namespace nkx::ui {
                 if (!m_modal_building.empty()) {
                     m_modal_building.pop_back();
                 }
+            }
+            /// Whether named modal `id` is open (the name form: open_modal, nkx_ui_modal without a bool): the flag
+            /// the modal reads and its close button and Escape clear (§21.7); a reference that stays valid
+            [[nodiscard]] bool& modal_open(std::uint64_t id) { return m_modal_open[id]; }
+            [[nodiscard]] bool is_modal_open(std::uint64_t id) const noexcept {
+                const auto it = m_modal_open.find(id);
+                return it != m_modal_open.end() && it->second;
             }
             /// The modal being built, or 0
             [[nodiscard]] std::uint64_t current_modal() const noexcept {
@@ -333,6 +341,7 @@ namespace nkx::ui {
             };
             std::vector<modal_rec> m_modals, m_prev_modals;
             std::vector<nk_hash> m_popup_windows, m_prev_popup_windows;
+            std::unordered_map<std::uint64_t, bool> m_modal_open; ///< named modals' flags (node-based: stable)
             std::vector<std::uint64_t> m_modal_building;
             bool m_escape_pending{false};
             std::uint64_t m_escaped_modal{0};

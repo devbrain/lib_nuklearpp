@@ -142,7 +142,20 @@ nkx_ui_frame(toolkit) {
 - **Viewport:** `set_viewport` gives the screen rectangle that menus, popups and maximized windows use.
 - **Keys:** pass every SDL event through `nkx::sdlpp::toolkit_event`, and on to the backend's context as well:
   the toolkit consumes nothing. A program quitting on Escape asks `toolkit.wants_escape()` first.
-- **A look:** `nkx::ui::set_menu_painter`, `set_window_painter`, `set_control_painter` and the others. The
+- **Popups and modals:** built at the frame's top level, after the windows; they open and close this way:
+
+  | What | Built with | Opened by | Closed by |
+  |---|---|---|---|
+  | Application popup | `nkx_ui_popup(ui, name, size)` | `open_popup(ui, name, anchor)` | `close_popup`, Escape, a press outside |
+  | Modal | `nkx_ui_modal(ui, name, options)` | `open_modal(ui, name)` | `close_modal`, Escape, its close button, Alt+F4 |
+  | Dialog | `nkx_ui_dialog(ui, name, options)` | `open_modal(ui, name)` | `close_modal` (on `dialog_buttons`' answer: Escape is its cancel button), its close button, Alt+F4 |
+  | Modal or dialog, your flag | `nkx_ui_modal(ui, name, open, options)`, `nkx_ui_dialog(...)` | `open = true` | `open = false`; as above, the toolkit clears it |
+  | Message box | `message_box(ui, name, text, options)` | building it | not building it (once it answers) |
+  | File selector | `file_selector(ui, name, open, options)` | `open = true` | `open = false`; it clears it on OK, Cancel (Escape), its close button, Alt+F4 |
+
+  `is_popup_open` and `is_modal_open` tell whether one is open. A modal opened by name stays open until it is closed,
+  built or not; the name form and your-flag form are separate, so build one name one way.
+- **A look:** the context's `set_menu_painter`, `set_window_painter`, `set_control_painter` and the others. The
   Windows 3.11 and 95 playgrounds (`examples/win311`, `examples/win95`) bundle theirs as engines.
 
 ## Identity rules worth knowing

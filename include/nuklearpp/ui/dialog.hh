@@ -45,8 +45,12 @@ namespace nkx::ui {
         public:
             struct dialog_tag {};
 
+            /// While `open` (the caller's flag)
             modal(context& ui, std::string_view name, bool& open, const modal_options& options = {});
+            /// While open_modal(ui, name) has it open (the toolkit's flag)
+            modal(context& ui, std::string_view name, const modal_options& options = {});
             modal(dialog_tag, context& ui, std::string_view name, bool& open, const modal_options& options = {});
+            modal(dialog_tag, context& ui, std::string_view name, const modal_options& options = {});
             ~modal();
             modal(const modal&) = delete;
             modal& operator=(const modal&) = delete;
@@ -74,7 +78,19 @@ namespace nkx::ui {
             dialog(context& ui, std::string_view name, bool& open, const modal_options& options = {})
                 : modal(dialog_tag{}, ui, name, open, options) {
             }
+            dialog(context& ui, std::string_view name, const modal_options& options = {})
+                : modal(dialog_tag{}, ui, name, options) {
+            }
     };
+
+    /// Opens modal or dialog `name` built in the name form (nkx_ui_modal or nkx_ui_dialog without a bool); it shows
+    /// from the next time it is built, and stays open until it is closed, built or not. Popups open the same way
+    /// (open_popup). The name form and the bool form are separate: build a name one way
+    NKX_UI_EXPORT void open_modal(context& ui, std::string_view name);
+    /// Closes modal or dialog `name` (the name form); its close button and Escape (a modal's) do too
+    NKX_UI_EXPORT void close_modal(context& ui, std::string_view name);
+    /// Modal or dialog `name` (the name form) is open
+    [[nodiscard]] NKX_UI_EXPORT bool is_modal_open(const context& ui, std::string_view name);
 
     /// The window state of the modal or dialog named `name` in nkx_ui_modal or nkx_ui_dialog: where it is while open
     /// (read it to save it; set it while open to move it). It opens at its options' position, else centered
@@ -106,14 +122,14 @@ namespace nkx::ui {
     // Message boxes
     // ===========================================================================================================
 
-    enum class icon : std::uint8_t { none, info, question, warning, error };
-    enum class buttons : std::uint8_t { ok, ok_cancel, yes_no, yes_no_cancel, retry_cancel };
-    enum class answer : std::uint8_t { ok, cancel, yes, no, retry };
+    enum class message_icon : std::uint8_t { none, info, question, warning, error };
+    enum class message_buttons : std::uint8_t { ok, ok_cancel, yes_no, yes_no_cancel, retry_cancel };
+    enum class message_answer : std::uint8_t { ok, cancel, yes, no, retry };
 
     struct message_box_options {
         std::string_view title{};
-        icon symbol{icon::none};
-        buttons choice{buttons::ok};
+        message_icon symbol{message_icon::none};
+        message_buttons choice{message_buttons::ok};
     };
 
     /**
@@ -124,15 +140,15 @@ namespace nkx::ui {
      * @code
      * if (asking) {
      *     if (auto a = nkx::ui::message_box(ui, "delete", "Delete the group \"Main\"?",
-     *                                       {.title = "Delete", .symbol = nkx::ui::icon::warning,
-     *                                        .choice = nkx::ui::buttons::yes_no})) {
-     *         if (*a == nkx::ui::answer::yes) remove_main();
+     *                                       {.title = "Delete", .symbol = nkx::ui::message_icon::warning,
+     *                                        .choice = nkx::ui::message_buttons::yes_no})) {
+     *         if (*a == nkx::ui::message_answer::yes) remove_main();
      *         asking = false;
      *     }
      * }
      * @endcode
      */
-    [[nodiscard]] NKX_UI_EXPORT std::optional<answer> message_box(context& ui, std::string_view id, std::string_view text,
+    [[nodiscard]] NKX_UI_EXPORT std::optional<message_answer> message_box(context& ui, std::string_view id, std::string_view text,
                                                                   const message_box_options& options = {});
 
     /// What a message box's layout needs from its look
@@ -145,21 +161,22 @@ namespace nkx::ui {
         float line_height{0};      ///< 0: the font's height
     };
 
-    /// How message boxes look beyond core widgets (their text and buttons are labels and buttons)
+    /// How message boxes look beyond core widgets (their text and buttons are labels and buttons). Each method has the
+    /// default look, so a painter overrides only what it changes (docs/design/toolkit.md §21.6)
     class NKX_UI_EXPORT message_box_painter {
         public:
             virtual ~message_box_painter();
+            /// The sizes, for the theme and the font in effect. By default: from the font's height
             [[nodiscard]] virtual message_box_metrics metrics(const resolved_theme& theme,
-                                                              const struct nk_user_font* font) const = 0;
-            virtual void icon(const nkx::canvas& c, struct nk_rect bounds, ui::icon symbol,
-                              const resolved_theme& theme) const = 0;
+                                                              const struct nk_user_font* font) const;
+            /// The icon in `bounds`. By default: vector icons in the theme's info, warning and error colors
+            virtual void icon(const nkx::canvas& c, struct nk_rect bounds, message_icon symbol,
+                              const resolved_theme& theme) const;
     };
 
-    /// The default: vector icons in the theme's info, warning and error colors
+    /// The default painter (message_box_painter's own methods)
     [[nodiscard]] NKX_UI_EXPORT const message_box_painter& default_message_box_painter();
 
-    /// The painter message boxes use (null: the default); it must outlive its use
-    NKX_UI_EXPORT void set_message_box_painter(context& ui, const message_box_painter* painter);
 
     /// The lines `text` wraps to at `max_width` (at spaces; '\n' breaks a line)
     [[nodiscard]] NKX_UI_EXPORT std::vector<std::string_view> wrap_text(const struct nk_user_font* font,
@@ -167,19 +184,21 @@ namespace nkx::ui {
 }
 
 /**
- * @brief A modal window while `open` (a bool): the top modal gets all input. Escape or its close button sets
- * `open` to false. At the frame's top level.
+ * @brief A modal window while `open` (a bool), or, without one, while nkx::ui::open_modal has it open: the top modal
+ * gets all input. Escape or its close button sets `open` to false (closes it). At the frame's top level.
  *
- * Form: `nkx_ui_modal(ui, "Delete", open, {.size = {320, 140}}) { ...widgets... }`
+ * Forms: `nkx_ui_modal(ui, "Delete", open, {.size = {320, 140}}) { ...widgets... }`;
+ * `nkx_ui_modal(ui, "Delete", {.size = {320, 140}}) { ... }` after `nkx::ui::open_modal(ui, "Delete")`
  */
 #define nkx_ui_modal(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::modal, nkx_ui_modal_, toolkit, __VA_ARGS__)
 
 /**
  * @brief A dialog: a modal window whose nkx::ui::dialog_buttons take Enter (default) and Escape (cancel); the
- * application closes it (`open = false`) when it has its answer.
+ * application closes it (`open = false`, or nkx::ui::close_modal) when it has its answer.
  *
- * Form: `nkx_ui_dialog(ui, "Properties", open, {.size = {360, 220}}) { ...widgets...; dialog_buttons(...) }`
+ * Forms: `nkx_ui_dialog(ui, "Properties", open, {.size = {360, 220}}) { ...widgets...; dialog_buttons(...) }`;
+ * `nkx_ui_dialog(ui, "Properties", {.size = {360, 220}}) { ... }` after `nkx::ui::open_modal(ui, "Properties")`
  */
 #define nkx_ui_dialog(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::dialog, nkx_ui_dialog_, toolkit, __VA_ARGS__)

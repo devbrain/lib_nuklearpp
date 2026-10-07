@@ -202,9 +202,6 @@ namespace nkx::ui {
         return painter;
     }
 
-    void set_control_painter(context& ui, const control_painter* painter) {
-        ui.set_control_painter(painter);
-    }
 
     namespace {
         constexpr struct nk_color clear{0, 0, 0, 0};

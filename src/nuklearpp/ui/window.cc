@@ -292,9 +292,6 @@ namespace nkx::ui {
         return painter;
     }
 
-    void set_window_painter(context& ui, const window_painter* painter) {
-        ui.set_window_painter(painter);
-    }
 
     frame_part hit_test(const window_view& v, const window_layout& l, struct nk_vec2 p) {
         const struct nk_rect b = v.bounds;

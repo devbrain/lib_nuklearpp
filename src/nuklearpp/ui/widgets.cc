@@ -751,9 +751,12 @@ namespace nkx::ui {
 
         std::vector<std::string_view> texts(cells.begin(), cells.end());
         texts.resize(rects.size());
-        ui.current_widget_painter().list_row(nkx::canvas(ui.ref()), result.bounds, rects, texts, options.icon,
-                                             result.selected, result.hovered, l->focused() && s.focus_row == row,
-                                             ctx->style.font, ui.current_theme());
+        ui.current_widget_painter().list_row(nkx::canvas(ui.ref()),
+                                             {.bounds = result.bounds, .cells = rects, .texts = texts,
+                                              .icon = options.icon, .selected = result.selected,
+                                              .focused = l->focused() && s.focus_row == row,
+                                              .hovered = result.hovered, .font = ctx->style.font},
+                                             ui.current_theme());
         return result;
     }
 
@@ -912,28 +915,26 @@ namespace nkx::ui {
         }
     }
 
-    void widget_painter::list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
-                                  std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
-                                  bool, bool focused, const struct nk_user_font* font, const resolved_theme& t) const {
-        const float fh = font != nullptr ? font->height : 0;
-        if (selected) {
-            c.fill_rect(row, t.selection);
+    void widget_painter::list_row(const nkx::canvas& c, const list_row_view& v, const resolved_theme& t) const {
+        const float fh = v.font != nullptr ? v.font->height : 0;
+        if (v.selected) {
+            c.fill_rect(v.bounds, t.selection);
         }
-        for (std::size_t i = 0; i < cells.size() && i < texts.size(); ++i) {
-            struct nk_rect r = cells[i];
-            if (i == 0 && icon != nullptr) {
+        for (std::size_t i = 0; i < v.cells.size() && i < v.texts.size(); ++i) {
+            struct nk_rect r = v.cells[i];
+            if (i == 0 && v.icon != nullptr) {
                 const float s = std::max(0.0f, r.h - 2);
-                c.image(nk_rect(r.x + 2, r.y + 1, s, s), *icon);
+                c.image(nk_rect(r.x + 2, r.y + 1, s, s), *v.icon);
                 r.x += s + 4;
                 r.w = std::max(0.0f, r.w - s - 4);
             }
-            if (!texts[i].empty()) {
-                c.text({.font = font}, nk_rect(r.x + 2, r.y + std::floor((r.h - fh) / 2), std::max(0.0f, r.w - 4), fh),
-                       selected ? t.selection_text : t.list_text, texts[i]);
+            if (!v.texts[i].empty()) {
+                c.text({.font = v.font}, nk_rect(r.x + 2, r.y + std::floor((r.h - fh) / 2), std::max(0.0f, r.w - 4), fh),
+                       v.selected ? t.selection_text : t.list_text, v.texts[i]);
             }
         }
-        if (focused) {
-            focus_ring(c, row, t);
+        if (v.focused) {
+            focus_ring(c, v.bounds, t);
         }
     }
 
@@ -960,7 +961,4 @@ namespace nkx::ui {
         return painter;
     }
 
-    void set_widget_painter(context& ui, const widget_painter* painter) {
-        ui.set_widget_painter(painter);
-    }
 }

@@ -27,18 +27,18 @@ namespace win311 {
     }
 
     void engine::apply(nkx::ui::context& toolkit) const {
-        nkx::ui::set_menu_painter(toolkit, m_menu.get());
-        nkx::ui::set_window_painter(toolkit, m_window.get());
-        nkx::ui::set_control_painter(toolkit, m_control.get());
-        nkx::ui::set_widget_painter(toolkit, m_widget.get());
-        nkx::ui::set_scrollbar_painter(toolkit, m_scrollbar.get());
+        toolkit.set_menu_painter(m_menu.get());
+        toolkit.set_window_painter(m_window.get());
+        toolkit.set_control_painter(m_control.get());
+        toolkit.set_widget_painter(m_widget.get());
+        toolkit.set_scrollbar_painter(m_scrollbar.get());
     }
 
     void engine::remove(nkx::ui::context& toolkit) {
-        nkx::ui::set_menu_painter(toolkit, nullptr);
-        nkx::ui::set_window_painter(toolkit, nullptr);
-        nkx::ui::set_control_painter(toolkit, nullptr);
-        nkx::ui::set_widget_painter(toolkit, nullptr);
-        nkx::ui::set_scrollbar_painter(toolkit, nullptr);
+        toolkit.set_menu_painter(nullptr);
+        toolkit.set_window_painter(nullptr);
+        toolkit.set_control_painter(nullptr);
+        toolkit.set_widget_painter(nullptr);
+        toolkit.set_scrollbar_painter(nullptr);
     }
 }

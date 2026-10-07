@@ -11,6 +11,7 @@
 
 #include <optional>
 #include <string>
+#include <type_traits>
 
 #include "ui_frames.hh"
 
@@ -137,13 +138,13 @@ TEST_SUITE("ui::dialog") {
     TEST_CASE("a message box: empty while open, the answer once; Escape's rule; centered") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
-        std::optional<nkx::ui::answer> got;
+        std::optional<nkx::ui::message_answer> got;
         bool asking = true;
         const auto body = [&](nkx::ui::context& ui) {
             if (asking) {
                 if (auto a = nkx::ui::message_box(ui, "q", "Delete the group \"Main\"?",
-                                                  {.title = "Delete", .symbol = nkx::ui::icon::warning,
-                                                   .choice = nkx::ui::buttons::yes_no})) {
+                                                  {.title = "Delete", .symbol = nkx::ui::message_icon::warning,
+                                                   .choice = nkx::ui::message_buttons::yes_no})) {
                     got = a;
                     asking = false;
                 }
@@ -160,7 +161,7 @@ TEST_SUITE("ui::dialog") {
         f.ui->key_escape(); // Yes/No: Escape is No
         f.run(move(0, 0), body);
         REQUIRE(got.has_value());
-        CHECK(*got == nkx::ui::answer::no);
+        CHECK(*got == nkx::ui::message_answer::no);
 
         got.reset();
         asking = true;
@@ -171,7 +172,7 @@ TEST_SUITE("ui::dialog") {
         f.run(press_at(*yes), body);
         f.run(release_at(*yes), body);
         REQUIRE(got.has_value());
-        CHECK(*got == nkx::ui::answer::yes);
+        CHECK(*got == nkx::ui::message_answer::yes);
     }
 
     TEST_CASE("wrap_text breaks at spaces within the width, and at newlines") {
@@ -242,5 +243,160 @@ TEST_SUITE("ui::dialog") {
         f.run(ui_test::move(0, 0), body);
         CHECK(nk_window_find(&f.ctx, "P")->bounds.x == doctest::Approx(100));
         CHECK(nk_window_find(&f.ctx, "C")->bounds.x == doctest::Approx(150));
+    }
+
+    TEST_CASE("a message box painter overrides one method; the others are the default look (§21.6)") {
+        static_assert(!std::is_abstract_v<nkx::ui::message_box_painter>);
+        static_assert(!std::is_abstract_v<nkx::ui::menu_painter>);
+        struct icons_only final : nkx::ui::message_box_painter {
+            mutable int icons = 0;
+            void icon(const nkx::canvas& c, struct nk_rect b, nkx::ui::message_icon symbol,
+                      const nkx::ui::resolved_theme& t) const override {
+                ++icons;
+                message_box_painter::icon(c, b, symbol, t);
+            }
+        };
+        const auto width = [](const nkx::ui::message_box_painter* painter, int* icons) {
+            menu_frames f;
+            f.ui->set_message_box_painter(painter);
+            const auto body = [&](nkx::ui::context& ui) {
+                (void)nkx::ui::message_box(ui, "q", "Text", {.title = "T", .symbol = nkx::ui::message_icon::info});
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            const struct nk_window* w = nk_window_find(&f.ctx, "##nkx.msgbox.q");
+            REQUIRE(w != nullptr);
+            if (icons != nullptr) {
+                *icons = static_cast<const icons_only*>(painter)->icons;
+            }
+            return w->bounds.w;
+        };
+        const icons_only painter;
+        int icons = 0;
+        CHECK(width(&painter, &icons) == doctest::Approx(width(nullptr, nullptr))); // the default metrics
+        CHECK(icons > 0);
+    }
+
+    TEST_CASE("modals by name: open_modal shows it, Escape and close_modal close it; a dialog's answer closes it (§21.7)") {
+        menu_frames f;
+        bool inside = false, answered = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            inside = false;
+            nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+            nkx_ui_modal(ui, "About") { inside = true; }
+            nkx_ui_dialog(ui, "Ask", {.size = {240, 120}}) {
+                if (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1}) >= 0) {
+                    answered = true;
+                    nkx::ui::close_modal(ui, "Ask");
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK_FALSE(inside);
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "About"));
+
+        nkx::ui::open_modal(*f.ui, "About");
+        CHECK(nkx::ui::is_modal_open(*f.ui, "About"));
+        f.run(move(0, 0), body);
+        CHECK(inside);
+        CHECK(nk_window_find(&f.ctx, "About") != nullptr);
+        f.run(move(0, 0), body);
+        f.ui->key_escape(); // a modal's Escape closes it
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "About"));
+        f.run(move(0, 0), body);
+        CHECK_FALSE(inside);
+
+        nkx::ui::open_modal(*f.ui, "About");
+        f.run(move(0, 0), body);
+        CHECK(inside);
+        nkx::ui::close_modal(*f.ui, "About");
+        f.run(move(0, 0), body);
+        CHECK_FALSE(inside);
+
+        // A dialog: Escape is its cancel button; the application closes it
+        nkx::ui::open_modal(*f.ui, "Ask");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_modal_open(*f.ui, "Ask"));
+        f.ui->key_escape();
+        f.run(move(0, 0), body);
+        CHECK(answered);
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "Ask"));
+    }
+
+    TEST_CASE("a named modal's close button closes it (§21.7)") {
+        menu_frames f;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_modal(ui, "M", {.size = {200, 100}, .position = nk_vec2(50, 50)}) {}
+        };
+        nkx::ui::open_modal(*f.ui, "M");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::window_view v{};
+        v.bounds = nkx::ui::modal_state_of(*f.ui, "M").bounds;
+        v.kind = nkx::ui::frame_kind::dialog;
+        v.buttons = nkx::ui::caption::close;
+        v.font = f.ctx.style.font;
+        const nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, f.ui->current_theme());
+        const struct nk_vec2 close = nk_vec2(l.close.x + l.close.w / 2, l.close.y + l.close.h / 2);
+        f.run(press_at(close), body);
+        f.run(release_at(close), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "M"));
+    }
+
+    TEST_CASE("a named modal opened by a window's button: the same frame, without that click; a child opened from "
+              "it stacks on top (§21.7)") {
+        menu_frames f;
+        bool parent_clicked = false, child_shown = false;
+        struct nk_rect open_button{};
+        const auto body = [&](nkx::ui::context& ui) {
+            child_shown = false;
+            nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    open_button = nk_widget_bounds(ui.native());
+                    if (nk_button_label(ui.native(), "Open") != 0) {
+                        nkx::ui::open_modal(ui, "Parent");
+                    }
+                }
+            }
+            // Over the Open button: the click that opened it must not press this one
+            nkx_ui_modal(ui, "Parent", {.size = {300, 200}, .position = nk_vec2(0, 0)}) {
+                nkx_row(ui, 300, 1) {
+                    if (nk_button_label(ui.native(), "Child") != 0) {
+                        parent_clicked = true;
+                        nkx::ui::open_modal(ui, "Child");
+                    }
+                }
+            }
+            nkx_ui_modal(ui, "Child", {.size = {120, 80}, .position = nk_vec2(250, 150)}) { child_shown = true; }
+        };
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "Never"));
+        nkx::ui::close_modal(*f.ui, "Never"); // before it was ever built: nothing
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "Never"));
+
+        f.run(move(0, 0), body);
+        const struct nk_vec2 p = nk_vec2(open_button.x + 4, open_button.y + 4);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        CHECK(nkx::ui::is_modal_open(*f.ui, "Parent"));
+        CHECK(nk_window_find(&f.ctx, "Parent") != nullptr); // shown the frame it was opened
+        CHECK_FALSE(parent_clicked);                         // without the click that opened it
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(parent_clicked);
+
+        // The parent's button opens the child, built after it: on top, the same frame
+        f.run(press_at(nk_vec2(100, 100)), body);
+        f.run(release_at(nk_vec2(100, 100)), body);
+        REQUIRE(parent_clicked);
+        CHECK(child_shown);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.ui->key_escape(); // the top modal's: the child closes, the parent stays
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_modal_open(*f.ui, "Child"));
+        CHECK(nkx::ui::is_modal_open(*f.ui, "Parent"));
     }
 }

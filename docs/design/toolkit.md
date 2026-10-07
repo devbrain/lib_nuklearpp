@@ -323,9 +323,9 @@ nkx_ui_dialog(ui, "Properties", open, {.size = {360, 220}}) {
 
 if (asking) {
     if (auto a = nkx::ui::message_box(ui, "delete", "Delete the group \"Main\"?",
-                                      {.title = "Delete", .symbol = nkx::ui::icon::warning,
-                                       .choice = nkx::ui::buttons::yes_no})) {
-        if (*a == nkx::ui::answer::yes) remove_main();
+                                      {.title = "Delete", .symbol = nkx::ui::message_icon::warning,
+                                       .choice = nkx::ui::message_buttons::yes_no})) {
+        if (*a == nkx::ui::message_answer::yes) remove_main();
         asking = false;
     }
 }
@@ -371,12 +371,12 @@ and opens no toolkit popups from its modals; a manager can stay as a thin adapte
 Each widget kind has a painter interface: the drawing and the metrics its layout uses. For a popup menu:
 
 ```cpp
-struct menu_painter {
-    virtual menu_metrics metrics(const nk_user_font&) const = 0;  // item height, separator, margins, shortcut gap
+struct menu_painter {  // each method has the default look (§21.6)
+    virtual menu_metrics metrics(const resolved_theme&, const nk_user_font*) const;  // item height, separator, margins
     virtual menu_metrics popup_metrics(const menu_metrics&, const popup_style&) const;  // a styled popup's (§5.2)
-    virtual void popup(const nkx::canvas&, const popup_view&) const = 0;
-    virtual void bar_title(const nkx::canvas&, const title_view&) const = 0;
-    virtual ~menu_painter() = default;
+    virtual void popup(const nkx::canvas&, const popup_view&, const menu_metrics&, const resolved_theme&) const;
+    virtual void bar_title(const nkx::canvas&, const title_view&, const menu_metrics&, const resolved_theme&) const;
+    virtual ~menu_painter();
 };
 ```
 
@@ -425,8 +425,8 @@ namespace nkx::ui {
 ### 6.3 Engines
 
 An engine (`engines.md` §3) is a theme and a set of toolkit painters. The context holds the painters, one per
-widget kind: `nkx::ui::set_menu_painter(ui, p)`, `set_window_painter`, `set_control_painter`, `set_widget_painter`,
-`set_message_box_painter` (null: the default). An engine object sets them all (`apply`) and clears them
+widget kind: `ui.set_menu_painter(p)`, `set_window_painter`, `set_control_painter`, `set_widget_painter`,
+`set_scrollbar_painter`, `set_message_box_painter` (null: the default). An engine object sets them all (`apply`) and clears them
 (`remove`); it is the whole context's look, not a window's.
 
 **What phase 1 added to the API, beyond §5:**
@@ -588,7 +588,7 @@ borders are, so a painter with a different layout (buttons on the left, a captio
 behavior of its own. The default painter is minimal and derived from `nk_style` (§6.2): new theme slots
 `caption_active` (← `window.header.active`), `caption_inactive` (← `header.normal`), `caption_text`
 (← `header.label_active`), `frame` (← `window.border_color`), with the border width from `window.border`. The
-context holds the painter until engines do (§6.3): `nkx::ui::set_window_painter(ui, p)`.
+context holds the painter until engines do (§6.3): `ui.set_window_painter(p)`.
 
 **Modals and dialogs use it.** `nkx_ui_modal` and `nkx_ui_dialog` become framed windows of kind `dialog`,
 centered, closable when the modal is. The `chrome = false` option goes away: today it gives a bare window (no
@@ -871,7 +871,7 @@ focus ring. A `control_painter` whose `draws_controls()` is true takes over: Nuk
 invisibly (its styles hidden for the call: every style item hidden, every color transparent), and the painter
 draws the button, check box, radio
 button, label and the text field's frame, focus included (the text field's text, cursor and selection stay
-Nuklear's, in the style `edit_style` gives). The context holds it: `nkx::ui::set_control_painter`.
+Nuklear's, in the style `edit_style` gives). The context holds it: `ui.set_control_painter(p)`.
 - **List view:** Up/Down move the focus row and select; Shift extends from the anchor; Ctrl moves only; Space
   toggles (with `.multi`); Home/End and the page keys jump; Enter activates; the list scrolls the row into view.
 - **Tab bar:** Left/Right when it has the focus; Ctrl+Tab and Ctrl+Shift+Tab anywhere in its window.
@@ -1028,7 +1028,7 @@ Each toolkit scope class that can be tested gets `explicit operator bool() const
 `explicit operator bool() const && = delete`. The `const &&` form catches const and non-const temporaries both.
 These classes are `framed_window`, `bar_window`, `modal`, `popup`, `menu`, `tree_view`, `tree_node`,
 `property_grid`, `property_section`, `pane`, `tab_page` and `list`. `menubar`, `status_bar` (§14.4), `toolbar`,
-`splitter`, `frame` and `theme_override` are always open and have no `operator bool`.
+`splitter`, `frame_scope` and `theme_override` are always open and have no `operator bool`.
 
 The macros are unaffected, because they name the object. A test checks both rules at compile time with
 `std::is_constructible_v<bool, T>`.
@@ -1137,7 +1137,7 @@ only add a second name.
 
 Each macro and the type it builds. The types can be used without the macros: those that can be tested as
 `if (auto m = nkx::ui::menu_at(...))`, the always-open ones (`menubar`, `status_bar`, `toolbar`, `splitter`,
-`frame`, `theme_override`) as a named local.
+`frame_scope`, `theme_override`) as a named local.
 
 | Macro | Type | | Macro | Type |
 |---|---|---|---|---|
@@ -1151,7 +1151,7 @@ Each macro and the type it builds. The types can be used without the macros: tho
 | `nkx_ui_property_grid` | `property_grid` | | `nkx_ui_splitter` | `splitter` |
 | `nkx_ui_property_section` | `property_section` | | `nkx_ui_pane` | `pane` |
 | `nkx_ui_list` | `list` | | `nkx_ui_tab_page` | `tab_page` |
-| `nkx_ui_frame` | `frame` | | `nkx_ui_theme_override` | `theme_override` |
+| `nkx_ui_frame` | `frame_scope` | | `nkx_ui_theme_override` | `theme_override` |
 
 ### 14.5 Formatted text (item 4; done)
 
@@ -1980,7 +1980,7 @@ they stay global, for application-wide keys. An application popup opened over th
 it is under it (the mouse still reaches every popup). A keyboard move or size (the system menu's) in progress when a
 modal comes up over its window is cancelled, and Escape is the modal's from its first frame.
 
-### 21.6 Painters and names
+### 21.6 Painters and names (done)
 
 - **Setting a painter** is the context's: `ui.set_control_painter(p)` and the like. The free `set_*_painter(ui, p)`
   functions, which only forwarded, go.
@@ -1993,10 +1993,14 @@ modal comes up over its window is cancelled, and Escape is the modal's from its 
   `message_answer` (`window_options::icon` and `buttons` are fields of other types); `nkx_ui_frame`'s scope type
   `frame` becomes `frame_scope` (frames are also window frames: `frame_kind`, `frame_part`).
 
-### 21.7 Opening modals by name
+### 21.7 Opening modals by name (done)
 
 Application popups open by name (`open_popup`, `close_popup`, `is_popup_open`); modals took only the caller's
 `bool&`. Modals get the name form too: `open_modal(ui, name)`, `close_modal(ui, name)`, `is_modal_open(ui, name)`, and
 `nkx_ui_modal(ui, name, options)` / `nkx_ui_dialog(ui, name, options)` without a `bool&`. A message box stays open
 while the application asks it (§11), and a file selector keeps its `bool&` form; both are documented with the others
 in one table in the toolkit's README section.
+
+A modal opened by name stays open until it is closed, whether or not it is built (as the `bool&` form, whose flag the
+application sees). Closing one that went unbuilt would close modals the application builds only in some states. The
+two forms are separate: a name is built one way.

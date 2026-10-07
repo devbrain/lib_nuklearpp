@@ -202,9 +202,9 @@ namespace gallery {
     void toolkit_window::top_level(nkx::ui::context& ui) {
         if (m_asking) {
             if (const auto a = nkx::ui::message_box(ui, "toolkit.save", "Save the changes to \"" + m_name + "\" before closing?",
-                                                    {.title = "Toolkit", .symbol = nkx::ui::icon::question,
-                                                     .choice = nkx::ui::buttons::yes_no_cancel})) {
-                m_last = *a == nkx::ui::answer::yes ? "Yes" : *a == nkx::ui::answer::no ? "No" : "Cancel";
+                                                    {.title = "Toolkit", .symbol = nkx::ui::message_icon::question,
+                                                     .choice = nkx::ui::message_buttons::yes_no_cancel})) {
+                m_last = *a == nkx::ui::message_answer::yes ? "Yes" : *a == nkx::ui::message_answer::no ? "No" : "Cancel";
                 m_asking = false;
             }
         }

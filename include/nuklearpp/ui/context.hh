@@ -179,7 +179,8 @@ namespace nkx::ui {
 
             // ------------------------------------------------------------------------------------------ painters
 
-            /// The menu painter (null: the default); an engine sets the painters (docs/design/toolkit.md §6.3)
+            /// The menu painter (null: the default); an engine sets the painters (docs/design/toolkit.md §6.3). Each
+            /// must outlive its use
             void set_menu_painter(const menu_painter* painter) noexcept { m_menu_painter = painter; }
             [[nodiscard]] const menu_painter& current_menu_painter() const noexcept;
 
@@ -314,15 +315,15 @@ namespace nkx::ui {
     };
 
     /// nkx_ui_frame's scope: begin_frame now, end_frame at the scope's end
-    class [[nodiscard]] frame {
+    class [[nodiscard]] frame_scope {
         public:
-            explicit frame(context& ui)
+            explicit frame_scope(context& ui)
                 : m_ui(ui) {
                 m_ui.begin_frame();
             }
-            ~frame() { m_ui.end_frame(); }
-            frame(const frame&) = delete;
-            frame& operator=(const frame&) = delete;
+            ~frame_scope() { m_ui.end_frame(); }
+            frame_scope(const frame_scope&) = delete;
+            frame_scope& operator=(const frame_scope&) = delete;
 
         private:
             context& m_ui;
@@ -373,7 +374,7 @@ namespace nkx::ui {
  * Form: `nkx_ui_frame(ui) { ...windows... }`
  */
 #define nkx_ui_frame(toolkit) \
-    NKX_SCOPE_ALWAYS(::nkx::ui::frame, nkx_ui_frame_, toolkit)
+    NKX_SCOPE_ALWAYS(::nkx::ui::frame_scope, nkx_ui_frame_, toolkit)
 
 /**
  * @brief Toolkit theme overrides for the scope, on top of those in effect (docs/design/toolkit.md §6.2).

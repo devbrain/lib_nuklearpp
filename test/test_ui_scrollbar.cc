@@ -140,7 +140,7 @@ TEST_SUITE("ui::scrollbar") {
         };
         menu_frames f;
         recorder painter;
-        nkx::ui::set_scrollbar_painter(*f.ui, &painter);
+        f.ui->set_scrollbar_painter(&painter);
         scrollbar_state s;
         s.set_range(0, 50, 10, 5);
         int changes = 0;
@@ -159,7 +159,7 @@ TEST_SUITE("ui::scrollbar") {
         CHECK(changes == 1);
         f.run(release(205, 214), body);
         CHECK(nkx::ui::scrollbar_metrics_of(*f.ui).thickness == doctest::Approx(16));
-        nkx::ui::set_scrollbar_painter(*f.ui, nullptr);
+        f.ui->set_scrollbar_painter(nullptr);
     }
 
     TEST_CASE("the widget disabled while its thumb is dragged: the thumb stops where it was") {

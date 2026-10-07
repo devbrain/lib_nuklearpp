@@ -46,7 +46,7 @@ namespace {
     static_assert(!std::is_constructible_v<bool, nkx::ui::status_bar&>);
     static_assert(!std::is_constructible_v<bool, nkx::ui::toolbar&>);
     static_assert(!std::is_constructible_v<bool, nkx::ui::splitter&>);
-    static_assert(!std::is_constructible_v<bool, nkx::ui::frame&>);
+    static_assert(!std::is_constructible_v<bool, nkx::ui::frame_scope&>);
     static_assert(!std::is_constructible_v<bool, nkx::ui::theme_override&>);
 }
 

@@ -241,7 +241,7 @@ TEST_SUITE("ui::icon_view") {
         };
         menu_frames f;
         recorder painter;
-        nkx::ui::set_widget_painter(*f.ui, &painter);
+        f.ui->set_widget_painter(&painter);
         icon_view_state s;
         const struct nk_image a = nk_image_id(5), sel = nk_image_id(6);
         std::vector<icon_item> items{{.title = "A", .icon = &a, .selected_icon = &sel}, {.title = "B", .icon = &a}};
@@ -265,7 +265,7 @@ TEST_SUITE("ui::icon_view") {
         CHECK(painter.items[0].image->handle.id == 6); // the selected picture, in the active window
         CHECK(painter.items[0].active);
         CHECK(painter.items[0].focused); // the press gave it the keyboard
-        nkx::ui::set_widget_painter(*f.ui, nullptr);
+        f.ui->set_widget_painter(nullptr);
     }
 
     TEST_CASE("the widget in a group is active with its window") {
@@ -279,7 +279,7 @@ TEST_SUITE("ui::icon_view") {
         };
         menu_frames f;
         recorder painter;
-        nkx::ui::set_widget_painter(*f.ui, &painter);
+        f.ui->set_widget_painter(&painter);
         icon_view_state s;
         std::vector<icon_item> items = items_titled({"A"});
         const auto body = [&](nkx::ui::context& ui) {
@@ -295,7 +295,7 @@ TEST_SUITE("ui::icon_view") {
         f.run(move(0, 0), body);
         REQUIRE_FALSE(painter.items.empty());
         CHECK(painter.items.back().active);
-        nkx::ui::set_widget_painter(*f.ui, nullptr);
+        f.ui->set_widget_painter(nullptr);
     }
 
     TEST_CASE("cancel lets a held press go: no move, no click; a dragged thumb keeps its position") {

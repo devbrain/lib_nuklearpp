@@ -144,22 +144,25 @@ namespace nkx::ui {
     };
 
     /**
-     * @brief How menus look. The toolkit lays out, tracks and calls these; a painter only draws. Until engines
-     * carry painters (docs/design/toolkit.md §6.3), the context holds one: nkx::ui::set_menu_painter.
+     * @brief How menus look. The toolkit lays out, tracks and calls these; a painter only draws. Each method has the
+     * default look, so a painter overrides only what it changes (docs/design/toolkit.md §21.6). Until engines carry
+     * painters (§6.3), the context holds one: context::set_menu_painter.
      */
     class NKX_UI_EXPORT menu_painter {
         public:
             virtual ~menu_painter();
-            /// The metrics, for the theme and the font in effect
-            [[nodiscard]] virtual menu_metrics metrics(const resolved_theme& theme, const struct nk_user_font* font) const = 0;
+            /// The metrics, for the theme and the font in effect. By default: from the theme's menu values
+            [[nodiscard]] virtual menu_metrics metrics(const resolved_theme& theme, const struct nk_user_font* font) const;
             /// The metrics of a popup of `style`, from the usual ones `m`. By default: the style's band and icons (what
             /// it leaves at zero stays `m`'s); items as tall as the style says, else tall enough for the icons; the
             /// labels after the icons
             [[nodiscard]] virtual menu_metrics popup_metrics(const menu_metrics& m, const popup_style& style) const;
+            /// A popup: its background, its border, its items. By default flat, Nuklear-like, from the theme
             virtual void popup(const nkx::canvas& c, const popup_view& view, const menu_metrics& m,
-                               const resolved_theme& theme) const = 0;
+                               const resolved_theme& theme) const;
+            /// A bar title: by default its text, on the highlight while its menu is open
             virtual void bar_title(const nkx::canvas& c, const title_view& view, const menu_metrics& m,
-                                   const resolved_theme& theme) const = 0;
+                                   const resolved_theme& theme) const;
             /// A bar title's width for its text (with `&` marks): by default the text and `title_padding` on each side
             [[nodiscard]] virtual float title_width(const menu_metrics& m, std::string_view text) const;
             /// The bar under its titles (its background, its line): by default nothing (the window's background)
@@ -193,11 +196,9 @@ namespace nkx::ui {
     /// True while any menu is open
     [[nodiscard]] NKX_UI_EXPORT bool any_menu_open(const context& ui);
 
-    /// The default painter: flat, Nuklear-like, from the toolkit theme
+    /// The default painter (menu_painter's own methods): flat, Nuklear-like, from the toolkit theme
     [[nodiscard]] NKX_UI_EXPORT const menu_painter& default_menu_painter();
 
-    /// The painter menus use (null: the default); it must outlive its use
-    NKX_UI_EXPORT void set_menu_painter(context& ui, const menu_painter* painter);
 
     /// Draws text with `&` marks: the marked letter underlined, `&&` a literal `&`
     NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,

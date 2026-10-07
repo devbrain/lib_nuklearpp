@@ -330,6 +330,18 @@ namespace nkx::ui {
         bool ascending{true};
     };
 
+    /// What a widget painter is told to draw a list's row
+    struct list_row_view {
+        struct nk_rect bounds{};
+        std::span<const struct nk_rect> cells;   ///< one per column
+        std::span<const std::string_view> texts; ///< one per cell (empty past the row's own)
+        const struct nk_image* icon{nullptr};    ///< at the first cell's start (null: none)
+        bool selected{false};
+        bool focused{false};                     ///< the list has the keyboard and this is its focus row
+        bool hovered{false};
+        const struct nk_user_font* font{nullptr};
+    };
+
     struct status_view {
         std::string_view text;
         struct nk_rect bounds{};
@@ -350,11 +362,8 @@ namespace nkx::ui {
             virtual void tool_separator(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
             virtual void list_header(const nkx::canvas& c, struct nk_rect bar, std::span<const header_view> cells,
                                      const struct nk_user_font* font, const resolved_theme& theme) const;
-            /// A row's background, its icon (or null) and its cells' text
-            virtual void list_row(const nkx::canvas& c, struct nk_rect row, std::span<const struct nk_rect> cells,
-                                  std::span<const std::string_view> texts, const struct nk_image* icon, bool selected,
-                                  bool hovered, bool focused, const struct nk_user_font* font,
-                                  const resolved_theme& theme) const;
+            /// A row's background, its icon and its cells' text
+            virtual void list_row(const nkx::canvas& c, const list_row_view& row, const resolved_theme& theme) const;
             virtual void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
                                     const struct nk_user_font* font, const resolved_theme& theme) const;
             /// A tree view's row: its indent, expander, icon and label, the selection (docs/design/toolkit.md §7.3)
@@ -378,8 +387,6 @@ namespace nkx::ui {
     };
 
     [[nodiscard]] NKX_UI_EXPORT const widget_painter& default_widget_painter();
-    /// The painter these widgets use (null: the default); it must outlive its use
-    NKX_UI_EXPORT void set_widget_painter(context& ui, const widget_painter* painter);
 }
 
 /**

@@ -45,6 +45,16 @@ namespace nkx::ui {
         begin(name, open, options, false);
     }
 
+    modal::modal(context& ui, std::string_view name, const modal_options& options)
+        : m_ui(ui) {
+        begin(name, ui.layer().modal_open(identity::hash(name)), options, false);
+    }
+
+    modal::modal(dialog_tag, context& ui, std::string_view name, const modal_options& options)
+        : m_ui(ui) {
+        begin(name, ui.layer().modal_open(identity::hash(name)), options, true);
+    }
+
     modal::modal(dialog_tag, context& ui, std::string_view name, bool& open, const modal_options& options)
         : m_ui(ui) {
         begin(name, open, options, true);
@@ -120,6 +130,18 @@ namespace nkx::ui {
                 ctx->input.mouse.buttons[b].clicked = m_saved_buttons[b].clicked;
             }
         }
+    }
+
+    void open_modal(context& ui, std::string_view name) {
+        ui.layer().modal_open(identity::hash(name)) = true;
+    }
+
+    void close_modal(context& ui, std::string_view name) {
+        ui.layer().modal_open(identity::hash(name)) = false;
+    }
+
+    bool is_modal_open(const context& ui, std::string_view name) {
+        return ui.layer().is_modal_open(identity::hash(name));
     }
 
     window_state& modal_state_of(context& ui, std::string_view name) {
@@ -229,7 +251,7 @@ namespace nkx::ui {
         return lines;
     }
 
-    std::optional<answer> message_box(context& ui, std::string_view id, std::string_view text,
+    std::optional<message_answer> message_box(context& ui, std::string_view id, std::string_view text,
                                       const message_box_options& options) {
         nk_context* ctx = ui.native();
         const struct nk_user_font* font = ctx->style.font;
@@ -239,21 +261,21 @@ namespace nkx::ui {
 
         struct choice {
             std::string_view label;
-            answer value;
+            message_answer value;
         };
         std::vector<choice> choices;
         switch (options.choice) {
-            case buttons::ok: choices = {{"OK", answer::ok}}; break;
-            case buttons::ok_cancel: choices = {{"OK", answer::ok}, {"Cancel", answer::cancel}}; break;
-            case buttons::yes_no: choices = {{"Yes", answer::yes}, {"No", answer::no}}; break;
-            case buttons::yes_no_cancel:
-                choices = {{"Yes", answer::yes}, {"No", answer::no}, {"Cancel", answer::cancel}};
+            case message_buttons::ok: choices = {{"OK", message_answer::ok}}; break;
+            case message_buttons::ok_cancel: choices = {{"OK", message_answer::ok}, {"Cancel", message_answer::cancel}}; break;
+            case message_buttons::yes_no: choices = {{"Yes", message_answer::yes}, {"No", message_answer::no}}; break;
+            case message_buttons::yes_no_cancel:
+                choices = {{"Yes", message_answer::yes}, {"No", message_answer::no}, {"Cancel", message_answer::cancel}};
                 break;
-            case buttons::retry_cancel: choices = {{"Retry", answer::retry}, {"Cancel", answer::cancel}}; break;
+            case message_buttons::retry_cancel: choices = {{"Retry", message_answer::retry}, {"Cancel", message_answer::cancel}}; break;
         }
         // Escape: Cancel, else No, else a lone OK
-        std::optional<answer> on_escape;
-        for (const answer a : {answer::cancel, answer::no}) {
+        std::optional<message_answer> on_escape;
+        for (const message_answer a : {message_answer::cancel, message_answer::no}) {
             if (!on_escape && std::ranges::any_of(choices, [&](const choice& c) { return c.value == a; })) {
                 on_escape = a;
             }
@@ -270,7 +292,7 @@ namespace nkx::ui {
         for (const std::string_view l : lines) {
             text_w = std::max(text_w, text_width(font, l));
         }
-        const bool has_icon = options.symbol != icon::none;
+        const bool has_icon = options.symbol != message_icon::none;
         float bw = std::max(m.button_width, 80.0f);
         for (const choice& c : choices) {
             bw = std::max(bw, text_width(font, c.label) + 2 * ctx->style.button.padding.x + 16);
@@ -291,7 +313,7 @@ namespace nkx::ui {
                                                {.kind = frame_kind::dialog, .buttons = caption::none});
 
         bool open = true;
-        std::optional<answer> result;
+        std::optional<message_answer> result;
         const std::string name = "##nkx.msgbox." + std::string(id);
         {
             const modal box(modal::dialog_tag{}, ui, name, open,
@@ -341,72 +363,64 @@ namespace nkx::ui {
 
     message_box_painter::~message_box_painter() = default;
 
-    namespace {
-        class vector_icons final : public message_box_painter {
-            public:
-                [[nodiscard]] message_box_metrics metrics(const resolved_theme&, const struct nk_user_font* font) const override {
-                    const float fh = font != nullptr ? font->height : 13.0f;
-                    return {.icon_size = std::max(32.0f, fh * 2),
-                            .margin = std::max(8.0f, fh * 0.75f),
-                            .max_text_width = std::max(320.0f, fh * 24),
-                            .button_width = 80,
-                            .button_height = 0,
-                            .line_height = 0};
-                }
+    message_box_metrics message_box_painter::metrics(const resolved_theme&, const struct nk_user_font* font) const {
+        const float fh = font != nullptr ? font->height : 13.0f;
+        return {.icon_size = std::max(32.0f, fh * 2),
+                .margin = std::max(8.0f, fh * 0.75f),
+                .max_text_width = std::max(320.0f, fh * 24),
+                .button_width = 80,
+                .button_height = 0,
+                .line_height = 0};
+    }
 
-                void icon(const nkx::canvas& c, struct nk_rect b, ui::icon symbol, const resolved_theme& t) const override {
-                    const float cx = b.x + b.w / 2;
-                    const float cy = b.y + b.h / 2;
-                    const float r = std::min(b.w, b.h) / 2;
-                    const struct nk_color white = nk_rgb(255, 255, 255);
-                    const float s = r / 6; // stroke unit
-                    switch (symbol) {
-                        case ui::icon::none: break;
-                        case ui::icon::info:
-                            c.fill_circle(nk_vec2(cx, cy), r, t.info);
-                            c.fill_rect(nk_rect(cx - s, cy - r * 0.55f, 2 * s, 2 * s), white);
-                            c.fill_rect(nk_rect(cx - s, cy - r * 0.15f, 2 * s, r * 0.75f), white);
-                            break;
-                        case ui::icon::question:
-                            c.fill_circle(nk_vec2(cx, cy), r, t.info);
-                        {
-                            // The hook: half a circle over the top, then down to the stem
-                            const float hr = r * 0.32f;
-                            const struct nk_vec2 hc{cx, cy - r * 0.25f};
-                            constexpr int steps = 8;
-                            struct nk_vec2 prev{hc.x - hr, hc.y};
-                            for (int k = 1; k <= steps + 2; ++k) {
-                                const float a = 3.14159265f * (1.0f + static_cast<float>(k) / steps); // left, over, right, down
-                                const struct nk_vec2 pt{hc.x + hr * std::cos(a), hc.y + hr * std::sin(a)};
-                                c.line(prev, pt, white, 2 * s);
-                                prev = pt;
-                            }
-                            c.line(prev, nk_vec2(cx, cy + r * 0.25f), white, 2 * s);
-                        }
-                            c.fill_rect(nk_rect(cx - s, cy + r * 0.45f, 2 * s, 2 * s), white);
-                            break;
-                        case ui::icon::warning:
-                            c.fill_triangle(nk_vec2(cx, b.y), nk_vec2(b.x, b.y + b.h), nk_vec2(b.x + b.w, b.y + b.h),
-                                            t.warning);
-                            c.fill_rect(nk_rect(cx - s, cy - r * 0.25f, 2 * s, r * 0.7f), nk_rgb(0, 0, 0));
-                            c.fill_rect(nk_rect(cx - s, cy + r * 0.6f, 2 * s, 2 * s), nk_rgb(0, 0, 0));
-                            break;
-                        case ui::icon::error:
-                            c.fill_circle(nk_vec2(cx, cy), r, t.error);
-                            c.line(nk_vec2(cx - r * 0.4f, cy - r * 0.4f), nk_vec2(cx + r * 0.4f, cy + r * 0.4f), white, 2 * s);
-                            c.line(nk_vec2(cx + r * 0.4f, cy - r * 0.4f), nk_vec2(cx - r * 0.4f, cy + r * 0.4f), white, 2 * s);
-                            break;
-                    }
+    void message_box_painter::icon(const nkx::canvas& c, struct nk_rect b, message_icon symbol, const resolved_theme& t) const {
+        const float cx = b.x + b.w / 2;
+        const float cy = b.y + b.h / 2;
+        const float r = std::min(b.w, b.h) / 2;
+        const struct nk_color white = nk_rgb(255, 255, 255);
+        const float s = r / 6; // stroke unit
+        switch (symbol) {
+            case message_icon::none: break;
+            case message_icon::info:
+                c.fill_circle(nk_vec2(cx, cy), r, t.info);
+                c.fill_rect(nk_rect(cx - s, cy - r * 0.55f, 2 * s, 2 * s), white);
+                c.fill_rect(nk_rect(cx - s, cy - r * 0.15f, 2 * s, r * 0.75f), white);
+                break;
+            case message_icon::question:
+                c.fill_circle(nk_vec2(cx, cy), r, t.info);
+            {
+                // The hook: half a circle over the top, then down to the stem
+                const float hr = r * 0.32f;
+                const struct nk_vec2 hc{cx, cy - r * 0.25f};
+                constexpr int steps = 8;
+                struct nk_vec2 prev{hc.x - hr, hc.y};
+                for (int k = 1; k <= steps + 2; ++k) {
+                    const float a = 3.14159265f * (1.0f + static_cast<float>(k) / steps); // left, over, right, down
+                    const struct nk_vec2 pt{hc.x + hr * std::cos(a), hc.y + hr * std::sin(a)};
+                    c.line(prev, pt, white, 2 * s);
+                    prev = pt;
                 }
-        };
+                c.line(prev, nk_vec2(cx, cy + r * 0.25f), white, 2 * s);
+            }
+                c.fill_rect(nk_rect(cx - s, cy + r * 0.45f, 2 * s, 2 * s), white);
+                break;
+            case message_icon::warning:
+                c.fill_triangle(nk_vec2(cx, b.y), nk_vec2(b.x, b.y + b.h), nk_vec2(b.x + b.w, b.y + b.h),
+                                t.warning);
+                c.fill_rect(nk_rect(cx - s, cy - r * 0.25f, 2 * s, r * 0.7f), nk_rgb(0, 0, 0));
+                c.fill_rect(nk_rect(cx - s, cy + r * 0.6f, 2 * s, 2 * s), nk_rgb(0, 0, 0));
+                break;
+            case message_icon::error:
+                c.fill_circle(nk_vec2(cx, cy), r, t.error);
+                c.line(nk_vec2(cx - r * 0.4f, cy - r * 0.4f), nk_vec2(cx + r * 0.4f, cy + r * 0.4f), white, 2 * s);
+                c.line(nk_vec2(cx + r * 0.4f, cy - r * 0.4f), nk_vec2(cx - r * 0.4f, cy + r * 0.4f), white, 2 * s);
+                break;
+        }
     }
 
     const message_box_painter& default_message_box_painter() {
-        static const vector_icons painter;
+        static const message_box_painter painter;
         return painter;
     }
 
-    void set_message_box_painter(context& ui, const message_box_painter* painter) {
-        ui.set_message_box_painter(painter);
-    }
 }
