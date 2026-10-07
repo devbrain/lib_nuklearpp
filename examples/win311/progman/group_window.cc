@@ -95,17 +95,14 @@ namespace win311::progman {
     void group_window::layout(const look::theme& t, const nkx::ui::widget_painter& painter, irect client) {
         // Each icon 2 pixels in from its item's position, its title 1 under it centered on its middle column,
         // wrapped to the icon spacing less 8; the scroll bars overlap the client area's frame lines by a pixel
-        std::vector<struct nk_image> images;
-        images.reserve(m_items.size());
         std::vector<nkx::ui::icon_item> items;
         items.reserve(m_items.size());
         for (const item& it : m_items) {
-            images.push_back(it.icon.image());
-            items.push_back({.title = it.title, .icon = &images.back(), .selected_icon = nullptr, .overlay = nullptr,
+            items.push_back({.title = it.title, .icon = it.icon.image(), .selected_icon = {}, .overlay = {},
                              .position = nkx::point(it.position.x, it.position.y)});
         }
         const res::system_settings& s = t.settings();
-        m_view.lay_out(painter, {}, &t.icon_font().native(), items, client,
+        m_view.lay_out(painter, {}, t.icon_font(), items, client,
                        {.arrangement = nkx::ui::icon_arrangement::positioned,
                         .cell = nkx::size(s.icon_spacing, s.icon_vertical_spacing),
                         .icon_size = icon_size,

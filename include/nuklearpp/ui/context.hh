@@ -26,6 +26,7 @@
 #include <vector>
 
 namespace nkx::ui {
+    class keys;
     class menu_painter;
     class message_box_painter;
     class widget_painter;
@@ -262,6 +263,9 @@ namespace nkx::ui {
              * is the state with the key. Used from the next frame on.
              */
             void key_event(key k, bool down, modifiers mods = {}, char32_t ch = 0, char32_t latin = 0);
+            /// A key combination pressed and let go (`ui.key_event("Ctrl+S")`, or a nkx::ui::keys parsed at run time):
+            /// scripted input and tests (§26.4)
+            void key_event(const nkx::ui::keys& combination);
 
             /// The keyboard (internal: the toolkit's widgets use it)
             [[nodiscard]] keyboard& keys() noexcept { return *m_keys; }

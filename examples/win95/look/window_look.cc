@@ -92,9 +92,9 @@ namespace win95::look {
         }
         const nkx::sdlpp::font& bold = th.bold_font();
         const irect title = irect::of(l.title);
-        const int fh = static_cast<int>(bold.native().height);
+        const int fh = static_cast<int>(bold.height());
         const std::string text = ellipsized(bold, v.title, title.w);
-        c.text({.font = &bold.native()},
+        c.text({.font = bold},
                nkx::rect(title.x, caption.y + (caption.h - fh) / 2,
                        title.w + 1, fh),
                th.color(v.active ? sys_color::caption_text : sys_color::inactive_caption_text), text);

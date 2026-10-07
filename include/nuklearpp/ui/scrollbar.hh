@@ -103,6 +103,10 @@ namespace nkx::ui {
             bool update(context& ui, nkx::rect bounds, const scrollbar_options& options = {});
             bool update(context& ui, nkx::rect bounds, const scrollbar_metrics& m, const scrollbar_options& options = {});
 
+            /// The wheel over `area` (the view the bar scrolls) scrolls the bar by `lines` a notch, by the toolkit's rules
+            /// (the hit test, a modal, a disabled scope), in the window being built (§26.3). True if it moved
+            bool wheel(context& ui, nkx::rect area, int lines = 3);
+
             /// The bar's parts at `bounds`, as the painter gets them
             [[nodiscard]] scrollbar_view view(nkx::rect bounds, const scrollbar_metrics& m) const;
 

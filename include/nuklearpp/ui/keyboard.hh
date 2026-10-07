@@ -12,6 +12,7 @@
  * toolkit): the toolkit has focusable versions of the dialog controls.
  */
 
+#include <nuklearpp/font.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
@@ -265,6 +266,10 @@ namespace nkx::ui {
                 return p;
             }
     };
+
+    /// The window being built has the keyboard: it is the one keys go to (not a modal's, a popup's or a menu's
+    /// above it), and no menu is open (§26.4). A guard for keys a window takes for itself
+    [[nodiscard]] NKX_UI_EXPORT bool has_keyboard(context& ui);
 
     /// True in the frame `keys` is pressed (then it is used up). Modifiers must match exactly.
     [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, const keys& keys);
@@ -551,8 +556,8 @@ namespace nkx::ui {
             /// Drawn over a text field, after it (a frame, a focus mark)
             virtual void edit_frame(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// A combo box's height for its font, and its rows' in the list
-            [[nodiscard]] virtual float combo_height(const struct nk_user_font* font) const;
-            [[nodiscard]] virtual float drop_row_height(const struct nk_user_font* font) const;
+            [[nodiscard]] virtual float combo_height(font_ref font) const;
+            [[nodiscard]] virtual float drop_row_height(font_ref font) const;
             /// A drop-down list's box (v.text: the chosen item; v.pressed: its list is down); `style`: the style in
             /// effect (the default draws with its combo and selectable colors)
             virtual void combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme& theme) const;

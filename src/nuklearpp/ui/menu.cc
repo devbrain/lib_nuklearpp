@@ -193,6 +193,23 @@ namespace nkx::ui {
 
     // --------------------------------------------------------------------------------------------------- items
 
+    mnemonic_text parse_mnemonics(std::string_view text) {
+        parsed_mnemonic p = parse_mnemonic(text);
+        return {.plain = std::move(p.plain), .mark = p.mark};
+    }
+
+    std::string escape_mnemonics(std::string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (const char c : text) {
+            out.push_back(c);
+            if (c == '&') {
+                out.push_back('&');
+            }
+        }
+        return out;
+    }
+
     bool menu_item(context& ui, std::string_view text, const menu_item_options& options) {
         return ui.layer().add_item(label_id(text), text, menu_item_kind::command, options);
     }

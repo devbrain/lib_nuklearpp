@@ -65,9 +65,9 @@ void draw(nkx::context_ref ctx, App& app) {
 | Header | Contents |
 |---|---|
 | `context.hh` | `nkx::context_ref` |
-| `geometry.hh` | `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own, and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`) |
+| `geometry.hh` | `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own, and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`, `rect::around`; points add, subtract and scale; `to<T>()` into a type of your own); `nkx::optional<T>` for optional fields that take braces |
 | `window.hh` | `nkx_window` / `nkx::window` (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the window being built (`bounds()`, `content_region()`, `scroll()`, ... on the scope or `nkx::current_window(ctx)`; `nkx::content_region(ctx)` alone), `nkx::find_window`, `nkx::set_window_bounds` / `_position` / `_size`, `nkx::focus_window`, `nkx::set_window_collapsed` |
-| `layout.hh` | `nkx_row` (a column count, fixed widths, or a column list such as `nkx::px(80), nkx::fill, nkx::ratio(.25f)`, also computed at run time as a `std::span`), `nkx_width` (per-widget widths), `nkx_grid` (repeating rows), `nkx_group` (and `nkx::group_scroll` / `nkx::set_group_scroll` by name), `nkx::list_view` (builds only the visible rows, `for (auto i : nkx::list_view(...))`), `nkx_space` / `nkx_at` (absolute placement; `nkx::current_space(ctx)` inside; `nkx::place` without a scope), `nkx::spacing`, `nkx_min_row_height`, `nkx::next_widget_bounds`; for drawing of your own, `nkx::cell` (the next cell, its bounds, visible, disabled) and `nkx::reserve` (a row of one cell), `nkx::remaining_height`, `nkx::is_disabled` |
+| `layout.hh` | `nkx_row` (a column count, fixed widths, or a column list such as `nkx::px(80), nkx::fill, nkx::ratio(.25f)`, also computed at run time as a `std::span`), `nkx_width` (per-widget widths), `nkx_grid` (repeating rows), `nkx_group` (and `nkx::group_scroll` / `nkx::set_group_scroll` by name), `nkx::list_view` (builds only the visible rows, `for (auto i : nkx::list_view(...))`), `nkx_space` / `nkx_at` (absolute placement; `nkx::current_space(ctx)` inside; `nkx::place` without a scope), `nkx::spacing`, `nkx_min_row_height`, `nkx::next_widget_bounds`; for drawing of your own, `nkx::cell` (the next cell, its bounds, visible, disabled) and `nkx::reserve` (a row of one cell), `nkx::remaining_height`, `nkx::is_disabled`, `nkx::group_header_height` |
 | `label.hh` | `nkx::label`, `nkx::label_wrap`, `nkx::align`; labels return their bounds and hover state |
 | `button.hh` | `nkx::button` (text, symbol, symbol + text; repeat; per-button trigger), `nkx::color_button` |
 | `toggle.hh` | `nkx::checkbox` (a `bool` or one bit of `nkx::flags`), `nkx::radio`, `nkx::selectable` (on/off or single selection, optionally with a symbol) |
@@ -83,7 +83,7 @@ void draw(nkx::context_ref ctx, App& app) {
 | `rule.hh` | `nkx::rule` (a horizontal separator) |
 | `input.hh` | `nkx::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nkx::wants_mouse` / `nkx::wants_keyboard`, `nkx::clicked` (right, middle and double clicks on a widget, from its result) |
 | `cursor.hh` | `nkx::load_cursor`, `nkx::set_cursor_visible` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
-| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`, `nkx::text_width(font, text)` (or `(ctx, text)`: the current font); fonts are plain `nk_user_font` from any backend |
+| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`, `nkx::text_width(font, text)` (or `(ctx, text)`: the current font); fonts are plain `nk_user_font` from any backend, passed as `nkx::font_ref` (a reference, a pointer, or a backend's font) |
 | `image.hh` | `nkx::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nkx::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nkx::theme_colors`, `nkx::color_table` / `nkx::style_color`, `nkx::set_style_colors` (custom themes) |
 | `style.hh` | `nkx::style(ctx)`, style items (`nkx::item`), `nkx_style_override` / `nkx::style_scope` (temporary changes), `nkx_disabled` |
@@ -159,6 +159,11 @@ nkx_ui_frame(toolkit) {
   (`nkx::ui::checkbox(ui, "&Bold", bold, {.disabled = locked})`).
 - **Results:** the toolkit's follow the three kinds of the principles above: its buttons, menu items and answers are
   `[[nodiscard]]`; `edit`, `checkbox`, `radio`, `combo_box`, `property_row` and `list_row` write your state.
+- **Drawing your own:** `press_area` (a drawn push button), `press_in` (a press in a region, a row's arithmetic
+  yours), `step_selection` (a list's keys), `scrollbar_state::update(ui, ...)` and `wheel`,
+  `icon_view_state::update(ui, ...)`: the toolkit's rules (windows above, modals, disabled scopes) without its look.
+  `has_keyboard(ui)` guards a window's own keys; `status_bar_height(ui)` is the room a status bar takes;
+  `parse_mnemonics` and `escape_mnemonics` take `&` marks apart and protect a text from them.
 - **Popups and modals:** built at the frame's top level, after the windows; they open and close this way:
 
   | What | Built with | Opened by | Closed by |

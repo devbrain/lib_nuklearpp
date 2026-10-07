@@ -38,17 +38,13 @@ namespace win95::shell {
         // cell less 2 a side, in the color that shows on the desktop's
         const look::theme& t = *m_theme;
         const res::appearance& a = t.appearance();
-        std::vector<std::array<struct nk_image, 3>> images; // the icons, selected and plain, and the arrow
-        images.reserve(m_objects.size());
         std::vector<nkx::ui::icon_item> items;
         items.reserve(m_objects.size());
         for (const res::desktop_object& o : m_objects) {
-            images.push_back({t.icon(o.icon, icon_size).image(), t.selected_icon(o.icon, icon_size).image(),
-                              t.shortcut_arrow(icon_size).image()});
             items.push_back({.title = o.name,
-                             .icon = &images.back()[0],
-                             .selected_icon = &images.back()[1],
-                             .overlay = o.shortcut ? &images.back()[2] : nullptr,
+                             .icon = t.icon(o.icon, icon_size).image(),
+                             .selected_icon = t.selected_icon(o.icon, icon_size).image(),
+                             .overlay = o.shortcut ? nkx::optional(t.shortcut_arrow(icon_size).image()) : std::nullopt,
                              .position = {}});
         }
         m_view.lay_out(ui, items, m_area,

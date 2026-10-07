@@ -21,9 +21,6 @@ namespace win311::wm {
             look::fill(c, {r.right() - 2, r.y + 1, 1, 1}, t.color(sys_color::btn_shadow));
         }
 
-        [[nodiscard]] irect pixels(struct nk_rect r) {
-            return {static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.w), static_cast<int>(r.h)};
-        }
     }
 
     nkx::ui::scrollbar_metrics scrollbar_look::metrics(const nkx::ui::resolved_theme&) const {
@@ -34,7 +31,7 @@ namespace win311::wm {
                                const nkx::ui::resolved_theme&) const {
         using look::obm;
         const look::theme& t = *m_theme;
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         const bool vertical = v.axis == nkx::ui::scroll_axis::vertical;
         const bool on = v.enabled;
         const bool back_down = v.pressed == nkx::ui::scroll_part::back;
@@ -56,11 +53,11 @@ namespace win311::wm {
         if (!on || length < 3 * thickness || v.thumb.w <= 0 || v.thumb.h <= 0) {
             return;
         }
-        raised_box(c, t, pixels(v.thumb));
+        raised_box(c, t, v.thumb.to<irect>());
     }
 
     void scrollbar_look::corner(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme&) const {
-        look::fill(c, pixels(bounds), m_theme->color(res::sys_color::btn_face));
+        look::fill(c, nkx::rect(bounds).to<irect>(), m_theme->color(res::sys_color::btn_face));
     }
 
     void paint_scrollbar(const nkx::canvas& c, const look::theme& t, const nkx::ui::scrollbar_state& state, irect r) {

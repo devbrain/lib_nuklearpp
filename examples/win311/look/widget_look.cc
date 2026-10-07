@@ -11,7 +11,7 @@ namespace win311::look {
     using res::sys_color;
 
     nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
-        return {.font = &m_theme->icon_font().native(), .title_pad_x = 2, .title_pad_y = 2};
+        return {.font = m_theme->icon_font(), .title_pad_x = 2, .title_pad_y = 2};
     }
 
     std::vector<std::string> widget_look::icon_title_lines(const struct nk_user_font*, std::string_view title,
@@ -43,7 +43,7 @@ namespace win311::look {
         int y = static_cast<int>(v.title.y);
         for (const std::string& line : v.lines) {
             const int w = static_cast<int>(theme::text_width(font, line)); // raw: titles have no mnemonics
-            c.text({.font = &font.native()},
+            c.text({.font = font},
                    nkx::rect(center - w / 2, y, w + 1,
                            line_height),
                    ink, line);

@@ -78,13 +78,9 @@ namespace win311::ui {
             const int count = static_cast<int>(state.rows.size());
             const int visible = std::max(1, area.h / rh);
             state.vbar.set_range(0, std::max(0, count - visible), visible, 1);
-            const auto in = nkx::input(ui);
-            const bool off = slot.disabled; // WS_DISABLED: no clicks
-            const struct nk_vec2 p = in.mouse_position();
-            state.vbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options); // the toolkit's rules (§22.3)
-            if (!off && area.contains(p) && in.wheel().y != 0) {
-                state.vbar.scroll_lines(-static_cast<int>(in.wheel().y) * 3);
-            }
+            // The mouse and the wheel by the toolkit's rules (§22.3, §26.3): WS_DISABLED is the disabled scope
+            state.vbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options);
+            state.vbar.wheel(ui, area);
             const auto show = [&](int i) {
                 if (i < state.vbar.position()) {
                     state.vbar.set_position(i);
@@ -93,30 +89,18 @@ namespace win311::ui {
                 }
             };
             bool chosen = false;
-            if (!off && area.contains(p) && count > 0) {
-                const int i = state.vbar.position() + (static_cast<int>(p.y) - area.y) / rh;
-                if (i < count && in.pressed(nkx::mouse_button::left)) {
+            if (const nkx::ui::press_event press = nkx::ui::press_in(ui, area); press && count > 0) {
+                const int i = state.vbar.position() + (static_cast<int>(press.at.y) - area.y) / rh;
+                if (i < count) {
                     state.selected = i;
-                }
-                if (i < count && in.pressed(nkx::mouse_button::double_click)) {
-                    state.selected = i;
-                    chosen = true;
+                    chosen = press.double_clicked;
                 }
             }
             if (f.focused && count > 0) {
-                using nkx::ui::key;
-                int s = state.selected;
-                if (nkx::ui::take_key(ui, key::up)) s -= 1;
-                if (nkx::ui::take_key(ui, key::down)) s += 1;
-                if (nkx::ui::take_key(ui, key::page_up)) s -= visible;
-                if (nkx::ui::take_key(ui, key::page_down)) s += visible;
-                if (nkx::ui::take_key(ui, key::home)) s = 0;
-                if (nkx::ui::take_key(ui, key::end)) s = count - 1;
-                if (s != state.selected) {
-                    state.selected = std::max(0, std::min(count - 1, s));
+                if (nkx::ui::step_selection(ui, state.selected, count, visible)) {
                     show(state.selected);
                 }
-                if (nkx::ui::take_key(ui, key::enter)) {
+                if (nkx::ui::take_key(ui, nkx::ui::key::enter)) {
                     chosen = true;
                 }
             }
@@ -170,9 +154,6 @@ namespace win311::ui {
             const irect bar{r.x, r.bottom() - wm::scrollbar_look::thickness, r.w, wm::scrollbar_look::thickness};
             const int visible = std::max(1, area.w / icon_column);
             state.hbar.set_range(0, std::max(0, count - visible), visible, 1);
-            const auto in = nkx::input(ui);
-            const bool off = slot.disabled; // WS_DISABLED: no clicks
-            const struct nk_vec2 p = in.mouse_position();
             state.hbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options); // the toolkit's rules (§22.3)
             const auto show = [&](int i) {
                 if (i < state.hbar.position()) {
@@ -182,14 +163,11 @@ namespace win311::ui {
                 }
             };
             bool chosen = false;
-            if (!off && area.contains(p) && count > 0) {
-                const int i = state.hbar.position() + (static_cast<int>(p.x) - area.x) / icon_column;
-                if (i < count && in.pressed(nkx::mouse_button::left)) {
+            if (const nkx::ui::press_event press = nkx::ui::press_in(ui, area); press && count > 0) {
+                const int i = state.hbar.position() + (static_cast<int>(press.at.x) - area.x) / icon_column;
+                if (i < count) {
                     state.selected = i;
-                }
-                if (i < count && in.pressed(nkx::mouse_button::double_click)) {
-                    state.selected = i;
-                    chosen = true;
+                    chosen = press.double_clicked;
                 }
             }
             if (f.focused && count > 0) {

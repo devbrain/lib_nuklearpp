@@ -47,7 +47,20 @@ namespace nkx {
             return {x, y};
         }
 
+        /// The point in a program's own type (fields `x`, `y`), whole numbers truncated (§26.1)
+        template<typename P>
+        [[nodiscard]] constexpr P to() const noexcept {
+            P p{};
+            p.x = static_cast<decltype(p.x)>(x);
+            p.y = static_cast<decltype(p.y)>(y);
+            return p;
+        }
+
         friend constexpr bool operator==(const point&, const point&) noexcept = default;
+        friend constexpr point operator+(point a, point b) noexcept { return {a.x + b.x, a.y + b.y}; }
+        friend constexpr point operator-(point a, point b) noexcept { return {a.x - b.x, a.y - b.y}; }
+        friend constexpr point operator*(point a, float k) noexcept { return {a.x * k, a.y * k}; }
+        friend constexpr point operator*(float k, point a) noexcept { return {a.x * k, a.y * k}; }
     };
 
     /// A size: `w`, `h`
@@ -75,6 +88,20 @@ namespace nkx {
         /// Nuklear's vec2 for a size: `x` the width, `y` the height
         constexpr operator struct nk_vec2() const noexcept { // NOLINT(google-explicit-constructor)
             return {w, h};
+        }
+
+        /// The size in a program's own type (fields `w`, `h` or `width`, `height`), whole numbers truncated
+        template<typename S>
+        [[nodiscard]] constexpr S to() const noexcept {
+            S s{};
+            if constexpr (requires { s.w; }) {
+                s.w = static_cast<decltype(s.w)>(w);
+                s.h = static_cast<decltype(s.h)>(h);
+            } else {
+                s.width = static_cast<decltype(s.width)>(w);
+                s.height = static_cast<decltype(s.height)>(h);
+            }
+            return s;
         }
 
         friend constexpr bool operator==(const size&, const size&) noexcept = default;
@@ -115,6 +142,28 @@ namespace nkx {
 
         constexpr operator struct nk_rect() const noexcept { // NOLINT(google-explicit-constructor)
             return {x, y, w, h};
+        }
+
+        /// A rectangle of `dims` centered on `center` (a circle's bounds, a handle's)
+        [[nodiscard]] static constexpr rect around(point center, nkx::size dims) noexcept {
+            return {center.x - dims.w / 2, center.y - dims.h / 2, dims.w, dims.h};
+        }
+
+        /// The rectangle in a program's own type (fields `x`, `y` and `w`, `h` or `width`, `height`), whole numbers
+        /// truncated: `r.to<irect>()` (§26.1)
+        template<typename R>
+        [[nodiscard]] constexpr R to() const noexcept {
+            R r{};
+            r.x = static_cast<decltype(r.x)>(x);
+            r.y = static_cast<decltype(r.y)>(y);
+            if constexpr (requires { r.w; }) {
+                r.w = static_cast<decltype(r.w)>(w);
+                r.h = static_cast<decltype(r.h)>(h);
+            } else {
+                r.width = static_cast<decltype(r.width)>(w);
+                r.height = static_cast<decltype(r.height)>(h);
+            }
+            return r;
         }
 
         [[nodiscard]] constexpr float right() const noexcept { return x + w; }

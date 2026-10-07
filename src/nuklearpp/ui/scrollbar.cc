@@ -265,6 +265,24 @@ namespace nkx::ui {
                       in.down(nkx::mouse_button::left), options);
     }
 
+    bool scrollbar_state::wheel(context& ui, nkx::rect area, int lines) {
+        const nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "scrollbar_state::wheel must be used inside a window");
+        if (ctx->current == nullptr || effectively_disabled(ctx) || under_modal(ui, building_window(ctx))) {
+            return false;
+        }
+        const auto in = nkx::input(ui);
+        const nkx::point w = in.wheel();
+        if ((w.x == 0 && w.y == 0) || !hits(ctx, area, in.mouse_position())) {
+            return false;
+        }
+        // Up the wheel is back along a vertical bar; a horizontal one takes the wheel's x, else its y
+        const float notches = m_axis == scroll_axis::vertical ? -w.y : (w.x != 0 ? w.x : -w.y);
+        const int before = m_position;
+        scroll_lines(static_cast<int>(notches * static_cast<float>(lines))); // (a touchpad's half notch: a line)
+        return m_position != before;
+    }
+
     bool scrollbar(context& ui, scrollbar_state& state, nkx::rect bounds, const scrollbar_options& options) {
         DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::scrollbar must be used inside a window");
         if (ui.native()->current == nullptr) {

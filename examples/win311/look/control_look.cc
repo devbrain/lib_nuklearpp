@@ -12,19 +12,13 @@
 namespace win311::look {
     using res::sys_color;
 
-    namespace {
-        [[nodiscard]] irect pixels(struct nk_rect r) {
-            return {static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.w), static_cast<int>(r.h)};
-        }
-    }
-
     const nkx::sdlpp::font& control_look::font_of(const nkx::ui::control_view& v) const {
         return v.font == &m_theme->system_font().native() ? m_theme->system_font() : m_theme->dialog_font();
     }
 
     void control_look::button(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         const struct nk_color frame = t.color(sys_color::window_frame);
         // The border, its corners cut; a default button's is two pixels (the inner one whole)
         fill(c, {r.x + 1, r.y, r.w - 2, 1}, frame);
@@ -67,7 +61,7 @@ namespace win311::look {
 
     void control_look::toggle(const nkx::canvas& c, const nkx::ui::control_view& v, int row) const {
         const theme& t = *m_theme;
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         // OBM_CHECKBOXES: 14-pixel columns (off, on, pushed off, pushed on), 13-pixel rows (check box, radio)
         const int column = (v.checked ? 1 : 0) + (v.pressed ? 2 : 0);
         constexpr int box = 13;
@@ -94,11 +88,11 @@ namespace win311::look {
                              const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = font_of(v);
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         const int fh = static_cast<int>(font.height());
         const struct nk_color ink = t.color(v.disabled ? sys_color::gray_text : sys_color::window_text);
         // Static text: word-wrapped (DT_WORDBREAK) unless asked not to, each line aligned in the control
-        const std::vector<std::string_view> lines = options.wrap ? nkx::ui::wrap_text(&font.native(), v.text,
+        const std::vector<std::string_view> lines = options.wrap ? nkx::ui::wrap_text(font, v.text,
                                                                                         static_cast<float>(r.w))
                                                                  : std::vector<std::string_view>{v.text};
         int y = r.y;
@@ -136,11 +130,11 @@ namespace win311::look {
                 m_theme->color(sys_color::window_frame));
     }
 
-    float control_look::combo_height(const struct nk_user_font* font) const {
+    float control_look::combo_height(nkx::font_ref font) const {
         return (font != nullptr ? font->height : 13.0f) + 7; // VGA: 20 in Helv 8
     }
 
-    float control_look::drop_row_height(const struct nk_user_font* font) const {
+    float control_look::drop_row_height(nkx::font_ref font) const {
         return font != nullptr ? font->height : 13.0f;
     }
 
@@ -148,7 +142,7 @@ namespace win311::look {
         // Measured at VGA (COMMDLG's List Files of Type): a black outline; the button behind a black line, 15 pixels
         // inside: white on its top and left, a staggered 2-pixel shadow on its right and bottom, OBM_COMBO centered
         const theme& t = *m_theme;
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         const struct nk_color black = t.color(sys_color::window_frame);
         const struct nk_color white = t.color(sys_color::btn_highlight);
         const struct nk_color shadow = t.color(sys_color::btn_shadow);
@@ -182,7 +176,7 @@ namespace win311::look {
     void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
         // A black outline round white rows; the highlighted one in the highlight colors (not measured)
         const theme& t = *m_theme;
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         fill(c, r, t.color(sys_color::window));
         outline(c, r, t.color(sys_color::window_frame));
         const nkx::sdlpp::font& font = v.font == &m_theme->system_font().native() ? m_theme->system_font()

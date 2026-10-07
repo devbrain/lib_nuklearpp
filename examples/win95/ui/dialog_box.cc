@@ -52,12 +52,12 @@ namespace win95::ui {
     void dialog_look::group_box(const nkx::canvas& c, irect r, std::string_view text, const nkx::sdlpp::font& font,
                                 int base_x) const {
         // An etched frame, its title over the frame's top
-        const int half = static_cast<int>(font.native().height) / 2;
+        const int half = static_cast<int>(font.height()) / 2;
         etched(c, {r.x, r.y + half, r.w, r.h - half});
         if (!text.empty()) {
             const int tx = r.x + base_x;
             const int tw = look::text_width(font, text);
-            look::fill(c, {tx - 2, r.y, tw + 4, static_cast<int>(font.native().height)},
+            look::fill(c, {tx - 2, r.y, tw + 4, static_cast<int>(font.height())},
                        m_theme->color(sys_color::button_face));
             look::text(c, font, text, tx, r.y, m_theme->color(sys_color::window_text));
         }

@@ -37,7 +37,7 @@ namespace win95::shell {
     nkx::ui::menu_metrics menu_look::metrics(const nkx::ui::resolved_theme& theme, const struct nk_user_font* font) const {
         (void)theme;
         (void)font;
-        return {.font = &m_theme->font().native(),
+        return {.font = m_theme->font(),
                 .border = border,
                 .item_height = item_height,
                 .separator_height = separator,
@@ -88,7 +88,7 @@ namespace win95::shell {
         }
 
         const nkx::sdlpp::font& font = t.font();
-        const int fh = static_cast<int>(font.native().height);
+        const int fh = static_cast<int>(font.height());
         const int icon = static_cast<int>(m.icon_size);
         for (const nkx::ui::menu_item_view& it : v.items) {
             const irect r = irect::of(it.bounds);
@@ -148,7 +148,7 @@ namespace win95::shell {
         if (v.open) {
             look::fill(c, r, t.color(sys_color::highlight));
         }
-        const int fh = static_cast<int>(t.font().native().height);
+        const int fh = static_cast<int>(t.font().height());
         look::text(c, t.font(), v.text, r.x + static_cast<int>(m.title_padding), r.y + (r.h - fh) / 2,
                    v.open ? t.color(sys_color::highlight_text) : t.color(sys_color::menu_text));
     }

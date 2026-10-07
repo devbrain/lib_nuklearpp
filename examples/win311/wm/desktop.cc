@@ -85,22 +85,19 @@ namespace win311::wm {
         // The icons where they are; a title centered on the icon's column 15, 2 pixels under it, wrapped (when
         // IconTitleWrap) to the icon spacing less 8, as USER draws a minimized window's
         const res::system_settings& s = m_theme->settings();
-        std::vector<struct nk_image> images;
-        images.reserve(m_icons.size());
         std::vector<nkx::ui::icon_item> items;
         items.reserve(m_icons.size());
         int selected = -1;
         for (const icon& i : m_icons) {
-            images.push_back(i.image != nullptr ? i.image->image() : nk_image_id(0));
             const ipoint at = m_at[i.id];
             if (i.id == m_selected) {
                 selected = static_cast<int>(items.size());
             }
-            items.push_back({.title = i.title, .icon = i.image != nullptr ? &images.back() : nullptr,
-                             .selected_icon = nullptr, .overlay = nullptr,
-                             .position = nkx::point(at.x, at.y)});
+            items.push_back({.title = i.title,
+                             .icon = i.image != nullptr ? nkx::optional(i.image->image()) : std::nullopt,
+                             .selected_icon = {}, .overlay = {}, .position = nkx::point(at.x, at.y)});
         }
-        m_view.lay_out(m_look, {}, &m_theme->icon_font().native(), items,
+        m_view.lay_out(m_look, {}, m_theme->icon_font(), items,
                        nk_rect(0, 0, look::screen_width, look::screen_height),
                        {.arrangement = nkx::ui::icon_arrangement::positioned,
                         .cell = nkx::size(s.icon_spacing, s.icon_vertical_spacing),

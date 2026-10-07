@@ -8,6 +8,8 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
 
+#include <concepts>
+#include <cstddef>
 #include <string_view>
 
 namespace nkx {
@@ -23,6 +25,41 @@ namespace nkx {
         DEBUG_ENFORCE(font.width != nullptr && "nkx::set_font: the font has no width callback");
         nk_style_set_font(ctx.native(), &font);
     }
+
+    /**
+     * @brief A font as the wrapper takes one (docs/design/toolkit.md §26.2): Nuklear's font by reference, a pointer
+     * that may be null (the style's), or anything that converts to Nuklear's font (the SDL backend's font). It converts
+     * to Nuklear's pointer, so code reading it reads a `const nk_user_font*`. It refers to a font that lives on (a
+     * temporary doesn't compile). In a conditional, write both sides as font_ref: each converts to the other.
+     */
+    class font_ref {
+        public:
+            constexpr font_ref() noexcept = default;
+            constexpr font_ref(std::nullptr_t) noexcept {} // NOLINT(google-explicit-constructor)
+            constexpr font_ref(const struct nk_user_font* font) noexcept : m_font(font) {} // NOLINT
+            constexpr font_ref(const struct nk_user_font& font) noexcept : m_font(&font) {} // NOLINT
+            font_ref(const struct nk_user_font&&) = delete; ///< a temporary font would be gone: a lvalue only
+
+            /// A backend's font (it converts to Nuklear's)
+            template<typename F>
+                requires std::convertible_to<const F&, const struct nk_user_font&> &&
+                         (!std::same_as<std::remove_cvref_t<F>, struct nk_user_font>) &&
+                         (!std::same_as<std::remove_cvref_t<F>, font_ref>)
+            font_ref(const F& font) noexcept // NOLINT(google-explicit-constructor)
+                : m_font(&static_cast<const struct nk_user_font&>(font)) {
+            }
+            template<typename F>
+                requires std::convertible_to<const F&, const struct nk_user_font&> &&
+                         (!std::same_as<std::remove_cvref_t<F>, font_ref>) && (!std::is_lvalue_reference_v<F>)
+            font_ref(F&& font) = delete; ///< a temporary backend font would be gone
+
+            constexpr operator const struct nk_user_font*() const noexcept { return m_font; } // NOLINT
+            constexpr const struct nk_user_font* operator->() const noexcept { return m_font; }
+            [[nodiscard]] constexpr const struct nk_user_font* native() const noexcept { return m_font; }
+
+        private:
+            const struct nk_user_font* m_font{nullptr};
+    };
 
     /// `text`'s width in `font`, as Nuklear measures it (0 for an empty text)
     [[nodiscard]] inline float text_width(const struct nk_user_font& font, std::string_view text) {

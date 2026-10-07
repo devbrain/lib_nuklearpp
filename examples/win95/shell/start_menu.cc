@@ -43,18 +43,6 @@ namespace win95::shell {
                 default: return -1;
             }
         }
-
-        /// A file name as menu text: `&` doubled, so it isn't a mnemonic mark
-        [[nodiscard]] std::string literal(std::string_view name) {
-            std::string out;
-            for (const char c : name) {
-                out += c;
-                if (c == '&') {
-                    out += '&';
-                }
-            }
-            return out;
-        }
     }
 
     start_menu::start_menu(const res::installation& inst, const look::theme& t)
@@ -177,7 +165,7 @@ namespace win95::shell {
     std::vector<start_menu::item> start_menu::folder_items(const res::menu_entry& folder) const {
         std::vector<item> out;
         for (const res::menu_entry& e : folder.children) {
-            item i{.text = literal(e.name),
+            item i{.text = nkx::ui::escape_mnemonics(e.name), // a file name: its `&` isn't a mark
                    .icon = res::entry_icon(*m_installation, e, res::shell_icon::program_group),
                    .command = e.folder ? std::uint16_t{0} : static_cast<std::uint16_t>(start_command::open_item),
                    .separator = false,

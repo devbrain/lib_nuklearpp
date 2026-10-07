@@ -51,9 +51,7 @@ namespace gallery {
             return;
         }
         const auto in = nkx::input(ctx);
-        const struct nk_style& style = nkx::style(ctx);
-        const float header = style.font->height + 2 * style.window.header.padding.y +
-                             2 * style.window.header.label_padding.y; // a group's title bar, as Nuklear sizes it
+        const float header = nkx::group_header_height(ctx); // a group's title bar
         constexpr float connector_radius = 4.0f;
         const struct nk_color connector_color = nk_rgb(100, 100, 100);
 

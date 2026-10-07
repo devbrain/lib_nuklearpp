@@ -232,4 +232,21 @@ TEST_SUITE("ui::geometry") {
         c = std::nullopt;
         CHECK_FALSE(c.has_value());
     }
+
+    TEST_CASE("points add, subtract and scale; a rectangle around a center; values in a program's own types (§26.1)") {
+        static_assert(nkx::point(1, 2) + nkx::point(10, 20) == nkx::point(11, 22));
+        static_assert(nkx::point(5, 5) - nkx::point(1, 2) == nkx::point(4, 3));
+        static_assert(nkx::point(1, 2) * 2.0f == nkx::point(2, 4) && 2.0f * nkx::point(1, 2) == nkx::point(2, 4));
+        static_assert(nkx::rect::around({50, 40}, {20, 10}) == nkx::rect(40, 35, 20, 10));
+        struct pixel_size {
+            int width, height;
+        };
+        constexpr pixel_rect p = nkx::rect(1.9f, 2.5f, 30.7f, 40.2f).to<pixel_rect>();
+        static_assert(p.x == 1 && p.y == 2 && p.w == 30 && p.h == 40); // truncated, as a cast
+        constexpr pixel_point q = nkx::point(3.9f, -1.5f).to<pixel_point>();
+        static_assert(q.x == 3 && q.y == -1);
+        constexpr pixel_size s = nkx::size(8.5f, 9.5f).to<pixel_size>();
+        static_assert(s.width == 8 && s.height == 9);
+        CHECK(true);
+    }
 }

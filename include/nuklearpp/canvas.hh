@@ -12,6 +12,7 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/font.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/detail/format.hh>
 #include <nuklearpp/geometry.hh>
@@ -34,7 +35,7 @@ namespace nkx {
 
     /// Options of nkx::canvas::text
     struct canvas_text_options {
-        const struct nk_user_font* font = nullptr; ///< default: the style's font
+        font_ref font{}; ///< default: the style's font (Nuklear's, by reference or pointer, or a backend's)
         detail::text_color background{};          ///< default: transparent
     };
 
@@ -237,7 +238,7 @@ namespace nkx {
             template<detail::color_like C, typename... Args>
                 requires (sizeof...(Args) > 0)
             void text(const canvas_text_options& options, nkx::rect rect, const C& color, const Args&... args) const {
-                const struct nk_user_font* font = options.font != nullptr ? options.font : m_ctx.native()->style.font;
+                const struct nk_user_font* font = options.font != nullptr ? options.font.native() : m_ctx.native()->style.font;
                 DEBUG_ENFORCE(font != nullptr && "nkx::canvas::text needs a font (the style's, or options.font)");
                 const std::string_view content = detail::to_text(args...);
                 nk_draw_text(m_buffer, screen(rect), detail::text_data(content), detail::text_length(content), font,

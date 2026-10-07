@@ -13,7 +13,7 @@ namespace win95::look {
     using res::sys_color;
 
     nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
-        return {.font = &m_theme->font().native(), .title_pad_x = 3, .title_pad_y = 0};
+        return {.font = m_theme->font(), .title_pad_x = 3, .title_pad_y = 0};
     }
 
     void widget_look::icon_item(const nkx::canvas& c, const nkx::ui::icon_item_view& v,
@@ -32,11 +32,11 @@ namespace win95::look {
         const struct nk_color ink = v.selected && v.active ? t.color(sys_color::highlight_text)
                                                            : v.text.value_or(t.color(sys_color::window_text));
         const nkx::sdlpp::font& font = t.font();
-        const int fh = static_cast<int>(font.native().height);
+        const int fh = static_cast<int>(font.height());
         int y = title.y;
         for (const std::string& line : v.lines) {
             const int w = text_width(font, line);
-            c.text({.font = &font.native()},
+            c.text({.font = font},
                    nkx::rect(static_cast<int>(v.center_x) - w / 2, y,
                            w + 1, fh),
                    ink, line);

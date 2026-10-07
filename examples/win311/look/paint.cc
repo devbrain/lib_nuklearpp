@@ -73,7 +73,7 @@ namespace win311::look {
         const struct nk_color color = selected ? t.color(res::sys_color::highlight_text) : text_color;
         for (std::size_t i = 0; i < lines.size(); ++i) {
             const int w = wincommon::look::raw_text_width(font, lines[i]);
-            c.text({.font = &font.native()},
+            c.text({.font = font},
                    nkx::rect(center_x - w / 2, top + static_cast<int>(i) * line_height,
                            w + 1, line_height),
                    color, lines[i]);

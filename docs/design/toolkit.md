@@ -2321,3 +2321,49 @@ view struct, as `list_row` and `tree_row` do.
 - `text_width(ctx, text)` measures in the current font.
 - `open_context_menu(ui, name, at)` opens a context menu from the keyboard (an application's Shift+F10 shortcut on a
   focused list), in the window and the identity scopes that build it; the README's table has the menus' rows.
+
+## 26. Building blocks (step 3 of the second review)
+
+What the examples still wrote by hand. Each subsection is implemented on its own; the step is reviewed as a whole.
+
+### 26.1 Geometry helpers (done)
+
+- `nkx::point` adds and subtracts (`from + nkx::point(60, 0)`), and scales by a number.
+- `nkx::rect::around(center, size)`: a rectangle centered on a point (a circle's bounds, a handle).
+- `r.to<irect>()` (and a point's, a size's): the value in a program's own type, whole numbers truncated, as the
+  playgrounds' three private `pixels()` functions did.
+
+### 26.2 A font reference (done)
+
+`nkx::font_ref` is a font as the wrapper takes one: a reference, a pointer that may be null, or anything that converts to
+Nuklear's font (the SDL backend's font). It converts to Nuklear's pointer. The places a program passes a font take it (the canvas's text options, `wrap_text`,
+`icon_view_state::lay_out`, a control painter's heights, the menu and icon view metrics a look returns), so
+`&font.native()` goes. The painters' views keep Nuklear's pointer (a painter receives the font in effect, it doesn't
+pass one in). A `font_ref` refers to a font that lives on: a temporary doesn't compile.
+
+### 26.3 Lists the application draws (done)
+
+- `step_selection(ui, selected, count, page)`: Up, Down, Page Up, Page Down, Home and End move a selection within
+  `count` rows; true if it moved. The playgrounds' list box uses it (the toolkit's own list keeps its keys: Shift and
+  Ctrl extend a multiple selection there).
+- `press_in(ui, area)`: a press (or a double click) in a region the application draws, by the toolkit's rules (the
+  hit test, a modal, a disabled scope), and where: the row it falls on is the application's arithmetic.
+- `scrollbar_state::wheel(ui, area, lines)`: the wheel over `area` scrolls the bar, by the same rules.
+
+### 26.4 Keys (done)
+
+- `context::key_event(const keys&)`: a key combination pressed and let go (`ui.key_event("Ctrl+S")`), for scripted input
+  and tests; the example harness's own parser goes.
+- `has_keyboard(ui)`: the window being built has the keyboard (the keys go to it, not to a modal or an application
+  popup above it, and no menu is open; its own drop-down list doesn't count, §17.8): the guard the calculator wrote
+  by hand. ("Alt" alone stays no shortcut: the keyboard makes it the menu bar's key; the example harness sends it as
+  such.)
+
+### 26.5 Smaller blocks (done)
+
+- `icon_item`'s images are values (`nkx::optional<nk_image>`): a caller no longer keeps a parallel vector of images
+  for the items to point into.
+- `status_bar_height(ui)`: what a status bar takes, for `remaining_height(ui) - status_bar_height(ui)`.
+- `group_header_height(ctx)`: a titled group's header, for the rest of its height.
+- `escape_mnemonics(text)` and `parse_mnemonics(text)`: a text shown as it is where `&` marks a mnemonic, and a
+  label's text without its marks with its marked letter's place (a look drawing GDI's own underline).

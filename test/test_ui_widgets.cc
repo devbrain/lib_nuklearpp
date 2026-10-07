@@ -435,4 +435,92 @@ TEST_SUITE("ui::widgets") {
         CHECK(static_cast<bool>(nkx::ui::list_row_result{.clicked = true}));
         CHECK_FALSE(static_cast<bool>(nkx::ui::list_row_result{.activated = true}));
     }
+
+    TEST_CASE("lists the application draws: step_selection, press_in by the hit test, the wheel over the view (§26.3)") {
+        menu_frames f;
+        int selected = -1;
+        bool moved = false;
+        nkx::ui::press_event got;
+        nkx::ui::scrollbar_state bar;
+        bar.set_range(0, 50, 5, 1);
+        const nkx::rect area{10, 10, 200, 100};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), flags) {
+                moved = nkx::ui::step_selection(ui, selected, 10, 4);
+                got = nkx::ui::press_in(ui, area);
+                (void)bar.wheel(ui, area);
+            }
+            nkx_window(ui, "Over", nk_rect(150, 10, 100, 100), flags) {} // covers the area's right part
+        };
+        const auto key = [&](nkx::ui::key k) {
+            f.ui->key_event(k, true);
+            f.ui->key_event(k, false);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        key(nkx::ui::key::page_down);
+        CHECK(selected == 3); // none selected: as from before the first, the page's last row
+        selected = -1;
+        key(nkx::ui::key::down);
+        CHECK(selected == 0); // none selected: the first
+        key(nkx::ui::key::page_down);
+        CHECK(selected == 4);
+        key(nkx::ui::key::end);
+        CHECK(selected == 9);
+        key(nkx::ui::key::down);
+        CHECK(selected == 9); // at the end: stays
+        CHECK_FALSE(moved);
+        key(nkx::ui::key::home);
+        CHECK(selected == 0);
+
+        f.run(press(180, 50), body); // in the area, under the window above (a press on W would raise it)
+        CHECK_FALSE(got.pressed);
+        f.run(release(180, 50), body);
+        f.run(press(50, 50), body);
+        CHECK(got.pressed);
+        CHECK(got.at.y == doctest::Approx(50));
+        f.run(release(50, 50), body);
+
+        f.run([](nk_context* c) {
+            nk_input_motion(c, 50, 50);
+            nk_input_scroll(c, nk_vec2(0, -1));
+        }, body);
+        CHECK(bar.position() == 3); // one notch down: three lines
+        f.run([](nk_context* c) {
+            nk_input_motion(c, 250, 180);
+            nk_input_scroll(c, nk_vec2(0, -1));
+        }, body);
+        CHECK(bar.position() == 3); // outside the area: nothing
+        f.run([](nk_context* c) {
+            nk_input_motion(c, 50, 50);
+            nk_input_scroll(c, nk_vec2(0, -0.5f));
+        }, body);
+        CHECK(bar.position() == 4); // a touchpad's half notch: a line
+    }
+
+    TEST_CASE("status_bar_height leaves the bar its room; parse and escape mnemonics (§26.5)") {
+        menu_frames f;
+        recorder paint;
+        f.ui->set_widget_painter(&paint);
+        float above = 0, rest_after = -1;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), flags) {
+                above = nkx::remaining_height(ui) - nkx::ui::status_bar_height(ui);
+                nkx_row(ui, above, 1) { (void)nkx::cell(ui); }
+                nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); }
+                rest_after = nkx::remaining_height(ui);
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(above > 0);
+        CHECK(paint.status.h == doctest::Approx(nkx::ui::status_bar_height(*f.ui) - f.ctx.style.window.spacing.y));
+        CHECK(rest_after < 1); // the rows and the bar fill the window, nothing to spare
+
+        const nkx::ui::mnemonic_text m = nkx::ui::parse_mnemonics("Save &As && Close");
+        CHECK(m.plain == "Save As & Close");
+        CHECK(m.mark == 5);
+        CHECK(nkx::ui::parse_mnemonics("no marks").mark == std::string::npos);
+        CHECK(nkx::ui::escape_mnemonics("R&D") == "R&&D");
+        CHECK(nkx::ui::parse_mnemonics(nkx::ui::escape_mnemonics("R&D")).plain == "R&D");
+    }
 }

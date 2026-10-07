@@ -10,6 +10,7 @@
  * reaches the top modal through nkx::ui::context::key_escape.
  */
 
+#include <nuklearpp/font.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
@@ -181,7 +182,7 @@ namespace nkx::ui {
 
 
     /// The lines `text` wraps to at `max_width` (at spaces; '\n' breaks a line)
-    [[nodiscard]] NKX_UI_EXPORT std::vector<std::string_view> wrap_text(const struct nk_user_font* font,
+    [[nodiscard]] NKX_UI_EXPORT std::vector<std::string_view> wrap_text(font_ref font,
                                                                       std::string_view text, float max_width);
 }
 

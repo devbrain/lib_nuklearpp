@@ -15,9 +15,7 @@ namespace layout_demo {
                 nkx::space space(ctx, 340);
                 const struct nk_rect area = space.bounds();
                 const nkx::canvas canvas(ctx, area); // space coordinates, as the node bounds
-                const struct nk_style& style = nkx::style(ctx);
-                const float header = style.font->height + 2 * style.window.header.padding.y +
-                                     2 * style.window.header.label_padding.y; // a group's title bar
+                const float header = nkx::group_header_height(ctx); // a group's title bar
                 mouse_in_space = space.to_local(nkx::input(ctx).mouse_position());
 
                 // Background grid and links, drawn before the nodes so the nodes cover them

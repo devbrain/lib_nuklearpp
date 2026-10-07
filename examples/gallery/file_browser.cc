@@ -118,7 +118,7 @@ namespace gallery {
             }
         }
 
-        const float body = nkx::remaining_height(ui) - 36 - 28; // the buttons' row and the status bar
+        const float body = nkx::remaining_height(ui) - 36 - nkx::ui::status_bar_height(ui); // the buttons' row, the bar
         nkx_ui_splitter(ui, "files.split", {.direction = nkx::ui::split::horizontal, .height = body, .initial = 0.3f,
                                             .min_pane = 80}) {
             nkx_ui_pane(ui) {

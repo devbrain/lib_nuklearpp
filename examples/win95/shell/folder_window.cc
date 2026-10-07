@@ -104,17 +104,13 @@ namespace win95::shell {
         look::fill(c, view, t.color(sys_color::window));
         look::draw_edge(c, t, view, look::edge::sunken);
         const res::appearance& a = t.appearance();
-        std::vector<std::array<struct nk_image, 3>> images; // the icons, plain and selected, and the arrow
-        images.reserve(m_objects.size());
         std::vector<nkx::ui::icon_item> items;
         items.reserve(m_objects.size());
         for (const folder_object& o : m_objects) {
-            images.push_back({t.icon(o.icon, icon_size).image(), t.selected_icon(o.icon, icon_size).image(),
-                              t.shortcut_arrow(icon_size).image()});
             items.push_back({.title = o.name,
-                             .icon = &images.back()[0],
-                             .selected_icon = &images.back()[1],
-                             .overlay = o.shortcut ? &images.back()[2] : nullptr,
+                             .icon = t.icon(o.icon, icon_size).image(),
+                             .selected_icon = t.selected_icon(o.icon, icon_size).image(),
+                             .overlay = o.shortcut ? nkx::optional(t.shortcut_arrow(icon_size).image()) : std::nullopt,
                              .position = {}});
         }
         // The view is the window's only control: it has the keyboard while the window is active
@@ -122,7 +118,7 @@ namespace win95::shell {
         if (nkx::ui::is_window_active(ui, m_name)) {
             nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, name));
         }
-        const int fh = static_cast<int>(t.font().native().height);
+        const int fh = static_cast<int>(t.font().height());
         const nkx::ui::icon_view_events ev = nkx::ui::icon_view(
             ui, name, m_view, items, view.inset(2),
             {.arrangement = nkx::ui::icon_arrangement::rows,
@@ -156,7 +152,7 @@ namespace win95::shell {
             const irect client = irect::of(region);
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = t.font();
-            const int fh = static_cast<int>(font.native().height);
+            const int fh = static_cast<int>(font.height());
             const int bar_h = t.appearance().menu_height + 1;
 
             if (!m_resources_read) {

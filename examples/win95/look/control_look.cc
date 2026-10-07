@@ -38,7 +38,7 @@ namespace win95::look {
         }
         const nkx::sdlpp::font& font = t.font();
         const irect outer = irect::of(v.bounds);
-        const int fh = static_cast<int>(font.native().height);
+        const int fh = static_cast<int>(font.height());
         const int tw = text_width(font, v.text);
         const int shift = v.pressed ? 1 : 0;
         const int x = outer.x + (outer.w - tw) / 2 + shift;
@@ -59,7 +59,7 @@ namespace win95::look {
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = t.font();
         const irect r = irect::of(v.bounds);
-        const int fh = static_cast<int>(font.native().height);
+        const int fh = static_cast<int>(font.height());
         const int x = r.x + label_gap;
         const int y = r.y + (r.h - fh) / 2;
         if (v.disabled) {
@@ -107,9 +107,9 @@ namespace win95::look {
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = t.font();
         const irect r = irect::of(v.bounds);
-        const int fh = static_cast<int>(font.native().height);
+        const int fh = static_cast<int>(font.height());
         // Static text: word-wrapped (DT_WORDBREAK) unless asked not to, each line aligned in the control
-        const std::vector<std::string_view> lines = options.wrap ? nkx::ui::wrap_text(&font.native(), v.text,
+        const std::vector<std::string_view> lines = options.wrap ? nkx::ui::wrap_text(font, v.text,
                                                                                         static_cast<float>(r.w))
                                                                  : std::vector<std::string_view>{v.text};
         int y = r.y;
@@ -149,11 +149,11 @@ namespace win95::look {
         draw_edge(c, *m_theme, irect::of(v.bounds), edge::sunken);
     }
 
-    float control_look::combo_height(const struct nk_user_font* font) const {
+    float control_look::combo_height(nkx::font_ref font) const {
         return (font != nullptr ? font->height : 13.0f) + 8;
     }
 
-    float control_look::drop_row_height(const struct nk_user_font* font) const {
+    float control_look::drop_row_height(nkx::font_ref font) const {
         return font != nullptr ? font->height : 13.0f;
     }
 
@@ -180,7 +180,7 @@ namespace win95::look {
         drop_button(c, v.bounds, v.pressed);
         // The chosen item; focused, highlighted
         const nkx::sdlpp::font& font = t.font();
-        const int fh = static_cast<int>(font.native().height);
+        const int fh = static_cast<int>(font.height());
         const irect field{r.x + 3, r.y + 3, r.w - 6 - drop_w - 1, r.h - 6};
         if (v.focused) {
             fill(c, field, t.color(sys_color::highlight));

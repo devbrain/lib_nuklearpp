@@ -308,7 +308,7 @@ namespace win311::apps {
                                r.y + (r.h - fh) / 2 + o, k.text);
                 }
 
-                if (nkx::ui::is_window_active(ui, window_name) && !nkx::ui::any_menu_open(ui)) {
+                if (nkx::ui::has_keyboard(ui)) { // its keys while it has the keyboard (§26.4)
                     keyboard(ui);
                 }
             }

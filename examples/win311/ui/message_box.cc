@@ -27,7 +27,7 @@ namespace win311::ui {
                                 const nkx::sdlpp::texture* icon, mb_buttons buttons) {
         const nkx::sdlpp::font& font = t.system_font();
         const int line = static_cast<int>(font.height());
-        const std::vector<std::string_view> lines = nkx::ui::wrap_text(&font.native(), text, max_text_width);
+        const std::vector<std::string_view> lines = nkx::ui::wrap_text(font, text, max_text_width);
         int text_w = 0;
         for (const std::string_view l : lines) {
             text_w = std::max(text_w, look::text_width(font, l));

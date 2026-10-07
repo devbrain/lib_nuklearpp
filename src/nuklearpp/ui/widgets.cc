@@ -161,13 +161,19 @@ namespace nkx::ui {
     // Status bar
     // =========================================================================================================
 
+    float status_bar_height(const context& ui, const status_bar_options& options) {
+        const nk_context* ctx = ui.native();
+        const float bar = options.height > 0 ? options.height : (ctx->style.font != nullptr ? ctx->style.font->height : 13.0f) + 6;
+        return bar + ctx->style.window.spacing.y;
+    }
+
     status_bar::status_bar(context& ui, const status_bar_options& options)
         : m_ui(ui) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_status_bar must be used inside a window");
-        m_height = options.height > 0 ? options.height : font_height(ctx) + 6;
+        m_height = status_bar_height(ui, options) - ctx->style.window.spacing.y;
         // Down to the window's bottom
-        const float rest = remaining_height(ui) - m_height - ctx->style.window.spacing.y;
+        const float rest = remaining_height(ui) - status_bar_height(ui, options);
         if (rest > 0) {
             // An empty cell (nk_spacing would complete the row and start another as tall)
             nk_layout_row_dynamic(ctx, rest, 1);
@@ -296,6 +302,46 @@ namespace nkx::ui {
         toolbar* bar = ui.building().tools;
         const float w = options.width > 0 ? options.width : (bar != nullptr ? bar->height() : 28);
         return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
+    }
+
+    bool step_selection(context& ui, int& selected, int count, int page) {
+        if (count <= 0) {
+            return false;
+        }
+        page = std::max(1, page);
+        const int from = std::clamp(selected, 0, count - 1);
+        std::optional<int> wanted;
+        // (none selected: from just before the first row)
+        if (take_key(ui, key::down)) wanted = selected < 0 ? 0 : from + 1;
+        else if (take_key(ui, key::up)) wanted = selected < 0 ? 0 : from - 1;
+        else if (take_key(ui, key::page_down)) wanted = (selected < 0 ? -1 : from) + page;
+        else if (take_key(ui, key::page_up)) wanted = selected < 0 ? 0 : from - page;
+        else if (take_key(ui, key::home)) wanted = 0;
+        else if (take_key(ui, key::end)) wanted = count - 1;
+        if (!wanted) {
+            return false;
+        }
+        const int to = std::clamp(*wanted, 0, count - 1);
+        const bool moved = to != selected;
+        selected = to;
+        return moved;
+    }
+
+    press_event press_in(context& ui, nkx::rect area) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::press_in must be used inside a window");
+        press_event e;
+        if (ctx->current == nullptr || effectively_disabled(ctx) || under_modal(ui, building_window(ctx))) {
+            return e;
+        }
+        const auto in = nkx::input(ui);
+        e.at = in.mouse_position();
+        if (!hits(ctx, area, e.at)) {
+            return e;
+        }
+        e.pressed = in.pressed(nkx::mouse_button::left);
+        e.double_clicked = in.pressed(nkx::mouse_button::double_click);
+        return e;
     }
 
     nkx::button_result press_area(context& ui, press_state& state, nkx::rect bounds_arg) {

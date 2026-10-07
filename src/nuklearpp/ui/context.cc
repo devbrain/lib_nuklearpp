@@ -154,6 +154,11 @@ namespace nkx::ui {
         m_keys->event(k, down, mods, ch, latin);
     }
 
+    void context::key_event(const nkx::ui::keys& combination) {
+        key_event(combination.k, true, combination.mods, combination.ch);
+        key_event(combination.k, false, combination.mods, combination.ch);
+    }
+
     bool context::wants_escape() const noexcept {
         return m_layer->wants_escape();
     }

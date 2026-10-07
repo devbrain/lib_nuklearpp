@@ -3,30 +3,11 @@
  * @brief The drawing primitives the Windows looks share
  */
 
+#include <nuklearpp/ui/menu.hh>
 #include "wincommon/look/paint.hh"
 
 namespace wincommon::look {
     namespace {
-        /// The text without mnemonic marks, and the index of the underlined character (or npos)
-        struct plain_text {
-            std::string text;
-            std::size_t underline{std::string::npos};
-        };
-
-        [[nodiscard]] plain_text strip_mnemonic(std::string_view s) {
-            plain_text out;
-            for (std::size_t i = 0; i < s.size(); ++i) {
-                if (s[i] == '&' && i + 1 < s.size()) {
-                    ++i;
-                    if (s[i] != '&' && out.underline == std::string::npos) {
-                        out.underline = out.text.size();
-                    }
-                }
-                out.text += s[i];
-            }
-            return out;
-        }
-
         /// The length of the UTF-8 sequence that starts with `lead` (a marked letter may be any character)
         [[nodiscard]] std::size_t utf8_length(char lead) noexcept {
             const auto b = static_cast<unsigned char>(lead);
@@ -80,28 +61,28 @@ namespace wincommon::look {
 
     void text(const nkx::canvas& c, const nkx::sdlpp::font& font, std::string_view s, int x, int y,
               struct nk_color color) {
-        const plain_text plain = strip_mnemonic(s);
-        if (plain.text.empty()) {
+        const nkx::ui::mnemonic_text plain = nkx::ui::parse_mnemonics(s); // the marks, as the toolkit reads them
+        if (plain.plain.empty()) {
             return;
         }
-        const int w = raw_text_width(font, plain.text);
+        const int w = raw_text_width(font, plain.plain);
         const int h = static_cast<int>(font.height());
-        c.text({.font = &font.native()}, nkx::rect(x, y, w + 1,
+        c.text({.font = font}, nkx::rect(x, y, w + 1,
                                                  h),
-               color, plain.text);
-        if (plain.underline != std::string::npos) {
-            const std::string_view rest = std::string_view(plain.text);
-            const int ux = x + raw_text_width(font, rest.substr(0, plain.underline));
+               color, plain.plain);
+        if (plain.mark != std::string::npos) {
+            const std::string_view rest = std::string_view(plain.plain);
+            const int ux = x + raw_text_width(font, rest.substr(0, plain.mark));
             // GDI's underline: a row under the baseline (ascent + 1), as wide as the letter's cell (emboldened, a
             // pixel more: the overhang)
-            const int uw = raw_text_width(font, rest.substr(plain.underline, utf8_length(rest[plain.underline]))) +
+            const int uw = raw_text_width(font, rest.substr(plain.mark, utf8_length(rest[plain.mark]))) +
                            (font.is_synthetic_bold() ? 1 : 0);
             fill(c, {ux, y + static_cast<int>(font.ascent()) + 1, uw, 1}, color);
         }
     }
 
     int text_width(const nkx::sdlpp::font& font, std::string_view s) {
-        return raw_text_width(font, strip_mnemonic(s).text);
+        return raw_text_width(font, nkx::ui::parse_mnemonics(s).plain);
     }
 
     int average_char_width(const nkx::sdlpp::font& font) {

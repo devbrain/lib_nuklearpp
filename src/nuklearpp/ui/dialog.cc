@@ -211,7 +211,7 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------- message boxes
 
-    std::vector<std::string_view> wrap_text(const struct nk_user_font* font, std::string_view text, float max_width) {
+    std::vector<std::string_view> wrap_text(font_ref font, std::string_view text, float max_width) {
         std::vector<std::string_view> lines;
         std::size_t start = 0;
         while (start <= text.size()) {

@@ -126,11 +126,11 @@ namespace nkx::ui {
     void control_painter::edit_style(struct nk_style_edit&) const {}
     void control_painter::edit_frame(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
 
-    float control_painter::combo_height(const struct nk_user_font* font) const {
+    float control_painter::combo_height(font_ref font) const {
         return (font != nullptr ? font->height : 13.0f) + 8;
     }
 
-    float control_painter::drop_row_height(const struct nk_user_font* font) const {
+    float control_painter::drop_row_height(font_ref font) const {
         return (font != nullptr ? font->height : 13.0f) + 4;
     }
 

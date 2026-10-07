@@ -8,16 +8,10 @@
 #include "look/paint.hh"
 
 namespace win311::look {
-    namespace {
-        [[nodiscard]] irect pixels(struct nk_rect r) {
-            return {static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.w), static_cast<int>(r.h)};
-        }
-    }
-
     nkx::ui::menu_metrics menu_look::metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
         const int check = m_theme->bitmap(obm::check).width();
         const int unit = average_char_width(m_theme->system_font());
-        return {.font = &m_theme->system_font().native(),
+        return {.font = m_theme->system_font(),
                 .border = 1,
                 .item_height = static_cast<float>(m_bar_height),
                 .separator_height = 7,
@@ -39,13 +33,13 @@ namespace win311::look {
         using res::sys_color;
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = t.system_font();
-        const irect outer = pixels(v.bounds);
+        const irect outer = v.bounds.to<irect>();
         fill(c, outer.inset(1), t.color(sys_color::menu));
         outline(c, outer, t.color(sys_color::window_frame));
         const int label_x = static_cast<int>(v.label_x);
         const int shortcut_x = static_cast<int>(v.shortcut_x);
         for (const nkx::ui::menu_item_view& it : v.items) {
-            const irect r = pixels(it.bounds);
+            const irect r = it.bounds.to<irect>();
             if (it.kind == nkx::ui::menu_item_kind::separator) {
                 fill(c, {r.x, r.y + 3, r.w, 1}, t.color(sys_color::window_frame));
                 continue;
@@ -80,7 +74,7 @@ namespace win311::look {
     void menu_look::bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics& m,
                         const nkx::ui::resolved_theme&) const {
         using res::sys_color;
-        const irect r = pixels(bounds);
+        const irect r = nkx::rect(bounds).to<irect>();
         const int h = static_cast<int>(m.bar_height);
         fill(c, {r.x, r.y, r.w, h}, m_theme->color(sys_color::menu));
         fill(c, {r.x, r.y + h, r.w, 1}, m_theme->color(sys_color::window_frame));
@@ -90,7 +84,7 @@ namespace win311::look {
                               const nkx::ui::resolved_theme&) const {
         using res::sys_color;
         const theme& t = *m_theme;
-        const irect r = pixels(v.bounds);
+        const irect r = v.bounds.to<irect>();
         if (v.open) {
             fill(c, r, t.color(sys_color::highlight));
         }

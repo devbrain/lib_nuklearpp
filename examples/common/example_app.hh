@@ -29,8 +29,9 @@
  * NKX_EXAMPLE_INPUT plays mouse input first, as real events through the backend, one action a frame; steps are
  * separated by ';', coordinates are UI units:
  *   move X Y | down | up | rdown | rup | click X Y | dclick X Y | tap X Y (pressed and released in one frame) |
- *   wheel DX DY (notches; DY up is positive) | key KEYS (to the toolkit: Tab, Alt, Alt+F, Shift+Tab, Enter, Esc,
- *   Space, Up, Down, Left, Right, Del, Plus, F1..F12, a letter) | type TEXT (typed into the focused text field) |
+ *   wheel DX DY (notches; DY up is positive) | key KEYS (to the toolkit, written as shortcuts are: Ctrl+S,
+ *   Shift+Tab, Alt+F, Del, PgDn, F1..F12, a letter of any script; Alt alone; Plus for '+') | type TEXT (typed into
+ *   the focused text field) |
  *   wait N (frames) | shot FILE.bmp
  * The screenshot is then taken NKX_EXAMPLE_SCREENSHOT_FRAME frames after the script ends.
  */
@@ -134,61 +135,23 @@ namespace examples {
                 m_ui->handle_sdl_event(raw);
             }
 
-            /// A script's `key` step: modifiers joined by '+' to a key ("Alt" alone is Alt pressed and released)
-            void play_key(const std::string& keys) {
-                using nkx::ui::key;
-                nkx::ui::modifiers mods;
-                std::string rest = keys;
-                std::string last;
-                while (!rest.empty()) {
-                    const std::size_t plus = rest.find('+');
-                    last = rest.substr(0, plus);
-                    rest = plus == std::string::npos ? std::string{} : rest.substr(plus + 1);
-                    if (!rest.empty()) {
-                        if (last == "Ctrl") mods.ctrl = true;
-                        if (last == "Shift") mods.shift = true;
-                        if (last == "Alt") mods.alt = true;
-                    }
+            /// A script's `key` step: modifiers joined by '+' to a key, as shortcuts are written ("Alt" alone is Alt
+            /// pressed and released; "Plus" is the '+' key, which the script's own '+' can't name)
+            void play_key(std::string keys) {
+                if (!m_toolkit) {
+                    return;
                 }
-                key k = key::none;
-                char32_t ch = 0;
-                if (last == "Alt") k = key::alt;
-                else if (last == "Tab") k = key::tab;
-                else if (last == "Enter") k = key::enter;
-                else if (last == "Esc") k = key::escape;
-                else if (last == "Plus") { k = key::character; ch = '+'; }
-                else if (last == "Del") k = key::del;
-                else if (last == "Space") k = key::space;
-                else if (last == "Up") k = key::up;
-                else if (last == "Down") k = key::down;
-                else if (last == "Left") k = key::left;
-                else if (last == "Right") k = key::right;
-                else if (last.size() >= 2 && last[0] == 'F') k = static_cast<key>(static_cast<int>(key::f1) + std::atoi(last.c_str() + 1) - 1);
-                else if (const char32_t c = one_character(last); c != 0) {
-                    k = key::character; // a letter of any script ("Alt+П"), a digit, a symbol
-                    ch = c;
+                if (keys == "Alt") { // Alt alone (a menu bar's), which no shortcut is
+                    m_toolkit->key_event(nkx::ui::key::alt, true);
+                    m_toolkit->key_event(nkx::ui::key::alt, false);
+                    return;
                 }
-                if (k != key::none && m_toolkit) {
-                    m_toolkit->key_event(k, true, mods, ch);
-                    m_toolkit->key_event(k, false, mods, ch);
+                if (keys.ends_with("Plus")) {
+                    keys.replace(keys.size() - 4, 4, "+");
                 }
-            }
-
-            /// The one character `s` is (UTF-8), or 0
-            [[nodiscard]] static char32_t one_character(std::string_view s) {
-                if (s.empty()) {
-                    return 0;
+                if (const auto combination = nkx::ui::keys::parse(keys); combination) {
+                    m_toolkit->key_event(*combination);
                 }
-                const auto lead = static_cast<unsigned char>(s[0]);
-                const std::size_t n = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
-                if (s.size() != n) {
-                    return 0;
-                }
-                char32_t c = n == 1 ? lead : lead & (0x7F >> n);
-                for (std::size_t i = 1; i < n; ++i) {
-                    c = (c << 6) | (static_cast<unsigned char>(s[i]) & 0x3F);
-                }
-                return c;
             }
 
             void on_update(float) final {

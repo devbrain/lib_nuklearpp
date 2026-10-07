@@ -153,7 +153,7 @@ namespace win95::shell {
         c.image(nkx::rect(s.x + flag_left + shift, fy + shift,
                         flag.width(), flag.height()),
                 flag.image());
-        const int fh = static_cast<int>(t.bold_font().native().height);
+        const int fh = static_cast<int>(t.bold_font().height());
         look::text(c, t.bold_font(), m_start_text, s.x + text_left + shift, s.y + (s.h - fh + 1) / 2 + shift,
                    t.color(sys_color::button_text));
 
@@ -173,9 +173,9 @@ namespace win95::shell {
                 x = r.x + 22 + d;
             }
             const nkx::sdlpp::font& font = k.active ? t.bold_font() : t.font();
-            const int lh = static_cast<int>(font.native().height);
+            const int lh = static_cast<int>(font.height());
             const std::string text = look::ellipsized(font, k.title, r.right() - 4 - x);
-            c.text({.font = &font.native()},
+            c.text({.font = font},
                    nkx::rect(x, r.y + (r.h - lh) / 2 + d, r.right() - x,
                            lh),
                    t.color(sys_color::button_text), text);
@@ -186,7 +186,7 @@ namespace win95::shell {
         look::thin_sunken(c, t, tr);
         const std::string time = clock_text();
         const int tw = look::text_width(t.font(), time);
-        const int th = static_cast<int>(t.font().native().height);
+        const int th = static_cast<int>(t.font().height());
         look::text(c, t.font(), time, tr.x + (tr.w - tw) / 2, tr.y + (tr.h - th) / 2, t.color(sys_color::button_text));
     }
 }

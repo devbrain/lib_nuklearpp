@@ -691,4 +691,30 @@ TEST_SUITE("ui::edit_combo with Nuklear's keys") {
         f.run(move(0, 0), body);
         CHECK(text == "x"); // the selection replaced, not appended to
     }
+
+    TEST_CASE("key_event of a combination; has_keyboard is the active window's (§26.4)") {
+        // Alt alone isn't a shortcut (the keyboard makes it the menu bar's key): not keys
+        CHECK_FALSE(nkx::ui::keys::parse("Alt").has_value());
+        CHECK_FALSE(nkx::ui::keys::parse("Ctrl+Alt").has_value());
+        menu_frames f;
+        bool saved = false, a_keys = false, b_keys = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                a_keys = nkx::ui::has_keyboard(ui);
+                saved = nkx::ui::shortcut(ui, "Ctrl+S") || saved;
+            }
+            nkx_window(ui, "B", nk_rect(220, 0, 200, 200), nkx::window_flags::no_scrollbar) {
+                b_keys = nkx::ui::has_keyboard(ui);
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(press(50, 50), body); // A active
+        f.run(release(50, 50), body);
+        f.run(move(50, 50), body);
+        CHECK(a_keys);
+        CHECK_FALSE(b_keys);
+        f.ui->key_event("Ctrl+S");
+        f.run(move(50, 50), body);
+        CHECK(saved);
+    }
 }

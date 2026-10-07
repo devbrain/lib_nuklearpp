@@ -15,6 +15,7 @@
  * desktop under every window): `state.lay_out(...)`, `state.update(...)`, `state.paint(...)`.
  */
 
+#include <nuklearpp/font.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
@@ -43,9 +44,10 @@ namespace nkx::ui {
     /// An item of an icon view (its images are copied when laid out: they need to live only through lay_out)
     struct icon_item {
         std::string_view title;
-        const struct nk_image* icon{nullptr};          ///< icon_size square
-        const struct nk_image* selected_icon{nullptr}; ///< drawn when selected in an active view (null: `icon`)
-        const struct nk_image* overlay{nullptr};       ///< drawn over the icon (a shortcut's arrow)
+        // The images by value (§26.5): a caller keeps no vector of images for the items to point into
+        nkx::optional<struct nk_image> icon{};          ///< icon_size square
+        nkx::optional<struct nk_image> selected_icon{}; ///< drawn when selected in an active view (none: `icon`)
+        nkx::optional<struct nk_image> overlay{};       ///< drawn over the icon (a shortcut's arrow)
         nkx::point position{};                     ///< icon_arrangement::positioned: in the content, unscrolled
     };
 
@@ -79,7 +81,7 @@ namespace nkx::ui {
 
     /// What the painter says about an icon view's look
     struct icon_view_metrics {
-        const struct nk_user_font* font{nullptr}; ///< the titles' (default: the context's)
+        font_ref font{}; ///< the titles' (default: the context's)
         float title_pad_x{3};    ///< a title's box around its text, left and right
         float title_pad_y{0};    ///< and its extra height, under the text
     };
@@ -123,7 +125,7 @@ namespace nkx::ui {
             /// bars the content needs and their ranges. `painter`, `theme`, `font`: the look (the context's:
             /// lay_out(ui, ...)). A selection or a held press past the items is dropped; a dragged item let go is
             /// drawn where it was dropped until this is called again (with its new position)
-            void lay_out(const widget_painter& painter, const resolved_theme& theme, const struct nk_user_font* font,
+            void lay_out(const widget_painter& painter, const resolved_theme& theme, font_ref font,
                          std::span<const icon_item> items, nkx::rect client, const icon_view_options& options,
                          const scrollbar_metrics& bars);
             void lay_out(const context& ui, std::span<const icon_item> items, nkx::rect client,

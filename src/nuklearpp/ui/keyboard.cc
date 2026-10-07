@@ -5,6 +5,7 @@
  */
 
 #include <nuklearpp/ui/keyboard.hh>
+#include <nuklearpp/ui/menu.hh>
 
 #include <nuklearpp/input.hh>
 
@@ -80,6 +81,11 @@ namespace nkx::ui {
             }
             return nullptr;
         }
+    }
+
+    bool has_keyboard(context& ui) {
+        const nk_hash me = root_window(ui.native());
+        return me != 0 && ui.keys().scope(ui) == me && !any_menu_open(ui);
     }
 
     nk_hash keyboard::scope(context& ui) const {

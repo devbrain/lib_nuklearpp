@@ -791,6 +791,13 @@ namespace nkx {
         return cell(ctx);
     }
 
+    /// A titled group's header (its title bar), as Nuklear sizes it: what a group's content starts below (§26.5)
+    [[nodiscard]] inline float group_header_height(context_ref ctx) noexcept {
+        const nk_context* native = ctx.native();
+        const float font = native->style.font != nullptr ? native->style.font->height : 0;
+        return font + 2 * native->style.window.header.padding.y + 2 * native->style.window.header.label_padding.y;
+    }
+
     /// The height left in the current window or group below the rows so far (0 outside one): a last row's height
     [[nodiscard]] inline float remaining_height(context_ref ctx) noexcept {
         const nk_context* native = ctx.native();

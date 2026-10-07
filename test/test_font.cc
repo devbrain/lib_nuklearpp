@@ -4,6 +4,7 @@
  */
 
 #include <doctest/doctest.h>
+#include <nuklearpp/canvas.hh>
 #include <nuklearpp/font.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
@@ -12,6 +13,7 @@
 
 #include <array>
 #include <string>
+#include <type_traits>
 
 using test_support::frames;
 using test_support::no_input;
@@ -146,5 +148,24 @@ TEST_SUITE("nuklearpp_font") {
         REQUIRE(nk_init_default(&ctx, &font));
         CHECK(nkx::text_width(&ctx, "abcd") == doctest::Approx(24)); // a raw context converts (§25.4)
         nk_free(&ctx);
+    }
+
+    TEST_CASE("font_ref: a font by reference, a pointer that may be null, or anything converting to one (§26.2)") {
+        struct backend_font {
+            nk_user_font font;
+            operator const nk_user_font&() const { return font; } // NOLINT: as the SDL backend's font
+        };
+        const nk_user_font font = make_font(12, 7);
+        const backend_font backend{make_font(14, 8)};
+        const nkx::font_ref by_ref = font, by_ptr = &font, none = nullptr, from_backend = backend;
+        CHECK(by_ref.native() == &font);
+        CHECK(by_ptr == &font);
+        CHECK(none == nullptr);
+        CHECK(from_backend->height == doctest::Approx(14));
+        CHECK(nkx::text_width(from_backend, "ab") == doctest::Approx(16)); // reads as Nuklear's pointer
+        const nkx::canvas_text_options options{.font = backend}; // no &backend.font
+        static_assert(!std::is_constructible_v<nkx::font_ref, nk_user_font&&>);   // a temporary would be gone
+        static_assert(!std::is_constructible_v<nkx::font_ref, backend_font&&>);
+        CHECK(options.font.native() == &backend.font);
     }
 }

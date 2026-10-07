@@ -106,6 +106,10 @@ namespace nkx::ui {
         float height{0}; ///< 0: from the font
     };
 
+    /// The height a status bar of `options` takes at the window's bottom, its row's spacing included:
+    /// `remaining_height(ui) - status_bar_height(ui)` is what the rows above it have (§26.5)
+    [[nodiscard]] NKX_UI_EXPORT float status_bar_height(const context& ui, const status_bar_options& options = {});
+
     /// nkx_ui_status_bar's scope: at the bottom of the window; its sections are drawn when it ends
     class NKX_UI_EXPORT [[nodiscard]] status_bar {
         public:
@@ -200,6 +204,27 @@ namespace nkx::ui {
             bool m_held{false};
     };
 
+
+    // ===========================================================================================================
+    // Lists the application draws (§26.3)
+    // ===========================================================================================================
+
+    /// Up, Down, Page Up, Page Down, Home and End move `selected` within `count` rows (`page` a page's rows; none
+    /// selected, as from just before the first: Down the first, Page Down the page's last, End the last). True if it
+    /// moved. Call it while the list has the focus
+    [[nodiscard]] NKX_UI_EXPORT bool step_selection(context& ui, int& selected, int count, int page);
+
+    /// A press in a region the application draws, by the toolkit's rules (the hit test, a modal, a disabled scope)
+    struct press_event {
+        bool pressed{false};        ///< the left button went down in the region this frame
+        bool double_clicked{false}; ///< and it was the second click of a double click
+        nkx::point at{};            ///< where (the row it falls on is the application's arithmetic)
+
+        [[nodiscard]] constexpr explicit operator bool() const noexcept { return pressed || double_clicked; }
+    };
+
+    /// A press in `area`, in the window being built (see press_event)
+    [[nodiscard]] NKX_UI_EXPORT press_event press_in(context& ui, nkx::rect area);
 
     // ===========================================================================================================
     // Tabs

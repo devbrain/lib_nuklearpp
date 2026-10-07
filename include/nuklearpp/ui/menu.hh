@@ -11,6 +11,7 @@
  * frame of the click.
  */
 
+#include <nuklearpp/font.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
@@ -21,6 +22,7 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include <string>
 #include <string_view>
 
 namespace nkx::ui {
@@ -112,7 +114,7 @@ namespace nkx::ui {
 
     /// What a menu's layout needs from its look
     struct menu_metrics {
-        const struct nk_user_font* font{nullptr}; ///< the items' and titles' font
+        font_ref font{}; ///< the items' and titles' font
         float border{1};           ///< around a popup
         float item_height{20};
         float separator_height{7};
@@ -214,6 +216,18 @@ namespace nkx::ui {
     /// The default painter (menu_painter's own methods): flat, Nuklear-like, from the toolkit theme
     [[nodiscard]] NKX_UI_EXPORT const menu_painter& default_menu_painter();
 
+
+    /// A text with `&` marks taken apart (§26.5)
+    struct mnemonic_text {
+        std::string plain;                   ///< as drawn: the marks gone, `&&` one `&`
+        std::size_t mark{std::string::npos}; ///< the marked letter's first byte in `plain`, or npos
+    };
+
+    /// `text`'s marks taken apart: a look that draws its own underline (GDI's) finds the letter here
+    [[nodiscard]] NKX_UI_EXPORT mnemonic_text parse_mnemonics(std::string_view text);
+
+    /// `text` shown as it is where `&` marks a mnemonic (a file's name in a menu): each `&` doubled
+    [[nodiscard]] NKX_UI_EXPORT std::string escape_mnemonics(std::string_view text);
 
     /// Draws text with `&` marks: the marked letter underlined, `&&` a literal `&`
     NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,

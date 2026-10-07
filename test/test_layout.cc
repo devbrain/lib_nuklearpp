@@ -1200,4 +1200,17 @@ TEST_SUITE("nuklearpp_layout") {
             }
         }
     }
+
+    TEST_CASE("group_header_height is a titled group's title bar, as Nuklear sizes it (§26.5)") {
+        test_window t;
+        float content_top = 0, group_top = 0;
+        nkx_row(t.ref(), 200, 1) {
+            group_top = nkx::next_widget_bounds(t.ref()).y;
+            nkx_group(t.ref(), "Titled", nkx::group_flags::title | nkx::group_flags::no_scrollbar) {
+                content_top = nkx::content_region(t.ref()).y;
+            }
+        }
+        // The content region starts right below the header (the group's padding is the first row's)
+        CHECK(content_top - group_top == doctest::Approx(nkx::group_header_height(t.ref())));
+    }
 }

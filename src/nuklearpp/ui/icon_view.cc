@@ -47,7 +47,7 @@ namespace nkx::ui {
     }
 
     void icon_view_state::lay_out(const widget_painter& painter, const resolved_theme& theme,
-                                  const struct nk_user_font* font, std::span<const icon_item> items,
+                                  font_ref font, std::span<const icon_item> items,
                                   nkx::rect client, const icon_view_options& options,
                                   const scrollbar_metrics& bars) {
         m_options = options;
@@ -71,12 +71,9 @@ namespace nkx::ui {
         for (std::size_t i = 0; i < items.size(); ++i) {
             placed& p = m_items[i];
             p.lines = painter.icon_title_lines(m_font, items[i].title, title_width, options.wrap);
-            const auto copy = [](const struct nk_image* image) {
-                return image != nullptr ? std::optional(*image) : std::nullopt;
-            };
-            p.image = copy(items[i].icon);
-            p.selected_image = copy(items[i].selected_icon);
-            p.overlay = copy(items[i].overlay);
+            p.image = items[i].icon;
+            p.selected_image = items[i].selected_icon;
+            p.overlay = items[i].overlay;
         }
 
         // Places: an item's icon from its position (or its cell), its title centered under it

@@ -24,18 +24,6 @@ namespace wincommon::ui {
         [[nodiscard]] int mul_div(int v, int num, int den) {
             return static_cast<int>(std::lround(static_cast<double>(v) * num / den));
         }
-
-        /// `&` shown as such (a static with SS_NOPREFIX)
-        [[nodiscard]] std::string literal_ampersands(std::string_view s) {
-            std::string out;
-            for (const char ch : s) {
-                out.push_back(ch);
-                if (ch == '&') {
-                    out.push_back('&');
-                }
-            }
-            return out;
-        }
     }
 
     dialog_look::~dialog_look() = default;
@@ -252,7 +240,7 @@ namespace wincommon::ui {
                             } else {
                                 const nk_flags align = type == 1 ? NK_TEXT_CENTERED : type == 2 ? NK_TEXT_RIGHT : NK_TEXT_LEFT;
                                 const bool wrap = type != 0x0B && type != 0x0C; // SS_SIMPLE, SS_LEFTNOWORDWRAP
-                                nkx::ui::label(ui, (ctl.style & ss_noprefix) != 0 ? literal_ampersands(text) : text,
+                                nkx::ui::label(ui, (ctl.style & ss_noprefix) != 0 ? nkx::ui::escape_mnemonics(text) /* SS_NOPREFIX */ : text,
                                                {.wrap = wrap, .align = align});
                             }
                             break;
@@ -284,9 +272,9 @@ namespace wincommon::ui {
                         case control_kind::combo_box: {
                             // The template's height counts the drop-down list: the rows below the box
                             const nkx::ui::control_painter& painter = ui.current_control_painter();
-                            const float row = painter.drop_row_height(&font.native());
+                            const float row = painter.drop_row_height(font);
                             const int rows = static_cast<int>((static_cast<float>(r.h) -
-                                                               painter.combo_height(&font.native())) / row);
+                                                               painter.combo_height(font)) / row);
                             const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
                             if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
                                 nkx::ui::edit_combo(ui, combo, text, state.items,

@@ -245,7 +245,7 @@ TEST_SUITE("ui::icon_view") {
         f.ui->set_widget_painter(&painter);
         icon_view_state s;
         const struct nk_image a = nk_image_id(5), sel = nk_image_id(6);
-        std::vector<icon_item> items{{.title = "A", .icon = &a, .selected_icon = &sel}, {.title = "B", .icon = &a}};
+        std::vector<icon_item> items{{.title = "A", .icon = a, .selected_icon = sel}, {.title = "B", .icon = a}};
         nkx::ui::icon_view_events got;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
