@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+#include <vector>
 
 using test_support::frames;
 using test_support::no_input;
@@ -158,5 +159,18 @@ TEST_SUITE("nuklearpp_tree") {
             }
         });
         CHECK(content);
+    }
+
+    TEST_CASE("a tree takes its options right after the context, as every other widget (§25.10)") {
+        frames f;
+        std::vector<bool> open(3, false);
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            for (int i = 0; i < 3; ++i) {
+                nkx_tree(ctx, {.open = i == 1, .id = i}, nkx::tree_kind::node, "Item ", i) { open[static_cast<std::size_t>(i)] = true; }
+            }
+        });
+        CHECK_FALSE(open[0]);
+        CHECK(open[1]); // its own state, apart from its loop's siblings
+        CHECK_FALSE(open[2]);
     }
 }

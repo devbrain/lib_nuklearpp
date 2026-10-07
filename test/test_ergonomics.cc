@@ -209,7 +209,7 @@ TEST_SUITE("nuklearpp_ergonomics") {
 
         // A collapsed window skips the block (and still ends)
         bool collapsed_ran = false;
-        REQUIRE(nkx::collapse_window(ref, "Block", true));
+        REQUIRE(nkx::set_window_collapsed(ref, "Block", true));
         nk_input_begin(&ctx);
         nk_input_end(&ctx);
         nkx_window(ref, "Block", nk_rect(10, 20, 300, 200), nkx::window_flags::title) { collapsed_ran = true; }

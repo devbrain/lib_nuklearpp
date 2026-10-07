@@ -241,4 +241,45 @@ TEST_SUITE("nuklearpp_toggle") {
         CHECK(level == difficulty::hard);
         CHECK(w.f.filled_circles.size() == 1);
     }
+
+    TEST_CASE("checkbox, radio and selectable take an alignment alone, as button does (§25.10)") {
+        // The shorthand draws as the options form with the same alignment
+        const auto text_x = [](auto&& draw) {
+            test_support::frames f;
+            f.run(test_support::no_input, [&](nkx::context_ref ctx) { nkx_row(ctx, 30, 1) { draw(ctx); } });
+            REQUIRE(f.texts.size() == 1);
+            return f.texts[0].x;
+        };
+        bool on = false;
+        int selected = 1;
+        CHECK(text_x([&](nkx::context_ref ctx) { (void)nkx::checkbox(ctx, nkx::align::right, on, "x"); }) ==
+              text_x([&](nkx::context_ref ctx) { (void)nkx::checkbox(ctx, {.align = nkx::align::right}, on, "x"); }));
+        CHECK(text_x([&](nkx::context_ref ctx) { (void)nkx::radio(ctx, nkx::align::right, selected, 1, "one"); }) ==
+              text_x([&](nkx::context_ref ctx) {
+                  (void)nkx::radio(ctx, {.align = nkx::align::right}, selected, 1, "one");
+              }));
+        CHECK(text_x([&](nkx::context_ref ctx) { (void)nkx::selectable(ctx, nkx::align::right, on, "row"); }) ==
+              text_x([&](nkx::context_ref ctx) {
+                  (void)nkx::selectable(ctx, {.align = nkx::align::right}, on, "row");
+              }));
+        CHECK(text_x([&](nkx::context_ref ctx) { (void)nkx::selectable(ctx, nkx::align::right, selected, 2, "r"); }) ==
+              text_x([&](nkx::context_ref ctx) {
+                  (void)nkx::selectable(ctx, {.align = nkx::align::right}, selected, 2, "r");
+              }));
+        // and differs from the default (left)
+        CHECK(text_x([&](nkx::context_ref ctx) { (void)nkx::checkbox(ctx, nkx::align::right, on, "x"); }) >
+              text_x([&](nkx::context_ref ctx) { (void)nkx::checkbox(ctx, on, "x"); }));
+    }
+
+    TEST_CASE("radio buttons over an nkx::align value: an alignment picker (§25 review)") {
+        nkx::align chosen = nkx::align::left;
+        frames f;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 2) {
+                (void)nkx::radio(ctx, chosen, nkx::align::left, "Left");
+                (void)nkx::selectable(ctx, chosen, nkx::align::right, "Right");
+            }
+        });
+        CHECK(chosen == nkx::align::left);
+    }
 }

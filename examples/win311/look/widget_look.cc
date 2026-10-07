@@ -10,7 +10,7 @@
 namespace win311::look {
     using res::sys_color;
 
-    nkx::ui::icon_view_metrics widget_look::icon_view(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
+    nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
         return {.font = &m_theme->icon_font().native(), .title_pad_x = 2, .title_pad_y = 2};
     }
 

@@ -25,7 +25,7 @@ namespace nkx {
 
     /**
      * @brief Gives Nuklear an image for `kind` (nk_cursor: image, size, hotspot offset), to draw it itself when
-     * nkx::show_cursor is on, and to report it with nkx::wanted_cursor.
+     * nkx::set_cursor_visible is on, and to report it with nkx::wanted_cursor.
      *
      * Nuklear keeps a pointer: `image` must stay alive (and in place) while the context uses it. Themes and
      * nkx::set_style_colors leave loaded cursors in place.
@@ -35,7 +35,7 @@ namespace nkx {
     }
 
     /// Nuklear draws the cursor itself (on top of everything) from the loaded images; hide the system cursor then
-    inline void show_cursor(context_ref ctx, bool visible) {
+    inline void set_cursor_visible(context_ref ctx, bool visible) {
         if (visible) {
             nk_style_show_cursor(ctx.native());
         } else {

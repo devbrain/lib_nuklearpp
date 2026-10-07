@@ -7,6 +7,7 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/popup.hh>
+#include <nuklearpp/window.hh>
 
 #include "widget_frames.hh"
 
@@ -94,9 +95,9 @@ TEST_SUITE("nuklearpp_scroll") {
             nkx_popup(ctx, open, "list", {10, 10, 200, 150}) {
                 rows(ctx);
                 if (frame == 1) {
-                    nkx::set_popup_scroll(ctx, nk_scroll{0, 80});
+                    nkx::current_window(ctx).set_scroll(nk_scroll{0, 80}); // inside a popup, the popup's
                 }
-                seen = nkx::popup_scroll(ctx);
+                seen = nkx::current_window(ctx).scroll();
             }
             ++frame;
         };

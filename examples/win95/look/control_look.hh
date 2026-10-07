@@ -23,23 +23,23 @@ namespace win95::look {
             }
 
             [[nodiscard]] bool draws_controls() const override { return true; }
-            void button(const nkx::canvas& c, const nkx::ui::control_view& v) const override;
-            void check_box(const nkx::canvas& c, const nkx::ui::control_view& v) const override;
-            void radio_button(const nkx::canvas& c, const nkx::ui::control_view& v) const override;
+            void button(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
+            void checkbox(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
+            void radio(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             void label(const nkx::canvas& c, const nkx::ui::control_view& v,
-                       const nkx::ui::label_options& options) const override;
+                       const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const override;
             void edit_style(struct nk_style_edit& style) const override;
-            void edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v) const override;
+            void edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             [[nodiscard]] float combo_height(const struct nk_user_font* font) const override;
             [[nodiscard]] float drop_row_height(const struct nk_user_font* font) const override;
             void combo_box(const nkx::canvas& c, const nkx::ui::control_view& v,
-                           const struct nk_style& style) const override;
+                           const struct nk_style& style, const nkx::ui::resolved_theme&) const override;
             void drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v,
-                           const struct nk_style& style) const override;
+                           const struct nk_style& style, const nkx::ui::resolved_theme&) const override;
             /// An editable combo box: one sunken white box, the text field in it up to the button
             [[nodiscard]] struct nk_rect edit_combo_field(struct nk_rect box) const override;
             void edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v,
-                            const struct nk_style& style) const override;
+                            const struct nk_style& style, const nkx::ui::resolved_theme&) const override;
 
             /// A combo box's drop button, at the right of `box`
             void drop_button(const nkx::canvas& c, struct nk_rect box, bool pressed) const;

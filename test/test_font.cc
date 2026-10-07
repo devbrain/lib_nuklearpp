@@ -139,4 +139,12 @@ TEST_SUITE("nuklearpp_font") {
         CHECK(nkx::text_width(static_cast<const nk_user_font*>(nullptr), "abc") == doctest::Approx(0));
         CHECK(nkx::text_width(font, std::string_view("abcdef", 2)) == doctest::Approx(14)); // its length, not to a 0
     }
+
+    TEST_CASE("text_width in the current font (§25.10)") {
+        nk_user_font font = make_font(12, 6);
+        nk_context ctx{};
+        REQUIRE(nk_init_default(&ctx, &font));
+        CHECK(nkx::text_width(&ctx, "abcd") == doctest::Approx(24)); // a raw context converts (§25.4)
+        nk_free(&ctx);
+    }
 }

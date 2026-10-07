@@ -38,6 +38,11 @@ namespace nkx {
         return font != nullptr ? text_width(*font, text) : 0;
     }
 
+    /// `text`'s width in the current font (the style's), as font_height gives its height (§25.10)
+    [[nodiscard]] inline float text_width(context_ref ctx, std::string_view text) {
+        return text_width(ctx.native()->style.font, text);
+    }
+
     /// The current font's height: what automatic row heights are based on
     [[nodiscard]] inline float font_height(context_ref ctx) {
         DEBUG_ENFORCE(ctx->style.font != nullptr && "nkx::font_height: no font is set");

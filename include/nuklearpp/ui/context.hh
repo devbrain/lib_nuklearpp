@@ -15,6 +15,7 @@
 
 #include <failsafe/enforce.hh>
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -75,10 +76,51 @@ namespace nkx::ui {
         frame,  ///< dropped at the first frame it isn't used (per-row state of long, changing lists)
     };
 
-    /// An explicit identity where names repeat (rows of a table): `ui.state<row_state>(nkx::ui::id{row.key})`; within
-    /// the identity scopes open, as names are (nkx_ui_id_scope)
+    namespace detail {
+        /// A name's identity: FNV-1a over its bytes (the toolkit's identities are built on it)
+        [[nodiscard]] constexpr std::uint64_t name_hash(std::string_view text) noexcept {
+            std::uint64_t h = 0xCBF29CE484222325ull;
+            for (const char c : text) {
+                h ^= static_cast<unsigned char>(c);
+                h *= 0x100000001B3ull;
+            }
+            return h;
+        }
+    }
+
+    /**
+     * An explicit identity, where labels repeat or change (rows of a table, a control's `.identity`, a menu item, a
+     * tree node): an integer of the application's (`nkx::ui::id{row.key}`, kept as it is: a tree's selection is it)
+     * or a name (`.identity = "ok"`: the same as the name would be). Within the identity scopes open, as names are
+     * (nkx_ui_id_scope). 0: none (docs/design/toolkit.md §25.7)
+     */
     struct id {
-        std::uint64_t value;
+        std::uint64_t value{0};
+        bool given{false}; ///< built from a key or a name (a key may be 0: a table's first row)
+
+        constexpr id() noexcept = default;
+
+        /// An application's key: an integer, not a character or bool (`'a'` would be 97, not the name "a")
+        template<std::integral I>
+            requires (!std::same_as<I, bool> && !std::same_as<I, char> && !std::same_as<I, wchar_t> &&
+                      !std::same_as<I, char8_t> && !std::same_as<I, char16_t> && !std::same_as<I, char32_t>)
+        constexpr id(I key) noexcept // NOLINT(google-explicit-constructor)
+            : value(static_cast<std::uint64_t>(key)),
+              given(true) {
+        }
+
+        /// A name: the same identity as the name gives where a name is taken
+        template<typename S>
+            requires std::convertible_to<const S&, std::string_view> && (!std::integral<S>) &&
+                     (!std::same_as<S, std::nullptr_t>)
+        constexpr id(const S& name) noexcept // NOLINT(google-explicit-constructor)
+            : value(detail::name_hash(std::string_view(name))),
+              given(true) {
+        }
+
+        id(std::nullptr_t) = delete; ///< not a name
+
+        [[nodiscard]] constexpr bool empty() const noexcept { return !given; }
     };
 
     /**
@@ -124,18 +166,13 @@ namespace nkx::ui {
             // -------------------------------------------------------------------------------------------- state
 
             /**
-             * The state `T` named `name` in the current window (value-initialized when new). Kept for `life`;
-             * the reference stays valid while the entry lives. The same name with another type is a mistake
-             * (asserted in debug builds; the entry is replaced otherwise).
+             * The state `T` named `ident` (a name, or an application's key: nkx::ui::id) in the current window
+             * (value-initialized when new). Kept for `life`; the reference stays valid while the entry lives. The same
+             * identity with another type is a mistake (asserted in debug builds; the entry is replaced otherwise).
              */
             template<typename T>
-            [[nodiscard]] T& state(std::string_view name, lifetime life = lifetime::window) {
-                return slot<T>(current_window(), scoped(hash(name)), life);
-            }
-
-            template<typename T>
             [[nodiscard]] T& state(id ident, lifetime life = lifetime::window) {
-                return slot<T>(current_window(), scoped(hash(ident)), life);
+                return slot<T>(current_window(), scoped(ident.value), life);
             }
 
             /// `key` within the identity scopes open (nkx_ui_id_scope: docs/design/toolkit.md §19.4); itself outside
@@ -161,7 +198,7 @@ namespace nkx::ui {
             // -------------------------------------------------------------------------------------------- theme
 
             /// The application's theme overrides (replacing earlier ones)
-            void set_theme(const theme& overrides);
+            void set_theme_overrides(const theme& overrides);
             /// The overrides in effect: the application's, then any nkx_ui_theme_override scopes
             [[nodiscard]] const theme& theme_overrides() const noexcept;
             /// The theme resolved against the current style: what the default painter draws with
@@ -272,7 +309,6 @@ namespace nkx::ui {
             };
 
             [[nodiscard]] static std::uint64_t hash(std::string_view name) noexcept;
-            [[nodiscard]] static std::uint64_t hash(id ident) noexcept;
             friend class id_scope;
             /// The window state is created in: the current window, or the window a popup belongs to
             [[nodiscard]] nk_hash current_window() const noexcept;
@@ -336,13 +372,10 @@ namespace nkx::ui {
      */
     class [[nodiscard]] id_scope {
         public:
-            id_scope(context& ui, std::string_view part)
-                : m_ui(ui) {
-                m_ui.push_id_scope(context::hash(part));
-            }
+            /// `part`: a name, or an application's key (nkx::ui::id)
             id_scope(context& ui, id part)
                 : m_ui(ui) {
-                m_ui.push_id_scope(context::hash(part));
+                m_ui.push_id_scope(part.value);
             }
             ~id_scope() { m_ui.pop_id_scope(); }
             id_scope(const id_scope&) = delete;

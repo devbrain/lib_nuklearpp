@@ -60,6 +60,12 @@ namespace nkx::detail {
     /// everything else through failsafe's stringification (numbers, bool, optional, containers, wstring...)
     template<typename T>
     void append_text(std::ostringstream& oss, const T& value) {
+        // (one line instead of failsafe's page of candidates, §25.10)
+        static_assert(!(std::is_enum_v <T> && !std::is_convertible_v <T, int> &&
+                        !requires(std::ostream& os, const T& v) { os << v; }),
+                      "nkx: a scoped enum (an icon such as nkx::symbol, a flag) isn't text: pass an icon where the "
+                      "widget takes one, or format the value yourself");
+        static_assert(!std::is_same_v <T, struct nk_image>, "nkx: an image isn't text: pass it where the widget takes an icon");
         if constexpr (std::same_as <T, signed char> || std::same_as <T, unsigned char>) {
             oss << static_cast <int>(value);
         } else if constexpr (string_custom_like <T>) {

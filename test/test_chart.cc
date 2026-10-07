@@ -193,4 +193,19 @@ TEST_SUITE("nuklearpp_chart") {
         CHECK(f.ctx.style.chart.show_markers == before);
         CHECK(during != before);
     }
+
+    TEST_CASE("a chart reports the mouse over it, as the other results do (§25.6)") {
+        frames f;
+        nkx::chart_result r;
+        const std::array<float, 3> values{0.2f, 0.4f, 0.6f};
+        const auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 1) { r = nkx::chart(ctx, nkx::lines(values, {.min = 0, .max = 1})); }
+        };
+        f.run(test_support::no_input, body);
+        const int x = static_cast<int>(r.bounds.x + 5), y = static_cast<int>(r.bounds.y + 5);
+        f.run([=](nk_context* c) { nk_input_motion(c, x, y); }, body);
+        CHECK(r.hovered);
+        f.run([=](nk_context* c) { nk_input_motion(c, x, static_cast<int>(r.bounds.y + r.bounds.h + 30)); }, body);
+        CHECK_FALSE(r.hovered);
+    }
 }

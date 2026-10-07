@@ -22,7 +22,7 @@ namespace win95::look {
         constexpr int drop_w = 16;     // a combo box's button
     }
 
-    void control_look::button(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::button(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         irect r = irect::of(v.bounds);
         fill(c, r, t.color(sys_color::button_face));
@@ -74,7 +74,7 @@ namespace win95::look {
         }
     }
 
-    void control_look::check_box(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::checkbox(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const irect r = irect::of(v.bounds);
         const irect b{r.x, r.y + (r.h - box) / 2, box, box};
@@ -86,7 +86,7 @@ namespace win95::look {
         toggle_label(c, v, box);
     }
 
-    void control_look::radio_button(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::radio(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         // DrawFrameControl's radio button: Marlett's circle, its fill and its four arcs, and the dot
         const theme& t = *m_theme;
         const irect r = irect::of(v.bounds);
@@ -103,7 +103,7 @@ namespace win95::look {
     }
 
     void control_look::label(const nkx::canvas& c, const nkx::ui::control_view& v,
-                             const nkx::ui::label_options& options) const {
+                             const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = t.font();
         const irect r = irect::of(v.bounds);
@@ -145,7 +145,7 @@ namespace win95::look {
         s.cursor_size = 1;
     }
 
-    void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         draw_edge(c, *m_theme, irect::of(v.bounds), edge::sunken);
     }
 
@@ -172,7 +172,7 @@ namespace win95::look {
               t.color(sys_color::button_text));
     }
 
-    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&) const {
+    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const irect r = irect::of(v.bounds);
         fill(c, r, t.color(sys_color::window));
@@ -196,12 +196,12 @@ namespace win95::look {
         return nk_rect(box.x, box.y, box.w - 16, box.h);
     }
 
-    void control_look::edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&) const {
+    void control_look::edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
         draw_edge(c, *m_theme, irect::of(v.bounds), edge::sunken);
         drop_button(c, v.bounds, v.pressed);
     }
 
-    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&) const {
+    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
         // A black line round white rows; the highlighted one in the highlight colors
         const theme& t = *m_theme;
         const irect r = irect::of(v.bounds);

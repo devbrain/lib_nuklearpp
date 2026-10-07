@@ -56,7 +56,7 @@ namespace win95::shell {
                         .cell = nkx::size(a.icon_spacing, a.icon_vertical_spacing),
                         .icon_size = icon_size,
                         .title_gap = 4,
-                        .scrollable = false,
+                        .scrollbars = false,
                         .text = title_ink(t.color(sys_color::background))});
         // The mouse, where no window covers the desktop (built before its window: by the window's name, §22.3); a
         // right press selects too

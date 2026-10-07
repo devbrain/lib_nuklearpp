@@ -41,17 +41,17 @@ namespace gallery {
                 c.fill_polygon(filled, nk_rgb(0, 0, 0));
                 const std::array<struct nk_vec2, 6> outlined{{{200, 370}, {250, 470}, {225, 470},
                                                               {200, 420}, {175, 470}, {150, 470}}};
-                c.stroke_polygon(outlined, nk_rgb(0, 0, 0), 4);
+                c.stroke_polygon(outlined, nk_rgb(0, 0, 0), {.thickness = 4});
                 const std::array<struct nk_vec2, 4> zigzag{{{250, 200}, {275, 220}, {325, 170}, {350, 200}}};
-                c.polyline(zigzag, nk_rgb(255, 128, 0), 2);
+                c.polyline(zigzag, nk_rgb(255, 128, 0), {.thickness = 2});
 
-                c.line(nk_vec2(15, 10), nk_vec2(200, 10), nk_rgb(189, 45, 75), 2);
+                c.line(nk_vec2(15, 10), nk_vec2(200, 10), nk_rgb(189, 45, 75), {.thickness = 2});
                 c.stroke_rect(nk_rect(370, 20, 100, 100), nk_rgb(0, 0, 255), {.thickness = 3, .rounding = 10});
                 c.curve(nk_vec2(380, 200), nk_vec2(405, 270), nk_vec2(455, 120), nk_vec2(480, 200),
-                        nk_rgb(0, 150, 220), 2);
-                c.stroke_circle(nk_vec2(70, 420), 50, nk_rgb(0, 255, 120), 5);
-                c.stroke_triangle(nk_vec2(370, 250), nk_vec2(470, 250), nk_vec2(420, 350), nk_rgb(255, 0, 143), 6);
-                c.stroke_arc(nk_vec2(420, 420), 50, 0, pi * 3.0f / 4.0f, nk_rgb(0, 255, 255), 5);
+                        nk_rgb(0, 150, 220), {.thickness = 2});
+                c.stroke_circle(nk_vec2(70, 420), 50, nk_rgb(0, 255, 120), {.thickness = 5});
+                c.stroke_triangle(nk_vec2(370, 250), nk_vec2(470, 250), nk_vec2(420, 350), nk_rgb(255, 0, 143), {.thickness = 6});
+                c.stroke_arc(nk_vec2(420, 420), 50, 0, pi * 3.0f / 4.0f, nk_rgb(0, 255, 255), {.thickness = 5});
             }
         }
     }

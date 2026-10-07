@@ -135,27 +135,7 @@ namespace nkx {
             bool m_shown;
     };
 
-    namespace detail {
-        inline void check_in_popup(context_ref ctx) {
-            DEBUG_ENFORCE(ctx.native()->current != nullptr && ctx.native()->current->layout != nullptr &&
-                          (static_cast<nk_flags>(ctx.native()->current->layout->type) & static_cast<nk_flags>(NK_PANEL_SET_POPUP)) != 0 &&
-                          "nkx::popup_scroll / nkx::set_popup_scroll must be used inside a popup");
-        }
-    }
-
-    /// The scroll offset of the popup being built, for use inside an nkx_popup block (or nkx::popup::scroll)
-    [[nodiscard]] inline nk_scroll popup_scroll(context_ref ctx) {
-        detail::check_in_popup(ctx);
-        nk_scroll offset{};
-        nk_popup_get_scroll(ctx.native(), &offset.x, &offset.y);
-        return offset;
-    }
-
-    /// Scrolls the popup being built, from inside an nkx_popup block (or nkx::popup::set_scroll)
-    inline void set_popup_scroll(context_ref ctx, nk_scroll offset) {
-        detail::check_in_popup(ctx);
-        nk_popup_set_scroll(ctx.native(), offset.x, offset.y);
-    }
+    // (Inside an nkx_popup block, nkx::current_window(ctx).scroll() and set_scroll() are the popup's: §25.9)
 
     // =========================================================================
     // nkx::context_menu
@@ -209,7 +189,7 @@ namespace nkx {
     /// Options of tooltips: `{.anchor = nkx::tooltip_anchor::bottom_center, .offset = nkx::point(0, -15)}`
     struct tooltip_options {
         std::optional <tooltip_anchor> anchor{};   ///< default: the style's (style.window.tooltip_origin)
-        std::optional <nkx::point> offset{};       ///< default: the style's (style.window.tooltip_offset)
+        nkx::optional<nkx::point> offset{};       ///< default: the style's (style.window.tooltip_offset)
     };
 
     namespace detail {

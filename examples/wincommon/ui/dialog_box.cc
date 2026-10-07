@@ -290,10 +290,10 @@ namespace wincommon::ui {
                             const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
                             if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
                                 nkx::ui::edit_combo(ui, combo, text, state.items,
-                                                          {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
+                                                          {.tab_stop = tab_stop, .visible_rows = std::max(1, rows)});
                             } else {
                                 nkx::ui::combo_box(ui, combo, state.selected, state.items,
-                                                         {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
+                                                         {.tab_stop = tab_stop, .visible_rows = std::max(1, rows)});
                             }
                             break;
                         }

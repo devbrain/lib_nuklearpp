@@ -51,9 +51,19 @@ namespace nkx::ui {
     /// An item of the menu being built: true in the frame it is chosen
     [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, std::string_view text, const menu_item_options& options = {});
 
-    /// The same with an explicit identity, for items whose labels repeat or change
-    [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, id ident, std::string_view text,
-                                               const menu_item_options& options = {});
+    namespace detail {
+        [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, id ident, std::string_view text,
+                                                   const menu_item_options& options);
+    }
+
+    /// The same with an explicit identity, for items whose labels repeat or change: an nkx::ui::id written as one
+    /// (`nkx::ui::id{key}`), so a text never turns into an identity by a conversion
+    template<typename I>
+        requires std::same_as<std::remove_cvref_t<I>, id>
+    [[nodiscard]] bool menu_item(context& ui, const I& ident, std::string_view text,
+                                 const menu_item_options& options = {}) {
+        return detail::menu_item(ui, ident, text, options);
+    }
 
     /// A separator line between items
     NKX_UI_EXPORT void menu_separator(context& ui);
@@ -66,7 +76,7 @@ namespace nkx::ui {
     /// fit (`above_y`, its bottom), moved left to stay in the viewport
     struct title_options {
         std::string_view group{};                 ///< titles of one group switch while the mouse moves along them
-        std::optional<nkx::point> below{};    ///< default: the title's bottom-left
+        nkx::optional<nkx::point> below{};    ///< default: the title's bottom-left
         std::optional<float> above_y{};           ///< default: the title's top
         /// False: a press doesn't open it (open_menu does, e.g. on an icon's click, which a drag mustn't); the
         /// rectangle still takes double clicks and closes the open menu when clicked
@@ -86,6 +96,10 @@ namespace nkx::ui {
     /// Opens the menu of a title declared with nkx_ui_menu_at, as a click would (it stays open; for icons that
     /// open their menu when clicked rather than pressed)
     NKX_UI_EXPORT void open_menu(context& ui, std::string_view title, std::string_view group = {});
+
+    /// Opens context menu `name` at `at` (a screen point) as a right click in its trigger does: from the keyboard
+    /// (Shift+F10 on a focused list). In the window, and the identity scopes, that build the menu (§25.10)
+    NKX_UI_EXPORT void open_context_menu(context& ui, std::string_view name, nkx::point at);
 
     /// True in the frame a double click landed on title `title` (its menu, opened by the first click, is closed;
     /// for system menu boxes, where a double click is Close)
@@ -215,7 +229,7 @@ namespace nkx::ui {
     struct menubar_options {
         /// The bar's rectangle (screen coordinates, in the window being built): for a window that lays out its own
         /// frame (Program Manager's). Default: the window's menu bar, at its top (Nuklear's)
-        std::optional<nkx::rect> bounds{};
+        nkx::optional<nkx::rect> bounds{};
         /// Its titles' group, shared with nkx_ui_menu_at titles of the same group (system menu boxes). Default:
         /// the window's own
         std::string_view group{};

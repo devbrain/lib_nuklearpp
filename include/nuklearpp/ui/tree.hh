@@ -114,8 +114,14 @@ namespace nkx::ui {
         public:
             /// A node whose ID is its parent's and its label's
             tree_node(context& ui, std::string_view label, const tree_node_options& options = {});
-            /// A node whose ID is `ident` itself (not 0): tree_state::selected and activated are it (§24.4)
-            tree_node(context& ui, id ident, std::string_view label, const tree_node_options& options = {});
+            /// A node whose ID is `ident` itself (not 0): tree_state::selected and activated are it (§24.4). An
+            /// nkx::ui::id written as one, so a label never turns into an identity by a conversion
+            template<typename I>
+                requires std::same_as<std::remove_cvref_t<I>, id>
+            tree_node(context& ui, const I& ident, std::string_view label, const tree_node_options& options = {})
+                : m_ui(ui) {
+                start(ident, label, options);
+            }
             ~tree_node();
             tree_node(const tree_node&) = delete;
             tree_node& operator=(const tree_node&) = delete;
@@ -127,6 +133,7 @@ namespace nkx::ui {
             [[nodiscard]] std::uint64_t node_id() const noexcept { return m_id; }
 
         private:
+            void start(id ident, std::string_view label, const tree_node_options& options);
             void build(std::uint64_t id, std::string_view label, const tree_node_options& options);
 
             context& m_ui;

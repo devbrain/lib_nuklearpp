@@ -85,10 +85,6 @@ namespace nkx::ui {
         }
     }
 
-    std::uint64_t context::hash(id ident) noexcept {
-        // Spread, so an id doesn't collide with a name's hash by construction
-        return identity::scramble(ident.value + 0x9E3779B97F4A7C15ull);
-    }
 
     nk_hash context::current_window() const noexcept {
         const struct nk_window* w = building_window(m_ctx.native()); // (a Nuklear popup's state is its window's)
@@ -166,7 +162,7 @@ namespace nkx::ui {
         return m_menu_painter != nullptr ? *m_menu_painter : default_menu_painter();
     }
 
-    void context::set_theme(const theme& overrides) {
+    void context::set_theme_overrides(const theme& overrides) {
         m_themes.front() = overrides;
     }
 

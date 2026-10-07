@@ -330,7 +330,7 @@ namespace nkx {
 
     /// Collapses a window to its header, or expands it; false if it doesn't exist
     template<detail::text_like Name>
-    bool collapse_window(context_ref ctx, const Name& name, bool collapsed) {
+    bool set_window_collapsed(context_ref ctx, const Name& name, bool collapsed) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
             nk_window_collapse(native, n, collapsed ? NK_MINIMIZED : NK_MAXIMIZED);
         });

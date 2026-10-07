@@ -72,7 +72,7 @@ namespace nkx::ui {
         /// thickness is the scroll bar painter's
         float bar_overlap{0};
         bool live_thumb{true};
-        bool scrollable{true};            ///< scroll bars when the content doesn't fit (a desktop has none)
+        bool scrollbars{true};            ///< scroll bars when the content doesn't fit (a desktop has none)
         float scroll_line{0};             ///< what an arrow scrolls (0: a quarter of the cell)
         std::optional<struct nk_color> text{}; ///< the titles' color (a desktop's contrasts with its background)
     };

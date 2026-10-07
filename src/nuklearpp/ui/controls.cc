@@ -119,12 +119,12 @@ namespace nkx::ui {
     // ---------------------------------------------------------------------------------------- control painter
 
     control_painter::~control_painter() = default;
-    void control_painter::button(const nkx::canvas&, const control_view&) const {}
-    void control_painter::check_box(const nkx::canvas&, const control_view&) const {}
-    void control_painter::radio_button(const nkx::canvas&, const control_view&) const {}
-    void control_painter::label(const nkx::canvas&, const control_view&, const label_options&) const {}
+    void control_painter::button(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
+    void control_painter::checkbox(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
+    void control_painter::radio(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
+    void control_painter::label(const nkx::canvas&, const control_view&, const label_options&, const resolved_theme&) const {}
     void control_painter::edit_style(struct nk_style_edit&) const {}
-    void control_painter::edit_frame(const nkx::canvas&, const control_view&) const {}
+    void control_painter::edit_frame(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
 
     float control_painter::combo_height(const struct nk_user_font* font) const {
         return (font != nullptr ? font->height : 13.0f) + 8;
@@ -134,7 +134,7 @@ namespace nkx::ui {
         return (font != nullptr ? font->height : 13.0f) + 4;
     }
 
-    void control_painter::combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const {
+    void control_painter::combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme&) const {
         // Nuklear's combo colors: the box, the chosen item, a triangle on the right
         const struct nk_style_combo& s = style.combo;
         const struct nk_color fill = s.normal.type == NK_STYLE_ITEM_COLOR ? s.normal.data.color : nk_rgb(60, 60, 60);
@@ -159,7 +159,7 @@ namespace nkx::ui {
         return nk_rect(box.x, box.y, std::max(0.0f, box.w - box.h), box.h);
     }
 
-    void control_painter::edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const {
+    void control_painter::edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme&) const {
         // Nuklear's combo colors: a frame round the field and the button, a triangle in the button
         const struct nk_style_combo& s = style.combo;
         c.stroke_rect(v.bounds, v.focused ? style.text.color : s.border_color, {.thickness = 1, .rounding = s.rounding});
@@ -171,7 +171,7 @@ namespace nkx::ui {
                         s.label_normal);
     }
 
-    void control_painter::drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style) const {
+    void control_painter::drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style, const resolved_theme&) const {
         // The menus' colors: a popup's background and border, the selectable's for the highlight
         const struct nk_style_button& item = style.contextual_button;
         const struct nk_color bg = item.normal.type == NK_STYLE_ITEM_COLOR ? item.normal.data.color
@@ -240,10 +240,10 @@ namespace nkx::ui {
         ctx->style.button = saved;
 
         const nk_hash window = root_window(ctx);
-        const focus_result f = focusable(ui, focus_id(ui, options.identity.empty() ? label : options.identity), r.bounds,
+        const focus_result f = focusable(ui, options.identity.empty() ? focus_id(ui, label) : ui.scoped(options.identity.value), r.bounds,
                                          {.mnemonic = marks.letter, .action = mnemonic_action::press,
                                           .takes_text = false, .tab_stop = options.tab_stop, .push_button = true,
-                                          .click = options.focus_on_click});
+                                          .focus_on_click = options.focus_on_click});
         bool pressed = static_cast<bool>(r) && !off;
         if (f.focused && (ui.keys().take(key::space) || take_enter(ui))) {
             pressed = true;
@@ -255,7 +255,7 @@ namespace nkx::ui {
             painter.button(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
                                                    .pressed = r.active, .focused = f.focused,
                                                    .disabled = off, .is_default = is_default && !off,
-                                                   .checked = false, .font = ctx->style.font});
+                                                   .checked = false, .font = ctx->style.font}, ui.current_theme());
             return nkx::button_result{pressed, r.hovered, r.active, r.entered, r.exited, r.bounds};
         }
         const struct nk_user_font* font = ctx->style.font;
@@ -301,19 +301,19 @@ namespace nkx::ui {
         const auto r = nkx::checkbox(ui, value, custom ? std::string_view(" ") : std::string_view(text));
         ctx->style.checkbox = saved;
         bool changed = r.changed;
-        const focus_result f = focusable(ui, focus_id(ui, options.identity.empty() ? label : options.identity), r.bounds,
+        const focus_result f = focusable(ui, options.identity.empty() ? focus_id(ui, label) : ui.scoped(options.identity.value), r.bounds,
                                          {.mnemonic = marks.letter, .action = mnemonic_action::press,
                                           .takes_text = false, .tab_stop = options.tab_stop, .push_button = false,
-                                          .click = options.focus_on_click});
+                                          .focus_on_click = options.focus_on_click});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
             value = !value;
             changed = true;
         }
         if (custom) {
-            painter.check_box(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
+            painter.checkbox(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
                                                       .pressed = r.active, .focused = f.focused, .disabled = off,
                                                       .is_default = false, .checked = value,
-                                                      .font = ctx->style.font});
+                                                      .font = ctx->style.font}, ui.current_theme());
         } else {
             toggle_extras(ui, marks, r.bounds, ctx->style.checkbox.spacing, f.focused);
         }
@@ -336,18 +336,18 @@ namespace nkx::ui {
         }
         const auto r = nkx::radio(ui, selected, value, custom ? std::string_view(" ") : std::string_view(text));
         ctx->style.option = saved;
-        const focus_result f = focusable(ui, focus_id(ui, options.identity.empty() ? label : options.identity), r.bounds,
+        const focus_result f = focusable(ui, options.identity.empty() ? focus_id(ui, label) : ui.scoped(options.identity.value), r.bounds,
                                          {.mnemonic = marks.letter, .action = mnemonic_action::press,
                                           .takes_text = false, .tab_stop = options.tab_stop, .push_button = false,
-                                          .click = options.focus_on_click});
+                                          .focus_on_click = options.focus_on_click});
         if ((f.focused && ui.keys().take(key::space)) || f.mnemonic) {
             selected = value;
         }
         if (custom) {
-            painter.radio_button(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
+            painter.radio(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = label, .hovered = r.hovered,
                                                          .pressed = r.active, .focused = f.focused, .disabled = off,
                                                          .is_default = false, .checked = selected == value,
-                                                         .font = ctx->style.font});
+                                                         .font = ctx->style.font}, ui.current_theme());
         } else {
             toggle_extras(ui, marks, r.bounds, ctx->style.option.spacing, f.focused);
         }
@@ -414,7 +414,7 @@ namespace nkx::ui {
             painter.edit_frame(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = {}, .hovered = r.hovered,
                                                        .pressed = false, .focused = f.focused,
                                                        .disabled = effectively_disabled(ctx), .is_default = false,
-                                                       .checked = false, .font = ctx->style.font});
+                                                       .checked = false, .font = ctx->style.font}, ui.current_theme());
             return r;
         }
     }
@@ -566,7 +566,7 @@ namespace nkx::ui {
                           {.bounds = box, .text = shown, .hovered = !off && hits(ctx, box, in.mouse_position()), .pressed = open,
                            .focused = f.focused, .disabled = off, .is_default = false, .checked = false,
                            .font = font},
-                          ctx->style);
+                          ctx->style, ui.current_theme());
         nkx::widget_result result = observed(ui, box, off);
         result.changed = changed;
         return result;
@@ -670,7 +670,7 @@ namespace nkx::ui {
                            {.bounds = box, .text = text, .hovered = !off && hits(ctx, button, in.mouse_position()), .pressed = open,
                             .focused = !off && ui.keys().focused(window, id), .disabled = off, .is_default = false,
                             .checked = false, .font = font},
-                           ctx->style);
+                           ctx->style, ui.current_theme());
         nkx::widget_result result = observed(ui, box, off);
         result.changed = changed;
         return result;
@@ -686,7 +686,7 @@ namespace nkx::ui {
                                                   .focused = false, .disabled = effectively_disabled(ctx),
                                                   .is_default = false,
                                                   .checked = false, .font = ctx->style.font},
-                          options);
+                          options, ui.current_theme());
         } else {
             // Aligned as asked (a wrapped label stays left: core's label_wrap, as Nuklear's, has no alignment)
             const parsed_mnemonic marks = parse_mnemonic(text); // (once: §20.2)
@@ -723,7 +723,7 @@ namespace nkx::ui {
         }
         (void)focusable(ui, focus_id(ui, text), bounds,
                         {.mnemonic = mnemonic_letter(text), .action = mnemonic_action::focus_next, .takes_text = false,
-                         .tab_stop = false, .push_button = false, .click = false});
+                         .tab_stop = false, .push_button = false, .focus_on_click = false});
         const nkx::widget_result o = observed(ui, bounds, false); // a disabled label still reports hover, as core's
         return nkx::display_result{bounds, o.hovered, o.entered, o.exited};
     }

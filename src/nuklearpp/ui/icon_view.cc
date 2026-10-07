@@ -53,7 +53,7 @@ namespace nkx::ui {
         m_options = options;
         m_bars = bars;
         m_client = client;
-        const icon_view_metrics look = painter.icon_view(theme, font);
+        const icon_view_metrics look = painter.icon_metrics(theme, font);
         m_font = look.font != nullptr ? look.font : font;
         // Whole pixels, as text measures on a pixel screen (a TrueType font's widths are fractional)
         const float fh = m_font != nullptr ? std::round(m_font->height) : 13.0f;
@@ -136,7 +136,7 @@ namespace nkx::ui {
             const float w = client.w - (need_v ? bar : 0);
             const float h = client.h - (need_h ? bar : 0);
             e = extent(w, h);
-            if (!options.scrollable) {
+            if (!options.scrollbars) {
                 break;
             }
             need_h = e.x < 0 || e.x + e.w > w;
@@ -443,7 +443,7 @@ namespace nkx::ui {
             const bool down =
                 in.down(mouse_button::left) || (input.right_press && !bar_held && in.down(mouse_button::right));
             return state.update(p, takes && press, takes && in.pressed(mouse_button::double_click), down,
-                                takes ? in.wheel() : nk_vec2(0, 0));
+                                takes ? in.wheel() : nkx::point{});
         }
     }
 

@@ -26,7 +26,7 @@ namespace nkx::sdlpp {
      * @endcode
      *
      * It loads placeholder cursors into the context so nkx::wanted_cursor can tell the requests apart (Nuklear never
-     * draws them unless nkx::show_cursor is turned on). The context keeps pointers to them, so the object can't be
+     * draws them unless nkx::set_cursor_visible is turned on). The context keeps pointers to them, so the object can't be
      * moved, and must be destroyed before the context (which unloads them).
      */
     class system_cursors {

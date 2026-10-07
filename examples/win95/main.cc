@@ -142,7 +142,7 @@ class win95_app : public examples::app {
             }
             // A window restored last frame is shown now: it can become the active one
             if (!m_activate.empty()) {
-                nkx::ui::activate(ui, m_activate);
+                nkx::ui::activate_window(ui, m_activate);
                 m_activate.clear();
             }
 
@@ -151,7 +151,7 @@ class win95_app : public examples::app {
             // The active window (pressing the taskbar leaves it active)
             std::string active;
             for (const auto& w : m_windows) {
-                if (w->state().show != nkx::ui::show_state::hidden && nkx::ui::is_active(ui, w->name())) {
+                if (w->state().show != nkx::ui::show_state::hidden && nkx::ui::is_window_active(ui, w->name())) {
                     active = w->name();
                 }
             }
@@ -177,7 +177,7 @@ class win95_app : public examples::app {
                                 w.restore();
                                 m_activate = w.name(); // once it is shown again
                             } else {
-                                nkx::ui::activate(ui, w.name());
+                                nkx::ui::activate_window(ui, w.name());
                             }
                         }
                     }

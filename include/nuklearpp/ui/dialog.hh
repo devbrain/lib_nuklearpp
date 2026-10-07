@@ -39,7 +39,7 @@ namespace nkx::ui {
         bool movable{true};
         bool system_box{false};    ///< a system menu box (Move, Close)
         move_mode move{move_mode::live};
-        std::optional<nkx::point> position{}; ///< the top-left when it opens (else centered)
+        nkx::optional<nkx::point> position{}; ///< the top-left when it opens (else centered)
     };
 
     /// nkx_ui_modal and nkx_ui_dialog's scope

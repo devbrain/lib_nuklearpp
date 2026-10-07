@@ -254,10 +254,10 @@ namespace nkx::ui {
             const float y0 = r.y + r.h * 0.25f + o, y1 = r.y + r.h * 0.75f + o;
             switch (part) {
                 case frame_part::close:
-                    c.line(nk_vec2(x0, y0), nk_vec2(x1, y1), text, 1.5f);
-                    c.line(nk_vec2(x0, y1), nk_vec2(x1, y0), text, 1.5f);
+                    c.line(nk_vec2(x0, y0), nk_vec2(x1, y1), text, {.thickness = 1.5f});
+                    c.line(nk_vec2(x0, y1), nk_vec2(x1, y0), text, {.thickness = 1.5f});
                     break;
-                case frame_part::minimize: c.line(nk_vec2(x0, y1), nk_vec2(x1, y1), text, 1.5f); break;
+                case frame_part::minimize: c.line(nk_vec2(x0, y1), nk_vec2(x1, y1), text, {.thickness = 1.5f}); break;
                 case frame_part::maximize:
                     if (v.maximized) {
                         c.stroke_rect(nk_rect(x0, y0 + 2, x1 - x0 - 2, y1 - y0 - 2), text);
@@ -350,7 +350,7 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------- activation, cursor
 
-    bool is_active(const context& ui, std::string_view name) {
+    bool is_window_active(const context& ui, std::string_view name) {
         const std::string n(name);
         const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
         if (w == nullptr) {
@@ -360,7 +360,7 @@ namespace nkx::ui {
         return top != 0 ? w->name == top : w->name == ui.windows().active();
     }
 
-    void activate(context& ui, std::string_view name) {
+    void activate_window(context& ui, std::string_view name) {
         const std::string n(name);
         if (const struct nk_window* w = nk_window_find(ui.native(), n.c_str())) {
             ui.windows().set_active(w->name);
@@ -940,7 +940,7 @@ namespace nkx::ui {
         ctx->style.window.header.normal = nk_style_item_hide();
         ctx->style.window.header.hover = nk_style_item_hide();
         ctx->style.window.header.active = nk_style_item_hide();
-        nk_flags flags = options.scrollbar ? 0 : NK_WINDOW_NO_SCROLLBAR;
+        nk_flags flags = options.scrollbars ? 0 : NK_WINDOW_NO_SCROLLBAR;
         if (in.top > 0) {
             flags |= NK_WINDOW_TITLE;
         }

@@ -111,7 +111,7 @@ namespace win311::wm {
                         .title_width = static_cast<float>(s.icon_spacing - 8), // as Program Manager's item titles
                         .wrap = s.icon_title_wrap,
                         .movable = true,
-                        .scrollable = false,
+                        .scrollbars = false,
                         .text = m_theme->color(sys_color::window_text)},
                        {});
         m_view.selected = selected;

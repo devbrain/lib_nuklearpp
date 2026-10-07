@@ -5,12 +5,14 @@
  * keeps equal labels and names apart; shortcut keys are checked when compiled (§19.5)
  */
 
+#include <cstddef>
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "ui_frames.hh"
@@ -215,7 +217,7 @@ TEST_SUITE("ui::identity") {
                 }
                 (void)nkx::ui::icon_view(ui, "icons", items, nk_rect(0, 200, 300, 100),
                                          {.arrangement = nkx::ui::icon_arrangement::positioned,
-                                          .icon_offset = {0, 0}, .scrollable = false});
+                                          .icon_offset = {0, 0}, .scrollbars = false});
                 icon_a = nkx::ui::icon_view_state_of(ui, "icons").icon_rect(0);
                 selected = nkx::ui::icon_view_state_of(ui, "icons").selected;
             }
@@ -243,5 +245,69 @@ TEST_SUITE("ui::identity") {
         const struct nk_window* m = nk_window_find(&f.ctx, "M");
         REQUIRE(m != nullptr);
         CHECK(m->bounds.x == doctest::Approx(50));
+    }
+
+    TEST_CASE("one identity type: a name or a key; a named one is the name's own (§25.7)") {
+        static_assert(nkx::ui::id{"ok"}.value == nkx::ui::id{std::string_view("ok")}.value);
+        static_assert(nkx::ui::id{7}.value == 7);
+        static_assert(!std::is_convertible_v<bool, nkx::ui::id>);
+        static_assert(nkx::ui::id{}.empty());
+        menu_frames f;
+        bool first = false, second = false, focus_now = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 2) {
+                    // Two buttons of one label, told apart by an integer key and a name
+                    if (nkx::ui::button(ui, "Go", {.identity = 1})) first = true;
+                    if (nkx::ui::button(ui, "Go", {.identity = "second"})) second = true;
+                }
+                if (focus_now) {
+                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "second")); // the name's focus id is the button's
+                    focus_now = false;
+                }
+                ui.state<int>(nkx::ui::id{"count"}) = 3;
+                CHECK(ui.state<int>("count") == 3); // the same state as by its name
+            }
+        };
+        f.run(move(0, 0), body);
+        focus_now = true;
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::space, true);
+        f.ui->key_event(nkx::ui::key::space, false);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(second);
+        CHECK_FALSE(first);
+    }
+
+    TEST_CASE("identity 0 is a key like any other; a character or nullptr isn't an identity (§25 review)") {
+        static_assert(!std::is_convertible_v<char, nkx::ui::id>);
+        static_assert(!std::is_convertible_v<std::nullptr_t, nkx::ui::id>);
+        static_assert(nkx::ui::id{0}.given && !nkx::ui::id{}.given);
+        menu_frames f;
+        int clicked = -1;
+        bool focus_now = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 24, 2) {
+                    for (int i = 0; i < 2; ++i) {
+                        if (nkx::ui::button(ui, "Go", {.identity = i})) clicked = i; // row 0 included
+                    }
+                }
+                if (focus_now) {
+                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "Go")); // the label's identity: no button has it
+                    focus_now = false;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::tab, true);
+        f.ui->key_event(nkx::ui::key::tab, false);
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::space, true);
+        f.ui->key_event(nkx::ui::key::space, false);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(clicked == 0); // the first Tab stop is row 0's own
     }
 }

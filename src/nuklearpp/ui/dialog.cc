@@ -400,10 +400,10 @@ namespace nkx::ui {
                 for (int k = 1; k <= steps + 2; ++k) {
                     const float a = 3.14159265f * (1.0f + static_cast<float>(k) / steps); // left, over, right, down
                     const struct nk_vec2 pt{hc.x + hr * std::cos(a), hc.y + hr * std::sin(a)};
-                    c.line(prev, pt, white, 2 * s);
+                    c.line(prev, pt, white, {.thickness = 2 * s});
                     prev = pt;
                 }
-                c.line(prev, nk_vec2(cx, cy + r * 0.25f), white, 2 * s);
+                c.line(prev, nk_vec2(cx, cy + r * 0.25f), white, {.thickness = 2 * s});
             }
                 c.fill_rect(nk_rect(cx - s, cy + r * 0.45f, 2 * s, 2 * s), white);
                 break;
@@ -415,8 +415,8 @@ namespace nkx::ui {
                 break;
             case message_icon::error:
                 c.fill_circle(nk_vec2(cx, cy), r, t.error);
-                c.line(nk_vec2(cx - r * 0.4f, cy - r * 0.4f), nk_vec2(cx + r * 0.4f, cy + r * 0.4f), white, 2 * s);
-                c.line(nk_vec2(cx + r * 0.4f, cy - r * 0.4f), nk_vec2(cx - r * 0.4f, cy + r * 0.4f), white, 2 * s);
+                c.line(nk_vec2(cx - r * 0.4f, cy - r * 0.4f), nk_vec2(cx + r * 0.4f, cy + r * 0.4f), white, {.thickness = 2 * s});
+                c.line(nk_vec2(cx + r * 0.4f, cy - r * 0.4f), nk_vec2(cx - r * 0.4f, cy + r * 0.4f), white, {.thickness = 2 * s});
                 break;
         }
     }

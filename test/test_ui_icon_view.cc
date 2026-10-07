@@ -124,7 +124,7 @@ TEST_SUITE("ui::icon_view") {
         std::vector<icon_item> items = items_titled({"A"});
         items[0].position = nk_vec2(10, 10);
         lay_out(s, items, nk_rect(0, 0, 300, 300),
-                {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+                {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
         (void)s.update(nk_vec2(20, 20), true, false, true);
         auto ev = s.update(nk_vec2(60, 45), false, false, true);
         CHECK_FALSE(ev.moved.has_value());
@@ -208,7 +208,7 @@ TEST_SUITE("ui::icon_view") {
         std::vector<icon_item> items = items_titled({"A"});
         items[0].position = nk_vec2(10, 10);
         const icon_view_options o{.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0},
-                                  .movable = true, .scrollable = false};
+                                  .movable = true, .scrollbars = false};
         s.lay_out(painter, {}, &font, items, nk_rect(0, 0, 300, 300), o, bars);
         (void)s.update(nk_vec2(20, 20), true, false, true);
         (void)s.update(nk_vec2(60, 45), false, false, true);
@@ -304,7 +304,7 @@ TEST_SUITE("ui::icon_view") {
         std::vector<icon_item> items = items_titled({"A"});
         items[0].position = nk_vec2(10, 10);
         lay_out(s, items, nk_rect(0, 0, 300, 300),
-                {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+                {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
         (void)s.update(nk_vec2(20, 20), true, false, true);
         (void)s.update(nk_vec2(60, 45), false, false, true);
         REQUIRE(s.captured());
@@ -343,7 +343,7 @@ TEST_SUITE("ui::icon_view") {
                 const nkx::disabled scope(ui, off);
                 got = nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200),
                                          {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0},
-                                          .movable = true, .scrollable = false});
+                                          .movable = true, .scrollbars = false});
                 moved = moved || got.moved.has_value();
             }
         };

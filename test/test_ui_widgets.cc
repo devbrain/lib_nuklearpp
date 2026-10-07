@@ -9,6 +9,7 @@
 #include <nuklearpp/window.hh>
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "ui_frames.hh"
@@ -25,26 +26,26 @@ namespace {
         mutable std::vector<struct nk_rect> headers;
         mutable std::vector<struct nk_rect> rows;
 
-        void tab_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::tab_view> views,
-                     const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+        void tab_bar(const nkx::canvas& c, const nkx::ui::tab_bar_view& bar,
+                     const nkx::ui::resolved_theme& t) const override {
             tabs.clear();
-            for (const auto& v : views) {
+            for (const auto& v : bar.tabs) {
                 tabs.push_back(v.bounds);
             }
-            widget_painter::tab_bar(c, bar, views, font, t);
+            widget_painter::tab_bar(c, bar, t);
         }
         void splitter_gap(const nkx::canvas& c, struct nk_rect g, nkx::ui::split d, bool active,
                           const nkx::ui::resolved_theme& t) const override {
             gap = g;
             widget_painter::splitter_gap(c, g, d, active, t);
         }
-        void list_header(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::header_view> cells,
-                         const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
+        void list_header(const nkx::canvas& c, const nkx::ui::list_header_view& header,
+                         const nkx::ui::resolved_theme& t) const override {
             headers.clear();
-            for (const auto& h : cells) {
+            for (const auto& h : header.cells) {
                 headers.push_back(h.bounds);
             }
-            widget_painter::list_header(c, bar, cells, font, t);
+            widget_painter::list_header(c, header, t);
         }
         /// A list row as the painter saw it
         struct row_seen {
@@ -66,14 +67,14 @@ namespace {
                                  .hovered = row.hovered, .font = row.font});
             widget_painter::list_row(c, row, t);
         }
-        void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const nkx::ui::status_view> views,
-                        const struct nk_user_font* font, const nkx::ui::resolved_theme& t) const override {
-            status = bar;
+        void status_bar(const nkx::canvas& c, const nkx::ui::status_bar_view& bar,
+                        const nkx::ui::resolved_theme& t) const override {
+            status = bar.bounds;
             sections.clear();
-            for (const auto& v : views) {
+            for (const auto& v : bar.sections) {
                 sections.push_back(v.bounds);
             }
-            widget_painter::status_bar(c, bar, views, font, t);
+            widget_painter::status_bar(c, bar, t);
         }
     };
 
@@ -427,5 +428,11 @@ TEST_SUITE("ui::widgets") {
         CHECK(paint.row_views[1].focused);
         CHECK(paint.row_views[1].hovered);
         CHECK_FALSE(paint.row_views[0].hovered);
+    }
+
+    TEST_CASE("a list row tests as its click (§25.6)") {
+        static_assert(!std::is_convertible_v<nkx::ui::list_row_result, bool>); // explicit, as the other results
+        CHECK(static_cast<bool>(nkx::ui::list_row_result{.clicked = true}));
+        CHECK_FALSE(static_cast<bool>(nkx::ui::list_row_result{.activated = true}));
     }
 }

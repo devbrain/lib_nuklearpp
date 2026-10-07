@@ -468,4 +468,15 @@ TEST_SUITE("ui::disabled") {
         click(f, nk_rect(save_item->x, save_item->y, 4, 4), body);
         CHECK_FALSE(item);
     }
+
+    TEST_CASE("the shared option fields come in one order: one initializer builds every control's options (§25.3)") {
+        // (designated initializers must follow the declaration order: a different order is a compile error)
+        constexpr nkx::ui::button_options button{.disabled = true, .tab_stop = false};
+        constexpr nkx::ui::toggle_options toggle{.disabled = true, .tab_stop = false};
+        const nkx::ui::edit_options edit{.disabled = true, .tab_stop = false};
+        constexpr nkx::ui::combo_options combo{.disabled = true, .tab_stop = false};
+        constexpr nkx::ui::menu_item_options item{.disabled = true, .checked = true};
+        constexpr nkx::ui::tool_button_options tool{.disabled = true, .checked = true};
+        CHECK((button.disabled && toggle.disabled && edit.disabled && combo.disabled && item.checked && tool.checked));
+    }
 }

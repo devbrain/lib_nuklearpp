@@ -7,10 +7,12 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/popup.hh>
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 
 #include "ui_frames.hh"
@@ -193,5 +195,41 @@ TEST_SUITE("ui::geometry") {
         CHECK(space_bottom > 50);
         CHECK(placed_x > 10);
         CHECK(nkx::ui::outer_size(*f.ui, {100, 50}).w >= 100);
+    }
+
+    TEST_CASE("optional geometry fields take braces; otherwise they are std::optional (§25.2)") {
+        const nkx::tooltip_options tip{.anchor = {}, .offset = {0, -15}};
+        REQUIRE(tip.offset.has_value());
+        CHECK(tip.offset->y == doctest::Approx(-15));
+        const nkx::ui::modal_options m{.position = {10, 20}};
+        CHECK(m.position.value_or(nkx::point{}).x == doctest::Approx(10));
+        nkx::ui::window_options w{.maximize_area = {0, 0, 640, 440}, .padding = {4, 4}};
+        CHECK(w.maximize_area->h == doctest::Approx(440));
+        CHECK(w.padding->w == doctest::Approx(4));
+        w.maximize_area = std::nullopt;
+        CHECK_FALSE(w.maximize_area.has_value());
+        w.drag_area = pixel_rect{1, 2, 3, 4}; // a type of the program's own
+        CHECK(w.drag_area->w == doctest::Approx(3));
+        const nkx::ui::title_options t{.below = {5, 6}};
+        CHECK(t.below->x == doctest::Approx(5));
+        const nkx::ui::menubar_options bar{.bounds = {0, 0, 300, 20}};
+        CHECK(bar.bounds->w == doctest::Approx(300));
+        const nkx::optional<nkx::point> none;
+        CHECK_FALSE(none.has_value());
+    }
+
+    TEST_CASE("nkx::optional compares, takes a std::optional, and resets with {} (§25 review)") {
+        nkx::optional<nkx::point> a{1, 2}, b{1, 2}, none;
+        CHECK(a == b);
+        CHECK(a != none);
+        const std::optional<nkx::point> from_std = nkx::point(3, 4);
+        nkx::optional<nkx::point> c = from_std;
+        CHECK(c->x == doctest::Approx(3));
+        const nkx::tooltip_options tip{.anchor = {}, .offset = from_std};
+        CHECK(tip.offset.has_value());
+        c = {};
+        CHECK_FALSE(c.has_value());
+        c = std::nullopt;
+        CHECK_FALSE(c.has_value());
     }
 }

@@ -134,7 +134,7 @@ namespace nkx::ui {
         // (a widget may have been disabled or gone since: §17.3)
         const auto still_focusable = [&](nk_hash window, std::uint64_t id) {
             return std::ranges::any_of(m_prev_order, [&](const entry& e) {
-                return e.who == target{window, id} && (e.options.tab_stop || e.options.click);
+                return e.who == target{window, id} && (e.options.tab_stop || e.options.focus_on_click);
             });
         };
 
@@ -160,7 +160,7 @@ namespace nkx::ui {
                     now = top->name;
                     press_on_stop = left_press && std::ranges::any_of(m_prev_order, [&](const entry& e) {
                         const struct nk_rect& b = e.bounds;
-                        return e.who.window == now && (e.options.tab_stop || e.options.click) && p.x >= b.x &&
+                        return e.who.window == now && (e.options.tab_stop || e.options.focus_on_click) && p.x >= b.x &&
                                p.y >= b.y &&
                                p.x < b.x + b.w && p.y < b.y + b.h;
                     });
@@ -384,13 +384,13 @@ namespace nkx::ui {
             focus_options o = options;
             o.mnemonic = 0;
             o.tab_stop = false;
-            o.click = false;
+            o.focus_on_click = false;
             o.push_button = false;
             m_order.push_back({who, bounds, o});
             return {};
         }
         m_order.push_back({who, bounds, options});
-        if (clicked && options.click) {
+        if (clicked && options.focus_on_click) {
             m_focus = who;
         }
         focus_result r;

@@ -3,6 +3,7 @@
  * @brief Unit tests for nkx::slider, nkx::knob, nkx::property and nkx::progress
  */
 
+#include <limits>
 #include <doctest/doctest.h>
 #include <nuklearpp/value.hh>
 
@@ -177,5 +178,31 @@ TEST_SUITE("nuklearpp_value") {
         CHECK(pressed.changed);
         CHECK(level > 50);
         CHECK(level <= 100);
+    }
+
+    TEST_CASE("a progress bar takes floating point values too: editable, it follows the mouse in fine steps (§25.10)") {
+        float level = 0.25f;
+        auto w = make_widget([&level](nkx::context_ref ctx) { return nkx::progress(ctx, {.editable = true}, level, 1.0f); });
+        CHECK(w.press(0.75f).changed);
+        CHECK(level == doctest::Approx(0.75f).epsilon(0.03));
+        frames f;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 2) {
+                nkx::progress(ctx, 0.5, 2.0);      // a temporary double: a display
+                nkx::progress(ctx, 0.0f, 0.0f);   // an empty range: drawn empty, no division
+            }
+        });
+        CHECK(true);
+    }
+
+    TEST_CASE("a progress bar of NaN or of an infinite range draws, empty (§25 review)") {
+        frames f;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 30, 2) {
+                nkx::progress(ctx, std::numeric_limits<float>::quiet_NaN(), 1.0f);
+                nkx::progress(ctx, 0.5, std::numeric_limits<double>::infinity());
+            }
+        });
+        CHECK(true);
     }
 }

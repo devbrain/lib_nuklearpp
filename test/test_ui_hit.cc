@@ -1019,7 +1019,7 @@ TEST_SUITE("ui::hit") {
                 const struct nk_rect client = nk_window_get_content_region(ui.native());
                 const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, client,
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
-                                                    .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+                                                    .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
                 if (ev.moved) moved = ev.moved;
                 icon = icons.icon_rect(0);
             }
@@ -1180,7 +1180,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
-                                                    .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+                                                    .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
                 moved = moved || ev.moved.has_value();
                 icon = icons.icon_rect(0);
             }
@@ -1357,7 +1357,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
-                                                    .icon_offset = {0, 0}, .movable = true, .scrollable = false});
+                                                    .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
                 moved = moved || ev.moved.has_value();
                 icon = icons.icon_rect(0);
             }

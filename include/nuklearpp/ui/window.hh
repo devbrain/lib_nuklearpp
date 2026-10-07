@@ -99,11 +99,11 @@ namespace nkx::ui {
         move_mode move{move_mode::live};
         float keep_visible{24};        ///< how much of the caption stays inside the viewport
         float snap{0};                 ///< snap to the viewport's and other framed windows' edges within this
-        std::optional<nkx::rect> maximize_area{}; ///< default: the viewport
+        nkx::optional<nkx::rect> maximize_area{}; ///< default: the viewport
         bool close_keys{true};         ///< Alt+F4 closes it (when it is active and closable)
-        bool scrollbar{false};         ///< the client area scrolls
-        std::optional<nkx::size> padding{}; ///< inside the client area; default: the style's window padding
-        std::optional<nkx::rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)
+        bool scrollbars{false};        ///< the client area scrolls
+        nkx::optional<nkx::size> padding{}; ///< inside the client area; default: the style's window padding
+        nkx::optional<nkx::rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)
     };
 
     // ===========================================================================================================
@@ -177,9 +177,9 @@ namespace nkx::ui {
     // ===========================================================================================================
 
     /// The framed window `name` is the active one (under a modal: the top modal is)
-    [[nodiscard]] NKX_UI_EXPORT bool is_active(const context& ui, std::string_view name);
+    [[nodiscard]] NKX_UI_EXPORT bool is_window_active(const context& ui, std::string_view name);
     /// Makes framed window `name` active and brings it to the front
-    NKX_UI_EXPORT void activate(context& ui, std::string_view name);
+    NKX_UI_EXPORT void activate_window(context& ui, std::string_view name);
 
     /// Starts moving (or sizing) framed window `name` by the keyboard, as its system menu's Move (Size) does: the
     /// arrow keys move it (the first one picks the border to size), the mouse too when moving; Enter or a click ends,

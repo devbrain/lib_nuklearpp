@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <type_traits>
 
 #include <failsafe/enforce.hh>
@@ -21,16 +22,19 @@ namespace nkx {
      */
     class context_ref {
         public:
-            /// @param ctx Initialized context; must be non-null and outlive this handle
-            constexpr explicit context_ref(nk_context* ctx) noexcept
+            /// @param ctx Initialized context; must be non-null and outlive this handle. Implicit: a raw Nuklear
+            /// program passes its context to the wrapper's functions as it is (`nkx::button(ctx, "OK")`, §25.4)
+            constexpr context_ref(nk_context* ctx) noexcept // NOLINT(google-explicit-constructor)
                 : m_ctx(ctx) {
                 if (!std::is_constant_evaluated()) { // DEBUG_ENFORCE isn't usable in constant expressions
                     DEBUG_ENFORCE(ctx != nullptr && "nkx::context_ref: null context");
                 }
             }
 
+            context_ref(std::nullptr_t) = delete; ///< a null context is never one
+
             /// From a context object (on the stack, a member, ...)
-            constexpr explicit context_ref(nk_context& ctx) noexcept
+            constexpr context_ref(nk_context& ctx) noexcept // NOLINT(google-explicit-constructor)
                 : m_ctx(&ctx) {
             }
 
@@ -41,6 +45,9 @@ namespace nkx {
             constexpr operator nk_context*() const noexcept { return m_ctx; }
 
             friend constexpr bool operator==(context_ref, context_ref) noexcept = default;
+            /// Against a raw context (each converts to the other: this picks one)
+            friend constexpr bool operator==(context_ref a, const nk_context* b) noexcept { return a.m_ctx == b; }
+            friend constexpr bool operator==(context_ref a, nk_context* b) noexcept { return a.m_ctx == b; }
 
         private:
             nk_context* m_ctx;

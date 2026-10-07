@@ -26,6 +26,12 @@ namespace nkx {
         float rounding = 0.0f;  ///< corner radius
     };
 
+    /// Options of the strokes that aren't rectangles (lines, curves, circles, arcs, triangles, polylines): as
+    /// shape_options without the rounding (§25.5)
+    struct stroke_options {
+        float thickness = 1.0f;
+    };
+
     /// Options of nkx::canvas::text
     struct canvas_text_options {
         const struct nk_user_font* font = nullptr; ///< default: the style's font
@@ -105,7 +111,7 @@ namespace nkx {
             }
 
             [[nodiscard]] struct nk_command_buffer* native() const noexcept { return m_buffer; }
-            [[nodiscard]] struct nk_vec2 origin() const noexcept { return m_origin; }
+            [[nodiscard]] nkx::point origin() const noexcept { return m_origin; }
 
             // ---------------------------------------------------------------- rectangles
 
@@ -135,8 +141,8 @@ namespace nkx {
             }
 
             template<detail::color_like C>
-            void stroke_circle(nkx::point center, float radius, const C& color, float thickness = 1.0f) const {
-                nk_stroke_circle(m_buffer, circle_box(center, radius), thickness, detail::to_nk_color(color));
+            void stroke_circle(nkx::point center, float radius, const C& color, const stroke_options& options = {}) const {
+                nk_stroke_circle(m_buffer, circle_box(center, radius), options.thickness, detail::to_nk_color(color));
             }
 
             /// The ellipse inside `rect` (Nuklear's own form of a circle)
@@ -146,8 +152,8 @@ namespace nkx {
             }
 
             template<detail::color_like C>
-            void stroke_ellipse(nkx::rect rect, const C& color, float thickness = 1.0f) const {
-                nk_stroke_circle(m_buffer, screen(rect), thickness, detail::to_nk_color(color));
+            void stroke_ellipse(nkx::rect rect, const C& color, const stroke_options& options = {}) const {
+                nk_stroke_circle(m_buffer, screen(rect), options.thickness, detail::to_nk_color(color));
             }
 
             /// A pie slice from angle `from` to `to`, in radians
@@ -159,29 +165,29 @@ namespace nkx {
 
             template<detail::color_like C>
             void stroke_arc(nkx::point center, float radius, float from, float to, const C& color,
-                            float thickness = 1.0f) const {
+                            const stroke_options& options = {}) const {
                 const struct nk_vec2 c = screen_point(center);
-                nk_stroke_arc(m_buffer, c.x, c.y, radius, from, to, thickness, detail::to_nk_color(color));
+                nk_stroke_arc(m_buffer, c.x, c.y, radius, from, to, options.thickness, detail::to_nk_color(color));
             }
 
             // ---------------------------------------------------------------- lines and triangles
 
             template<detail::color_like C>
-            void line(nkx::point from, nkx::point to, const C& color, float thickness = 1.0f) const {
+            void line(nkx::point from, nkx::point to, const C& color, const stroke_options& options = {}) const {
                 const struct nk_vec2 a = screen_point(from);
                 const struct nk_vec2 b = screen_point(to);
-                nk_stroke_line(m_buffer, a.x, a.y, b.x, b.y, thickness, detail::to_nk_color(color));
+                nk_stroke_line(m_buffer, a.x, a.y, b.x, b.y, options.thickness, detail::to_nk_color(color));
             }
 
             /// A Bezier curve from `from` to `to`, shaped by two control points
             template<detail::color_like C>
             void curve(nkx::point from, nkx::point control0, nkx::point control1, nkx::point to, const C& color,
-                       float thickness = 1.0f) const {
+                       const stroke_options& options = {}) const {
                 const struct nk_vec2 a = screen_point(from);
                 const struct nk_vec2 c0 = screen_point(control0);
                 const struct nk_vec2 c1 = screen_point(control1);
                 const struct nk_vec2 b = screen_point(to);
-                nk_stroke_curve(m_buffer, a.x, a.y, c0.x, c0.y, c1.x, c1.y, b.x, b.y, thickness,
+                nk_stroke_curve(m_buffer, a.x, a.y, c0.x, c0.y, c1.x, c1.y, b.x, b.y, options.thickness,
                                 detail::to_nk_color(color));
             }
 
@@ -194,28 +200,28 @@ namespace nkx {
             }
 
             template<detail::color_like C>
-            void stroke_triangle(nkx::point a, nkx::point b, nkx::point c, const C& color, float thickness = 1.0f) const {
+            void stroke_triangle(nkx::point a, nkx::point b, nkx::point c, const C& color, const stroke_options& options = {}) const {
                 const struct nk_vec2 p0 = screen_point(a);
                 const struct nk_vec2 p1 = screen_point(b);
                 const struct nk_vec2 p2 = screen_point(c);
-                nk_stroke_triangle(m_buffer, p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, thickness, detail::to_nk_color(color));
+                nk_stroke_triangle(m_buffer, p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, options.thickness, detail::to_nk_color(color));
             }
 
             // ---------------------------------------------------------------- polylines and polygons
 
             /// Connected lines through `points` (any range of points)
             template<detail::point_range Points, detail::color_like C>
-            void polyline(const Points& points, const C& color, float thickness = 1.0f) const {
+            void polyline(const Points& points, const C& color, const stroke_options& options = {}) const {
                 const auto& xy = flatten(points);
-                nk_stroke_polyline(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), thickness,
+                nk_stroke_polyline(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), options.thickness,
                                    detail::to_nk_color(color));
             }
 
             /// The closed outline through `points`
             template<detail::point_range Points, detail::color_like C>
-            void stroke_polygon(const Points& points, const C& color, float thickness = 1.0f) const {
+            void stroke_polygon(const Points& points, const C& color, const stroke_options& options = {}) const {
                 const auto& xy = flatten(points);
-                nk_stroke_polygon(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), thickness,
+                nk_stroke_polygon(m_buffer, xy.data(), static_cast <int>(xy.size() / 2), options.thickness,
                                   detail::to_nk_color(color));
             }
 
@@ -264,13 +270,13 @@ namespace nkx {
             }
 
             /// A rectangle in this canvas's coordinates, in screen coordinates
-            [[nodiscard]] struct nk_rect screen(nkx::rect rect) const noexcept {
+            [[nodiscard]] nkx::rect screen(nkx::rect rect) const noexcept {
                 const struct nk_rect r = detail::to_nk_rect(rect);
                 return nk_rect(r.x + m_origin.x, r.y + m_origin.y, r.w, r.h);
             }
 
             /// A point in this canvas's coordinates, in screen coordinates
-            [[nodiscard]] struct nk_vec2 screen_point(nkx::point point) const noexcept {
+            [[nodiscard]] nkx::point screen_point(nkx::point point) const noexcept {
                 return nk_vec2(point.x + m_origin.x, point.y + m_origin.y);
             }
 

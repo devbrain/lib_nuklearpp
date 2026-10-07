@@ -130,8 +130,8 @@ namespace nkx::ui {
             if (it.checked && it.radio) {
                 c.fill_circle(nk_vec2(cx + s / 2, cy), s / 2, ink);
             } else if (it.checked) {
-                c.line(nk_vec2(cx, cy), nk_vec2(cx + s / 3, cy + s / 2), ink, 1.5f);
-                c.line(nk_vec2(cx + s / 3, cy + s / 2), nk_vec2(cx + s, cy - s / 2), ink, 1.5f);
+                c.line(nk_vec2(cx, cy), nk_vec2(cx + s / 3, cy + s / 2), ink, {.thickness = 1.5f});
+                c.line(nk_vec2(cx + s / 3, cy + s / 2), nk_vec2(cx + s, cy - s / 2), ink, {.thickness = 1.5f});
             }
             if (it.kind == menu_item_kind::submenu) {
                 const float ax = r.x + r.w - m.right_margin / 2 - s / 4;
@@ -197,7 +197,7 @@ namespace nkx::ui {
         return ui.layer().add_item(label_id(text), text, menu_item_kind::command, options);
     }
 
-    bool menu_item(context& ui, id ident, std::string_view text, const menu_item_options& options) {
+    bool detail::menu_item(context& ui, id ident, std::string_view text, const menu_item_options& options) {
         return ui.layer().add_item(identity::mix(identity::hash("##id"), ident.value), text, menu_item_kind::command,
                                    options);
     }
@@ -342,13 +342,26 @@ namespace nkx::ui {
         m_open = !options.disabled && layer.push_menu(path, parent->level + 1, options.popup);
     }
 
+    namespace {
+        /// A context menu's identity: the window's, within the identity scopes (§24.1): two windows' menus of one
+        /// name are two menus
+        [[nodiscard]] std::uint64_t context_menu_id(const context& ui, std::string_view name) {
+            return identity::mix(identity::mix(identity::hash("##nkx.context"), root_window(ui.native())),
+                                 ui.scoped(identity::hash(name)));
+        }
+    }
+
+    void open_context_menu(context& ui, std::string_view name, nkx::point at) {
+        DEBUG_ENFORCE(ui.native()->current != nullptr &&
+                      "nkx::ui::open_context_menu must be used inside the window that builds the menu");
+        ui.layer().open_context(context_menu_id(ui, name), at);
+    }
+
     menu::menu(context_tag, context& ui, std::string_view name, nkx::rect trigger_arg)
         : m_ui(ui) {
         const struct nk_rect trigger = trigger_arg;
         popup_layer& layer = ui.layer();
-        // The window's, within the identity scopes (§24.1): two windows' menus of one name are two menus
-        const std::uint64_t id = identity::mix(identity::mix(identity::hash("##nkx.context"), root_window(ui.native())),
-                                               ui.scoped(identity::hash(name)));
+        const std::uint64_t id = context_menu_id(ui, name);
         // Clipped to the part of the panel that shows (a trigger scrolled out of a group takes no click)
         const nk_context* ctx = ui.native();
         struct nk_rect r = trigger;

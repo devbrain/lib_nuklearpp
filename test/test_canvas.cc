@@ -89,7 +89,7 @@ TEST_SUITE("nuklearpp_canvas") {
             const nkx::canvas c(ctx, nk_vec2(10, 10));
             c.stroke_rect(nk_rect(0, 0, 50, 20), marker, {.thickness = 3, .rounding = 6});
             c.fill_circle(nk_vec2(100, 100), 25, marker);
-            c.line(nk_vec2(0, 200), nk_vec2(80, 220), marker, 2);
+            c.line(nk_vec2(0, 200), nk_vec2(80, 220), marker, {.thickness = 2});
         }, [&](const struct nk_command* cmd) {
             if (cmd->type == NK_COMMAND_RECT && same(as<nk_command_rect>(cmd).color, marker)) {
                 const auto& r = as<nk_command_rect>(cmd);
@@ -115,7 +115,7 @@ TEST_SUITE("nuklearpp_canvas") {
         const std::array triangle{nk_vec2(50, 50), nk_vec2(80, 50), nk_vec2(65, 80)};
         draw(f, [&](nkx::context_ref ctx) {
             const nkx::canvas c(ctx, nk_vec2(5, 5));
-            c.polyline(zigzag, marker, 2);
+            c.polyline(zigzag, marker, {.thickness = 2});
             c.fill_polygon(triangle, marker);
         }, [&](const struct nk_command* cmd) {
             if (cmd->type == NK_COMMAND_POLYLINE && same(as<nk_command_polyline>(cmd).color, marker)) {

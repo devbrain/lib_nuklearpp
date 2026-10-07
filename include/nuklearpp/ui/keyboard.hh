@@ -52,7 +52,7 @@ namespace nkx::ui {
         bool takes_text{false};                   ///< a text field: plain letters type, they aren't mnemonics
         bool tab_stop{true};                      ///< false: Tab and Shift+Tab pass it by
         bool push_button{false};                  ///< a push button (focused, it is the dialog's default)
-        bool click{true};                         ///< a click focuses it (false: labels; docs/design/toolkit.md §17.3)
+        bool focus_on_click{true};                ///< a click focuses it (false: labels; docs/design/toolkit.md §17.3)
     };
 
     struct focus_result {
@@ -63,7 +63,7 @@ namespace nkx::ui {
 
     /**
      * Registers the widget `id` (unique in its window) at `bounds` (screen) as focusable, in Tab order, and tells
-     * whether it has the focus. A click in `bounds` focuses it, unless `options.click` is false (a label). For custom
+     * whether it has the focus. A click in `bounds` focuses it, unless `options.focus_on_click` is false (a label). For custom
      * widgets; the toolkit's controls call it.
      */
     NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, nkx::rect bounds,
@@ -299,7 +299,8 @@ namespace nkx::ui {
         bool disabled{false};
         bool tab_stop{true};    ///< false: Tab passes it by (its mnemonic still focuses it, and a click unless
                                 ///< focus_on_click is false)
-        std::string_view identity{}; ///< its identity in the window when the label is empty or repeats; default: the label
+        id identity{};               ///< its identity in the window when the label is empty or repeats (a name or a key:
+                                     ///< `.identity = "ok"`, `.identity = row`); default: the label
         bool focus_on_click{true};   ///< false: a click doesn't focus it (a toolbar's button: docs/design/toolkit.md §17.3)
     };
 
@@ -308,7 +309,8 @@ namespace nkx::ui {
         bool disabled{false};
         bool tab_stop{true};         ///< false: Tab passes it by (its mnemonic still focuses it, and a click unless
                                      ///< focus_on_click is false)
-        std::string_view identity{}; ///< its identity in the window when the label is empty or repeats; default: the label
+        id identity{};               ///< its identity in the window when the label is empty or repeats (a name or a key:
+                                     ///< `.identity = "ok"`, `.identity = row`); default: the label
         bool focus_on_click{true};   ///< false: a click doesn't focus it
     };
 
@@ -439,15 +441,15 @@ namespace nkx::ui {
         return r;
     }
 
-    /// A text field's options: core's (nkx::edit_options), then the toolkit's (§21.3)
+    /// A text field's options: the controls' shared ones first (§25.3), then core's (nkx::edit_options) and its own
     struct edit_options {
+        bool disabled = false;
+        bool tab_stop = true;                     ///< false: Tab passes it by (a click still focuses it)
         nkx::flags<edit_flags> flags = edit_field;
         nk_plugin_filter filter = nullptr;        ///< default: any character
         std::optional<std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited
         bool focus = false;                       ///< give this field the keyboard now
         bool password = false;                    ///< show one '*' per character (single line)
-        bool disabled = false;
-        bool tab_stop = true;                     ///< false: Tab passes it by (a click still focuses it)
     };
 
     /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
@@ -475,10 +477,11 @@ namespace nkx::ui {
         return label(ui, detail::text_of(a, rest...), options);
     }
 
+    /// A combo box's options: the controls' shared ones first (§25.3), then its own
     struct combo_options {
-        int visible_rows{8}; ///< the drop-down list's height, in rows (it scrolls past them)
-        bool tab_stop{true}; ///< false: Tab passes it by (a click or its mnemonic still focuses it)
         bool disabled{false};
+        bool tab_stop{true}; ///< false: Tab passes it by (a click or its mnemonic still focuses it)
+        int visible_rows{8}; ///< the drop-down list's height, in rows (it scrolls past them)
     };
 
     /**
@@ -539,28 +542,28 @@ namespace nkx::ui {
         public:
             virtual ~control_painter();
             [[nodiscard]] virtual bool draws_controls() const { return false; }
-            virtual void button(const nkx::canvas& c, const control_view& v) const;
-            virtual void check_box(const nkx::canvas& c, const control_view& v) const;
-            virtual void radio_button(const nkx::canvas& c, const control_view& v) const;
-            virtual void label(const nkx::canvas& c, const control_view& v, const label_options& options) const;
+            virtual void button(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
+            virtual void checkbox(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
+            virtual void radio(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
+            virtual void label(const nkx::canvas& c, const control_view& v, const label_options& options, const resolved_theme& theme) const;
             /// The style text fields get (Nuklear draws them: their text, cursor and selection)
             virtual void edit_style(struct nk_style_edit& style) const;
             /// Drawn over a text field, after it (a frame, a focus mark)
-            virtual void edit_frame(const nkx::canvas& c, const control_view& v) const;
+            virtual void edit_frame(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// A combo box's height for its font, and its rows' in the list
             [[nodiscard]] virtual float combo_height(const struct nk_user_font* font) const;
             [[nodiscard]] virtual float drop_row_height(const struct nk_user_font* font) const;
             /// A drop-down list's box (v.text: the chosen item; v.pressed: its list is down); `style`: the style in
             /// effect (the default draws with its combo and selectable colors)
-            virtual void combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const;
+            virtual void combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme& theme) const;
             /// Its list
-            virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style) const;
+            virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style, const resolved_theme& theme) const;
             /// Where an editable combo box's text field goes in its `box` (the default: all but a square button at
             /// the right)
             [[nodiscard]] virtual struct nk_rect edit_combo_field(struct nk_rect box) const;
             /// An editable combo box, drawn over its text field (v.bounds: the box; v.pressed: its list is down): the
             /// default draws a frame and the button's arrow
-            virtual void edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style) const;
+            virtual void edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme& theme) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const control_painter& default_control_painter();

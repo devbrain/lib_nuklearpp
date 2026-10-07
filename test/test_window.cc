@@ -428,10 +428,10 @@ TEST_SUITE("nuklearpp_window") {
         CHECK_FALSE(nkx::set_window_position(t.ref(), "Nope", nk_vec2(1, 2)));
         CHECK_FALSE(nkx::set_window_size(t.ref(), "Nope", nk_vec2(1, 2)));
         CHECK_FALSE(nkx::focus_window(t.ref(), "Nope"));
-        CHECK_FALSE(nkx::collapse_window(t.ref(), "Nope", true));
+        CHECK_FALSE(nkx::set_window_collapsed(t.ref(), "Nope", true));
     }
 
-    TEST_CASE("set_window_bounds / size move a movable window; collapse_window collapses and expands it") {
+    TEST_CASE("set_window_bounds / size move a movable window; set_window_collapsed collapses and expands it") {
         test_context t;
         bool shown = false;
         const auto draw = [&](nkx::context_ref ctx) {
@@ -449,11 +449,11 @@ TEST_SUITE("nuklearpp_window") {
         CHECK(moved->bounds.w == doctest::Approx(220.0f));
         CHECK(moved->bounds.h == doctest::Approx(160.0f));
 
-        CHECK(nkx::collapse_window(t.ref(), "Moving", true));
+        CHECK(nkx::set_window_collapsed(t.ref(), "Moving", true));
         t.frame(draw);
         CHECK_FALSE(shown);
         CHECK(nkx::find_window(t.ref(), "Moving")->collapsed);
-        CHECK(nkx::collapse_window(t.ref(), "Moving", false));
+        CHECK(nkx::set_window_collapsed(t.ref(), "Moving", false));
         t.frame(draw);
         CHECK(shown);
     }

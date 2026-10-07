@@ -659,6 +659,19 @@ namespace nkx::ui {
         }
     }
 
+    void popup_layer::open_context(std::uint64_t id, struct nk_vec2 at) {
+        m_chain.assign(1, level{id, -1});
+        m_context = true;
+        m_context_at = at;
+        m_group = 0;
+        m_held = false;
+        m_kbd_bar = false;
+        m_kbd_first = true; // opened by the keyboard: its first item lit, as a menu Alt opens
+        if (m_items.empty()) {
+            m_items.resize(1);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------ layout, drawing
 
     void popup_layer::lay_out(context& ui, const menu_painter& painter, const menu_metrics& base) {
@@ -985,7 +998,7 @@ namespace nkx::ui {
                                                    {.bounds = l.bounds, .items = l.items, .first = l.first,
                                                     .rows = l.rows, .highlighted = l.highlighted,
                                                     .row_height = l.row_height, .font = l.font},
-                                                   ctx->style);
+                                                   ctx->style, ui.current_theme());
         }
         nk_end(ctx);
     }

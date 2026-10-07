@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <concepts>
+#include <optional>
+#include <utility>
 
 namespace nkx {
     struct point;
@@ -149,4 +151,47 @@ namespace nkx {
 
         friend constexpr bool operator==(const rect&, const rect&) noexcept = default;
     };
+
+    /**
+     * @brief An optional value that takes braces: `{.offset = {0, -15}}` (std::optional's converting constructor is a
+     * template, which can't deduce from braces). Otherwise std::optional: `value_or`, `*`, `has_value`, `= std::nullopt`
+     * (docs/design/toolkit.md §25.2). Option fields of the geometry types hold it.
+     */
+    template<typename T>
+    class optional : public std::optional<T> {
+        public:
+            using std::optional<T>::optional;
+
+            constexpr optional() noexcept = default;
+            constexpr optional(std::nullopt_t) noexcept {} // NOLINT(google-explicit-constructor)
+
+            /// From a std::optional of the same type (the base's own constructors aren't inherited)
+            constexpr optional(const std::optional<T>& other) : std::optional<T>(other) {} // NOLINT
+            constexpr optional(std::optional<T>&& other) noexcept(std::is_nothrow_move_constructible_v<T>) // NOLINT
+                : std::optional<T>(std::move(other)) {
+            }
+
+            /// The value itself
+            constexpr optional(T value) noexcept(std::is_nothrow_move_constructible_v<T>) // NOLINT
+                : std::optional<T>(std::move(value)) {
+            }
+
+            /// The value's own arguments, as braces give them (`{0, -15}`: a point; `{0, 0, 640, 480}`: a rectangle)
+            template<typename A, typename B, typename... Rest>
+                requires std::constructible_from<T, A, B, Rest...>
+            constexpr optional(A&& a, B&& b, Rest&&... rest) // NOLINT(google-explicit-constructor)
+                : std::optional<T>(std::in_place, std::forward<A>(a), std::forward<B>(b), std::forward<Rest>(rest)...) {
+            }
+
+            constexpr optional& operator=(std::nullopt_t) noexcept {
+                this->reset();
+                return *this;
+            }
+
+            /// Two of them compare as std::optional does (std's own operators can't tell this pair apart)
+            friend constexpr bool operator==(const optional& a, const optional& b) {
+                return static_cast<const std::optional<T>&>(a) == static_cast<const std::optional<T>&>(b);
+            }
+    };
 }
+

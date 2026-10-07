@@ -45,6 +45,10 @@ void draw(nkx::context_ref ctx, App& app) {
   rectangle, size or position is taken; values by reference (`bool&`, `T&`, `std::string&`). Results are small
   structs: `if (nkx::button(...))` tests a click, `if (nkx::slider(...))` a change, and both also report hover state and
   the widget's bounds.
+- **Three kinds of results.** A function whose result is its event (a button's click, a menu item's choice, a message
+  box's answer) is `[[nodiscard]]`: ignoring it is a mistake. One that writes to your state (`checkbox`, `slider`,
+  `edit`, `combo_box`, a list row) reports the change as well, but may be called for its effect alone, without a
+  `(void)`. A display's (a label's, a chart's, a progress bar's) is information: its bounds, the point under the mouse.
 - **Text without per-frame allocation.** Several arguments are joined like `std::cout << a << b` (numbers, `bool`,
   `optional`, containers, wide strings as UTF-8, via [failsafe](https://github.com/devbrain/failsafe)'s formatting)
   into a reused buffer; `nkx::fixed(value, digits)` fixes float precision.
@@ -62,7 +66,7 @@ void draw(nkx::context_ref ctx, App& app) {
 |---|---|
 | `context.hh` | `nkx::context_ref` |
 | `geometry.hh` | `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own, and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`) |
-| `window.hh` | `nkx_window` / `nkx::window` (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the window being built (`bounds()`, `content_region()`, `scroll()`, ... on the scope or `nkx::current_window(ctx)`; `nkx::content_region(ctx)` alone), `nkx::find_window`, `nkx::set_window_bounds` / `_position` / `_size`, `nkx::focus_window`, `nkx::collapse_window` |
+| `window.hh` | `nkx_window` / `nkx::window` (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the window being built (`bounds()`, `content_region()`, `scroll()`, ... on the scope or `nkx::current_window(ctx)`; `nkx::content_region(ctx)` alone), `nkx::find_window`, `nkx::set_window_bounds` / `_position` / `_size`, `nkx::focus_window`, `nkx::set_window_collapsed` |
 | `layout.hh` | `nkx_row` (a column count, fixed widths, or a column list such as `nkx::px(80), nkx::fill, nkx::ratio(.25f)`, also computed at run time as a `std::span`), `nkx_width` (per-widget widths), `nkx_grid` (repeating rows), `nkx_group` (and `nkx::group_scroll` / `nkx::set_group_scroll` by name), `nkx::list_view` (builds only the visible rows, `for (auto i : nkx::list_view(...))`), `nkx_space` / `nkx_at` (absolute placement; `nkx::current_space(ctx)` inside; `nkx::place` without a scope), `nkx::spacing`, `nkx_min_row_height`, `nkx::next_widget_bounds`; for drawing of your own, `nkx::cell` (the next cell, its bounds, visible, disabled) and `nkx::reserve` (a row of one cell), `nkx::remaining_height`, `nkx::is_disabled` |
 | `label.hh` | `nkx::label`, `nkx::label_wrap`, `nkx::align`; labels return their bounds and hover state |
 | `button.hh` | `nkx::button` (text, symbol, symbol + text; repeat; per-button trigger), `nkx::color_button` |
@@ -78,8 +82,8 @@ void draw(nkx::context_ref ctx, App& app) {
 | `canvas.hh` | `nkx::canvas` (shapes, text, images, clipping in local coordinates), `nkx::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nkx::rule` (a horizontal separator) |
 | `input.hh` | `nkx::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nkx::wants_mouse` / `nkx::wants_keyboard`, `nkx::clicked` (right, middle and double clicks on a widget, from its result) |
-| `cursor.hh` | `nkx::load_cursor`, `nkx::show_cursor` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
-| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`, `nkx::text_width(font, text)`; fonts are plain `nk_user_font` from any backend |
+| `cursor.hh` | `nkx::load_cursor`, `nkx::set_cursor_visible` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
+| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`, `nkx::text_width(font, text)` (or `(ctx, text)`: the current font); fonts are plain `nk_user_font` from any backend |
 | `image.hh` | `nkx::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nkx::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nkx::theme_colors`, `nkx::color_table` / `nkx::style_color`, `nkx::set_style_colors` (custom themes) |
 | `style.hh` | `nkx::style(ctx)`, style items (`nkx::item`), `nkx_style_override` / `nkx::style_scope` (temporary changes), `nkx_disabled` |
@@ -153,13 +157,14 @@ nkx_ui_frame(toolkit) {
   arguments: `nkx::checkbox(ctx, value, "Show ", count, " items")`; a property's name, which is its identity, comes
   before its value); the toolkit takes the context, the name, the state, the values, then the options
   (`nkx::ui::checkbox(ui, "&Bold", bold, {.disabled = locked})`).
-- **Results:** a function whose result is its event (a button's click, a menu item's choice, a message box's answer)
-  is `[[nodiscard]]`; one that writes to your state (`edit`, `checkbox`, `radio`, `combo_box`, `property_row`, a
-  slider) reports the change as well but may be called for its effect alone, without a `(void)`.
+- **Results:** the toolkit's follow the three kinds of the principles above: its buttons, menu items and answers are
+  `[[nodiscard]]`; `edit`, `checkbox`, `radio`, `combo_box`, `property_row` and `list_row` write your state.
 - **Popups and modals:** built at the frame's top level, after the windows; they open and close this way:
 
   | What | Built with | Opened by | Closed by |
   |---|---|---|---|
+  | Menu (a bar's, a title anywhere) | `nkx_ui_menu(ui, title)`, `nkx_ui_menu_at(ui, title, hot)` | a press on its title, Alt or F10 and its mnemonic, `open_menu(ui, title, group)` | choosing an item, Escape, a press outside |
+  | Context menu | `nkx_ui_context_menu(ui, name, trigger)` | a right click in the trigger, `open_context_menu(ui, name, at)` | choosing an item, Escape, a press outside |
   | Application popup | `nkx_ui_popup(ui, name, size)` | `open_popup(ui, name, anchor)` | `close_popup`, Escape, a press outside |
   | Modal | `nkx_ui_modal(ui, name, options)` | `open_modal(ui, name)` | `close_modal`; when `closable` (the default), Escape, its close button, Alt+F4 |
   | Dialog | `nkx_ui_dialog(ui, name, options)` | `open_modal(ui, name)` | `close_modal` (on `dialog_buttons`' answer: Escape is its cancel button), its close button, Alt+F4 |

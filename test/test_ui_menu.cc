@@ -517,4 +517,55 @@ TEST_SUITE("ui::menu") {
         CHECK_FALSE(f.where("B1-item").has_value());
         CHECK_FALSE(f.where("A-item").has_value());
     }
+
+    TEST_CASE("open_context_menu opens a context menu from the keyboard, at a point (§25.10)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        bool open_it = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                if (open_it) {
+                    nkx::ui::open_context_menu(ui, "row", {40, 60}); // Shift+F10, say
+                    open_it = false;
+                }
+                nkx_ui_context_menu(ui, "row", nkx::rect(0, 0, 300, 300)) { (void)nkx::ui::menu_item(ui, "Rename"); }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        CHECK_FALSE(f.where("Rename").has_value());
+        open_it = true;
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        const auto item = f.where("Rename");
+        REQUIRE(item.has_value());
+        CHECK(item->x >= 40); // at the point
+        CHECK(item->y >= 60);
+    }
+
+    TEST_CASE("a context menu opened by the keyboard lights its first item: Enter chooses it (§25 review)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        bool open_it = false, renamed = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                if (open_it) {
+                    nkx::ui::open_context_menu(ui, "row", {40, 60});
+                    open_it = false;
+                }
+                nkx_ui_context_menu(ui, "row", nkx::rect(0, 0, 300, 300)) {
+                    if (nkx::ui::menu_item(ui, "Rename", {})) renamed = true; // ({}: the options, not an identity)
+                    (void)nkx::ui::menu_item(ui, nkx::ui::id{2}, "Delete");
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        open_it = true;
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(renamed);
+    }
 }

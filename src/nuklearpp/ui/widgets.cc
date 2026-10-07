@@ -124,7 +124,7 @@ namespace nkx::ui {
         }
         const std::string& group = m_pane_names[m_pane == 0 ? 0 : 1];
         ++m_pane;
-        const nk_flags flags = m_options.pane_scrollbars ? 0 : NK_WINDOW_NO_SCROLLBAR;
+        const nk_flags flags = m_options.scrollbars ? 0 : NK_WINDOW_NO_SCROLLBAR;
         m_group_open = nk_group_begin(ctx, group.c_str(), flags) != 0;
         return m_group_open;
     }
@@ -209,7 +209,8 @@ namespace nkx::ui {
             views.push_back({s.text, nk_rect(x, bar.y, w, bar.h)});
             x += w + gap;
         }
-        m_ui.current_widget_painter().status_bar(nkx::canvas(m_ui.ref()), bar, views, ctx->style.font,
+        m_ui.current_widget_painter().status_bar(nkx::canvas(m_ui.ref()),
+                                                 {.bounds = bar, .sections = views, .font = ctx->style.font},
                                                  m_ui.current_theme());
     }
 
@@ -417,7 +418,7 @@ namespace nkx::ui {
         const struct nk_rect bar = nk_layout_space_bounds(ctx);
         nk_layout_space_end(ctx);
         const widget_painter& painter = ui.current_widget_painter();
-        painter.tab_bar(nkx::canvas(ui.ref()), bar, views, font, ui.current_theme());
+        painter.tab_bar(nkx::canvas(ui.ref()), {.bounds = bar, .tabs = views, .font = font}, ui.current_theme());
         const focus_result f = focusable(ui, id, bar, {.mnemonic = 0, .action = mnemonic_action::focus,
                                                        .takes_text = false, .tab_stop = true});
         if (f.focused || focused) {
@@ -435,7 +436,7 @@ namespace nkx::ui {
         const float h = options.height > 0 ? options.height : remaining_height(ui);
         nk_layout_row_dynamic(ctx, h, 1);
         const std::string group = identity::nuklear_name(ui, "##nkx.tab_page", name);
-        m_open = nk_group_begin(ctx, group.c_str(), NK_WINDOW_BORDER | (options.scrollbar ? 0 : NK_WINDOW_NO_SCROLLBAR)) != 0;
+        m_open = nk_group_begin(ctx, group.c_str(), NK_WINDOW_BORDER | (options.scrollbars ? 0 : NK_WINDOW_NO_SCROLLBAR)) != 0;
     }
 
     tab_page::~tab_page() {
@@ -624,7 +625,8 @@ namespace nkx::ui {
                 m_state->dragging_divider = -1;
             }
         }
-        m_ui.current_widget_painter().list_header(nkx::canvas(m_ui.ref()), bar, cells, ctx->style.font,
+        m_ui.current_widget_painter().list_header(nkx::canvas(m_ui.ref()),
+                                                  {.bounds = bar, .cells = cells, .font = ctx->style.font},
                                                   m_ui.current_theme());
     }
 
@@ -787,8 +789,10 @@ namespace nkx::ui {
 
     widget_painter::~widget_painter() = default;
 
-    void widget_painter::tab_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const tab_view> tabs,
-                                 const struct nk_user_font* font, const resolved_theme& t) const {
+    void widget_painter::tab_bar(const nkx::canvas& c, const tab_bar_view& v, const resolved_theme& t) const {
+        const struct nk_rect bar = v.bounds;
+        const std::span<const tab_view> tabs = v.tabs;
+        const struct nk_user_font* font = v.font;
         const float fh = font != nullptr ? font->height : 0;
         const float base = bar.y + bar.h - 1;
         for (const tab_view& tab : tabs) {
@@ -824,11 +828,11 @@ namespace nkx::ui {
         if (direction == split::horizontal) {
             const float x = gap.x + std::floor(gap.w / 2);
             const float y = gap.y + gap.h / 2;
-            c.line(nk_vec2(x, y - 12), nk_vec2(x, y + 12), t.divider, 2);
+            c.line(nk_vec2(x, y - 12), nk_vec2(x, y + 12), t.divider, {.thickness = 2});
         } else {
             const float y = gap.y + std::floor(gap.h / 2);
             const float x = gap.x + gap.w / 2;
-            c.line(nk_vec2(x - 12, y), nk_vec2(x + 12, y), t.divider, 2);
+            c.line(nk_vec2(x - 12, y), nk_vec2(x + 12, y), t.divider, {.thickness = 2});
         }
     }
 
@@ -837,8 +841,10 @@ namespace nkx::ui {
         c.line(nk_vec2(x, r.y + 4), nk_vec2(x, r.y + r.h - 4), t.divider);
     }
 
-    void widget_painter::list_header(const nkx::canvas& c, struct nk_rect bar, std::span<const header_view> cells,
-                                     const struct nk_user_font* font, const resolved_theme& t) const {
+    void widget_painter::list_header(const nkx::canvas& c, const list_header_view& v, const resolved_theme& t) const {
+        const struct nk_rect bar = v.bounds;
+        const std::span<const header_view> cells = v.cells;
+        const struct nk_user_font* font = v.font;
         const float fh = font != nullptr ? font->height : 0;
         c.fill_rect(bar, t.header_background);
         for (const header_view& cell : cells) {
@@ -861,7 +867,7 @@ namespace nkx::ui {
         }
     }
 
-    icon_view_metrics widget_painter::icon_view(const resolved_theme&, const struct nk_user_font* font) const {
+    icon_view_metrics widget_painter::icon_metrics(const resolved_theme&, const struct nk_user_font* font) const {
         return {.font = font, .title_pad_x = 3, .title_pad_y = 0};
     }
 
@@ -947,8 +953,10 @@ namespace nkx::ui {
         }
     }
 
-    void widget_painter::status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
-                                    const struct nk_user_font* font, const resolved_theme& t) const {
+    void widget_painter::status_bar(const nkx::canvas& c, const status_bar_view& v, const resolved_theme& t) const {
+        const struct nk_rect bar = v.bounds;
+        const std::span<const status_view> sections = v.sections;
+        const struct nk_user_font* font = v.font;
         const float fh = font != nullptr ? font->height : 0;
         c.line(nk_vec2(bar.x, bar.y), nk_vec2(bar.x + bar.w, bar.y), t.divider);
         for (std::size_t i = 0; i < sections.size(); ++i) {

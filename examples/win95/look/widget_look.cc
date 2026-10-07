@@ -12,7 +12,7 @@
 namespace win95::look {
     using res::sys_color;
 
-    nkx::ui::icon_view_metrics widget_look::icon_view(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
+    nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
         return {.font = &m_theme->font().native(), .title_pad_x = 3, .title_pad_y = 0};
     }
 

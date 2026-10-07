@@ -1,6 +1,6 @@
 /**
  * @file test_cursor.cc
- * @brief Unit tests for nkx::load_cursor, nkx::wanted_cursor and nkx::show_cursor
+ * @brief Unit tests for nkx::load_cursor, nkx::wanted_cursor and nkx::set_cursor_visible
  */
 
 #include <doctest/doctest.h>
@@ -67,13 +67,13 @@ TEST_SUITE("nuklearpp_cursor") {
         nk_free(&ctx);
     }
 
-    TEST_CASE("show_cursor turns Nuklear's own cursor drawing on and off") {
+    TEST_CASE("set_cursor_visible turns Nuklear's own cursor drawing on and off") {
         nk_user_font font = test_support::make_font();
         nk_context ctx{};
         nk_init_default(&ctx, &font);
-        nkx::show_cursor(nkx::context_ref(&ctx), true);
+        nkx::set_cursor_visible(nkx::context_ref(&ctx), true);
         CHECK(ctx.style.cursor_visible);
-        nkx::show_cursor(nkx::context_ref(&ctx), false);
+        nkx::set_cursor_visible(nkx::context_ref(&ctx), false);
         CHECK_FALSE(ctx.style.cursor_visible);
         nk_free(&ctx);
     }

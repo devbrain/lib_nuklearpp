@@ -22,7 +22,7 @@ namespace win311::look {
         return v.font == &m_theme->system_font().native() ? m_theme->system_font() : m_theme->dialog_font();
     }
 
-    void control_look::button(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::button(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const irect r = pixels(v.bounds);
         const struct nk_color frame = t.color(sys_color::window_frame);
@@ -82,16 +82,16 @@ namespace win311::look {
         }
     }
 
-    void control_look::check_box(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::checkbox(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         toggle(c, v, 0);
     }
 
-    void control_look::radio_button(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::radio(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         toggle(c, v, 1);
     }
 
     void control_look::label(const nkx::canvas& c, const nkx::ui::control_view& v,
-                             const nkx::ui::label_options& options) const {
+                             const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = font_of(v);
         const irect r = pixels(v.bounds);
@@ -130,7 +130,7 @@ namespace win311::look {
         s.cursor_size = 1;
     }
 
-    void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v) const {
+    void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         outline(c, {static_cast<int>(v.bounds.x), static_cast<int>(v.bounds.y), static_cast<int>(v.bounds.w),
                     static_cast<int>(v.bounds.h)},
                 m_theme->color(sys_color::window_frame));
@@ -144,7 +144,7 @@ namespace win311::look {
         return font != nullptr ? font->height : 13.0f;
     }
 
-    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&) const {
+    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
         // Measured at VGA (COMMDLG's List Files of Type): a black outline; the button behind a black line, 15 pixels
         // inside: white on its top and left, a staggered 2-pixel shadow on its right and bottom, OBM_COMBO centered
         const theme& t = *m_theme;
@@ -179,7 +179,7 @@ namespace win311::look {
              t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
     }
 
-    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&) const {
+    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
         // A black outline round white rows; the highlighted one in the highlight colors (not measured)
         const theme& t = *m_theme;
         const irect r = pixels(v.bounds);

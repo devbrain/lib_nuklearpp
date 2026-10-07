@@ -18,7 +18,7 @@ namespace win95::look {
                 : m_theme(&t) {
             }
 
-            [[nodiscard]] nkx::ui::icon_view_metrics icon_view(const nkx::ui::resolved_theme& theme,
+            [[nodiscard]] nkx::ui::icon_view_metrics icon_metrics(const nkx::ui::resolved_theme& theme,
                                                                const struct nk_user_font* font) const override;
             void icon_item(const nkx::canvas& c, const nkx::ui::icon_item_view& item,
                            const nkx::ui::resolved_theme& theme) const override;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <concepts>
 #include <limits>
 #include <type_traits>
@@ -207,7 +208,8 @@ namespace nkx {
     };
 
     /**
-     * @brief A progress bar for `value` out of `max` (any integer type).
+     * @brief A progress bar for `value` out of `max` (any number type, as sliders take: an integer exactly, a floating
+     * point value in ten thousand steps).
      *
      * @code
      * nkx::progress(ctx, done, total);                          // display
@@ -215,27 +217,48 @@ namespace nkx {
      * @endcode
      */
     template<typename V>
-        requires std::integral <std::remove_cvref_t <V>> && (!std::same_as <std::remove_cvref_t <V>, bool>)
+        requires detail::number_value <std::remove_cvref_t <V>>
     widget_result progress(context_ref ctx, const progress_options& options, V&& value,
                            std::type_identity_t <std::remove_cvref_t <V>> max) {
         using T = std::remove_cvref_t <V>;
         constexpr bool writable = std::is_lvalue_reference_v <V> && !std::is_const_v <std::remove_reference_t <V>>;
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::progress must be used inside a window or group");
         DEBUG_ENFORCE((writable || !options.editable) && "nkx::progress: an editable bar needs a variable to change");
-        DEBUG_ENFORCE(value >= T{} && max >= T{} && "nkx::progress: value and max must not be negative");
+        DEBUG_ENFORCE(!(value < T{}) && !(max < T{}) && "nkx::progress: value and max must not be negative"); // (NaN: empty)
 
         // (a release build: a negative value counts as zero; an empty range (max <= 0) draws an empty bar that can't
         // be changed, never handing Nuklear a zero to divide by)
-        const bool empty = max <= T{};
-        nk_size current = empty ? 0 : static_cast <nk_size>(std::max(static_cast <T>(value), T{}));
-        const nk_size limit = empty ? 1 : static_cast <nk_size>(max);
+        // (an empty range, or one that isn't finite, draws an empty bar that can't be changed)
+        bool empty = !(max > T{});
+        if constexpr (std::is_floating_point_v <T>) {
+            empty = empty || !std::isfinite(max);
+        }
+        // Nuklear counts in whole units: an integer is its own, a floating point value a fraction of `steps`
+        constexpr nk_size steps = 10000;
+        nk_size current = 0;
+        nk_size limit = 1;
+        if (!empty) {
+            if constexpr (std::is_floating_point_v <T>) {
+                const T v = static_cast <T>(value);
+                const T clamped = std::isnan(v) ? T{} : std::clamp(v, T{}, max); // (NaN: nothing done)
+                current = static_cast <nk_size>(std::lround(static_cast <double>(clamped / max) * steps));
+                limit = steps;
+            } else {
+                current = static_cast <nk_size>(std::max(static_cast <T>(value), T{}));
+                limit = static_cast <nk_size>(max);
+            }
+        }
         const bool editable = options.editable && !empty;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
             return nk_progress(c, &current, limit, editable ? nk_true : nk_false) != 0;
         });
         if constexpr (writable) {
             if (changed) {
-                value = static_cast <T>(current);
+                if constexpr (std::is_floating_point_v <T>) {
+                    value = static_cast <T>(static_cast <double>(max) * static_cast <double>(current) / steps);
+                } else {
+                    value = static_cast <T>(current);
+                }
             }
         }
         return detail::make_result(changed, state);
@@ -243,7 +266,7 @@ namespace nkx {
 
     /// nkx::progress with the default options: a display
     template<typename V>
-        requires std::integral <std::remove_cvref_t <V>> && (!std::same_as <std::remove_cvref_t <V>, bool>)
+        requires detail::number_value <std::remove_cvref_t <V>>
     widget_result progress(context_ref ctx, V&& value, std::type_identity_t <std::remove_cvref_t <V>> max) {
         return progress(ctx, progress_options{}, std::forward <V>(value), max);
     }

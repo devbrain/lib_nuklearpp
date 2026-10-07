@@ -44,7 +44,7 @@ namespace nkx::ui {
         float initial{0.5f};  ///< the first pane's share, until dragged
         float min_pane{40};   ///< neither pane gets smaller
         float gap{6};         ///< the draggable gap's thickness
-        bool pane_scrollbars{true};
+        bool scrollbars{true}; ///< the panes'
     };
 
     struct splitter_state {
@@ -158,8 +158,8 @@ namespace nkx::ui {
     };
 
     struct tool_button_options {
+        bool disabled{false}; ///< (before `checked`, as a menu item's: §25.3)
         bool checked{false};
-        bool disabled{false};
         std::string_view tooltip{};
         float width{0};       ///< 0: square for an image, the text's width for text
     };
@@ -217,7 +217,7 @@ namespace nkx::ui {
 
     struct tab_page_options {
         float height{0}; ///< 0: the rest of the window
-        bool scrollbar{true};
+        bool scrollbars{true};
     };
 
     /// nkx_ui_tab_page's scope: the framed page under a tab bar (a group named `name`)
@@ -321,6 +321,9 @@ namespace nkx::ui {
         bool selected{false};
         bool hovered{false};
         nkx::rect bounds{};
+
+        /// Tests as its click, as the other results test as their event (§25.6)
+        [[nodiscard]] constexpr explicit operator bool() const noexcept { return clicked; }
     };
 
     struct list_row_options {
@@ -374,6 +377,43 @@ namespace nkx::ui {
         nkx::rect bounds{};
     };
 
+    /// What a widget painter is told to draw a tab bar
+    struct tab_bar_view {
+        nkx::rect bounds{};              ///< the whole row; the page's frame starts at its bottom
+        std::span<const tab_view> tabs;
+        const struct nk_user_font* font{nullptr};
+    };
+
+    /// What a widget painter is told to draw a list's header
+    struct list_header_view {
+        nkx::rect bounds{};
+        std::span<const header_view> cells;
+        const struct nk_user_font* font{nullptr};
+    };
+
+    /// What a widget painter is told to draw a status bar
+    struct status_bar_view {
+        nkx::rect bounds{};
+        std::span<const status_view> sections;
+        const struct nk_user_font* font{nullptr};
+    };
+
+    /// What a widget painter is told to draw a property grid's name cell
+    struct property_name_view {
+        nkx::rect bounds{};
+        std::string_view name;
+        int depth{0};                    ///< 1 inside a section
+        const struct nk_user_font* font{nullptr};
+    };
+
+    /// What a widget painter is told to draw a property grid's section header
+    struct property_section_view {
+        nkx::rect bounds{};
+        std::string_view title;
+        bool open{false};
+        const struct nk_user_font* font{nullptr};
+    };
+
     /**
      * @brief How the containers and lists look. Every method has the flat default; an engine overrides what it
      * changes. Until engines carry painters (docs/design/toolkit.md §6.3) the context holds one.
@@ -381,29 +421,27 @@ namespace nkx::ui {
     class NKX_UI_EXPORT widget_painter {
         public:
             virtual ~widget_painter();
-            /// The tabs (`bar`: the whole row; the page's frame starts at its bottom)
-            virtual void tab_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const tab_view> tabs,
-                                 const struct nk_user_font* font, const resolved_theme& theme) const;
+            /// The tabs (the view's bounds: the whole row; the page's frame starts at its bottom)
+            virtual void tab_bar(const nkx::canvas& c, const tab_bar_view& bar, const resolved_theme& theme) const;
             virtual void splitter_gap(const nkx::canvas& c, struct nk_rect gap, split direction, bool active,
                                       const resolved_theme& theme) const;
             virtual void tool_separator(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
-            virtual void list_header(const nkx::canvas& c, struct nk_rect bar, std::span<const header_view> cells,
-                                     const struct nk_user_font* font, const resolved_theme& theme) const;
+            virtual void list_header(const nkx::canvas& c, const list_header_view& header,
+                                     const resolved_theme& theme) const;
             /// A row's background, its icon and its cells' text
             virtual void list_row(const nkx::canvas& c, const list_row_view& row, const resolved_theme& theme) const;
-            virtual void status_bar(const nkx::canvas& c, struct nk_rect bar, std::span<const status_view> sections,
-                                    const struct nk_user_font* font, const resolved_theme& theme) const;
+            virtual void status_bar(const nkx::canvas& c, const status_bar_view& bar, const resolved_theme& theme) const;
             /// A tree view's row: its indent, expander, icon and label, the selection (docs/design/toolkit.md §7.3)
             virtual void tree_row(const nkx::canvas& c, const tree_row_view& row, const resolved_theme& theme) const;
-            /// A property grid's name cell (`depth`: 1 inside a section), and a section's header row
-            virtual void property_name(const nkx::canvas& c, struct nk_rect cell, std::string_view name, int depth,
-                                       const struct nk_user_font* font, const resolved_theme& theme) const;
-            virtual void property_section(const nkx::canvas& c, struct nk_rect row, std::string_view title, bool open,
-                                          const struct nk_user_font* font, const resolved_theme& theme) const;
+            /// A property grid's name cell, and a section's header row
+            virtual void property_name(const nkx::canvas& c, const property_name_view& cell,
+                                       const resolved_theme& theme) const;
+            virtual void property_section(const nkx::canvas& c, const property_section_view& row,
+                                          const resolved_theme& theme) const;
             /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
             virtual void focus_ring(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
             /// An icon view's look: its titles' font and padding
-            [[nodiscard]] virtual icon_view_metrics icon_view(const resolved_theme& theme,
+            [[nodiscard]] virtual icon_view_metrics icon_metrics(const resolved_theme& theme,
                                                               const struct nk_user_font* font) const;
             /// A title's lines at most `width` wide (when `wrap`), broken at spaces
             [[nodiscard]] virtual std::vector<std::string> icon_title_lines(const struct nk_user_font* font,

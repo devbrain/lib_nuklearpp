@@ -34,7 +34,7 @@ namespace layout_demo {
                     const struct nk_vec2 from = nk_vec2(a.x + a.w, a.y + a.h / 2);
                     const struct nk_vec2 to = nk_vec2(b.x, b.y + b.h / 2);
                     canvas.curve(from, nk_vec2(from.x + 60, from.y), nk_vec2(to.x - 60, to.y), to,
-                                 nk_rgb(110, 170, 255), 2.0f);
+                                 nk_rgb(110, 170, 255), {.thickness = 2.0f});
                 }
 
                 // Nodes: one group per nkx_at, and a drag handle over its title bar

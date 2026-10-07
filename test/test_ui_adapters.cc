@@ -26,7 +26,7 @@ namespace {
             mutable nk_flags align = 0;
             [[nodiscard]] bool draws_controls() const override { return true; }
             void label(const nkx::canvas&, const nkx::ui::control_view&,
-                       const nkx::ui::label_options& options) const override {
+                       const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const override {
                 align = options.align;
             }
     };

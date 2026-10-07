@@ -158,7 +158,7 @@ TEST_SUITE("ui::context") {
         f.ctx.style.window.border_color = nk_rgb(1, 2, 3);
         CHECK(nk_color_u32(f.ui->current_theme().separator) == nk_color_u32(nk_rgb(1, 2, 3)));
 
-        f.ui->set_theme({.menu_highlight = nk_rgb(0, 0, 128)});
+        f.ui->set_theme_overrides({.menu_highlight = nk_rgb(0, 0, 128)});
         f.run([](nkx::ui::context& ui) {
             nkx_ui_theme_override(ui, {.separator = nk_rgb(255, 0, 0), .menu_item_height = 18.0f}) {
                 const nkx::ui::resolved_theme in = ui.current_theme();

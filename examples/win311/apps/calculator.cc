@@ -129,7 +129,7 @@ namespace win311::apps {
     void calculator::open(nkx::ui::context& ui) {
         if (m_open) {
             m_state.show = nkx::ui::show_state::normal;
-            nkx::ui::activate(ui, window_name);
+            nkx::ui::activate_window(ui, window_name);
             return;
         }
         m_engine = {};
@@ -308,7 +308,7 @@ namespace win311::apps {
                                r.y + (r.h - fh) / 2 + o, k.text);
                 }
 
-                if (nkx::ui::is_active(ui, window_name) && !nkx::ui::any_menu_open(ui)) {
+                if (nkx::ui::is_window_active(ui, window_name) && !nkx::ui::any_menu_open(ui)) {
                     keyboard(ui);
                 }
             }

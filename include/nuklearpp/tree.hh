@@ -79,7 +79,8 @@ namespace nkx {
             int m_seed{0};
     };
 
-    /// Options of nkx::tree and nkx::tree_element: `nkx_tree(ctx, nkx::tree_kind::node, {.open = true, .id = i}, "Item")`
+    /// Options of nkx::tree and nkx::tree_element: `nkx_tree(ctx, {.open = true, .id = i}, nkx::tree_kind::node, "Item")`
+    /// (or after the kind)
     struct tree_options {
         bool open = false; ///< the state the first time this tree is seen; afterwards Nuklear remembers it
         tree_id id{};      ///< tells apart trees written at the same place
@@ -150,7 +151,7 @@ namespace nkx {
      *     nkx_row(ctx, 25, 1) { ... }
      * }
      * for (std::size_t i = 0; i < n; ++i) {
-     *     nkx_tree(ctx, nkx::tree_kind::node, {.id = i}, "Item ", i) { ... }   // one state per id
+     *     nkx_tree(ctx, {.id = i}, nkx::tree_kind::node, "Item ", i) { ... }   // one state per id
      * }
      * @endcode
      *
@@ -181,6 +182,12 @@ namespace nkx {
                 : tree(ctx, site, kind, tree_options{}, first, rest...) {
             }
 
+            /// The options first (the macro's form of it)
+            template<typename... Args>
+            tree(context_ref ctx, tree_site site, const tree_options& options, tree_kind kind, const Args&... title)
+                : tree(ctx, site, kind, options, title...) {
+            }
+
             /// Declared without the macro: the identity is where this call is written (plus `options.id`)
             template<typename... Args>
             tree(context_ref ctx, located_tree_kind kind, const tree_options& options, const Args&... title)
@@ -191,6 +198,12 @@ namespace nkx {
                 requires (!std::same_as <std::remove_cvref_t <First>, tree_options>)
             tree(context_ref ctx, located_tree_kind kind, const First& first, const Rest&... rest)
                 : tree(ctx, kind, tree_options{}, first, rest...) {
+            }
+
+            /// The options first, as every other widget takes them: `nkx_tree(ctx, {.id = i}, kind, "Item")` (§25.10)
+            template<typename... Args>
+            tree(context_ref ctx, const tree_options& options, located_tree_kind kind, const Args&... title)
+                : tree(ctx, kind, options, title...) {
             }
 
         private:
@@ -265,6 +278,20 @@ namespace nkx {
                 : tree_element(ctx, site, kind, tree_options{}, selected, title...) {
             }
 
+            /// The options first, as nkx_tree takes them (the macro's form of it, §25.10)
+            template<typename... Args>
+            tree_element(context_ref ctx, tree_site site, const tree_options& options, tree_kind kind, bool& selected,
+                         const Args&... title)
+                : tree_element(ctx, site, kind, options, selected, title...) {
+            }
+
+            /// The options first, declared without the macro
+            template<typename... Args>
+            tree_element(context_ref ctx, const tree_options& options, located_tree_kind kind, bool& selected,
+                         const Args&... title)
+                : tree_element(ctx, kind, options, selected, title...) {
+            }
+
             /// Declared without the macro: the identity is where this call is written (plus `options.id`)
             template<typename... Args>
             tree_element(context_ref ctx, located_tree_kind kind, const tree_options& options, bool& selected,
@@ -323,7 +350,7 @@ namespace nkx {
  * Trees in a loop (same source line) need `{.id = i}` to tell them apart. `.open` is the state the first time.
  * @code
  * nkx_tree(ctx, nkx::tree_kind::tab, "Settings") { ... }
- * for (int i = 0; i < n; ++i) { nkx_tree(ctx, nkx::tree_kind::node, {.id = i}, "Item ", i) { ... } }
+ * for (int i = 0; i < n; ++i) { nkx_tree(ctx, {.id = i}, nkx::tree_kind::node, "Item ", i) { ... } }
  * @endcode
  * @see nkx::tree, nkx_tree_state (open state in your bool)
  */

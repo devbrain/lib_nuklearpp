@@ -118,6 +118,7 @@ namespace nkx {
 
     /// What happened to a chart this frame. Tests as "a point was clicked".
     struct chart_result {
+        bool hovered{false};                         ///< the mouse is over the chart's visible part (§25.6)
         std::optional <chart_point> hovered_point{}; ///< the point under the mouse
         std::optional <chart_point> clicked_point{}; ///< the point clicked this frame (following the button trigger)
         nkx::rect bounds{};               ///< the chart's cell
@@ -211,6 +212,14 @@ namespace nkx {
         nk_context* native = ctx.native();
         chart_result outcome;
         outcome.bounds = next_widget_bounds(ctx);
+        {
+            const struct nk_input* in = &native->input;
+            const struct nk_rect clip = detail::current_panel(ctx)->clip;
+            outcome.hovered = !native->current->widgets_disabled &&
+                              (native->current->layout->flags & NK_WINDOW_ROM) == 0 &&
+                              nk_input_is_mouse_hovering_rect(in, outcome.bounds) &&
+                              nk_input_is_mouse_hovering_rect(in, clip);
+        }
 
         style_scope markers;
         if (options.markers) {

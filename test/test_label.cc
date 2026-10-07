@@ -77,6 +77,11 @@ namespace {
     };
 }
 
+namespace label_test {
+    enum class mode { a, b };
+    inline std::ostream& operator<<(std::ostream& os, mode m) { return os << (m == mode::a ? "A" : "B"); }
+}
+
 TEST_SUITE("nuklearpp_label") {
 
     // =========================================================================
@@ -256,5 +261,14 @@ TEST_SUITE("nuklearpp_label") {
             nkx_row(ctx, 20, 1) { nkx::label_wrap(ctx, text); }
         });
         CHECK(short_row.size() < tall.size());
+    }
+
+    TEST_CASE("a scoped enum the application prints is text; one it doesn't is a compile error (§25 review)") {
+        const auto texts = draw([](nkx::context_ref ctx) {
+            nk_layout_row_dynamic(ctx, 30, 1);
+            nkx::label(ctx, "Mode: ", label_test::mode::b);
+        });
+        REQUIRE(texts.size() == 1);
+        CHECK(texts[0].text == "Mode: B");
     }
 }

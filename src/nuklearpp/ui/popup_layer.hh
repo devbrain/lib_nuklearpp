@@ -66,6 +66,8 @@ namespace nkx::ui {
                 return is_open(title) || (m_chain.empty() && m_kbd_bar && m_kbd_title == title);
             }
             void open_clicked(std::uint64_t title, std::uint64_t group);
+            /// Opens context menu `id` at `at`, as a right click in its trigger does (§25.10)
+            void open_context(std::uint64_t id, struct nk_vec2 at);
             [[nodiscard]] bool double_clicked(std::uint64_t title) const noexcept { return m_double_clicked == title; }
             [[nodiscard]] bool menu_active() const noexcept { return !m_chain.empty(); }
 

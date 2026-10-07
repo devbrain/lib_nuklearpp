@@ -15,12 +15,7 @@
 namespace nkx::ui::identity {
     /// FNV-1a of `text`
     [[nodiscard]] constexpr std::uint64_t hash(std::string_view text) noexcept {
-        std::uint64_t h = 0xCBF29CE484222325ull;
-        for (const char c : text) {
-            h ^= static_cast<unsigned char>(c);
-            h *= 0x100000001B3ull;
-        }
-        return h;
+        return nkx::ui::detail::name_hash(text); // the public one: a named nkx::ui::id is the same (§25.7)
     }
 
     /// A number spread over all bits (splitmix64's finalizer)

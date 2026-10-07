@@ -32,9 +32,10 @@ namespace nkx::ui {
             nk_layout_row(ctx, NK_DYNAMIC, grid->row_height(), 2, grid->ratios());
             struct nk_rect cell{};
             if (nk_widget(&cell, ctx) != NK_WIDGET_INVALID) {
-                ui.current_widget_painter().property_name(nkx::canvas(ui.ref()), cell, name,
-                                                          grid->section().empty() ? 0 : 1, ctx->style.font,
-                                                          ui.current_theme());
+                ui.current_widget_painter().property_name(
+                    nkx::canvas(ui.ref()),
+                    {.bounds = cell, .name = name, .depth = grid->section().empty() ? 0 : 1, .font = ctx->style.font},
+                    ui.current_theme());
             }
             return grid;
         }
@@ -179,8 +180,9 @@ namespace nkx::ui {
         }
         m_open = !m_grid->state().closed.contains(id);
         if (visible != NK_WIDGET_INVALID) {
-            ui.current_widget_painter().property_section(nkx::canvas(ui.ref()), row, title, m_open, ctx->style.font,
-                                                         ui.current_theme());
+            ui.current_widget_painter().property_section(
+                nkx::canvas(ui.ref()), {.bounds = row, .title = title, .open = m_open, .font = ctx->style.font},
+                ui.current_theme());
         }
         if (m_open) {
             m_grid->section() = std::string(title);
@@ -253,8 +255,12 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------- the painter
 
-    void widget_painter::property_name(const nkx::canvas& c, struct nk_rect cell, std::string_view name, int depth,
-                                       const struct nk_user_font* font, const resolved_theme& t) const {
+    void widget_painter::property_name(const nkx::canvas& c, const property_name_view& v,
+                                       const resolved_theme& t) const {
+        const struct nk_rect cell = v.bounds;
+        const std::string_view name = v.name;
+        const int depth = v.depth;
+        const struct nk_user_font* font = v.font;
         if (font == nullptr) {
             return;
         }
@@ -264,8 +270,12 @@ namespace nkx::ui {
         c.line(nk_vec2(cell.x, cell.y + cell.h), nk_vec2(cell.x + cell.w, cell.y + cell.h), t.divider);
     }
 
-    void widget_painter::property_section(const nkx::canvas& c, struct nk_rect row, std::string_view title, bool open,
-                                          const struct nk_user_font* font, const resolved_theme& t) const {
+    void widget_painter::property_section(const nkx::canvas& c, const property_section_view& v,
+                                          const resolved_theme& t) const {
+        const struct nk_rect row = v.bounds;
+        const std::string_view title = v.title;
+        const bool open = v.open;
+        const struct nk_user_font* font = v.font;
         // A header-colored bar, an expander triangle, the title
         c.fill_rect(row, t.header_background);
         const float s = std::floor(row.h / 6);

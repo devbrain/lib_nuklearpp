@@ -99,6 +99,12 @@ namespace nkx {
         return checkbox(ctx, toggle_options{}, value, text...);
     }
 
+    /// nkx::checkbox with only an alignment, as nkx::button has: `nkx::checkbox(ctx, nkx::align::right, on, "x")`
+    template<detail::alignment_like Alignment, typename... Args>
+    widget_result checkbox(context_ref ctx, const Alignment& align, bool& value, const Args&... text) {
+        return checkbox(ctx, toggle_options{.align = align}, value, text...);
+    }
+
     /**
      * @brief A checkbox for one bit of a flags value: `nkx::checkbox(ctx, wflags, window_flags::border, "Border")`.
      *
@@ -164,6 +170,14 @@ namespace nkx {
         return radio(ctx, toggle_options{}, selected, value, text...);
     }
 
+    /// nkx::radio with only an alignment, as nkx::button has
+    template<detail::alignment_like Alignment, typename T, typename... Args>
+        requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
+    widget_result radio(context_ref ctx, const Alignment& align, T& selected, const std::type_identity_t <T>& value,
+                        const Args&... text) {
+        return radio(ctx, toggle_options{.align = align}, selected, value, text...);
+    }
+
     // =========================================================================
     // nkx::selectable
     // =========================================================================
@@ -215,6 +229,12 @@ namespace nkx {
         return selectable(ctx, selectable_options{}, value, text...);
     }
 
+    /// nkx::selectable for a bool with only an alignment, as nkx::button has
+    template<detail::alignment_like Alignment, typename... Args>
+    widget_result selectable(context_ref ctx, const Alignment& align, bool& value, const Args&... text) {
+        return selectable(ctx, selectable_options{.align = align}, value, text...);
+    }
+
     /**
      * @brief One row of a single-selection list: highlighted when `selected == value`, selects `value` when clicked.
      *
@@ -247,5 +267,13 @@ namespace nkx {
     widget_result selectable(context_ref ctx, T& selected, const std::type_identity_t <T>& value,
                              const Args&... text) {
         return selectable(ctx, selectable_options{}, selected, value, text...);
+    }
+
+    /// nkx::selectable for a single-selection list with only an alignment, as nkx::button has
+    template<detail::alignment_like Alignment, typename T, typename... Args>
+        requires (!std::same_as <T, bool>) && std::equality_comparable <T> && std::assignable_from <T&, const T&>
+    widget_result selectable(context_ref ctx, const Alignment& align, T& selected,
+                             const std::type_identity_t <T>& value, const Args&... text) {
+        return selectable(ctx, selectable_options{.align = align}, selected, value, text...);
     }
 }

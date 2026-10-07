@@ -34,7 +34,7 @@ namespace gallery {
                     if (nkx::ui::menu_item(ui, "&Status Bar", {.checked = m_status_bar})) m_status_bar = !m_status_bar;
                     nkx::ui::menu_separator(ui);
                     for (const int z : {50, 100, 200}) {
-                        if (nkx::ui::menu_item(ui, nkx::ui::id{static_cast<std::uint64_t>(z)},
+                        if (nkx::ui::menu_item(ui, nkx::ui::id{z},
                                                std::to_string(z) + " %", {.checked = m_zoom == z, .radio = true})) {
                             m_zoom = z;
                         }

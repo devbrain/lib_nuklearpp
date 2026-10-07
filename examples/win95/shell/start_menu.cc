@@ -218,7 +218,7 @@ namespace win95::shell {
             // A file's item is known by its file: "README.TXT" and "README.LNK" are both "README"
             const nkx::ui::menu_item_options options{.disabled = i.grayed, .checked = false, .radio = false, .icon = icon,
                                                      .popup = {}};
-            const bool chosen = i.entry ? nkx::ui::menu_item(ui, nkx::ui::id{std::hash<std::string>{}(i.entry->file.string())},
+            const bool chosen = i.entry ? nkx::ui::menu_item(ui, nkx::ui::id{i.entry->file.string()},
                                                              i.text, options)
                                         : nkx::ui::menu_item(ui, i.text, options);
             if (chosen) {

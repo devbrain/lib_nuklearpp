@@ -559,7 +559,7 @@ nkx_ui_window(ui, "Console", {.title = "Console", .kind = nkx::ui::frame_kind::t
   then the application's items (`nkx_ui_window_menu(ui) { ... }` inside the window). Move and Size from that menu
   work by the arrow keys.
 - **Activation.** A press anywhere in the window brings it to the front and makes it active. The painter gets
-  `active` (inactive captions are usually dimmed); `nkx::ui::active_window(ui)` names it; `nkx::ui::activate(ui,
+  `active` (inactive captions are usually dimmed); `nkx::ui::active_window(ui)` names it; `nkx::ui::activate_window(ui,
   name)` brings one forward. Keys go to the active window (§8): Alt+F4 closes it when it is closable (`.close_keys`
   sets which keys, or none).
 - **A menu bar** in a framed window is `nkx_ui_menubar` at the top of its content, as now. The painter draws the
@@ -2238,3 +2238,86 @@ The doc comments the review found stale or wrong are fixed: a widget's own state
 it; a tab bar's kept tab is reachable (`tab_state_of`); `press_area`'s doc sits on it; the popup example builds;
 `widget.hh` says `exited`; `custom_widget_result`'s doc is on it; `theme.hh`'s missing word; `window.hh`'s compatibility
 include goes; `message_box`'s parameter is `name` (it shadowed the type `nkx::ui::id`).
+
+## 25. Consistency (step 2 of the second review)
+
+The second review's consistency findings. Each subsection is implemented on its own; the step is reviewed as a whole.
+
+### 25.1 Getters give the geometry types (done)
+
+`nkx::input`'s `mouse_position()`, `mouse_delta()` and `wheel()`, and the canvas's `origin()`, `screen()` and
+`screen_point()`, still returned Nuklear's types, which mix badly with `nkx::point` in a conditional (§22.4). They
+return `nkx::point` and `nkx::rect`.
+
+### 25.2 Optional geometry takes braces (done)
+
+A `std::optional<nkx::point>` field takes no braces: `{.offset = {0, -15}}` doesn't compile (its converting
+constructor is a template). `nkx::optional<T>` is `std::optional<T>` with a constructor from `T` itself, which takes
+braces; the optional geometry fields hold it (`tooltip_options::offset`, `window_options::maximize_area`, `padding` and
+`drag_area`, `modal_options::position`, `title_options::below`, `menubar_options::bounds`).
+
+### 25.3 Shared option fields in one order (done)
+
+Designated initializers follow the declaration order, so the same initializer compiled for a button and not for a
+combo box (`tab_stop` before `disabled`), or for a menu item and not for a tool button (`checked` before `disabled`).
+The shared fields come first, in one order, in every struct that has them: `disabled`, `tab_stop`, `identity`,
+`focus_on_click`; `disabled` before `checked`.
+
+### 25.4 `context_ref` from Nuklear's context (done)
+
+The README promises raw Nuklear and the wrapper mix freely, but `nkx::button(raw_ctx, "OK")` didn't compile:
+`context_ref`'s constructors from `nk_context*` and `nk_context&` were explicit. They are implicit.
+
+### 25.5 One way to give a stroke's thickness (done)
+
+Rectangles took `shape_options{.rounding, .thickness}`, every other stroke a positional `float thickness`. Every stroke
+takes its options last: rectangles `shape_options`, the others `stroke_options{.thickness}`.
+
+### 25.6 Results and `[[nodiscard]]` (done)
+
+`list_row_result` tests as its click, as the other results test as their event; `chart_result` has `hovered`. The rule
+moves to the README's principles and names its three kinds: a result that is the event (a button's click, a menu
+item's choice, an answer) is `[[nodiscard]]`; a widget that writes the caller's state reports the change but may be
+called for its effect; a display's (a label's, a chart's, a progress bar's) is information.
+
+### 25.7 One identity type (done)
+
+Controls took their identity as a string (`.identity = "ok"`), menu items and tree nodes as an `nkx::ui::id` (an
+integer), which the examples built from strings by hashing them by hand. `nkx::ui::id` is built from either a string or
+an integer, and every identity is one: `.identity = "row" + std::to_string(i)` or `.identity = i` alike. An integer
+is a key as it is, 0 included (an identity records that it was given); a character or `nullptr` isn't one. The
+functions that take an identity before a label (a menu item, a tree node) take an `nkx::ui::id` written as one, so a
+label never becomes an identity by a conversion (`menu_item(ui, "Open", "Ctrl+O")` is an error, as it was).
+
+### 25.8 Painters (done)
+
+`control_painter`'s methods are named as the controls are (`checkbox`, `radio`), and get the resolved theme as the
+other painters' do (a look of its own still sees `nkx_ui_theme_override`). `widget_painter::icon_view` returns metrics
+and is named `icon_metrics` (not `icon_view_metrics`, the struct's own name, which a painter would then have to
+qualify). `tab_bar`, `list_header`, `status_bar`, `property_name` and `property_section` take a
+view struct, as `list_row` and `tree_row` do.
+
+### 25.9 Names (done)
+
+- `collapse_window(ctx, name, false)` expanded a window and `show_cursor(ctx, false)` hid the cursor: they are
+  `set_window_collapsed` and `set_cursor_visible`.
+- `is_active` and `activate` are a framed window's: `is_window_active`, `activate_window`.
+- The toolkit's `ui.set_theme(...)` sets overrides, as `theme_overrides()` reads them: `set_theme_overrides`, apart
+  from core's `nkx::set_theme` (a preset).
+- "Has scroll bars" is `scrollbars` everywhere (`window_options::scrollbar`, `tab_page_options::scrollbar`,
+  `splitter_options::pane_scrollbars`, `icon_view_options::scrollable`).
+- `focus_options::click` is `focus_on_click`, as the controls' options say.
+- `popup_scroll` and `set_popup_scroll` go: `current_window(ctx).scroll()` is the popup's inside a popup.
+
+### 25.10 Siblings' gaps (done)
+
+- `checkbox`, `radio` and `selectable` take an alignment shorthand, as `button`, `label` and `menu_item` do.
+- `nkx::progress` takes any number type, as sliders do.
+- A text menu with an identity apart from its title isn't possible from outside Nuklear: its menus hash the title's
+  own text (up to its terminator), so the identity always contains what is shown. Left as it is (a title that counts,
+  "Inbox (3)", keeps its count elsewhere).
+- `nkx_tree` takes its options right after the context, as every other widget does.
+- An argument that isn't text where text is expected (an icon, a scoped enum) fails with one line naming it.
+- `text_width(ctx, text)` measures in the current font.
+- `open_context_menu(ui, name, at)` opens a context menu from the keyboard (an application's Shift+F10 shortcut on a
+  focused list), in the window and the identity scopes that build it; the README's table has the menus' rows.

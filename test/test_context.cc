@@ -59,10 +59,12 @@ TEST_SUITE("nuklearpp_context") {
         static_assert(std::is_trivially_destructible_v<nkx::context_ref>);
         static_assert(sizeof(nkx::context_ref) == sizeof(nk_context*));
 
-        // No null handles by default; construction from a raw pointer is explicit
+        // No null handles; a raw context converts (raw Nuklear and the wrapper mix: §25.4), a null literal doesn't
         static_assert(!std::is_default_constructible_v<nkx::context_ref>);
         static_assert(std::is_nothrow_constructible_v<nkx::context_ref, nk_context*>);
-        static_assert(!std::is_convertible_v<nk_context*, nkx::context_ref>);
+        static_assert(std::is_convertible_v<nk_context*, nkx::context_ref>);
+        static_assert(std::is_convertible_v<nk_context&, nkx::context_ref>);
+        static_assert(!std::is_convertible_v<std::nullptr_t, nkx::context_ref>);
 
         // Converts back to the raw pointer for the C API
         static_assert(std::is_convertible_v<nkx::context_ref, nk_context*>);
@@ -154,5 +156,13 @@ TEST_SUITE("nuklearpp_context") {
         nk_clear(second);
 
         nk_free(&ctx);
+    }
+
+    TEST_CASE("a context_ref compares with a raw context, both ways (§25 review)") {
+        nk_context raw{};
+        const nkx::context_ref ctx(&raw);
+        CHECK(ctx == &raw);
+        CHECK((&raw == ctx));
+        CHECK_FALSE(ctx != &raw);
     }
 }

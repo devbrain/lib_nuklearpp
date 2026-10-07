@@ -19,7 +19,7 @@ namespace nkx::ui {
      * nkx::set_theme and a window's nkx_style_override reach toolkit widgets with no extra step.
      *
      * @code
-     * ui.set_theme({.menu_highlight = nk_rgb(0, 0, 128), .menu_highlight_text = nk_rgb(255, 255, 255)});
+     * ui.set_theme_overrides({.menu_highlight = nk_rgb(0, 0, 128), .menu_highlight_text = nk_rgb(255, 255, 255)});
      * nkx_ui_theme_override(ui, {.separator = nk_rgb(255, 0, 0)}) { ... }
      * @endcode
      */

@@ -72,10 +72,10 @@ namespace nkx {
                 : m_in(&ctx.native()->input) {
             }
 
-            [[nodiscard]] struct nk_vec2 mouse_position() const noexcept { return m_in->mouse.pos; }
-            [[nodiscard]] struct nk_vec2 mouse_delta() const noexcept { return m_in->mouse.delta; }
+            [[nodiscard]] nkx::point mouse_position() const noexcept { return m_in->mouse.pos; }
+            [[nodiscard]] nkx::point mouse_delta() const noexcept { return m_in->mouse.delta; }
             /// The wheel this frame (y: up is positive)
-            [[nodiscard]] struct nk_vec2 wheel() const noexcept { return m_in->mouse.scroll_delta; }
+            [[nodiscard]] nkx::point wheel() const noexcept { return m_in->mouse.scroll_delta; }
 
             [[nodiscard]] bool down(mouse_button button) const noexcept {
                 return nk_input_is_mouse_down(m_in, native(button)) != 0;
