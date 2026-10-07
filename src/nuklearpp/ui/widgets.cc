@@ -12,36 +12,20 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 
+#include "common.hh"
+#include "identity.hh"
 #include "keyboard_state.hh"
 #include "window_tracker.hh"
 
 #include <algorithm>
+#include <limits>
 #include <climits>
 #include <cmath>
 
 namespace nkx::ui {
     namespace {
-        [[nodiscard]] float width_of(const struct nk_user_font* font, std::string_view s) {
-            if (font == nullptr || s.empty()) {
-                return 0;
-            }
-            return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
-        }
-
         [[nodiscard]] float font_height(const nk_context* ctx) {
             return ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
-        }
-
-        [[nodiscard]] bool inside(struct nk_rect r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
-        }
-
-        [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
-            const struct nk_window* w = ctx->current;
-            while (w != nullptr && w->parent != nullptr) {
-                w = w->parent;
-            }
-            return w != nullptr ? w->name : 0;
         }
 
         /// The current panel's content width
@@ -80,7 +64,7 @@ namespace nkx::ui {
 
     splitter::splitter(context& ui, std::string_view name, const splitter_options& options)
         : m_ui(ui),
-          m_state(&ui.state<splitter_state>(name)),
+          m_state(&ui.state<splitter_state>(id{identity::kept("##nkx.splitter", name)})),
           m_name(name),
           m_options(options) {
         start();
@@ -99,6 +83,9 @@ namespace nkx::ui {
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_splitter must be used inside a window or group");
         m_outer = m_ui.building().split;
         m_ui.building().split = this;
+        // The panes' Nuklear groups, named once within the scopes open here (§19.4)
+        m_pane_names[0] = identity::nuklear_name(m_ui, "##nkx.splitter.1", m_name);
+        m_pane_names[1] = identity::nuklear_name(m_ui, "##nkx.splitter.2", m_name);
         m_height = m_options.height > 0 ? m_options.height : remaining_height(m_ui);
         const bool across = m_options.direction == split::horizontal;
         const struct nk_vec2 spacing = ctx->style.window.spacing;
@@ -159,7 +146,7 @@ namespace nkx::ui {
         } else {
             nk_layout_row_dynamic(ctx, size, 1);
         }
-        const std::string group = m_name + (m_pane == 0 ? "#1" : "#2");
+        const std::string& group = m_pane_names[m_pane == 0 ? 0 : 1];
         ++m_pane;
         const nk_flags flags = m_options.pane_scrollbars ? 0 : NK_WINDOW_NO_SCROLLBAR;
         m_group_open = nk_group_begin(ctx, group.c_str(), flags) != 0;
@@ -294,19 +281,17 @@ namespace nkx::ui {
             }
             nk_context* ctx = ui.native();
             const struct nk_rect slot = bar->next(width);
-            if (options.checked) {
-                nk_style_push_style_item(ctx, &ctx->style.button.normal, ctx->style.button.active);
-                nk_style_push_style_item(ctx, &ctx->style.button.hover, ctx->style.button.active);
-            }
             bool clicked = false;
             {
+                // Checked: drawn pressed (the style set and restored directly: §19.1)
+                nkx::style_scope pressed;
+                if (options.checked) {
+                    const struct nk_style_item active = ctx->style.button.active;
+                    pressed.set(ctx->style.button.normal, active).set(ctx->style.button.hover, active);
+                }
                 // Grayed: core's scope, which nests (Nuklear's raw end would end an enclosing disabled scope)
                 const nkx::disabled scope(ui, options.grayed);
                 clicked = draw(ctx);
-            }
-            if (options.checked) {
-                nk_style_pop_style_item(ctx);
-                nk_style_pop_style_item(ctx);
             }
             // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened): §17.1
             if (!options.tooltip.empty() &&
@@ -321,7 +306,7 @@ namespace nkx::ui {
     bool tool_button(context& ui, std::string_view text, const tool_button_options& options) {
         nk_context* ctx = ui.native();
         const float w = options.width > 0 ? options.width
-                                          : width_of(ctx->style.font, text) + 2 * ctx->style.button.padding.x + 8;
+                                          : text_width(ctx->style.font, text) + 2 * ctx->style.button.padding.x + 8;
         return tool(ui, w, options, [&](nk_context* c) {
             return nk_button_text(c, text.data(), static_cast<int>(text.size())) != 0;
         });
@@ -355,11 +340,11 @@ namespace nkx::ui {
     }
 
     int tab_bar(context& ui, std::string_view name, string_list labels) {
-        return tab_bar_with(ui, focus_id(name), labels, ui.state<int>(name));
+        return tab_bar_with(ui, focus_id(ui, name), labels, ui.state<int>(id{identity::kept("##nkx.tabs", name)}));
     }
 
     int tab_bar(context& ui, std::string_view name, string_list labels, int& current) {
-        return tab_bar_with(ui, focus_id(name), labels, current);
+        return tab_bar_with(ui, focus_id(ui, name), labels, current);
     }
 
     int tab_bar(context& ui, string_list labels, int& current) {
@@ -368,7 +353,7 @@ namespace nkx::ui {
             all += l;
             all += '\n';
         }
-        return tab_bar_with(ui, focus_id(all), labels, current);
+        return tab_bar_with(ui, focus_id(ui, all), labels, current);
     }
 
     namespace {
@@ -437,7 +422,7 @@ namespace nkx::ui {
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_tab_page must be used inside a window");
         const float h = options.height > 0 ? options.height : remaining_height(ui);
         nk_layout_row_dynamic(ctx, h, 1);
-        const std::string group(name);
+        const std::string group = identity::nuklear_name(ui, "##nkx.tab_page", name);
         m_open = nk_group_begin(ctx, group.c_str(), NK_WINDOW_BORDER | (options.scrollbar ? 0 : NK_WINDOW_NO_SCROLLBAR)) != 0;
     }
 
@@ -462,7 +447,7 @@ namespace nkx::ui {
 
     list::list(context& ui, std::string_view name, int row_count, const list_options& options)
         : m_ui(ui),
-          m_state(&ui.state<list_state>(name)) {
+          m_state(&ui.state<list_state>(id{identity::kept("##nkx.list", name)})) {
         start(name, row_count, options);
     }
 
@@ -495,8 +480,21 @@ namespace nkx::ui {
                 m_state->widths[i] = options.columns[i].width;
             }
         }
+        // The rows the list has: as many as Nuklear's list view can be given (§19.5); the keys, the selection's
+        // bounds and the drawing all count these
+        const int row_height = std::max(1, static_cast<int>(m_row_height));
+        const int rows =
+            nkx::detail::list_view_rows(m_ui.ref(), row_height, static_cast<std::size_t>(std::max(row_count, 0)));
+        // Nothing of the state past them: the focus row and the anchor at the last row, selected rows past it dropped
+        // (the limit changed, the list shrank), before the mouse or the keys use them
+        {
+            list_state& s = *m_state;
+            s.focus_row = std::min(s.focus_row, rows - 1);
+            s.anchor = std::min(s.anchor, rows - 1);
+            std::erase_if(s.selection, [rows](int r) { return r >= rows || r < 0; });
+        }
         const float row_pitch = m_row_height + ws.spacing.y;
-        const bool scrolls = static_cast<float>(row_count) * row_pitch > body_h - 2 * ws.group_padding.y;
+        const bool scrolls = static_cast<float>(rows) * row_pitch > body_h - 2 * ws.group_padding.y;
         const float inner_w = outer_w - 2 * ws.group_padding.x - 2 * ws.group_border - (scrolls ? ws.scrollbar_size.x : 0);
         float fixed = 0;
         int fills = 0;
@@ -517,7 +515,7 @@ namespace nkx::ui {
         if (has_header) {
             header(options, outer_w);
         }
-        m_id = focus_id(name);
+        m_id = focus_id(m_ui, name);
         m_multi = options.multi;
         if (!m_multi && m_state->selection.size() > 1) {
             // (a selection made elsewhere: the focus row's, else the first)
@@ -526,12 +524,11 @@ namespace nkx::ui {
         }
         m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(root_window(ctx), m_id);
         if (m_focused) {
-            keys(row_count, body_h, options.multi);
+            keys(rows, body_h, options.multi);
         }
         nk_layout_row_dynamic(ctx, body_h, 1);
-        const std::string id(name);
-        m_open = nk_list_view_begin(ctx, &m_view, id.c_str(), NK_WINDOW_BORDER, static_cast<int>(m_row_height),
-                                    row_count) != 0;
+        const std::string id = identity::nuklear_name(m_ui, "##nkx.list", name); // (its scroll: §19.4)
+        m_open = nk_list_view_begin(ctx, &m_view, id.c_str(), NK_WINDOW_BORDER, row_height, rows) != 0;
         if (m_open) {
             m_outer = m_ui.building().rows;
             m_ui.building().rows = this;
@@ -758,7 +755,7 @@ namespace nkx::ui {
     }
 
     list_state& list_state_of(context& ui, std::string_view name) {
-        return ui.state<list_state>(name);
+        return ui.state<list_state>(id{identity::kept("##nkx.list", name)});
     }
 
     // =========================================================================================================
@@ -847,11 +844,7 @@ namespace nkx::ui {
 
     std::vector<std::string> widget_painter::icon_title_lines(const struct nk_user_font* font, std::string_view title,
                                                               float width, bool wrap) const {
-        const auto measure = [&](std::string_view s) {
-            return font != nullptr && !s.empty()
-                       ? font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()))
-                       : 0.0f;
-        };
+        const auto measure = [&](std::string_view s) { return text_width(font, s); };
         std::vector<std::string> out;
         if (!wrap) {
             out.emplace_back(title);
@@ -897,7 +890,7 @@ namespace nkx::ui {
             const float fh = v.font->height;
             float y = v.title.y;
             for (const std::string& line : v.lines) {
-                const float w = v.font->width(v.font->userdata, fh, line.data(), static_cast<int>(line.size()));
+                const float w = text_width(v.font, line);
                 c.text({.font = v.font}, nk_rect(std::floor(v.center_x - w / 2), y, w + 1, fh),
                        lit ? t.selection_text : v.text.value_or(t.list_text), line);
                 y += fh;

@@ -9,6 +9,8 @@
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/window.hh>
 
+#include "common.hh"
+
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -24,8 +26,6 @@ namespace nkx::ui {
     /// The topmost shown window at `p` (its bounds, a minimized window's title bar, or its open Nuklear popup), windows
     /// without input included; null over none
     [[nodiscard]] const struct nk_window* window_at(const nk_context* ctx, struct nk_vec2 p) noexcept;
-    /// The top-level window being built (a group's is its window's), or null
-    [[nodiscard]] const struct nk_window* building_window(const nk_context* ctx) noexcept;
     /// The toolkit's hit test (docs/design/toolkit.md §16.1): `p` is in `r`, in the visible part of the panel being
     /// built (its clip), in a window that takes input, and no window above covers it
     [[nodiscard]] bool hits(const nk_context* ctx, struct nk_rect r, struct nk_vec2 p) noexcept;
@@ -36,6 +36,30 @@ namespace nkx::ui {
 
     class window_tracker {
         public:
+            /// Saves the style a frame changes (§19.1); restore_frame_style puts it back after its nk_end. Frames are
+            /// top-level only, so one is saved at a time
+            void save_frame_style(const nk_context* ctx) {
+                DEBUG_ENFORCE(!m_frame_style && "nkx::ui: a frame's style saved twice (a frame left unended)");
+                const struct nk_style_window& w = ctx->style.window;
+                m_frame_style = frame_style{w.padding, w.header.padding, w.header.label_padding, w.header.normal,
+                                            w.header.hover, w.header.active};
+            }
+            void restore_frame_style(nk_context* ctx) noexcept {
+                DEBUG_ENFORCE(m_frame_style && "nkx::ui: a frame's style restored but never saved");
+                if (!m_frame_style) {
+                    return;
+                }
+                const frame_style& f = *m_frame_style;
+                struct nk_style_window& w = ctx->style.window;
+                w.padding = f.padding;
+                w.header.padding = f.header_padding;
+                w.header.label_padding = f.label_padding;
+                w.header.normal = f.normal;
+                w.header.hover = f.hover;
+                w.header.active = f.active;
+                m_frame_style.reset();
+            }
+
             /// Before the popup layer: a keyboard move or size takes Escape; the active window is kept valid
             void begin_frame(context& ui);
             /// Draws the outline of an outline drag
@@ -123,6 +147,12 @@ namespace nkx::ui {
                 std::array<bool, NK_BUTTON_MAX> clicked_hidden{};
             };
             std::optional<saved_mouse> m_saved_mouse;
+            /// The style a frame changes, saved to be restored after its nk_end (one at a time: frames are top-level only)
+            struct frame_style {
+                struct nk_vec2 padding, header_padding, label_padding;
+                struct nk_style_item normal, hover, active;
+            };
+            std::optional<frame_style> m_frame_style;
             nk_hash m_capture{0}; ///< the window a held left press began in (it keeps the mouse: §17.1)
             bool m_capture_held{false}; ///< the left button was down last frame
 

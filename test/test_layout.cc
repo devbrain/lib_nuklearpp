@@ -6,7 +6,9 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/label.hh>
 
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -92,6 +94,34 @@ TEST_SUITE("nuklearpp_layout") {
     // =========================================================================
     // nkx::row geometry
     // =========================================================================
+
+    TEST_CASE("a list view is given no more rows than Nuklear's int height holds, spacing included (§19.5)") {
+        test_window t;
+        t.ctx.style.window.spacing.y = 4;
+        const int rows = nkx::detail::list_view_rows(t.ref(), 20, 200'000'000);
+        CHECK(rows > 0);
+        CHECK(static_cast<long long>(rows) * (20 + 4) <= nkx::detail::list_view_max_height); // exact in a float
+        CHECK(nkx::detail::list_view_rows(t.ref(), 20, 1000) == 1000); // a usual count is passed as is
+    }
+
+    TEST_CASE("a list view of 200 million rows opens, lays out its first rows and closes (§19.5)") {
+        test_window t;
+        t.ctx.style.window.spacing.y = 4;
+        std::size_t first = 1, shown = 0;
+        nk_layout_row_dynamic(&t.ctx, 200, 1);
+        {
+            nkx::list_view view(t.ref(), "huge", 200'000'000, {.row_height = 20});
+            REQUIRE(static_cast<bool>(view));
+            first = view.first();
+            shown = view.count();
+            for (const std::size_t i : view) {
+                (void)i;
+                nkx::label(t.ref(), "row");
+            }
+        } // closed here: Nuklear's group end passes the total height through a float and back to an int
+        CHECK(first == 0);
+        CHECK(shown > 0);
+    }
 
     TEST_CASE("dynamic row matches nk_layout_row_dynamic") {
         test_window t;

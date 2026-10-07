@@ -6,6 +6,9 @@
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/popup.hh>
 
+#include "mnemonic.hh"
+#include "common.hh"
+#include "identity.hh"
 #include "popup_layer.hh"
 #include "window_tracker.hh"
 
@@ -19,65 +22,20 @@ namespace nkx::ui {
             return ui.current_menu_painter().metrics(ui.current_theme(), ui->style.font);
         }
 
-        [[nodiscard]] bool inside(struct nk_rect r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
-        }
-
-        [[nodiscard]] float width_of(const struct nk_user_font* font, std::string_view s) {
-            if (font == nullptr || s.empty()) {
-                return 0;
-            }
-            return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
-        }
-
-        /// The length of the UTF-8 sequence that starts with `lead` (a marked letter may be any character)
-        [[nodiscard]] std::size_t utf8_length(char lead) noexcept {
-            const auto b = static_cast<unsigned char>(lead);
-            return b < 0xC0 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
-        }
-
-        /// Text without its `&` marks, and where the marked letter is (npos: none)
-        struct plain_text {
-            std::string text;
-            std::size_t underline{std::string::npos};
-        };
-
-        [[nodiscard]] plain_text strip_marks(std::string_view s) {
-            plain_text out;
-            for (std::size_t i = 0; i < s.size(); ++i) {
-                if (s[i] == '&' && i + 1 < s.size()) {
-                    ++i;
-                    if (s[i] != '&' && out.underline == std::string::npos) {
-                        out.underline = out.text.size();
-                    }
-                }
-                out.text.push_back(s[i]);
-            }
-            return out;
-        }
-
         /// Declared in a Nuklear popup (a core combo's list, nk_popup_begin's): its window has a parent
         [[nodiscard]] bool in_nuklear_popup(const nk_context* ctx) noexcept {
             return ctx->current != nullptr && ctx->current->parent != nullptr;
         }
 
-        [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
-            const struct nk_window* w = ctx->current;
-            while (w != nullptr && w->parent != nullptr) {
-                w = w->parent;
-            }
-            return w != nullptr ? w->name : 0;
-        }
-
         [[nodiscard]] std::uint64_t label_id(std::string_view text) {
-            return popup_layer::hash(text.substr(0, text.find('\t')));
+            return identity::hash(text.substr(0, text.find('\t')));
         }
     }
 
     // ---------------------------------------------------------------------------------------------------- text
 
     float mnemonic_text_width(const struct nk_user_font* font, std::string_view text) {
-        return width_of(font, strip_marks(text).text);
+        return text_width(font, parse_mnemonic(text).plain);
     }
 
     void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
@@ -85,18 +43,15 @@ namespace nkx::ui {
         if (font == nullptr) {
             return;
         }
-        const plain_text plain = strip_marks(text);
-        if (plain.text.empty()) {
+        const parsed_mnemonic marks = parse_mnemonic(text);
+        if (marks.plain.empty()) {
             return;
         }
-        const float w = width_of(font, plain.text);
-        c.text({.font = font}, nk_rect(at.x, at.y, w + 1, font->height), color, plain.text);
-        if (plain.underline != std::string::npos) {
+        const float w = text_width(font, marks.plain);
+        c.text({.font = font}, nk_rect(at.x, at.y, w + 1, font->height), color, marks.plain);
+        if (const mnemonic_span span = span_of(font, marks); span.any) {
             // The marked letter underlined on the text's last row
-            const float x = at.x + width_of(font, std::string_view(plain.text).substr(0, plain.underline));
-            const float uw = width_of(font, std::string_view(plain.text).substr(plain.underline,
-                                                                                utf8_length(plain.text[plain.underline])));
-            c.fill_rect(nk_rect(x, at.y + font->height - 1, uw, 1), color);
+            c.fill_rect(nk_rect(at.x + span.before, at.y + font->height - 1, span.width, 1), color);
         }
     }
 
@@ -250,8 +205,8 @@ namespace nkx::ui {
         return ui.layer().add_item(label_id(text), text, item_kind::command, options);
     }
 
-    bool menu_item(context& ui, id identity, std::string_view text, const menu_item_options& options) {
-        return ui.layer().add_item(popup_layer::mix(popup_layer::hash("##id"), identity.value), text, item_kind::command,
+    bool menu_item(context& ui, id ident, std::string_view text, const menu_item_options& options) {
+        return ui.layer().add_item(identity::mix(identity::hash("##id"), ident.value), text, item_kind::command,
                                    options);
     }
 
@@ -270,7 +225,7 @@ namespace nkx::ui {
     }
 
     void open_menu(context& ui, std::string_view title, std::string_view group) {
-        ui.layer().open_clicked(popup_layer::title_id(group, title), group.empty() ? 0 : popup_layer::hash(group));
+        ui.layer().open_clicked(popup_layer::title_id(group, title), group.empty() ? 0 : identity::hash(group));
     }
 
     bool menu_double_clicked(const context& ui, std::string_view title, std::string_view group) {
@@ -300,8 +255,8 @@ namespace nkx::ui {
         }
         painter.bar(nkx::canvas(ui.ref()), bar, m, ui.current_theme());
         const std::uint64_t group = options.group.empty()
-                                        ? popup_layer::mix(ctx->current->name, popup_layer::hash("##nkx.menubar"))
-                                        : popup_layer::hash(options.group);
+                                        ? identity::mix(ctx->current->name, identity::hash("##nkx.menubar"))
+                                        : identity::hash(options.group);
         // Titles from the inset (or the application's indent); placed: in screen coordinates, else the layout's
         const float first = std::max(m.bar_inset, options.indent);
         ui.layer().begin_bar({.group = group,
@@ -355,7 +310,7 @@ namespace nkx::ui {
         bar->x += w;
         // Its menu drops below the bar (and its line)
         const float bottom = bar->placed ? bar->bottom : bounds.y + bar->height + bar->line;
-        const std::uint64_t id = popup_layer::mix(bar->group, popup_layer::hash(title));
+        const std::uint64_t id = identity::mix(bar->group, identity::hash(title));
         layer.add_title(id, bar->group, hot, nk_vec2(bounds.x, bottom), bounds.y, true, title, root_window(ctx),
                         false, in_nuklear_popup(ctx));
         if (state != NK_WIDGET_INVALID) {
@@ -376,7 +331,7 @@ namespace nkx::ui {
         const struct nk_rect hot = hot_arg.value;
         popup_layer& layer = ui.layer();
         const std::uint64_t id = popup_layer::title_id(options.group, title);
-        const std::uint64_t group = options.group.empty() ? 0 : popup_layer::hash(options.group);
+        const std::uint64_t group = options.group.empty() ? 0 : identity::hash(options.group);
         layer.add_title(id, group, hot, options.below.value_or(nk_vec2(hot.x, hot.y + hot.h)),
                         options.above_y.value_or(hot.y), options.opens_on_press, title, root_window(ui.native()),
                         options.system_box, in_nuklear_popup(ui.native()));
@@ -390,7 +345,7 @@ namespace nkx::ui {
         if (!parent) {
             return; // the parent menu is closed: nothing to build
         }
-        const std::uint64_t path = popup_layer::mix(parent->path, label_id(label));
+        const std::uint64_t path = identity::mix(parent->path, label_id(label));
         (void)layer.add_item(label_id(label), label, item_kind::submenu, options, path);
         m_open = !options.grayed && layer.push_menu(path, parent->level + 1, options.popup);
     }
@@ -399,7 +354,7 @@ namespace nkx::ui {
         : m_ui(ui) {
         const struct nk_rect trigger = trigger_arg.value;
         popup_layer& layer = ui.layer();
-        const std::uint64_t id = popup_layer::mix(popup_layer::hash("##nkx.context"), popup_layer::hash(name));
+        const std::uint64_t id = identity::mix(identity::hash("##nkx.context"), identity::hash(name));
         // Clipped to the part of the panel that shows (a trigger scrolled out of a group takes no click)
         const nk_context* ctx = ui.native();
         struct nk_rect r = trigger;
@@ -423,15 +378,15 @@ namespace nkx::ui {
 
     void open_popup(context& ui, std::string_view name, any_rect anchor_arg) {
         const struct nk_rect anchor = anchor_arg.value;
-        ui.layer().open_popup(popup_layer::hash(name), anchor);
+        ui.layer().open_popup(identity::hash(name), anchor);
     }
 
     void close_popup(context& ui, std::string_view name) {
-        ui.layer().close_popup(popup_layer::hash(name));
+        ui.layer().close_popup(identity::hash(name));
     }
 
     bool is_popup_open(const context& ui, std::string_view name) {
-        return ui.layer().popup_open(popup_layer::hash(name));
+        return ui.layer().popup_open(identity::hash(name));
     }
 
     popup::popup(context& ui, std::string_view name, any_size size_arg)
@@ -440,7 +395,7 @@ namespace nkx::ui {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_popup belongs at the frame's top level, after the windows");
         popup_layer& layer = ui.layer();
-        const std::uint64_t id = popup_layer::hash(name);
+        const std::uint64_t id = identity::hash(name);
         if (ctx->current != nullptr || !layer.popup_open(id)) {
             return;
         }

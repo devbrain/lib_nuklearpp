@@ -68,8 +68,8 @@ namespace nkx::ui {
     NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, any_rect bounds,
                                          const focus_options& options = {});
 
-    /// The ID focusable() wants for a name
-    [[nodiscard]] NKX_UI_EXPORT std::uint64_t focus_id(std::string_view name) noexcept;
+    /// The ID focusable() wants for a name, within the identity scopes open (nkx_ui_id_scope: toolkit.md §19.4)
+    [[nodiscard]] NKX_UI_EXPORT std::uint64_t focus_id(const context& ui, std::string_view name) noexcept;
 
     /// Gives `id` in the current window the focus (from the next frame on); the window gets the keyboard, so Tab
     /// moves on within it, as after a click on the widget
@@ -89,9 +89,184 @@ namespace nkx::ui {
     // Keys
     // ===========================================================================================================
 
-    /// True in the frame `keys` is pressed: "Ctrl+O", "Shift+F5", "Alt+Enter", "Del", "F1", "Ctrl+Shift+Z" (then
-    /// it is used up). Modifiers must match exactly.
-    [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, std::string_view keys);
+    namespace detail {
+        template<typename C>
+        [[nodiscard]] constexpr unsigned char byte_of(C c) noexcept {
+            return static_cast<unsigned char>(c);
+        }
+
+        [[nodiscard]] constexpr unsigned char ascii_lower(unsigned char c) noexcept {
+            return c >= 'A' && c <= 'Z' ? static_cast<unsigned char>(c + ('a' - 'A')) : c;
+        }
+
+        /// `a` (UTF-8 in any character type) is the ASCII word `b`, in any case
+        template<typename C>
+        [[nodiscard]] constexpr bool same_word(std::basic_string_view<C> a, std::string_view b) noexcept {
+            if (a.size() != b.size()) {
+                return false;
+            }
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                if (ascii_lower(byte_of(a[i])) != ascii_lower(byte_of(b[i]))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// The code point of `s` when it is exactly one well-formed UTF-8 character (no overlong form, no surrogate,
+        /// at most U+10FFFF), else 0
+        template<typename C>
+        [[nodiscard]] constexpr char32_t one_character(std::basic_string_view<C> s) noexcept {
+            if (s.empty()) {
+                return 0;
+            }
+            const auto b = [&](std::size_t i) { return static_cast<char32_t>(byte_of(s[i])); };
+            const char32_t lead = b(0);
+            const std::size_t n = lead < 0x80 ? 1 : lead >= 0xC2 && lead <= 0xDF ? 2 : lead >= 0xE0 && lead <= 0xEF ? 3
+                                : lead >= 0xF0 && lead <= 0xF4 ? 4 : 0;
+            if (n == 0 || s.size() != n) {
+                return 0;
+            }
+            char32_t c = n == 1 ? lead : lead & (0xFFu >> (n + 1));
+            for (std::size_t i = 1; i < n; ++i) {
+                if ((b(i) & 0xC0) != 0x80) {
+                    return 0;
+                }
+                c = (c << 6) | (b(i) & 0x3F);
+            }
+            const char32_t least = n == 2 ? 0x80 : n == 3 ? 0x800 : n == 4 ? 0x10000 : 0;
+            if (c < least || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
+                return 0;
+            }
+            return c;
+        }
+
+        struct parsed_keys {
+            key k{key::none};
+            modifiers mods{};
+            char32_t ch{0};
+            bool ok{false};
+        };
+
+        /// "Ctrl+Shift+Z": modifiers (each once), then exactly one key; names in any case
+        template<typename C>
+        [[nodiscard]] constexpr parsed_keys parse_keys(std::basic_string_view<C> text) noexcept {
+            struct named {
+                std::string_view name;
+                key k;
+            };
+            constexpr named names[] = {
+                {"enter", key::enter}, {"return", key::enter}, {"esc", key::escape}, {"escape", key::escape},
+                {"tab", key::tab}, {"space", key::space}, {" ", key::space}, {"del", key::del},
+                {"delete", key::del}, {"ins", key::insert}, {"insert", key::insert}, {"backspace", key::backspace},
+                {"up", key::up}, {"down", key::down}, {"left", key::left}, {"right", key::right},
+                {"home", key::home}, {"end", key::end}, {"pgup", key::page_up}, {"pageup", key::page_up},
+                {"pgdn", key::page_down}, {"pagedown", key::page_down}};
+            parsed_keys out;
+            while (!text.empty()) {
+                const std::size_t plus = text.find(C('+'), 1); // ("+" alone is the plus key)
+                const std::basic_string_view<C> part = text.substr(0, plus);
+                text = plus == std::basic_string_view<C>::npos ? std::basic_string_view<C>{} : text.substr(plus + 1);
+                if (plus != std::basic_string_view<C>::npos && text.empty()) {
+                    return {}; // a trailing '+'
+                }
+                bool* modifier = same_word(part, "ctrl")    ? &out.mods.ctrl
+                                 : same_word(part, "shift") ? &out.mods.shift
+                                 : same_word(part, "alt")   ? &out.mods.alt
+                                                            : nullptr;
+                if (modifier != nullptr) {
+                    if (*modifier || out.k != key::none) {
+                        return {}; // twice, or after the key
+                    }
+                    *modifier = true;
+                    continue;
+                }
+                if (out.k != key::none) {
+                    return {}; // a second key
+                }
+                for (const named& n : names) {
+                    if (same_word(part, n.name)) {
+                        out.k = n.k;
+                    }
+                }
+                if (out.k == key::none && part.size() >= 2 && ascii_lower(byte_of(part[0])) == 'f') {
+                    int n = 0;
+                    for (std::size_t i = 1; i < part.size(); ++i) {
+                        const unsigned char d = byte_of(part[i]);
+                        if (d < '0' || d > '9') {
+                            return {};
+                        }
+                        n = n * 10 + (d - '0');
+                        if (n > 12) {
+                            return {}; // (and no overflow on a long one)
+                        }
+                    }
+                    if (n < 1 || byte_of(part[1]) == '0') {
+                        return {};
+                    }
+                    out.k = static_cast<key>(static_cast<int>(key::f1) + n - 1);
+                } else if (out.k == key::none) {
+                    const char32_t c = one_character(part);
+                    if (c <= U' ' || (c >= 0x7F && c < 0xA0)) {
+                        return {}; // not a key's name, nor a printable character
+                    }
+                    out.k = key::character; // one character, in any script
+                    out.ch = c >= U'a' && c <= U'z' ? c - (U'a' - U'A') : c;
+                }
+            }
+            out.ok = out.k != key::none;
+            return out;
+        }
+
+        /// Called only when a shortcut literal doesn't parse: not constexpr, so the program doesn't compile there
+        inline void nkx_ui_shortcut_is_misspelt() {}
+    }
+
+    /**
+     * Keys for shortcut(): "Ctrl+O", "Shift+F5", "Alt+Enter", "Del", "F1", "Ctrl+Shift+Z", "Ctrl+Space" (or
+     * "Ctrl+ "), u8"Ctrl+Ж". A string literal is checked when compiled: a misspelt key or modifier doesn't compile.
+     * A string known at run time goes through keys::parse (docs/design/toolkit.md §19.5).
+     */
+    class keys {
+        public:
+            consteval keys(const char* text) // NOLINT(google-explicit-constructor)
+                : keys(checked(detail::parse_keys(std::string_view(text)))) {
+            }
+            /// A UTF-8 literal (u8"Ctrl+Ж"), whatever the compiler's execution character set
+            consteval keys(const char8_t* text) // NOLINT(google-explicit-constructor)
+                : keys(checked(detail::parse_keys(std::u8string_view(text)))) {
+            }
+
+            /// `text` (UTF-8) parsed, or nothing when it isn't keys
+            [[nodiscard]] static constexpr std::optional<keys> parse(std::string_view text) noexcept {
+                const detail::parsed_keys p = detail::parse_keys(text);
+                if (!p.ok) {
+                    return std::nullopt;
+                }
+                return keys(p);
+            }
+
+            key k{key::none};
+            modifiers mods{};
+            /// key::character's: as written, ASCII letters upper case (matching is case-blind in any script)
+            char32_t ch{0};
+
+        private:
+            constexpr explicit keys(const detail::parsed_keys& p) noexcept
+                : k(p.k),
+                  mods(p.mods),
+                  ch(p.ch) {
+            }
+            static consteval detail::parsed_keys checked(const detail::parsed_keys& p) {
+                if (!p.ok) {
+                    detail::nkx_ui_shortcut_is_misspelt();
+                }
+                return p;
+            }
+    };
+
+    /// True in the frame `keys` is pressed (then it is used up). Modifiers must match exactly.
+    [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, const keys& keys);
 
     /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own.
     /// For key::character, `ch` is the letter (either case, any script: the layout's, or the key's Latin letter),

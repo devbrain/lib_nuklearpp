@@ -127,7 +127,9 @@ namespace nkx {
         auto text_at = [&first](std::size_t i) {
             return detail::to_nk_text(first[static_cast <std::ranges::range_difference_t <const Range>>(i)]).view();
         };
-        const std::string_view header = count == 0 ? std::string_view{} : text_at(static_cast <std::size_t>(selected));
+        // (out of range in a release build, the list having shrunk: an empty header, nothing selected)
+        const bool in_range = count != 0 && std::cmp_greater_equal(selected, 0) && std::cmp_less(selected, count);
+        const std::string_view header = in_range ? text_at(static_cast <std::size_t>(selected)) : std::string_view{};
 
         auto [list, picked] = detail::combo_list(ctx, options, header, count, text_at);
         if (picked && std::cmp_not_equal(*picked, selected)) {

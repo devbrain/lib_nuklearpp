@@ -233,7 +233,7 @@ namespace nkx::ui {
             context& m_ui;
             bool m_begun{false};
             bool m_shown{false};
-            int m_pushed{0}; ///< style pushes to pop: [0] vec2s, then items
+            bool m_pushed{false}; ///< the frame changed the style, to restore after nk_end (§19.1)
     };
 
     /// The state of a framed window that keeps its own (nkx_ui_window without a state)

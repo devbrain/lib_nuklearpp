@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <concepts>
 #include <limits>
 #include <type_traits>
@@ -231,9 +232,14 @@ namespace nkx {
         DEBUG_ENFORCE((writable || !options.editable) && "nkx::progress: an editable bar needs a variable to change");
         DEBUG_ENFORCE(value >= T{} && max >= T{} && "nkx::progress: value and max must not be negative");
 
-        nk_size current = static_cast <nk_size>(value);
+        // (a release build: a negative value counts as zero; an empty range (max <= 0) draws an empty bar that can't
+        // be changed, never handing Nuklear a zero to divide by)
+        const bool empty = max <= T{};
+        nk_size current = empty ? 0 : static_cast <nk_size>(std::max(static_cast <T>(value), T{}));
+        const nk_size limit = empty ? 1 : static_cast <nk_size>(max);
+        const bool editable = options.editable && !empty;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
-            return nk_progress(c, &current, static_cast <nk_size>(max), options.editable ? nk_true : nk_false) != 0;
+            return nk_progress(c, &current, limit, editable ? nk_true : nk_false) != 0;
         });
         if constexpr (writable) {
             if (changed) {

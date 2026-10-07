@@ -7,6 +7,8 @@
 
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "common.hh"
+#include "identity.hh"
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
 #include "window_frame.hh"
@@ -18,13 +20,6 @@
 
 namespace nkx::ui {
     namespace {
-        [[nodiscard]] float width_of(const struct nk_user_font* font, std::string_view s) {
-            if (font == nullptr || s.empty()) {
-                return 0;
-            }
-            return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
-        }
-
         [[nodiscard]] float button_height(const nk_context* ctx, float wanted) {
             if (wanted > 0) {
                 return wanted;
@@ -37,7 +32,7 @@ namespace nkx::ui {
                                          float at_least) {
             float w = at_least;
             for (const std::string_view l : labels) {
-                w = std::max(w, width_of(ctx->style.font, l) + 2 * ctx->style.button.padding.x + 16);
+                w = std::max(w, text_width(ctx->style.font, l) + 2 * ctx->style.button.padding.x + 16);
             }
             return w;
         }
@@ -62,7 +57,7 @@ namespace nkx::ui {
             return;
         }
         popup_layer& layer = m_ui.layer();
-        const std::uint64_t id = popup_layer::hash(name);
+        const std::uint64_t id = identity::hash(name);
         if (!dialog && layer.escaped(id)) {
             open = false; // Escape closes a modal; a dialog takes it as its cancel button (dialog_buttons)
             return;
@@ -204,7 +199,7 @@ namespace nkx::ui {
                     if (next == std::string_view::npos) {
                         next = paragraph.size();
                     }
-                    if (fit > from && width_of(font, paragraph.substr(from, next - from)) > max_width) {
+                    if (fit > from && text_width(font, paragraph.substr(from, next - from)) > max_width) {
                         break;
                     }
                     fit = next;
@@ -269,12 +264,12 @@ namespace nkx::ui {
         const std::vector<std::string_view> lines = wrap_text(font, text, m.max_text_width);
         float text_w = 0;
         for (const std::string_view l : lines) {
-            text_w = std::max(text_w, width_of(font, l));
+            text_w = std::max(text_w, text_width(font, l));
         }
         const bool has_icon = options.symbol != icon::none;
         float bw = std::max(m.button_width, 80.0f);
         for (const choice& c : choices) {
-            bw = std::max(bw, width_of(font, c.label) + 2 * ctx->style.button.padding.x + 16);
+            bw = std::max(bw, text_width(font, c.label) + 2 * ctx->style.button.padding.x + 16);
         }
         const float bh = button_height(ctx, m.button_height);
         const float spacing = ctx->style.window.spacing.x;

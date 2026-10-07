@@ -113,7 +113,7 @@ namespace nkx::ui {
         public:
             /// A node whose ID is its parent's and its label's
             tree_node(context& ui, std::string_view label, const tree_node_options& options = {});
-            tree_node(context& ui, id identity, std::string_view label, const tree_node_options& options = {});
+            tree_node(context& ui, id ident, std::string_view label, const tree_node_options& options = {});
             ~tree_node();
             tree_node(const tree_node&) = delete;
             tree_node& operator=(const tree_node&) = delete;

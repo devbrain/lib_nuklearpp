@@ -71,6 +71,7 @@ namespace nkx::ui {
             context& m_ui;
             splitter_state* m_state;
             std::string m_name;
+            std::string m_pane_names[2]; ///< the panes' Nuklear groups
             splitter_options m_options;
             int m_pane{0};
             float m_first{0};   ///< the first pane's size
@@ -175,7 +176,8 @@ namespace nkx::ui {
     // Tabs
     // ===========================================================================================================
 
-    /// A tab bar: draws the tabs and returns the current one (kept under `name`). A press on a tab selects it.
+    /// A tab bar: draws the tabs and returns the current one (kept under `name`, out of reach: to read or set it from
+    /// outside, pass the current tab to the form below). A press on a tab selects it.
     [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels);
     /// The same with the caller's current tab, identified by `name` (its keyboard focus: two bars with the same
     /// labels stay apart, and renaming a tab keeps the focus)

@@ -11,6 +11,8 @@
 #include <nuklearpp/ui/widgets.hh>
 #include <nuklearpp/ui/window.hh>
 
+#include "common.hh"
+#include "identity.hh"
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
 #include "window_tracker.hh"
@@ -35,6 +37,7 @@ namespace nkx::ui {
         DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::begin_frame: inside a window");
         ++m_frame;
         m_in_frame = true;
+        m_id_scopes.clear(); // (none left by a frame that ended by an exception)
         sweep_windows();
         // Keys first: Escape and the menus' keys go to the popup layer, then Tab and mnemonics to the focus
         m_keys->begin_frame();
@@ -49,6 +52,8 @@ namespace nkx::ui {
         DEBUG_ENFORCE(m_in_frame && "nkx::ui::context::end_frame: no frame begun");
         DEBUG_ENFORCE(m_ctx->current == nullptr && "nkx::ui::context::end_frame: inside a window");
         DEBUG_ENFORCE(m_themes.size() == 1 && "nkx::ui::context::end_frame: a theme override is still open");
+        DEBUG_ENFORCE(m_id_scopes.empty() && "nkx::ui::context::end_frame: an identity scope is still open");
+        m_id_scopes.clear();
         m_windows->raise_on_top(m_ctx.native()); // the windows kept on top above the others
         m_layer->raise_modals(m_ctx.native());   // the modals above those, in their order
         m_layer->raise_popups(m_ctx.native());   // the application's popups above all
@@ -62,28 +67,31 @@ namespace nkx::ui {
     // ----------------------------------------------------------------------------------------------------- state
 
     std::uint64_t context::hash(std::string_view name) noexcept {
-        // FNV-1a
-        std::uint64_t h = 0xCBF29CE484222325ull;
-        for (const char c : name) {
-            h ^= static_cast<unsigned char>(c);
-            h *= 0x100000001B3ull;
-        }
-        return h;
+        return identity::hash(name);
     }
 
-    std::uint64_t context::hash(id identity) noexcept {
-        // Mixed, so an id doesn't collide with a name's hash by construction
-        std::uint64_t h = identity.value + 0x9E3779B97F4A7C15ull;
-        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
-        h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
-        return h ^ (h >> 31);
+    std::uint64_t context::scoped(std::uint64_t key) const noexcept {
+        return m_id_scopes.empty() ? key : identity::mix(m_id_scopes.back(), key);
+    }
+
+    void context::push_id_scope(std::uint64_t part) {
+        m_id_scopes.push_back(m_id_scopes.empty() ? part : identity::mix(m_id_scopes.back(), part));
+    }
+
+    void context::pop_id_scope() noexcept {
+        DEBUG_ENFORCE(!m_id_scopes.empty() && "nkx::ui::id_scope: popped more than pushed");
+        if (!m_id_scopes.empty()) {
+            m_id_scopes.pop_back();
+        }
+    }
+
+    std::uint64_t context::hash(id ident) noexcept {
+        // Spread, so an id doesn't collide with a name's hash by construction
+        return identity::scramble(ident.value + 0x9E3779B97F4A7C15ull);
     }
 
     nk_hash context::current_window() const noexcept {
-        const struct nk_window* w = m_ctx->current;
-        while (w != nullptr && w->parent != nullptr) {
-            w = w->parent; // a Nuklear popup's state belongs to its window
-        }
+        const struct nk_window* w = building_window(m_ctx.native()); // (a Nuklear popup's state is its window's)
         return w != nullptr ? w->name : no_window;
     }
 

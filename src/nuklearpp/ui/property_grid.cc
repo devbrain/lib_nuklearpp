@@ -10,9 +10,9 @@
 #include <nuklearpp/value.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "identity.hh"
 #include "keyboard_state.hh"
 #include "window_tracker.hh"
-#include "popup_layer.hh"
 
 #include <algorithm>
 #include <cmath>
@@ -47,12 +47,12 @@ namespace nkx::ui {
     // ------------------------------------------------------------------------------------------------ the grid
 
     property_grid_state& property_grid_state_of(context& ui, std::string_view name) {
-        return ui.state<property_grid_state>(name);
+        return ui.state<property_grid_state>(id{identity::kept("##nkx.grid", name)});
     }
 
     property_grid::property_grid(context& ui, std::string_view name, const property_grid_options& options)
         : m_ui(ui),
-          m_state(&ui.state<property_grid_state>(name)) {
+          m_state(&ui.state<property_grid_state>(id{identity::kept("##nkx.grid", name)})) {
         start(name, options);
     }
 
@@ -76,7 +76,7 @@ namespace nkx::ui {
         m_row_height = options.row_height > 0 ? options.row_height : fh + 2 * ctx->style.edit.padding.y + 4;
         const float h = options.height > 0 ? options.height : remaining_height(m_ui);
         nk_layout_row_dynamic(ctx, h, 1);
-        m_open = nk_group_begin(ctx, m_name.c_str(), NK_WINDOW_BORDER) != 0;
+        m_open = nk_group_begin(ctx, identity::nuklear_name(m_ui, "##nkx.grid", m_name).c_str(), NK_WINDOW_BORDER) != 0;
         if (m_open) {
             m_outer = m_ui.building().grid;
             m_ui.building().grid = this;
@@ -100,7 +100,7 @@ namespace nkx::ui {
             return;
         }
         nk_context* ctx = ui.native();
-        const std::uint64_t id = popup_layer::hash(title);
+        const std::uint64_t id = identity::hash(title);
         nk_layout_row_dynamic(ctx, m_grid->row_height(), 1);
         struct nk_rect row{};
         const enum nk_widget_layout_states visible = nk_widget(&row, ctx);

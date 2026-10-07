@@ -471,6 +471,14 @@ namespace nkx {
         detail::check_edit(ctx, options);
         DEBUG_ENFORCE(buffer.size() > 1 && "nkx::edit: the buffer needs room for at least one byte plus a spare one");
         DEBUG_ENFORCE(length <= buffer.size() && "nkx::edit: length is larger than the buffer");
+        if (buffer.size() <= 1) {
+            // (a release build: a field that holds nothing, never writing past a buffer without room)
+            char spare[2]{};
+            std::size_t none = 0;
+            length = 0;
+            return detail::edit_text(ctx, options, spare, none, 0);
+        }
+        length = std::min(length, buffer.size() - 1);
         const std::size_t limit = std::min(buffer.size() - 1, options.max_length.value_or(buffer.size() - 1));
         return detail::edit_text(ctx, options, buffer.data(), length, limit);
     }

@@ -33,8 +33,6 @@ namespace nkx::ui {
 
             // ------------------------------------------------------------------------------------------- hashes
 
-            [[nodiscard]] static std::uint64_t hash(std::string_view text) noexcept;
-            [[nodiscard]] static std::uint64_t mix(std::uint64_t a, std::uint64_t b) noexcept;
             [[nodiscard]] static std::uint64_t title_id(std::string_view group, std::string_view title) noexcept;
 
             // ------------------------------------------------------------------------------------ menus: titles

@@ -158,6 +158,15 @@ TEST_SUITE("nuklearpp_value") {
         CHECK(true);
     }
 
+    TEST_CASE("an empty range (max 0) is an empty bar that can't change: Nuklear never divides by zero (§19.5)") {
+        int level = 5;
+        auto w = make_widget([&level](nkx::context_ref ctx) {
+            return nkx::progress(ctx, {.editable = true}, level, 0);
+        });
+        CHECK_FALSE(w.click(0.9f).changed);
+        CHECK(level == 5);
+    }
+
     TEST_CASE("an editable progress bar follows the mouse") {
         int level = 10;
         auto w = make_widget([&level](nkx::context_ref ctx) {

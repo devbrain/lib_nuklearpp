@@ -7,6 +7,7 @@
 
 #include <nuklearpp/input.hh>
 
+#include "common.hh"
 #include "keyboard_state.hh"
 #include "window_tracker.hh"
 
@@ -18,9 +19,6 @@ namespace nkx::ui {
         constexpr int first_repeat = 12; ///< frames before a held part repeats
         constexpr int next_repeat = 3;
 
-        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
-        }
     }
 
     // ------------------------------------------------------------------------------------------------- the state

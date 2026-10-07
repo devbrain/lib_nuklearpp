@@ -75,7 +75,8 @@ namespace nkx::ui {
         frame,  ///< dropped at the first frame it isn't used (per-row state of long, changing lists)
     };
 
-    /// An explicit identity where names repeat (rows of a table): `ui.state<row_state>(nkx::ui::id{row.key})`
+    /// An explicit identity where names repeat (rows of a table): `ui.state<row_state>(nkx::ui::id{row.key})`; within
+    /// the identity scopes open, as names are (nkx_ui_id_scope)
     struct id {
         std::uint64_t value;
     };
@@ -129,13 +130,20 @@ namespace nkx::ui {
              */
             template<typename T>
             [[nodiscard]] T& state(std::string_view name, lifetime life = lifetime::window) {
-                return slot<T>(current_window(), hash(name), life);
+                return slot<T>(current_window(), scoped(hash(name)), life);
             }
 
             template<typename T>
-            [[nodiscard]] T& state(id identity, lifetime life = lifetime::window) {
-                return slot<T>(current_window(), hash(identity), life);
+            [[nodiscard]] T& state(id ident, lifetime life = lifetime::window) {
+                return slot<T>(current_window(), scoped(hash(ident)), life);
             }
+
+            /// `key` within the identity scopes open (nkx_ui_id_scope: docs/design/toolkit.md §19.4); itself outside
+            /// any. Focus identities and kept state's names go through it
+            [[nodiscard]] std::uint64_t scoped(std::uint64_t key) const noexcept;
+            /// nkx_ui_id_scope's work: identities made until the matching pop are within `part` too
+            void push_id_scope(std::uint64_t part);
+            void pop_id_scope() noexcept;
 
             /// Pinned state: kept, whatever window asks, until forget(name); for what outlives a window (a file
             /// selector's last directory, a dialog's last values)
@@ -263,7 +271,8 @@ namespace nkx::ui {
             };
 
             [[nodiscard]] static std::uint64_t hash(std::string_view name) noexcept;
-            [[nodiscard]] static std::uint64_t hash(id identity) noexcept;
+            [[nodiscard]] static std::uint64_t hash(id ident) noexcept;
+            friend class id_scope;
             /// The window state is created in: the current window, or the window a popup belongs to
             [[nodiscard]] nk_hash current_window() const noexcept;
             entry& find_or_add(nk_hash window, std::uint64_t name, lifetime life);
@@ -298,6 +307,7 @@ namespace nkx::ui {
             const control_painter* m_control_painter{nullptr};
             const window_painter* m_window_painter{nullptr};
             building_scopes m_building;
+            std::vector<std::uint64_t> m_id_scopes; ///< the identity scopes open: each the mix of all up to it
             std::unique_ptr<popup_layer> m_layer;
             std::unique_ptr<keyboard> m_keys;
             std::unique_ptr<window_tracker> m_windows;
@@ -313,6 +323,28 @@ namespace nkx::ui {
             ~frame() { m_ui.end_frame(); }
             frame(const frame&) = delete;
             frame& operator=(const frame&) = delete;
+
+        private:
+            context& m_ui;
+    };
+
+    /**
+     * nkx_ui_id_scope's scope: identities made inside it (focus_id, kept state's names: a list's, a tree's, a
+     * splitter's…) are within `part` too, so equal labels or names in two scopes are two things. Scopes nest.
+     */
+    class [[nodiscard]] id_scope {
+        public:
+            id_scope(context& ui, std::string_view part)
+                : m_ui(ui) {
+                m_ui.push_id_scope(context::hash(part));
+            }
+            id_scope(context& ui, id part)
+                : m_ui(ui) {
+                m_ui.push_id_scope(context::hash(part));
+            }
+            ~id_scope() { m_ui.pop_id_scope(); }
+            id_scope(const id_scope&) = delete;
+            id_scope& operator=(const id_scope&) = delete;
 
         private:
             context& m_ui;
@@ -350,3 +382,13 @@ namespace nkx::ui {
  */
 #define nkx_ui_theme_override(toolkit, ...) \
     NKX_SCOPE_ALWAYS(::nkx::ui::theme_override, nkx_ui_theme_override_, toolkit, __VA_ARGS__)
+
+/**
+ * @brief An identity scope: equal labels and names inside two scopes are two things (focus, kept state, the
+ * Nuklear groups behind lists, trees, panes and grids). Identities are made where they are used: reach a scoped
+ * control's focus or state from inside the same scope (docs/design/toolkit.md §19.4).
+ *
+ * Form: `nkx_ui_id_scope(ui, "font") { nkx::ui::checkbox(ui, "&Bold", bold); }` (or an `nkx::ui::id`)
+ */
+#define nkx_ui_id_scope(toolkit, ...) \
+    NKX_SCOPE_ALWAYS(::nkx::ui::id_scope, nkx_ui_id_scope_, toolkit, __VA_ARGS__)

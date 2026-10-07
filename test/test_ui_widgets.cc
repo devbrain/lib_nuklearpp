@@ -304,4 +304,76 @@ TEST_SUITE("ui::widgets") {
         CHECK(second == 0);
         CHECK(first == 0);
     }
+
+    TEST_CASE("a list longer than Nuklear can show: End and Enter stay within the rows it shows (§19.5)") {
+        ui_test::menu_frames f;
+        nkx::ui::list_state rows;
+        int last_built = -1;
+        f.ctx.style.window.spacing.y = 4;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_list(ui, "huge", rows, 1'000'000, {.height = 200, .row_height = 20}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        last_built = std::max(last_built, i);
+                        (void)nkx::ui::list_row(ui, i, {"row"});
+                    }
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::press(100, 60), body); // a row: the list has the keyboard
+        f.run(ui_test::release(100, 60), body);
+        f.ui->key_event(nkx::ui::key::end, true);
+        f.ui->key_event(nkx::ui::key::end, false);
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(ui_test::move(0, 0), body);
+        const int shown = nkx::detail::list_view_rows(nkx::context_ref(&f.ctx), 20, 1'000'000);
+        REQUIRE(shown < 1'000'000);
+        CHECK(rows.focus_row == shown - 1);
+        CHECK(rows.activated == shown - 1);
+        CHECK(last_built == shown - 1); // the last row is the one drawn last
+    }
+
+    TEST_CASE("when a list's row limit falls, its focus, anchor and selection stay within the rows shown (§19.5)") {
+        ui_test::menu_frames f;
+        nkx::ui::list_state rows;
+        float row_height = 20;
+        f.ctx.style.window.spacing.y = 4;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_list(ui, "huge", rows, 1'000'000, {.height = 200, .row_height = row_height, .multi = true}) {
+                    for (const int i : nkx::ui::visible_rows(ui)) {
+                        (void)nkx::ui::list_row(ui, i, {"row"});
+                    }
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::press(100, 60), body);
+        f.run(ui_test::release(100, 60), body);
+        f.ui->key_event(nkx::ui::key::end, true);
+        f.ui->key_event(nkx::ui::key::end, false);
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        const int before = nkx::detail::list_view_rows(nkx::context_ref(&f.ctx), 20, 1'000'000);
+        REQUIRE(rows.anchor == before - 1);
+        row_height = 40; // fewer rows fit Nuklear's limit
+        f.run(ui_test::move(0, 0), body);
+        const int after = nkx::detail::list_view_rows(nkx::context_ref(&f.ctx), 40, 1'000'000);
+        REQUIRE(after < before);
+        CHECK(rows.focus_row == after - 1);
+        CHECK(rows.anchor == after - 1);
+        CHECK(rows.selection.empty()); // its selected row is past the rows shown
+        f.ui->key_event(nkx::ui::key::home, true, {.shift = true, .ctrl = false, .alt = false});
+        f.ui->key_event(nkx::ui::key::home, false, {.shift = true, .ctrl = false, .alt = false});
+        f.run(ui_test::move(0, 0), body);
+        REQUIRE_FALSE(rows.selection.empty());
+        CHECK(rows.selection.back() == after - 1); // Shift+Home: from the last shown row, not past it
+        CHECK(static_cast<int>(rows.selection.size()) == after);
+    }
 }

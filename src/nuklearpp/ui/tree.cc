@@ -8,28 +8,16 @@
 #include <nuklearpp/input.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "common.hh"
+#include "identity.hh"
 #include "keyboard_state.hh"
 #include "window_tracker.hh"
-#include "popup_layer.hh"
 
 #include <algorithm>
 #include <cmath>
 #include <string>
 
 namespace nkx::ui {
-    namespace {
-        [[nodiscard]] nk_hash root_window(const nk_context* ctx) {
-            const struct nk_window* w = ctx->current;
-            while (w != nullptr && w->parent != nullptr) {
-                w = w->parent;
-            }
-            return w != nullptr ? w->name : 0;
-        }
-
-        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-        }
-    }
 
     void tree_state::expand(std::uint64_t node, bool open) {
         if (open) {
@@ -40,18 +28,18 @@ namespace nkx::ui {
     }
 
     std::uint64_t tree_node_id(std::uint64_t parent, std::string_view label) noexcept {
-        return popup_layer::mix(parent, popup_layer::hash(label));
+        return identity::mix(parent, identity::hash(label));
     }
 
     tree_state& tree_state_of(context& ui, std::string_view name) {
-        return ui.state<tree_state>(name);
+        return ui.state<tree_state>(id{identity::kept("##nkx.tree", name)});
     }
 
     // ------------------------------------------------------------------------------------------------ the view
 
     tree_view::tree_view(context& ui, std::string_view name, const tree_options& options)
         : m_ui(ui),
-          m_state(&ui.state<tree_state>(name)) {
+          m_state(&ui.state<tree_state>(id{identity::kept("##nkx.tree", name)})) {
         start(name, options);
     }
 
@@ -67,11 +55,11 @@ namespace nkx::ui {
         if (ctx->current == nullptr) {
             return;
         }
-        m_name = std::string(name);
+        m_name = identity::nuklear_name(m_ui, "##nkx.tree", name); // Nuklear's group, its scroll (§19.4)
         m_state->activated = 0;
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
-        m_id = focus_id(name);
+        m_id = focus_id(m_ui, name);
         m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(root_window(ctx), m_id);
         if (m_focused) {
             keys(); // on last frame's rows: this frame shows the result
@@ -185,9 +173,9 @@ namespace nkx::ui {
         build(tree_node_id(parent, label), label, options);
     }
 
-    tree_node::tree_node(context& ui, id identity, std::string_view label, const tree_node_options& options)
+    tree_node::tree_node(context& ui, id ident, std::string_view label, const tree_node_options& options)
         : m_ui(ui) {
-        build(popup_layer::mix(identity.value, 0x7E57EE5ull), label, options);
+        build(identity::mix(ident.value, 0x7E57EE5ull), label, options);
     }
 
     void tree_node::build(std::uint64_t id, std::string_view label, const tree_node_options& options) {
@@ -281,7 +269,7 @@ namespace nkx::ui {
         if (r.font == nullptr) {
             return;
         }
-        const float w = r.font->width(r.font->userdata, r.font->height, r.label.data(), static_cast<int>(r.label.size()));
+        const float w = text_width(r.font, r.label);
         const struct nk_rect text = nk_rect(x - 2, r.bounds.y, w + 4, r.bounds.h);
         if (r.selected) {
             c.fill_rect(text, t.selection);

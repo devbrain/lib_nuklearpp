@@ -570,4 +570,64 @@ TEST_SUITE("ui::window") {
         f.run(release_at(go), body);
         CHECK(w.clicked);
     }
+
+    TEST_CASE("the toolkit leaves Nuklear's style stacks to the caller: nearly full stacks keep their entries (§19.1)") {
+        ui_test::menu_frames f;
+        nkx::ui::window_state state;
+        std::string text = "x";
+        const std::vector<std::string> items{"a", "b"};
+        bool open = false; // a dialog last (it is modal)
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "F", state, {.title = "F", .move = nkx::ui::move_mode::outline}) {
+                nkx_ui_menubar(ui) {
+                    nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Open"); }
+                }
+                nkx_ui_toolbar(ui) { (void)nkx::ui::tool_button(ui, "Bold", {.checked = true}); }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", items, text); }
+            }
+            nkx_ui_dialog(ui, open, "D", {.size = {120, 80}, .position = nk_vec2(400, 300)}) {}
+        };
+        // The caller's own pushes fill each of Nuklear's stacks: any toolkit push would overflow them
+        const int vectors = NK_VECTOR_STACK_SIZE, item_slots = NK_STYLE_ITEM_STACK_SIZE;
+        const int floats = NK_FLOAT_STACK_SIZE;
+        for (int i = 0; i < vectors; ++i) {
+            REQUIRE(nk_style_push_vec2(&f.ctx, &f.ctx.style.window.spacing, nk_vec2(1, 0)) != 0);
+        }
+        for (int i = 0; i < item_slots; ++i) {
+            REQUIRE(nk_style_push_style_item(&f.ctx, &f.ctx.style.window.fixed_background,
+                                             f.ctx.style.window.fixed_background) != 0);
+        }
+        for (int i = 0; i < floats; ++i) {
+            REQUIRE(nk_style_push_float(&f.ctx, &f.ctx.style.window.border, 1.0f) != 0);
+        }
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        const auto title = f.where("File");
+        REQUIRE(title.has_value());
+        f.run(ui_test::press(title->x, title->y), body); // the menu open: the popup layer's windows too
+        f.run(ui_test::release(title->x, title->y), body);
+        f.run(ui_test::move(title->x, title->y + 30), body);
+        CHECK(f.where("Open").has_value());
+        f.ui->key_escape(); // the menu closed, the window's caption dragged by an outline
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        const struct nk_rect before = state.bounds;
+        const struct nk_vec2 caption = nk_vec2(state.bounds.x + 60, state.bounds.y + 8);
+        f.run(ui_test::at(caption), body);
+        f.run(ui_test::press_at(caption), body);
+        f.run(ui_test::at(nk_vec2(caption.x + 40, caption.y + 30)), body);
+        f.run(ui_test::release_at(nk_vec2(caption.x + 40, caption.y + 30)), body);
+        CHECK(state.bounds.x == doctest::Approx(before.x + 40)); // the outline move ran
+        CHECK(state.bounds.y == doctest::Approx(before.y + 30));
+        open = true;
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(f.ui->wants_escape()); // the dialog is up
+        CHECK(f.ctx.stacks.vectors.head == vectors);
+        CHECK(f.ctx.stacks.style_items.head == item_slots);
+        CHECK(f.ctx.stacks.floats.head == floats);
+        for (int i = 0; i < vectors; ++i) nk_style_pop_vec2(&f.ctx);
+        for (int i = 0; i < item_slots; ++i) nk_style_pop_style_item(&f.ctx);
+        for (int i = 0; i < floats; ++i) nk_style_pop_float(&f.ctx);
+    }
 }

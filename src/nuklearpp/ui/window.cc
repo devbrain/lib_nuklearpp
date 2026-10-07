@@ -5,9 +5,11 @@
 
 #include <nuklearpp/ui/window.hh>
 
+#include <nuklearpp/style.hh>
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 
+#include "common.hh"
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
 #include "window_frame.hh"
@@ -19,9 +21,6 @@
 
 namespace nkx::ui {
     namespace {
-        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
-            return r.w > 0 && r.h > 0 && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-        }
         [[nodiscard]] bool same(const struct nk_rect& a, const struct nk_rect& b) noexcept {
             return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
         }
@@ -455,14 +454,6 @@ namespace nkx::ui {
         return top;
     }
 
-    const struct nk_window* building_window(const nk_context* ctx) noexcept {
-        const struct nk_window* w = ctx->current;
-        while (w != nullptr && w->parent != nullptr) {
-            w = w->parent;
-        }
-        return w;
-    }
-
     bool hits(const nk_context* ctx, struct nk_rect r, struct nk_vec2 p) noexcept {
         const struct nk_window* win = building_window(ctx);
         if (win == nullptr || ctx->current->layout == nullptr || (win->flags & NK_WINDOW_NO_INPUT) != 0) {
@@ -666,18 +657,17 @@ namespace nkx::ui {
         const char* name = "##nkx.window.outline";
         nk_window_set_bounds(ctx, name, m_drag.current);
         nk_window_set_focus(ctx, name);
-        nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(0, 0));
-        nk_style_push_float(ctx, &ctx->style.window.border, 0.0f);
-        nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_hide());
+        // (the style set and restored directly, never on Nuklear's fixed-depth stacks: §19.1)
+        nkx::style_scope bare;
+        bare.set(ctx->style.window.padding, nk_vec2(0, 0))
+            .set(ctx->style.window.border, 0.0f)
+            .set(ctx->style.window.fixed_background, nk_style_item_hide());
         if (nk_begin(ctx, name, m_drag.current, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT) != 0) {
             const nkx::canvas c(ui.ref());
             const auto clip = c.clip(m_drag.current);
             ui.current_window_painter().outline(c, m_drag.current, ui.current_theme());
         }
         nk_end(ctx);
-        nk_style_pop_style_item(ctx);
-        nk_style_pop_float(ctx);
-        nk_style_pop_vec2(ctx);
     }
 
     // -------------------------------------------------------------------------------------------- the frame
@@ -935,15 +925,15 @@ namespace nkx::ui {
         const struct nk_vec2 pad = options.padding.value_or(ctx->style.window.padding);
 
         // Nuklear's header reserves the caption (its background hidden), the padding the side borders
-        nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(in.left + pad.x, pad.y));
+        // (set directly and restored after nk_end, never on Nuklear's fixed-depth style stacks: §19.1)
+        tr.save_frame_style(ctx);
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 0.0f;
-        nk_style_push_vec2(ctx, &ctx->style.window.header.padding,
-                           nk_vec2(ctx->style.window.header.padding.x, (in.top - fh) / 2));
-        nk_style_push_vec2(ctx, &ctx->style.window.header.label_padding,
-                           nk_vec2(ctx->style.window.header.label_padding.x, 0));
-        nk_style_push_style_item(ctx, &ctx->style.window.header.normal, nk_style_item_hide());
-        nk_style_push_style_item(ctx, &ctx->style.window.header.hover, nk_style_item_hide());
-        nk_style_push_style_item(ctx, &ctx->style.window.header.active, nk_style_item_hide());
+        ctx->style.window.padding = nk_vec2(in.left + pad.x, pad.y);
+        ctx->style.window.header.padding = nk_vec2(ctx->style.window.header.padding.x, (in.top - fh) / 2);
+        ctx->style.window.header.label_padding = nk_vec2(ctx->style.window.header.label_padding.x, 0);
+        ctx->style.window.header.normal = nk_style_item_hide();
+        ctx->style.window.header.hover = nk_style_item_hide();
+        ctx->style.window.header.active = nk_style_item_hide();
         nk_flags flags = options.scrollbar ? 0 : NK_WINDOW_NO_SCROLLBAR;
         if (in.top > 0) {
             flags |= NK_WINDOW_TITLE;
@@ -1052,12 +1042,7 @@ namespace nkx::ui {
         }
         ui.windows().unmask_covered(ctx);
         if (begun.pushed) {
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_vec2(ctx);
-            nk_style_pop_vec2(ctx);
-            nk_style_pop_vec2(ctx);
+            ui.windows().restore_frame_style(ctx);
         }
     }
 
@@ -1080,12 +1065,12 @@ namespace nkx::ui {
     void framed_window::begin(std::string_view name, window_state& state, const window_options& options) {
         const frame_begin b = begin_window_frame(m_ui, name, state, options);
         m_begun = b.begun;
-        m_pushed = b.pushed ? 1 : 0;
+        m_pushed = b.pushed;
         m_shown = b.shown;
     }
 
     framed_window::~framed_window() {
-        end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed != 0, .shown = m_shown, .bounds = {}});
+        end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed, .shown = m_shown, .bounds = {}});
     }
 
     // ------------------------------------------------------------------------------------------------ bars

@@ -28,7 +28,7 @@ namespace win311::ui {
             struct nk_rect b{};
             (void)nk_widget(&b, ctx);
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, nkx::ui::focus_id(name + ".hotkey." + std::to_string(id)), b,
+                nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".hotkey." + std::to_string(id)), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = true,
                                     .tab_stop = true, .push_button = false});
             if (f.focused) {
@@ -65,7 +65,7 @@ namespace win311::ui {
             (void)nk_widget(&b, ctx);
             irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, nkx::ui::focus_id(name + ".list." + std::to_string(id)), b,
+                nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".list." + std::to_string(id)), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
                                     .tab_stop = true, .push_button = false});
             const nkx::sdlpp::font& font = t.dialog_font();
@@ -167,7 +167,7 @@ namespace win311::ui {
             (void)nk_widget(&b, ctx);
             const irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, nkx::ui::focus_id(name + ".icons." + std::to_string(id)), b,
+                nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".icons." + std::to_string(id)), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
                                     .tab_stop = true, .push_button = false});
             const int count = static_cast<int>(state.icons.size());

@@ -583,6 +583,15 @@ TEST_SUITE("ui::keyboard in any script") {
         CHECK(nkx::ui::mnemonic_of("Вы&ход") == U'Х');
         CHECK(nkx::ui::mnemonic_of("&File") == U'F');
         CHECK(nkx::ui::mnemonic_of("R&&D") == 0);
+        // The scanning rules (§20.2): && is a literal &, the first &X marks X, a trailing & stays
+        CHECK(nkx::ui::without_mnemonic("R&&D") == "R&D");
+        CHECK(nkx::ui::without_mnemonic("&a&b") == "ab");
+        CHECK(nkx::ui::mnemonic_of("&a&b") == U'A');
+        CHECK(nkx::ui::without_mnemonic("a&") == "a&");
+        CHECK(nkx::ui::mnemonic_of("a&") == 0);
+        CHECK(nkx::ui::without_mnemonic("&&&x") == "&x");
+        CHECK(nkx::ui::mnemonic_of("&&&x") == U'X');
+        CHECK(nkx::ui::mnemonic_of("&\xC3&\xA9") == 0); // a letter broken by a mark: none, wherever it is asked
     }
 
     TEST_CASE("a Cyrillic mnemonic: Alt+the layout's letter presses the button; the key's Latin letter doesn't") {

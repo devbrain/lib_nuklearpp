@@ -4,9 +4,13 @@
  * record, layout and drawing of open menus, application popups, and consumed input
  */
 
+#include "mnemonic.hh"
+#include "common.hh"
+#include "identity.hh"
 #include "popup_layer.hh"
 #include "window_tracker.hh"
 
+#include <nuklearpp/style.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
 #include "keyboard_state.hh"
@@ -20,10 +24,6 @@ namespace nkx::ui {
     namespace {
         constexpr std::array<nk_buttons, 4> masked_buttons{NK_BUTTON_LEFT, NK_BUTTON_MIDDLE, NK_BUTTON_RIGHT,
                                                            NK_BUTTON_DOUBLE};
-
-        [[nodiscard]] bool inside(struct nk_rect r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
-        }
 
         // A button went down this frame, even if it also came up (a tap within a frame); and the reverse
         [[nodiscard]] bool pressed(const nk_context* ctx, nk_buttons b) noexcept {
@@ -46,37 +46,19 @@ namespace nkx::ui {
         bool begin_bare_window(nk_context* ctx, const std::string& name, struct nk_rect bounds) {
             nk_window_set_bounds(ctx, name.c_str(), bounds);
             nk_window_set_focus(ctx, name.c_str());
-            nk_style_push_vec2(ctx, &ctx->style.window.padding, nk_vec2(0, 0));
-            nk_style_push_float(ctx, &ctx->style.window.border, 0.0f);
-            nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_hide());
-            const bool shown = nk_begin(ctx, name.c_str(), bounds, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT) != 0;
-            nk_style_pop_style_item(ctx);
-            nk_style_pop_float(ctx);
-            nk_style_pop_vec2(ctx);
-            return shown;
+            // (the style set and restored directly, never on Nuklear's fixed-depth stacks: §19.1)
+            nkx::style_scope bare;
+            bare.set(ctx->style.window.padding, nk_vec2(0, 0))
+                .set(ctx->style.window.border, 0.0f)
+                .set(ctx->style.window.fixed_background, nk_style_item_hide());
+            return nk_begin(ctx, name.c_str(), bounds, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT) != 0;
         }
     }
 
     // ---------------------------------------------------------------------------------------------------- hashes
 
-    std::uint64_t popup_layer::hash(std::string_view text) noexcept {
-        std::uint64_t h = 0xCBF29CE484222325ull; // FNV-1a
-        for (const char c : text) {
-            h ^= static_cast<unsigned char>(c);
-            h *= 0x100000001B3ull;
-        }
-        return h;
-    }
-
-    std::uint64_t popup_layer::mix(std::uint64_t a, std::uint64_t b) noexcept {
-        std::uint64_t h = a ^ (b + 0x9E3779B97F4A7C15ull + (a << 6) + (a >> 2));
-        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
-        h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
-        return h ^ (h >> 31);
-    }
-
     std::uint64_t popup_layer::title_id(std::string_view group, std::string_view title) noexcept {
-        return mix(group.empty() ? 0 : hash(group), hash(title));
+        return identity::mix(group.empty() ? 0 : identity::hash(group), identity::hash(title));
     }
 
     // ---------------------------------------------------------------------------------------------------- frames
@@ -468,7 +450,7 @@ namespace nkx::ui {
                     continue;
                 }
                 for (const title_rec& t : m_prev_titles) {
-                    if (t.group != 0 && in_scope(t) && mnemonic_of(t.text) == p.ch) {
+                    if (t.group != 0 && in_scope(t) && mnemonic_letter(t.text) == p.ch) {
                         p.used = true;
                         open_by_keyboard(t);
                         return;
@@ -576,7 +558,7 @@ namespace nkx::ui {
                 }
                 for (std::size_t i = 0; i < l->recs.size(); ++i) {
                     const item_rec& it = l->recs[i];
-                    if (it.kind == item_kind::separator || it.grayed || mnemonic_of(it.label) != p.ch) {
+                    if (it.kind == item_kind::separator || it.grayed || mnemonic_letter(it.label) != p.ch) {
                         continue;
                     }
                     p.used = true;

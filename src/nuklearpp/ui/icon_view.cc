@@ -9,6 +9,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/widgets.hh>
 
+#include "common.hh"
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
 #include "window_tracker.hh"
@@ -19,28 +20,8 @@
 
 namespace nkx::ui {
     namespace {
-        [[nodiscard]] bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
-            return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
-        }
-
         [[nodiscard]] struct nk_rect moved(struct nk_rect r, float dx, float dy) noexcept {
             return nk_rect(r.x + dx, r.y + dy, r.w, r.h);
-        }
-
-        [[nodiscard]] float text_width(const struct nk_user_font* font, std::string_view s) {
-            if (font == nullptr || s.empty()) {
-                return 0;
-            }
-            return font->width(font->userdata, font->height, s.data(), static_cast<int>(s.size()));
-        }
-
-        /// The top-level window being built (a group's is its window's)
-        [[nodiscard]] const struct nk_window* root_window(const nk_context* ctx) noexcept {
-            const struct nk_window* w = ctx->current;
-            while (w != nullptr && w->parent != nullptr) {
-                w = w->parent;
-            }
-            return w;
         }
 
         /// `win` is the active window: the top modal, else the toolkit's active framed window, else (a window the
@@ -461,7 +442,7 @@ namespace nkx::ui {
         state.lay_out(ui, items, bounds, options);
         icon_view_events ev;
         // The keyboard, when focused: the arrows, Home, End, Enter
-        const std::uint64_t id = focus_id(name);
+        const std::uint64_t id = focus_id(ui, name);
         const bool focused = focusable(ui, id, bounds,
                                        {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
                                         .tab_stop = true, .push_button = false})
@@ -482,7 +463,7 @@ namespace nkx::ui {
         const struct nk_vec2 p = in.mouse_position();
         // The mouse is the view's where its window shows and no window above covers it (an inactive window's view
         // takes the wheel, and a press, which activates the window too)
-        const struct nk_window* root = root_window(ctx);
+        const struct nk_window* root = building_window(ctx);
         // (Nuklear makes every window under the top one read-only: not a test here). Disabled, it lets a held press
         // go: a drag begun before reports no move when released after
         const bool off = effectively_disabled(ctx);

@@ -92,7 +92,7 @@ nkx_ui_frame(ui) {               // ui.begin_frame() ... ui.end_frame()
             if (nkx::ui::menu_item(ui, "&Rename")) rename();
         }
         nkx_context_menu(ui, other_bounds) { ... }          // core's: a plain Nuklear popup, visibly so
-        auto& selection = ui.state<nkx::ui::list_state>("files"); // a widget's state, kept by ID
+        auto& files = nkx::ui::list_state_of(ui, "files");  // a widget's state, kept under its name
     }
 }
 ```
@@ -1745,3 +1745,163 @@ kept are removed:
 - `edit_combo(ui, name, text, items, options)` (§15.7): the items come before the text.
 
 From here on, a renamed or reordered API changes outright, and the repository's own uses move in the same change.
+
+## 19. Defects found by an API review (step 1 of the review's plan)
+
+An API review (core, toolkit, examples) and an implementation review were merged into one ranked plan. Its first step
+is four defects; the implementation review's identity-module extraction comes with them, since two fixes need it.
+Each subsection is implemented and reviewed on its own, in this order.
+
+### 19.1 Style changes without Nuklear's style stack (done)
+
+The framed window pushed six style values with `nk_style_push_*` and ignored failures, then popped six. Nuklear's style
+stacks have a fixed depth; when the caller had nearly filled one, a push failed (an assertion in debug builds, nothing
+in release) and the unconditional pops took the caller's own entries off: a probe saw the caller's padding go from 20
+to 19. The popup layer's menus, the toolbar's pressed buttons, the editable combo's group and the move outline had the
+same pattern.
+
+The toolkit no longer uses Nuklear's style stacks. It sets the fields and restores them with core's `style_scope`
+(saved inline, no stack, no depth limit, no failure), whose destructor restores in reverse order. A window's overrides
+must last through `nk_end()` (Nuklear reads the window's padding there), so they are kept by the
+window tracker: the frame saves the fields before `nk_begin` and restores them after `nk_end`. Frames are top-level
+only, so one is saved at a time (a debug check catches a frame left unended). Pixels don't change: the same values are
+in effect over the same stretch.
+
+### 19.2 One identity module (done)
+
+The same FNV-1a hash was written twice (`context::hash`, `popup_layer::hash`), and trees and property grids included
+the popup layer only to hash. An internal header `identity.hh` holds `hash(text)` (FNV-1a), `scramble(n)` (splitmix64's
+finalizer, for `ui::id`s) and `mix(a, b)`; the context, the popup layer, menus, dialogs, trees, property grids and the
+keyboard use it. No behaviour changes: the values are the same, and compile-time checks pin FNV-1a's published
+vectors.
+
+### 19.3 Each widget kind keeps its state apart (done)
+
+Lists, trees, splitters, property grids and tab bars kept their state under the bare name in the window. A list and a
+tree both named `"files"` were one entry: a debug build asserted, a release build replaced the entry every frame and
+both lost their state. An application's own `ui.state<int>("tabs")` was the tab bar `"tabs"`'s current tab.
+
+Each kind keys its state by an identity mixing a private kind tag (`##nkx.list`, `##nkx.tree`, `##nkx.splitter`,
+`##nkx.grid`, `##nkx.tabs`) with the name: `ui.state<T>(id{kept(kind, name)})`, no string built. The `*_state_of`
+accessors use the same keys. Windows, modals and file selectors keep their pinned state under prefixed names, as
+before. A name's kept state may then be reused across kinds, and an application's `ui.state` names are its own.
+
+- **Focus stays per name.** A control's focus identity is still `focus_id(ui, name)`, so `set_focus(ui,
+  focus_id(ui, "files"))` reaches a list named `"files"`; a list and a tree with the same name in one window share
+  the focus. An identity scope (§19.4) keeps them apart.
+- **A named tab bar's tab** is no longer the application's `ui.state<int>(name)`; to read or set it from outside,
+  pass the current tab (`tab_bar(ui, name, labels, current)`).
+
+### 19.4 An identity scope (done)
+
+Focus identity was a hash of the control's label (or name) per window, with no way to tell two equal labels apart:
+two group boxes each with a `"&Bold"` check box shared one focus, and both toggled. Named state had the same limit:
+two lists `"files"` in one window were one list.
+
+`nkx_ui_id_scope(ui, part)` (a scope, `part` a string or an `id`) mixes `part` into every identity made inside it:
+focus identities and the names of kept state. Scopes nest. Outside any scope identities are as before.
+
+- `focus_id(name)` becomes `focus_id(ui, name)`: an identity depends on the scope it is made in. The toolkit's controls
+  make theirs that way; an application's custom widget passes `ui` too. (Changed outright: §18.)
+- `ui.state<T>(name)` and the `*_state_of` accessors mix the scope in. `ui.keep(name)` (pinned, context-wide) doesn't.
+- The Nuklear groups behind lists, trees, property grids, splitter panes, tab pages and editable combos are named from
+  the kind's key within the scope (`identity::nuklear_name`), not from the bare name: Nuklear keeps a group's scroll
+  position under its name, so two scoped lists `"files"`, or a list and a tree `"files"`, no longer scroll together.
+- **Identities are made where they are used.** `focus_id(ui, name)`, `*_state_of(ui, name)` and `ui.state<T>(...)`
+  give the scoped control's identity only inside the same scope: a toolbar outside it reading
+  `list_state_of(ui, "files")` gets another, empty state.
+- Not covered, identified context-wide or per window as before: windows (`nkx_window`, framed windows), menu titles,
+  menu items, popups, modals, pinned state (`ui.keep`), and tree nodes' ids (within their tree, which is scoped).
+
+### 19.5 Misuse fails loudly, runtime data degrades (done)
+
+- **Shortcuts.** `shortcut(ui, "Crtl+O")` parsed to nothing and never fired, silently. `shortcut` takes
+  `nkx::ui::keys`, built from a string literal at compile time (`consteval`): a misspelt key or modifier is a compile
+  error. A string known only at run time goes through `keys::parse(text)`, which returns `std::optional<keys>`.
+  - The parser is strict where the old one dropped words silently ("Ctrl+Foo+O" was Ctrl+O, "F1x" was F1): a word
+    that isn't a modifier or a key, a modifier twice or after the key, a second key, F0 or past F12, a trailing '+'.
+  - A character key is one well-formed UTF-8 character (no overlong form, surrogate or control character); "Space"
+    or " " is the space bar. A `u8"Ctrl+Ж"` literal works whatever the compiler's execution character set.
+  - `keys::ch` holds ASCII letters upper case and other letters as written; matching is case-blind in any script.
+- **Out-of-range data in core.** Debug checks guard programming errors; data that can change at run time must not be
+  undefined behaviour in a release build:
+  - `nkx::combo` with `selected` past the items (the list shrank) shows an empty header and selects nothing, instead
+    of reading past the end;
+  - `nkx::row` / `nkx::grid` with zero columns lays out one column instead of dividing by zero;
+  - `nkx::progress` counts a negative value as zero, and an empty range (a maximum of zero or less) draws an empty bar
+    that can't change: Nuklear divides by the maximum, so it is never handed a zero;
+  - `nkx::edit` over a span with no room shows a field that holds nothing, instead of writing past it;
+  - `nkx::list_view` and the toolkit's list hand Nuklear a total height (rows times the row height plus the window's
+    vertical spacing, which Nuklear adds) of at most 2^24 pixels, and at least one column; one shared
+    `detail::list_view_rows`. Nuklear keeps the height in an int but passes it through floats (the panel's layout and
+    offsets): below int's limit it could still round past it, and 2^24 is the range where a float holds every integer,
+    so rows land on their exact pixels. A longer list shows its first rows only (about 700,000 at 20 pixels with
+    4 of spacing); page a longer one. The toolkit's list counts those rows everywhere: its keys (End, Page Down),
+    the selection's bounds, Space and Enter, and the drawing, so the keyboard never reaches a row it can't show. Its
+    state is brought within those rows each frame before the mouse or the keys use it: the focus row and the anchor
+    at the last row, selected rows past it dropped. That holds when the limit falls (a taller row) and when the list
+    shrinks: a list box's selection past its new end goes, as in Windows. A sanitizer probe (float-cast-overflow) checks it, which the unit tests can't;
+  - `nkx::row` / `nkx::grid` over an empty column span lay out one fill column; more than Nuklear's 16 are cut before
+    the widths are worked out, so ratio columns get the width their 16 leave.
+- **Ordering rules** (a splitter's two panes, a status bar last, modals at the frame's top level) stay debug checks;
+  in a release build a misuse draws nothing for the misplaced part, which is defined behaviour.
+
+## 20. Internal consolidation (step 2 of the review's plan)
+
+The implementation review found behaviour written more than once in the toolkit's sources. This step gathers it, with
+no change to the public API, to behaviour or to pixels: a later fix then lands once. Each subsection is implemented
+and reviewed on its own, in this order; the pixel scenes and the tests must stay as they are.
+
+### 20.1 Shared internal helpers (done)
+
+Copies of the same small functions were spread over the sources:
+- the walk up to a window's top-level window: 8 copies, though `building_window()` existed;
+- a point in a rectangle (`inside`): 7 copies;
+- a text's width in a font (`width_of`): 5 copies, and 3 inline calls;
+- a UTF-8 sequence's length and a character's decoding: 2 and 1.
+
+An internal header `common.hh` holds one of each: `root_window(ctx)` (its name) next to `building_window(ctx)` (the
+window), `inside(rect, point)`, `text_width(font, text)`, `utf8_length(lead)` and `decode_utf8(text)`. The sources use
+them and lose their copies, and `top_level(window)` serves the walks that start from another window (Nuklear's
+active one). Boundaries stay as they were: `inside` takes the rectangle half-open (left and top in, right and bottom
+out). The one copy that also rejected empty rectangles needed no check of its own: a half-open test holds no point of
+an empty or negative rectangle. Empty text measures 0 without calling the font (every font here returns 0 for it
+anyway).
+
+### 20.2 One mnemonic scanner (done)
+
+A label's `&` marks were scanned four ways: `strip_marks` in the menus, and `mark_of`, `mnemonic_of` and
+`without_mnemonic` in the controls. A push button scanned its label three times (its text without marks, its marked
+letter, the letter's place for the underline). The rules were the same everywhere and are kept: `&&` is a literal
+`&`; `&X` marks X, the first one only; a trailing `&` stays as it is.
+
+An internal header `mnemonic.hh` scans once:
+- `parse_mnemonic(text)` gives the text without marks, the marked letter's byte in it (or none) and the letter
+  (upper case);
+- `mnemonic_letter(text)` gives only the letter, without allocating (the keyboard asks it every frame);
+- the underline's place and width come from the parsed text.
+
+The public `mnemonic_of`, `without_mnemonic`, `mnemonic_text_width` and `draw_mnemonic_text` keep their behaviour
+over it.
+
+### 20.3 One drop-down behaviour for both combo boxes (done)
+
+`combo_box` and `edit_combo` each handled their drop-down list: moving its highlight (arrows, Page Up/Down),
+accepting (Enter, a click), opening (Alt+Down, F4, the button), closing when disabled, and declaring the list to the
+popup layer. An internal helper, `dropdown` (start, the keys while down or up, a press, declare), now does it, called
+by each control in its own order (`combo_box` takes the press before the keys, `edit_combo` after its field);
+`edit_combo` keeps its own text, caret and selection handling, and `combo_box` its header. A keyboard fix then
+applies to both. One difference, in a frame holding both Enter and Alt+Up while the list is down: `combo_box` took
+Enter and left Alt+Up for whatever came after; both now take the two, as `edit_combo` did (either chooses the row).
+
+### 20.4 `keyboard.cc` split (done)
+
+`keyboard.cc` held focus routing, Tab and mnemonics, shortcut keys, Unicode helpers, the control painter and every
+focusable control (1,300 lines). It is split, after 20.1–20.3:
+- `keyboard.cc`: presses, the focus, navigation, holding, `focusable`, `focus_id`, `set_focus`, `take_enter`,
+  shortcuts and keys (`take_key`, `next_key`, `take_char`);
+- `text.cc`: `upper_case` and the public mnemonic functions (the scanner is `mnemonic.hh`, UTF-8 `common.hh`);
+- `controls.cc`: button, check box, radio button, label, text field, combo box and editable combo box, and the
+  default control painter.
+
+An input policy change is then reviewed apart from the controls' drawing.

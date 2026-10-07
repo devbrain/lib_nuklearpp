@@ -177,6 +177,8 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/icon_view.hh
         PRIVATE
             ui/keyboard.cc
+            ui/controls.cc
+            ui/text.cc
             ui/keyboard_state.hh
             ui/dialog.cc
             ui/widgets.cc

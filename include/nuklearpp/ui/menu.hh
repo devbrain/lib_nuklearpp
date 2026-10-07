@@ -51,7 +51,7 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, std::string_view text, const menu_item_options& options = {});
 
     /// The same with an explicit identity, for items whose labels repeat or change
-    [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, id identity, std::string_view text,
+    [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, id ident, std::string_view text,
                                                const menu_item_options& options = {});
 
     /// A separator line between items
