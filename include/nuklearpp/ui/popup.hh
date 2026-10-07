@@ -21,6 +21,7 @@
  * opened after it.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/ui/context.hh>
 
 #include <nuklearpp_ui_export.h>
@@ -29,7 +30,7 @@
 
 namespace nkx::ui {
     /// Opens popup `name` below `anchor` (a screen rectangle: the control that opens it)
-    NKX_UI_EXPORT void open_popup(context& ui, std::string_view name, any_rect anchor);
+    NKX_UI_EXPORT void open_popup(context& ui, std::string_view name, nkx::rect anchor);
 
     /// Closes popup `name` and those opened after it
     NKX_UI_EXPORT void close_popup(context& ui, std::string_view name);
@@ -39,7 +40,7 @@ namespace nkx::ui {
     /// nkx_ui_popup's scope
     class NKX_UI_EXPORT [[nodiscard]] popup {
         public:
-            popup(context& ui, std::string_view name, any_size size);
+            popup(context& ui, std::string_view name, nkx::size size);
             ~popup();
             popup(const popup&) = delete;
             popup& operator=(const popup&) = delete;

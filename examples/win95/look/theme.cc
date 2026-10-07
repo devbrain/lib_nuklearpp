@@ -191,8 +191,7 @@ namespace win95::look {
     }
 
     int theme::text_width(const nkx::sdlpp::font& font, std::string_view text) {
-        const struct nk_user_font& f = font.native();
-        return static_cast<int>(f.width(f.userdata, f.height, text.data(), static_cast<int>(text.size())));
+        return static_cast<int>(font.width(text));
     }
 
     void theme::release() noexcept {

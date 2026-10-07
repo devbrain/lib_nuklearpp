@@ -74,7 +74,6 @@ namespace win311::apps {
             nkx::sdlpp::texture m_icon;
             std::optional<ui::dialog_box> m_about;
             std::optional<ui::dialog_box> m_message;
-            int m_pressed{-1};        ///< the key held down with the mouse
-            bool m_pressed_inside{false};
+            std::vector<nkx::ui::press_state> m_key_presses; ///< the keys' mouse presses
     };
 }

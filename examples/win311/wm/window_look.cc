@@ -41,21 +41,21 @@ namespace win311::wm {
         }
         if (v.kind == nkx::ui::frame_kind::dialog) {
             const dialog_layout l = layout_dialog(dialog_client(v.bounds));
-            out.caption = l.caption.nk();
-            out.title = l.title.nk();
-            out.system_box = v.system_box ? l.sysmenu.nk() : nk_rect(0, 0, 0, 0);
-            out.client = l.client.nk();
+            out.caption = l.caption;
+            out.title = l.title;
+            out.system_box = v.system_box ? nkx::rect(l.sysmenu) : nkx::rect{};
+            out.client = l.client;
             return out;
         }
         const frame_style style = style_of(v);
         const metrics m = metrics_of(v);
         const frame_layout l = layout_frame(to_irect(v.bounds), style, m);
-        out.caption = l.caption.nk();
-        out.title = l.title.nk();
-        out.system_box = v.system_box ? l.sysmenu.nk() : nk_rect(0, 0, 0, 0);
-        out.minimize = l.minimize.nk();
-        out.maximize = l.maximize.nk();
-        out.client = l.client.nk();
+        out.caption = l.caption;
+        out.title = l.title;
+        out.system_box = v.system_box ? nkx::rect(l.sysmenu) : nkx::rect{};
+        out.minimize = l.minimize;
+        out.maximize = l.maximize;
+        out.client = l.client;
         if (v.sizable) {
             out.grip = static_cast<float>(m.frame);
             out.corner = static_cast<float>(m.corner());

@@ -117,7 +117,7 @@ namespace nkx::ui {
         }
     }
 
-    bool scrollbar_state::update(struct nk_rect r, const scrollbar_metrics& m, struct nk_vec2 mouse, bool pressed,
+    bool scrollbar_state::update(nkx::rect r, const scrollbar_metrics& m, nkx::point mouse, bool pressed,
                                  bool down, const scrollbar_options& options) {
         const int before = m_position;
         const float a = along(r, mouse);
@@ -161,7 +161,7 @@ namespace nkx::ui {
         return m_position != before;
     }
 
-    scrollbar_view scrollbar_state::view(struct nk_rect r, const scrollbar_metrics& m) const {
+    scrollbar_view scrollbar_state::view(nkx::rect r, const scrollbar_metrics& m) const {
         scrollbar_view v;
         v.bounds = r;
         v.axis = m_axis;
@@ -233,17 +233,21 @@ namespace nkx::ui {
         return ui.current_scrollbar_painter().metrics(ui.current_theme());
     }
 
-    void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state, any_rect bounds_arg) {
-        const struct nk_rect bounds = bounds_arg.value;
+    void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state, nkx::rect bounds_arg) {
+        const struct nk_rect bounds = bounds_arg;
         const scrollbar_painter& painter = ui.current_scrollbar_painter();
         const resolved_theme theme = ui.current_theme();
         painter.paint(c, state.view(bounds, painter.metrics(theme)), theme);
     }
 
-    bool scrollbar(context& ui, scrollbar_state& state, any_rect bounds_arg, const scrollbar_options& options) {
-        const struct nk_rect bounds = bounds_arg.value;
+    bool scrollbar_state::update(context& ui, nkx::rect bounds, const scrollbar_options& options) {
+        return update(ui, bounds, scrollbar_metrics_of(ui), options);
+    }
+
+    bool scrollbar_state::update(context& ui, nkx::rect bounds_arg, const scrollbar_metrics& m,
+                                 const scrollbar_options& options) {
         nk_context* ctx = ui.native();
-        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::scrollbar must be used inside a window");
+        DEBUG_ENFORCE(ctx->current != nullptr && "scrollbar_state::update(ui, ...) must be used inside a window");
         if (ctx->current == nullptr) {
             return false;
         }
@@ -253,13 +257,20 @@ namespace nkx::ui {
         const struct nk_vec2 p = in.mouse_position();
         const bool off = effectively_disabled(ctx);
         if (off || under_modal(ui, building_window(ctx))) {
-            state.cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
+            cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
         }
         const bool takes = !off && (ctx->current->layout->flags & NK_WINDOW_ROM) == 0 &&
                            hits(ctx, ctx->current->layout->clip, p); // (the hit test: §17.1)
-        const scrollbar_metrics m = scrollbar_metrics_of(ui);
-        const bool changed = state.update(bounds, m, p, takes && in.pressed(nkx::mouse_button::left),
-                                          in.down(nkx::mouse_button::left), options);
+        return update(bounds_arg, m, p, takes && in.pressed(nkx::mouse_button::left),
+                      in.down(nkx::mouse_button::left), options);
+    }
+
+    bool scrollbar(context& ui, scrollbar_state& state, nkx::rect bounds, const scrollbar_options& options) {
+        DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::scrollbar must be used inside a window");
+        if (ui.native()->current == nullptr) {
+            return false;
+        }
+        const bool changed = state.update(ui, bounds, options);
         paint_scrollbar(ui, nkx::canvas(ui.ref()), state, bounds);
         return changed;
     }

@@ -10,6 +10,7 @@
  * reaches the top modal through nkx::ui::context::key_escape.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/string_list.hh>
@@ -31,13 +32,13 @@ namespace nkx::ui {
 
     /// A modal is a framed window of kind dialog (window.hh): the window painter draws its frame
     struct modal_options {
-        struct nk_vec2 size{320, 160}; ///< the outer size, when it opens
+        nkx::size size{320, 160}; ///< the outer size, when it opens
         std::string_view title{};  ///< default: the name
         bool closable{true};       ///< a close button, and Alt+F4 (they set `open` to false)
         bool movable{true};
         bool system_box{false};    ///< a system menu box (Move, Close)
         move_mode move{move_mode::live};
-        std::optional<struct nk_vec2> position{}; ///< the top-left when it opens (else centered)
+        std::optional<nkx::point> position{}; ///< the top-left when it opens (else centered)
     };
 
     /// nkx_ui_modal and nkx_ui_dialog's scope

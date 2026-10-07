@@ -34,30 +34,6 @@ namespace nkx::ui {
         }
     }
 
-    float remaining_height(const context& ui) {
-        const nk_context* ctx = ui.native();
-        if (ctx->current == nullptr || ctx->current->layout == nullptr) {
-            return 0;
-        }
-        // The next row starts after the current one (its height includes the row spacing); the panel's bounds run
-        // to its bottom edge, its clip stops short of it by the panel's padding
-        const struct nk_panel* p = ctx->current->layout;
-        const struct nk_style_window& ws = ctx->style.window;
-        float padding = ws.padding.y;
-        switch (p->type) {
-            case NK_PANEL_GROUP: padding = ws.group_padding.y; break;
-            case NK_PANEL_POPUP: padding = ws.popup_padding.y; break;
-            case NK_PANEL_CONTEXTUAL: padding = ws.contextual_padding.y; break;
-            case NK_PANEL_COMBO: padding = ws.combo_padding.y; break;
-            case NK_PANEL_MENU: padding = ws.menu_padding.y; break;
-            case NK_PANEL_TOOLTIP: padding = ws.tooltip_padding.y; break;
-            default: break;
-        }
-        const float next = p->at_y + p->row.height;
-        const float bottom = p->bounds.y + p->bounds.h;
-        return std::max(0.0f, std::floor(bottom - next - ws.spacing.y - padding));
-    }
-
     // =========================================================================================================
     // Splitter
     // =========================================================================================================
@@ -259,7 +235,7 @@ namespace nkx::ui {
         ui.building().tools = this;
     }
 
-    struct nk_rect toolbar::next(float width) {
+    nkx::rect toolbar::next(float width) {
         const struct nk_rect r = nk_rect(m_x, 0, width, m_height);
         m_x += width + 2;
         nk_layout_space_push(m_ui.native(), r);
@@ -319,6 +295,39 @@ namespace nkx::ui {
         toolbar* bar = ui.building().tools;
         const float w = options.width > 0 ? options.width : (bar != nullptr ? bar->height() : 28);
         return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
+    }
+
+    nkx::button_result press_area(context& ui, press_state& state, nkx::rect bounds_arg) {
+        nkx::button_result r;
+        r.bounds = bounds_arg;
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::press_area must be used inside a window");
+        if (ctx->current == nullptr) {
+            return r;
+        }
+        const bool off = effectively_disabled(ctx);
+        if (off || under_modal(ui, building_window(ctx))) {
+            state.cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
+        }
+        const auto in = nkx::input(ui);
+        const struct nk_vec2 p = in.mouse_position();
+        const bool now = !off && hits(ctx, r.bounds, p); // (the hit test: §16.1)
+        const bool before = !off && hits(ctx, r.bounds, ctx->input.mouse.prev);
+        if (now && in.pressed(nkx::mouse_button::left)) {
+            state.m_held = true;
+        }
+        // Held, the press has the mouse: over it is where the region is, whatever is above
+        const bool over = state.m_held && inside(r.bounds, p);
+        r.hovered = now;
+        r.active = over;
+        r.entered = now && !before;
+        r.left = before && !now;
+        if (state.m_held && !in.down(nkx::mouse_button::left)) {
+            r.clicked = over;
+            r.active = false;
+            state.m_held = false;
+        }
+        return r;
     }
 
     void tool_separator(context& ui) {
@@ -702,7 +711,7 @@ namespace nkx::ui {
         nk_context* ctx = ui.native();
         const std::span<const float> widths = l->widths();
         nk_layout_row_begin(ctx, NK_STATIC, l->row_height(), static_cast<int>(widths.size()));
-        std::vector<struct nk_rect> rects;
+        std::vector<nkx::rect> rects;
         for (const float w : widths) {
             nk_layout_row_push(ctx, w);
             struct nk_rect r{};
@@ -783,8 +792,8 @@ namespace nkx::ui {
         const float fh = font != nullptr ? font->height : 0;
         const float base = bar.y + bar.h - 1;
         for (const tab_view& tab : tabs) {
-            const struct nk_rect r = tab.current ? tab.bounds : nk_rect(tab.bounds.x, tab.bounds.y + 2, tab.bounds.w,
-                                                                        tab.bounds.h - 2);
+            const struct nk_rect r = tab.current ? tab.bounds : nkx::rect(tab.bounds.x, tab.bounds.y + 2, tab.bounds.w,
+                                                                          tab.bounds.h - 2);
             c.fill_rect(r, tab.current ? t.tab_active : t.tab_inactive);
             c.line(nk_vec2(r.x, r.y + r.h), nk_vec2(r.x, r.y), t.divider);
             c.line(nk_vec2(r.x, r.y), nk_vec2(r.x + r.w - 1, r.y), t.divider);

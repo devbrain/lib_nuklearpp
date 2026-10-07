@@ -9,7 +9,7 @@
 #include <failsafe/enforce.hh>
 #include <nuklearpp/detail/flags.hh>
 #include <nuklearpp/detail/string.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/scope_guard.hh>
@@ -87,13 +87,13 @@ namespace nkx {
             }
 
             /// The whole window (header included) in screen coordinates
-            [[nodiscard]] struct nk_rect bounds() const {
+            [[nodiscard]] nkx::rect bounds() const {
                 check();
                 return nk_window_get_bounds(m_ctx.native());
             }
 
             /// The area left for widgets: the window without its header, borders and padding
-            [[nodiscard]] struct nk_rect content_region() const {
+            [[nodiscard]] nkx::rect content_region() const {
                 check();
                 return nk_window_get_content_region(m_ctx.native());
             }
@@ -138,6 +138,13 @@ namespace nkx {
         return window_view(ctx);
     }
 
+    /// The area the window being built lays out in, on the screen, as far as it shows: its content region (a group's
+    /// inside a group, cut to what its parent shows of it; a popup's inside a popup). Inside a window's body, a
+    /// toolkit window's (nkx_ui_window) included
+    [[nodiscard]] inline nkx::rect content_region(context_ref ctx) {
+        return current_window(ctx).content_region();
+    }
+
     /**
      * @brief Window scope: nk_begin / nk_begin_titled on construction, nk_end on destruction.
      *
@@ -166,32 +173,32 @@ namespace nkx {
         public:
             /// The title doubles as the window's name; changing it creates a different window
             template<detail::text_like Title>
-            window(context_ref ctx, const Title& title, detail::any_rect bounds, flags<window_flags> wflags = {})
+            window(context_ref ctx, const Title& title, nkx::rect bounds, flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, nullptr, detail::to_null_terminated(title).c_str(), nullptr,
-                                         bounds.value, wflags)) {
+                                         bounds, wflags)) {
             }
 
             /// Separate stable name and displayed title, so the title can change every frame
             template<detail::text_like Name, detail::text_like Title>
-            window(context_ref ctx, const Name& name, const Title& title, detail::any_rect bounds,
+            window(context_ref ctx, const Name& name, const Title& title, nkx::rect bounds,
                    flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, nullptr, detail::to_null_terminated(name).c_str(),
-                                         detail::to_null_terminated(title).c_str(), bounds.value, wflags)) {
+                                         detail::to_null_terminated(title).c_str(), bounds, wflags)) {
             }
 
             /// Shown while `open` is true; the close button (window_flags::closable) sets it to false
             template<detail::text_like Title>
-            window(context_ref ctx, bool& open, const Title& title, detail::any_rect bounds, flags<window_flags> wflags = {})
+            window(context_ref ctx, bool& open, const Title& title, nkx::rect bounds, flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, &open, detail::to_null_terminated(title).c_str(), nullptr,
-                                         bounds.value, wflags)) {
+                                         bounds, wflags)) {
             }
 
             /// `open`, with a separate stable name and displayed title
             template<detail::text_like Name, detail::text_like Title>
-            window(context_ref ctx, bool& open, const Name& name, const Title& title, detail::any_rect bounds,
+            window(context_ref ctx, bool& open, const Name& name, const Title& title, nkx::rect bounds,
                    flags<window_flags> wflags = {})
                 : scope_guard(ctx, begin(ctx, &open, detail::to_null_terminated(name).c_str(),
-                                         detail::to_null_terminated(title).c_str(), bounds.value, wflags)) {
+                                         detail::to_null_terminated(title).c_str(), bounds, wflags)) {
             }
 
             /// The window's queries (see nkx::window_view; nkx::current_window gives the same inside the body)
@@ -200,8 +207,8 @@ namespace nkx {
                 return window_view(context());
             }
 
-            [[nodiscard]] struct nk_rect bounds() const { return view().bounds(); }
-            [[nodiscard]] struct nk_rect content_region() const { return view().content_region(); }
+            [[nodiscard]] nkx::rect bounds() const { return view().bounds(); }
+            [[nodiscard]] nkx::rect content_region() const { return view().content_region(); }
             [[nodiscard]] bool focused() const { return view().focused(); }
             [[nodiscard]] bool hovered() const { return view().hovered(); }
             [[nodiscard]] nk_scroll scroll() const { return view().scroll(); }
@@ -246,7 +253,7 @@ namespace nkx {
 
     /// The state of a window, from nkx::find_window
     struct window_info {
-        struct nk_rect bounds{}; ///< in screen coordinates, as last drawn
+        nkx::rect bounds{}; ///< in screen coordinates, as last drawn
         bool collapsed = false;  ///< minimized to its header
         bool hidden = false;     ///< closed by its close button or its `open` flag
         bool focused = false;    ///< on top, getting the keyboard
@@ -292,25 +299,25 @@ namespace nkx {
      * Only movable or scalable windows keep it: the others take the bounds given to nkx::window every frame.
      */
     template<detail::text_like Name>
-    bool set_window_bounds(context_ref ctx, const Name& name, detail::any_rect bounds) {
+    bool set_window_bounds(context_ref ctx, const Name& name, nkx::rect bounds) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
-            nk_window_set_bounds(native, n, bounds.value);
+            nk_window_set_bounds(native, n, bounds);
         });
     }
 
     /// Moves a window by name (see nkx::set_window_bounds)
     template<detail::text_like Name>
-    bool set_window_position(context_ref ctx, const Name& name, detail::any_point position) {
+    bool set_window_position(context_ref ctx, const Name& name, nkx::point position) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
-            nk_window_set_position(native, n, position.value);
+            nk_window_set_position(native, n, position);
         });
     }
 
     /// Resizes a window by name (see nkx::set_window_bounds)
     template<detail::text_like Name>
-    bool set_window_size(context_ref ctx, const Name& name, detail::any_size size) {
+    bool set_window_size(context_ref ctx, const Name& name, nkx::size size) {
         return detail::with_window(ctx, name, [&](nk_context* native, const char* n) {
-            nk_window_set_size(native, n, size.value);
+            nk_window_set_size(native, n, size);
         });
     }
 
@@ -335,7 +342,7 @@ namespace nkx {
 /**
  * @brief A window. The body runs only while it is open and not minimized; an `else` after the block doesn't compile.
  *
- * Forms (`bounds` = nk_rect or {x, y, w, h}; `flags` = nkx::window_flags::title | border | movable | ..., optional):
+ * Forms (`bounds` = any rectangle, or {x, y, w, h}; `flags` = nkx::window_flags::title | border | movable | ..., optional):
  * - `nkx_window(ctx, title, bounds, [flags])`               the title is also the window's identity
  * - `nkx_window(ctx, name, title, bounds, [flags])`         `name` is the identity, `title` can change
  * - `nkx_window(ctx, open, title, bounds, [flags])`         `bool& open` shows/hides it; the close button clears it

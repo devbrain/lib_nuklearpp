@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/label.hh>
+#include <nuklearpp/window.hh>
 
 #include <limits>
 #include <string>
@@ -1060,5 +1061,143 @@ TEST_SUITE("nuklearpp_layout") {
         }
         CHECK(after_loop == 1);
         CHECK(t.ctx.current->layout->parent == nullptr);
+    }
+
+    // =========================================================================
+    // Building blocks (docs/design/toolkit.md §22.1)
+    // =========================================================================
+
+    TEST_CASE("cell takes the next cell of the row as a widget would; disabled inside a disabled scope") {
+        test_window t;
+        nkx::cell_result a, b;
+        nkx_row(t.ref(), 30, 2) {
+            a = nkx::cell(t.ref());
+            nk_widget_disable_begin(&t.ctx);
+            b = nkx::cell(t.ref());
+            CHECK(nkx::is_disabled(t.ref()));
+            nk_widget_disable_end(&t.ctx);
+        }
+        CHECK_FALSE(nkx::is_disabled(t.ref()));
+        CHECK(a.visible);
+        CHECK_FALSE(a.disabled);
+        CHECK(b.disabled);
+        CHECK(b.visible); // a disabled cell is drawn
+        CHECK(a.bounds.h == doctest::Approx(30));
+        CHECK(b.bounds.x > a.bounds.x + a.bounds.w - 1); // the second column
+        CHECK(b.bounds.w == doctest::Approx(a.bounds.w));
+    }
+
+    TEST_CASE("cell: a cell clipped away isn't visible") {
+        test_window t;
+        nkx_row(t.ref(), 2000, 1) { (void)t.widget(); } // past the window's bottom
+        nkx_row(t.ref(), 30, 1) {
+            CHECK_FALSE(nkx::cell(t.ref()).visible);
+        }
+    }
+
+    TEST_CASE("is_disabled outside a window is false") {
+        nk_user_font font = make_font();
+        nk_context ctx{};
+        REQUIRE(nk_init_default(&ctx, &font));
+        CHECK_FALSE(nkx::is_disabled(nkx::context_ref(&ctx)));
+        nk_free(&ctx);
+    }
+
+    TEST_CASE("place puts the widgets that follow at a rectangle of the space, without a scope") {
+        test_window t;
+        nkx::space s(t.ref(), 200);
+        nkx::place(t.ref(), {10, 20, 100, 30});
+        const struct nk_rect r = nkx::cell(t.ref()).bounds;
+        const struct nk_rect expected = s.to_screen(nk_rect(10, 20, 100, 30));
+        CHECK(r.x == doctest::Approx(expected.x));
+        CHECK(r.y == doctest::Approx(expected.y));
+        CHECK(r.w == doctest::Approx(100));
+        CHECK(r.h == doctest::Approx(30));
+    }
+
+    TEST_CASE("reserve takes a full-width row; remaining_height is what is left, and reserving it fills the window") {
+        test_window t;
+        const float before = nkx::remaining_height(t.ref());
+        const nkx::cell_result r = nkx::reserve(t.ref(), 50);
+        CHECK(r.bounds.h == doctest::Approx(50));
+        CHECK(r.bounds.w == doctest::Approx(nk_window_get_content_region(&t.ctx).w));
+        const float after = nkx::remaining_height(t.ref());
+        CHECK(after == doctest::Approx(before - 50 - t.ctx.style.window.spacing.y));
+        const nkx::cell_result rest = nkx::reserve(t.ref(), after);
+        CHECK(rest.visible);
+        // As Nuklear measures the content (the next row's start, the padding): no overflow, so no scroll bar, and
+        // nothing to spare
+        const struct nk_panel* p = t.ctx.current->layout;
+        const float content_end = p->at_y + p->row.height + t.ctx.style.window.padding.y;
+        CHECK(content_end <= p->bounds.y + p->bounds.h + 0.5f);
+        CHECK(content_end >= p->bounds.y + p->bounds.h - 1);
+        CHECK(nkx::remaining_height(t.ref()) < 1);
+    }
+
+    TEST_CASE("is_disabled: a read-only window isn't disabled (Nuklear makes windows under the top one read-only)") {
+        nk_user_font font = make_font();
+        nk_context ctx{};
+        REQUIRE(nk_init_default(&ctx, &font));
+        nk_input_begin(&ctx);
+        nk_input_end(&ctx);
+        nk_begin(&ctx, "ReadOnly", nk_rect(0, 0, 200, 200), NK_WINDOW_ROM);
+        nkx::cell_result c;
+        nkx_row(nkx::context_ref(&ctx), 30, 1) { c = nkx::cell(nkx::context_ref(&ctx)); }
+        CHECK((ctx.current->layout->flags & NK_WINDOW_ROM) != 0);
+        CHECK_FALSE(nkx::is_disabled(nkx::context_ref(&ctx)));
+        CHECK_FALSE(c.disabled);
+        CHECK(c.visible);
+        nk_end(&ctx);
+        nk_free(&ctx);
+    }
+
+    TEST_CASE("place: the widgets that follow all go to its rectangle, until the next") {
+        test_window t;
+        nkx::space s(t.ref(), 200);
+        nkx::place(t.ref(), {10, 20, 100, 30});
+        const struct nk_rect first = nkx::cell(t.ref()).bounds;
+        const struct nk_rect second = nkx::cell(t.ref()).bounds;
+        CHECK(second.x == doctest::Approx(first.x));
+        CHECK(second.y == doctest::Approx(first.y));
+        nkx::place(t.ref(), {50, 60, 20, 10});
+        const struct nk_rect third = nkx::cell(t.ref()).bounds;
+        CHECK(third.x == doctest::Approx(s.to_screen(nk_rect(50, 60, 20, 10)).x));
+        CHECK(third.w == doctest::Approx(20));
+    }
+
+    TEST_CASE("remaining_height in a group counts the group's padding, not the window's") {
+        test_window t;
+        t.ctx.style.window.group_padding = nk_vec2(4, 20); // unlike the window's
+        nkx_row(t.ref(), 300, 1) {
+            nkx_group(t.ref(), "g", nkx::group_flags::no_scrollbar) {
+                const float rest = nkx::remaining_height(t.ref());
+                (void)nkx::reserve(t.ref(), rest);
+                const struct nk_panel* p = t.ctx.current->layout;
+                const float content_end = p->at_y + p->row.height + t.ctx.style.window.group_padding.y;
+                CHECK(content_end <= p->bounds.y + p->bounds.h + 0.5f);
+                CHECK(content_end >= p->bounds.y + p->bounds.h - 1);
+            }
+        }
+    }
+
+    TEST_CASE("content_region is the area the window being built lays out in; inside a group, the group's (§22.2)") {
+        test_window t;
+        const struct nk_rect w = nkx::content_region(t.ref());
+        CHECK(w.w == doctest::Approx(nk_window_get_content_region(&t.ctx).w));
+        nkx::cell_result row = nkx::reserve(t.ref(), 30);
+        CHECK(row.bounds.x == doctest::Approx(w.x));
+        CHECK(row.bounds.w == doctest::Approx(w.w));
+        nkx_row(t.ref(), 200, 1) {
+            nkx_group(t.ref(), "g", nkx::group_flags::no_scrollbar) {
+                const struct nk_rect g = nkx::content_region(t.ref());
+                const struct nk_rect nuklear = nk_window_get_content_region(&t.ctx); // the group's, as Nuklear has it
+                CHECK(g.x == doctest::Approx(nuklear.x));
+                CHECK(g.y == doctest::Approx(nuklear.y));
+                CHECK(g.w == doctest::Approx(nuklear.w));
+                CHECK(g.h == doctest::Approx(nuklear.h));
+                CHECK(g.w < w.w);
+                CHECK(g.y > w.y + 30);
+            }
+        }
     }
 }

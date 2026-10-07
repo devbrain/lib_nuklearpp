@@ -1012,9 +1012,9 @@ namespace win311::progman {
         };
         // An icon's menu opens on a click (open_menu), not a press: a press drags the icon
         const auto icon_menu = [&](int owner, irect icon) {
-            nkx_ui_menu_at(ui, icon_title(owner), icon.nk(),
-                           {.below = nk_vec2(static_cast<float>(icon.x - icon_inset),
-                                             static_cast<float>(icon.bottom() + icon_inset)),
+            nkx_ui_menu_at(ui, icon_title(owner), icon,
+                           {.below = nkx::point(icon.x - icon_inset,
+                                             icon.bottom() + icon_inset),
                             .above_y = static_cast<float>(icon.y - icon_inset),
                             .opens_on_press = false}) {
                 items(system_menu(owner), owner);
@@ -1032,7 +1032,7 @@ namespace win311::progman {
             // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
             const wm::frame_layout l = layout();
             const auto bar_title = [&](const std::string& title, irect hot, float below_y, bool system, const auto& body) {
-                nkx_ui_menu_at(ui, title, hot.nk(),
+                nkx_ui_menu_at(ui, title, hot,
                                {.group = "progman",
                                 .below = nk_vec2(static_cast<float>(hot.x), below_y),
                                 .above_y = static_cast<float>(hot.y),
@@ -1052,7 +1052,7 @@ namespace win311::progman {
             }
             // The menu bar: the toolkit's, laid out and drawn by Windows 3.1's menu painter; a maximized group's
             // system menu box comes first
-            nkx_ui_menubar(ui, {.bounds = irect{l.menu_bar.x, l.menu_bar.y, l.menu_bar.w, l.menu_bar.h + 1}.nk(),
+            nkx_ui_menubar(ui, {.bounds = irect{l.menu_bar.x, l.menu_bar.y, l.menu_bar.w, l.menu_bar.h + 1},
                                 .group = "progman",
                                 .indent = max >= 0 ? static_cast<float>(m_metrics.box) : 0.0f}) {
                 for (std::size_t i = 0; i < m_menu.size(); ++i) {
@@ -1076,8 +1076,8 @@ namespace win311::progman {
             if (!m_groups.empty() && m_groups.back().place().state == wm::show::normal) {
                 const int top = static_cast<int>(m_groups.size()) - 1;
                 const wm::frame_layout cl = child_layout(m_groups.back());
-                nkx_ui_menu_at(ui, box_title(top), cl.sysmenu.nk(),
-                               {.below = nk_vec2(static_cast<float>(cl.sysmenu.x), static_cast<float>(cl.caption.bottom())),
+                nkx_ui_menu_at(ui, box_title(top), cl.sysmenu,
+                               {.below = nkx::point(cl.sysmenu.x, cl.caption.bottom()),
                                 .above_y = static_cast<float>(cl.caption.y)}) {
                     items(system_menu(top), top);
                 }
@@ -1513,13 +1513,13 @@ namespace win311::progman {
         const irect client_area = l.client;
         look::fill(c, client_area, t.color(sys_color::app_workspace));
         {
-            const auto clip = c.clip(client_area.nk());
+            const auto clip = c.clip(client_area);
             for (std::size_t i = 0; i < m_groups.size(); ++i) {
                 const group_window& g = m_groups[i];
                 const bool active = i + 1 == m_groups.size();
                 if (g.place().state == wm::show::minimized) {
                     const irect icon = child_icon(g);
-                    c.image(icon.nk(), m_group_icon.image());
+                    c.image(icon, m_group_icon.image());
                     look::icon_title(c, t, g.name(), icon.x + min_title_center, icon.bottom() + min_title_gap,
                                      title_width(t), t.settings().icon_title_wrap, active,
                                      t.color(sys_color::window_text));
@@ -1552,7 +1552,7 @@ namespace win311::progman {
 
     void program_manager::build_window(nkx::ui::context& ui) {
         // Its placement is the window's state (its .INI's), shown through the toolkit's framed window
-        m_window.bounds = m_place.normal.nk();
+        m_window.bounds = m_place.normal;
         m_window.show = m_place.state == wm::show::minimized   ? nkx::ui::show_state::minimized
                         : m_place.state == wm::show::maximized ? nkx::ui::show_state::maximized
                                                                : nkx::ui::show_state::normal;
@@ -1567,14 +1567,14 @@ namespace win311::progman {
             .system_menu_open = nkx::ui::is_menu_lit(ui, box_title(-1), "progman"),
             .movable = true,
             .sizable = true,
-            .min_size = nk_vec2(static_cast<float>(3 * m_metrics.button + m_metrics.box + 2 * f),
-                                static_cast<float>(m_metrics.bar + 2 * f + 1)),
+            .min_size = nkx::size(3 * m_metrics.button + m_metrics.box + 2 * f,
+                                m_metrics.bar + 2 * f + 1),
             .minimize = nkx::ui::on_minimize::report, // an icon on the desktop (wm::desktop)
             .move = nkx::ui::move_mode::outline,
             .keep_visible = 0,
-            .maximize_area = nk_rect(static_cast<float>(-f), static_cast<float>(-f),
-                                     static_cast<float>(look::screen_width + 2 * f),
-                                     static_cast<float>(look::screen_height + 2 * f)),
+            .maximize_area = nkx::rect(-f, -f,
+                                     look::screen_width + 2 * f,
+                                     look::screen_height + 2 * f),
         };
         nkx_ui_window(ui, window_name, m_window, options) {
             paint(ui.ref());

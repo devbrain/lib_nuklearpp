@@ -174,7 +174,7 @@ namespace win311::look {
         if (v.focused) {
             fill(c, field.inset(1), t.color(sys_color::highlight));
         }
-        const auto clip = c.clip(field.nk());
+        const auto clip = c.clip(field);
         text(c, font, std::string(v.text), r.x + 3, r.y + (r.h - fh) / 2,
              t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
     }

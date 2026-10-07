@@ -14,7 +14,7 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/detail/format.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
@@ -337,14 +337,14 @@ namespace nkx {
     }
 
     struct custom_widget_result {
-        struct nk_rect bounds{};  ///< the cell
+        nkx::rect bounds{};  ///< the cell
         bool visible = false;     ///< false when the cell is scrolled out of view: skip drawing
         bool hovered = false;     ///< the mouse is over the visible part of the cell
         bool entered = false;     ///< the mouse moved onto it this frame
         bool left = false;        ///< the mouse moved off it this frame
         bool active = false;      ///< pressed: the left button went down over it and is still held
         bool clicked = false;     ///< a click completed this frame (following the button trigger)
-        struct nk_vec2 drag{};    ///< the mouse movement this frame while active (e.g. for splitters, dragging)
+        nkx::point drag{};    ///< the mouse movement this frame while active (e.g. for splitters, dragging)
         nk_context* context = nullptr;
 
         /// A canvas with its origin at the cell's top-left corner
@@ -414,7 +414,9 @@ namespace nkx {
         custom_widget_result widget;
         widget.context = native;
         const struct nk_rect panel_clip = detail::current_panel(ctx)->clip;
-        const nk_widget_layout_states state = nk_widget(&widget.bounds, native);
+        struct nk_rect cell{};
+        const nk_widget_layout_states state = nk_widget(&cell, native);
+        widget.bounds = cell;
         widget.visible = state != NK_WIDGET_INVALID;
 
         const bool takes_input = widget.visible && state != NK_WIDGET_DISABLED &&

@@ -26,9 +26,7 @@ namespace gallery::overview::layout {
                 const struct nk_user_font* font = style.font;
                 std::array<float, names.size()> widths{};
                 for (std::size_t i = 0; i < names.size(); ++i) {
-                    const int length = static_cast<int>(std::strlen(names[i]));
-                    widths[i] = font->width(font->userdata, font->height, names[i], length) +
-                                3 * style.button.padding.x;
+                    widths[i] = nkx::text_width(font, names[i]) + 3 * style.button.padding.x;
                 }
                 nkx_row(ctx, 20, nkx::px(widths[0]), nkx::px(widths[1]), nkx::px(widths[2])) {
                     for (std::size_t i = 0; i < names.size(); ++i) {

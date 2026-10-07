@@ -150,8 +150,8 @@ namespace win95::shell {
         const int shift = start_open ? 1 : 0;
         const auto& flag = t.start_flag();
         const int fy = s.y + (s.h - flag.height()) / 2;
-        c.image(nk_rect(static_cast<float>(s.x + flag_left + shift), static_cast<float>(fy + shift),
-                        static_cast<float>(flag.width()), static_cast<float>(flag.height())),
+        c.image(nkx::rect(s.x + flag_left + shift, fy + shift,
+                        flag.width(), flag.height()),
                 flag.image());
         const int fh = static_cast<int>(t.bold_font().native().height);
         look::text(c, t.bold_font(), m_start_text, s.x + text_left + shift, s.y + (s.h - fh + 1) / 2 + shift,
@@ -165,7 +165,7 @@ namespace win95::shell {
             const int d = k.active ? 1 : 0;
             if (k.active) {
                 const irect face = r.inset(2);
-                c.image(face.nk(), t.halftone().sub_image(face.nk()), t.color(sys_color::button_highlight));
+                c.image(face, t.halftone().sub_image(face), t.color(sys_color::button_highlight));
             }
             int x = r.x + 3 + d;
             if (k.icon != nullptr) {
@@ -176,8 +176,8 @@ namespace win95::shell {
             const int lh = static_cast<int>(font.native().height);
             const std::string text = look::ellipsized(font, k.title, r.right() - 4 - x);
             c.text({.font = &font.native()},
-                   nk_rect(static_cast<float>(x), static_cast<float>(r.y + (r.h - lh) / 2 + d), static_cast<float>(r.right() - x),
-                           static_cast<float>(lh)),
+                   nkx::rect(x, r.y + (r.h - lh) / 2 + d, r.right() - x,
+                           lh),
                    t.color(sys_color::button_text), text);
         }
 

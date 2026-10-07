@@ -8,6 +8,8 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
 
+#include <string_view>
+
 namespace nkx {
     /**
      * @brief Makes `font` the context's font for everything that follows (Nuklear's nk_style_set_font).
@@ -20,6 +22,20 @@ namespace nkx {
     inline void set_font(context_ref ctx, const struct nk_user_font& font) {
         DEBUG_ENFORCE(font.width != nullptr && "nkx::set_font: the font has no width callback");
         nk_style_set_font(ctx.native(), &font);
+    }
+
+    /// `text`'s width in `font`, as Nuklear measures it (0 for an empty text)
+    [[nodiscard]] inline float text_width(const struct nk_user_font& font, std::string_view text) {
+        DEBUG_ENFORCE(font.width != nullptr && "nkx::text_width: the font has no width callback");
+        if (text.empty() || font.width == nullptr) {
+            return 0;
+        }
+        return font.width(font.userdata, font.height, text.data(), static_cast<int>(text.size()));
+    }
+
+    /// `text`'s width in a font that may be missing (null: 0), as Nuklear's style holds one
+    [[nodiscard]] inline float text_width(const struct nk_user_font* font, std::string_view text) {
+        return font != nullptr ? text_width(*font, text) : 0;
     }
 
     /// The current font's height: what automatic row heights are based on

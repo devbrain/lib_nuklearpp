@@ -43,15 +43,15 @@ namespace win95::look {
         size = theme::marlett_size(size);
         const struct nk_user_font& f = t.marlett(size).native();
         const char s[1] = {g};
-        const int w = static_cast<int>(f.width(f.userdata, f.height, s, 1));
+        const int w = static_cast<int>(nkx::text_width(f, std::string_view(s, 1)));
         const int h = static_cast<int>(std::lround(f.height));
         // Every glyph's cell is the em, centered (hinting leaves their advances a pixel apart, which mustn't move
         // the parts of a radio button); nkx sets the baseline at the line's height from its top, Windows at the
         // em's bottom
         const int x = inner.x + (inner.w - size) / 2;
         const int y = inner.y + (inner.h - size) / 2 + (size - h);
-        c.text({.font = &f}, nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w + 1),
-                                     static_cast<float>(h)),
+        c.text({.font = &f}, nkx::rect(x, y, w + 1,
+                                     h),
                color, std::string_view(s, 1));
     }
 

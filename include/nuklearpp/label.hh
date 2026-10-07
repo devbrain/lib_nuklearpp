@@ -13,6 +13,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/detail/flags.hh>
@@ -112,7 +113,7 @@ namespace nkx {
      * the mouse is over it: `if (nkx::label(ctx, "Port").hovered) nkx::tooltip(...)`
      */
     struct display_result {
-        struct nk_rect bounds{}; ///< the widget's cell
+        nkx::rect bounds{}; ///< the widget's cell
         bool hovered = false;    ///< the mouse is over the visible part of the cell
         bool entered = false;    ///< the mouse moved onto it this frame
         bool left = false;       ///< the mouse moved off it this frame

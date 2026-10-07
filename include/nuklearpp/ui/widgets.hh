@@ -9,6 +9,7 @@
  * pass your own state object instead of the name.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
@@ -27,8 +28,6 @@
 #include <vector>
 
 namespace nkx::ui {
-    /// The height left in the current window or group under the rows laid out so far (UI units)
-    [[nodiscard]] NKX_UI_EXPORT float remaining_height(const context& ui);
 
     // ===========================================================================================================
     // Splitter
@@ -148,7 +147,7 @@ namespace nkx::ui {
             toolbar& operator=(const toolbar&) = delete;
 
             /// The next slot's rectangle in the bar (layout-space coordinates), `width` wide
-            [[nodiscard]] struct nk_rect next(float width);
+            [[nodiscard]] nkx::rect next(float width);
             [[nodiscard]] float height() const noexcept { return m_height; }
 
         private:
@@ -173,6 +172,34 @@ namespace nkx::ui {
                                                  const tool_button_options& options = {});
     /// A divider between groups of toolbar buttons
     NKX_UI_EXPORT void tool_separator(context& ui);
+
+    // ===========================================================================================================
+    // Press areas
+    // ===========================================================================================================
+
+    class press_state;
+    [[nodiscard]] NKX_UI_EXPORT nkx::button_result press_area(context& ui, press_state& state, nkx::rect bounds);
+
+    /// A press on a press_area, held while the button is down: plain data the caller keeps. Build the area every
+    /// frame while it is held, or cancel() it (a held press seen again after frames unbuilt is let go there)
+    class press_state {
+        public:
+            /// Lets a held press go without its release (it then clicks nothing)
+            void cancel() noexcept { m_held = false; }
+            /// A press that began on the area is held
+            [[nodiscard]] bool captured() const noexcept { return m_held; }
+
+        private:
+            friend nkx::button_result press_area(context& ui, press_state& state, nkx::rect bounds);
+            bool m_held{false};
+    };
+
+    /**
+     * A region the application draws that acts as a push button (a calculator's key; docs/design/toolkit.md §22.3):
+     * a left press where it shows and nothing covers it holds it, and let go over it, it is clicked. It reports as
+     * nkx::button does: `active` while held with the mouse over it (draw it down), `clicked` on the release over it.
+     * A modal over its window, or a disabled scope, lets a held press go. Inside the window being built.
+     */
 
     // ===========================================================================================================
     // Tabs
@@ -293,7 +320,7 @@ namespace nkx::ui {
         bool activated{false};  ///< double-clicked
         bool selected{false};
         bool hovered{false};
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
     };
 
     struct list_row_options {
@@ -318,22 +345,22 @@ namespace nkx::ui {
 
     struct tab_view {
         std::string_view label;
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         bool current{false};
         bool hovered{false};
     };
 
     struct header_view {
         std::string_view title;
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         bool sorted{false};
         bool ascending{true};
     };
 
     /// What a widget painter is told to draw a list's row
     struct list_row_view {
-        struct nk_rect bounds{};
-        std::span<const struct nk_rect> cells;   ///< one per column
+        nkx::rect bounds{};
+        std::span<const nkx::rect> cells;        ///< one per column
         std::span<const std::string_view> texts; ///< one per cell (empty past the row's own)
         const struct nk_image* icon{nullptr};    ///< at the first cell's start (null: none)
         bool selected{false};
@@ -344,7 +371,7 @@ namespace nkx::ui {
 
     struct status_view {
         std::string_view text;
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
     };
 
     /**

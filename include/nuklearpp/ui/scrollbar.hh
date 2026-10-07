@@ -14,6 +14,7 @@
  * `state.update(...)`, then `paint_scrollbar(...)`.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/theme.hh>
@@ -38,12 +39,12 @@ namespace nkx::ui {
 
     /// What a scroll bar painter is told
     struct scrollbar_view {
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         scroll_axis axis{scroll_axis::vertical};
         bool enabled{false};          ///< something to scroll
-        struct nk_rect back{};        ///< the arrows (halves of the bar when it is shorter than two of them)
-        struct nk_rect forward{};
-        struct nk_rect thumb{};       ///< empty: no thumb (disabled, or the bar too short)
+        nkx::rect back{};        ///< the arrows (halves of the bar when it is shorter than two of them)
+        nkx::rect forward{};
+        nkx::rect thumb{};       ///< empty: no thumb (disabled, or the bar too short)
         scroll_part pressed{scroll_part::none}; ///< the part held with the mouse over it
         bool dragging{false};         ///< the thumb is held
     };
@@ -91,11 +92,19 @@ namespace nkx::ui {
              * The mouse on the bar at `bounds`: `pressed` this frame, `down` held. Call it every frame while the bar
              * shows (held parts repeat by frames). True if the position changed.
              */
-            bool update(struct nk_rect bounds, const scrollbar_metrics& m, struct nk_vec2 mouse, bool pressed,
+            bool update(nkx::rect bounds, const scrollbar_metrics& m, nkx::point mouse, bool pressed,
                         bool down, const scrollbar_options& options = {});
+            /**
+             * The mouse through the toolkit's rules (docs/design/toolkit.md §22.3), inside the window being built:
+             * a press where the window shows and nothing covers it; a held press cancelled under a modal or in a
+             * disabled scope. With the context's metrics, or the caller's (a look of its own). nkx::ui::scrollbar is
+             * this and the paint
+             */
+            bool update(context& ui, nkx::rect bounds, const scrollbar_options& options = {});
+            bool update(context& ui, nkx::rect bounds, const scrollbar_metrics& m, const scrollbar_options& options = {});
 
             /// The bar's parts at `bounds`, as the painter gets them
-            [[nodiscard]] scrollbar_view view(struct nk_rect bounds, const scrollbar_metrics& m) const;
+            [[nodiscard]] scrollbar_view view(nkx::rect bounds, const scrollbar_metrics& m) const;
 
         private:
             [[nodiscard]] float length(struct nk_rect r) const noexcept;
@@ -126,7 +135,7 @@ namespace nkx::ui {
     /// Paints `state`'s bar at `bounds` with the context's scroll bar painter (in the window being built, or any
     /// canvas)
     NKX_UI_EXPORT void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state,
-                                       any_rect bounds);
+                                       nkx::rect bounds);
 
     /// The context's scroll bar metrics
     [[nodiscard]] NKX_UI_EXPORT scrollbar_metrics scrollbar_metrics_of(const context& ui);
@@ -136,6 +145,6 @@ namespace nkx::ui {
      * when the window does (not under a popup or modal, not outside the window's visible part), and paints. True
      * if the position changed.
      */
-    NKX_UI_EXPORT bool scrollbar(context& ui, scrollbar_state& state, any_rect bounds,
+    NKX_UI_EXPORT bool scrollbar(context& ui, scrollbar_state& state, nkx::rect bounds,
                                  const scrollbar_options& options = {});
 }

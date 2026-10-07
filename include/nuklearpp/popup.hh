@@ -12,7 +12,7 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/flags.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/detail/string.hh>
 #include <nuklearpp/label.hh>
@@ -63,15 +63,15 @@ namespace nkx {
     class [[nodiscard]] popup {
         public:
             template<detail::text_like Title>
-            popup(context_ref ctx, const popup_options& options, bool& open, const Title& title, detail::any_rect bounds)
+            popup(context_ref ctx, const popup_options& options, bool& open, const Title& title, nkx::rect bounds)
                 : m_ctx(ctx),
                   m_open(open),
-                  m_shown(begin_popup(ctx, options, open, detail::to_nk_text(title).view(), bounds.value)) {
+                  m_shown(begin_popup(ctx, options, open, detail::to_nk_text(title).view(), bounds)) {
             }
 
             /// Flags last, as for nkx::window: `nkx_popup(ctx, open, "About", rect, nkx::popup_flags::title)`
             template<detail::text_like Title>
-            popup(context_ref ctx, bool& open, const Title& title, detail::any_rect bounds,
+            popup(context_ref ctx, bool& open, const Title& title, nkx::rect bounds,
                   flags <popup_flags> pflags = {})
                 : popup(ctx, popup_options{.flags = pflags}, open, title, bounds) {
             }
@@ -177,8 +177,8 @@ namespace nkx {
      */
     class [[nodiscard]] context_menu : public detail::scope_guard <detail::end_rule::if_open, nk_contextual_end> {
         public:
-            context_menu(context_ref ctx, detail::any_rect trigger, detail::any_size size)
-                : scope_guard(ctx, begin_menu(ctx, trigger.value, size.value)) {
+            context_menu(context_ref ctx, nkx::rect trigger, nkx::size size)
+                : scope_guard(ctx, begin_menu(ctx, trigger, size)) {
             }
 
         private:
@@ -206,10 +206,10 @@ namespace nkx {
         bottom_right  = NK_BOTTOM_RIGHT
     };
 
-    /// Options of tooltips: `{.anchor = nkx::tooltip_anchor::bottom_center, .offset = nk_vec2(0, -15)}`
+    /// Options of tooltips: `{.anchor = nkx::tooltip_anchor::bottom_center, .offset = nkx::point(0, -15)}`
     struct tooltip_options {
         std::optional <tooltip_anchor> anchor{};   ///< default: the style's (style.window.tooltip_origin)
-        std::optional <struct nk_vec2> offset{};   ///< default: the style's (style.window.tooltip_offset)
+        std::optional <nkx::point> offset{};       ///< default: the style's (style.window.tooltip_offset)
     };
 
     namespace detail {
@@ -219,7 +219,7 @@ namespace nkx {
         }
 
         [[nodiscard]] inline struct nk_vec2 tooltip_offset(context_ref ctx, const tooltip_options& options) {
-            return options.offset ? *options.offset : ctx.native()->style.window.tooltip_offset;
+            return options.offset ? *options.offset : nkx::point(ctx.native()->style.window.tooltip_offset);
         }
     }
 
@@ -300,7 +300,7 @@ namespace nkx {
  * @brief A right-click menu, opening on a right-click inside `trigger`. The body runs only while it is open; an
  * `else` after the block doesn't compile.
  *
- * Form: `nkx_context_menu(ctx, trigger, size)`, `trigger` = the area to right-click (nk_rect, often a widget's
+ * Form: `nkx_context_menu(ctx, trigger, size)`, `trigger` = the area to right-click (any rectangle, often a widget's
  * `.bounds`); `size` = {width, max_height} of the menu. Clicking an nkx::menu_item inside closes it.
  * @code
  * const auto swatch = nkx::color_button(ctx, color);

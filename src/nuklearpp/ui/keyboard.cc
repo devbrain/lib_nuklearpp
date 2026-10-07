@@ -429,8 +429,8 @@ namespace nkx::ui {
         return nk_input_is_key_pressed(&ui->input, NK_KEY_ENTER) != 0;
     }
 
-    focus_result focusable(context& ui, std::uint64_t id, any_rect bounds_arg, const focus_options& options) {
-        const struct nk_rect bounds = bounds_arg.value;
+    focus_result focusable(context& ui, std::uint64_t id, nkx::rect bounds_arg, const focus_options& options) {
+        const struct nk_rect bounds = bounds_arg;
         // Disabled: registered in order, but no Tab stop, mnemonic, click focus or default button; focus left on it
         // isn't reported (docs/design/toolkit.md §15.3)
         const bool off = effectively_disabled(ui.native());

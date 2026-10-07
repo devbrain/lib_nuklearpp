@@ -43,9 +43,9 @@ namespace nkx::ui {
 
         /// A rectangle of the minimum and maximum sizes
         [[nodiscard]] struct nk_rect limited(struct nk_rect r, const window_options& o, frame_part grip) {
-            const float min_w = o.min_size.x, min_h = o.min_size.y;
-            const float max_w = o.max_size.x > 0 ? o.max_size.x : 1.0e9f;
-            const float max_h = o.max_size.y > 0 ? o.max_size.y : 1.0e9f;
+            const float min_w = o.min_size.w, min_h = o.min_size.h;
+            const float max_w = o.max_size.w > 0 ? o.max_size.w : 1.0e9f;
+            const float max_h = o.max_size.h > 0 ? o.max_size.h : 1.0e9f;
             const bool left = grip == frame_part::left || grip == frame_part::top_left || grip == frame_part::bottom_left;
             const bool top = grip == frame_part::top || grip == frame_part::top_left || grip == frame_part::top_right;
             const float w = std::clamp(r.w, min_w, std::max(min_w, max_w));
@@ -196,7 +196,7 @@ namespace nkx::ui {
         l.caption = nk_rect(b.x + border, b.y + border, b.w - 2 * border, ch);
         const float bs = ch - 4;
         float right = l.caption.x + l.caption.w - 2;
-        auto place = [&](struct nk_rect& slot) {
+        auto place = [&](nkx::rect& slot) {
             right -= bs;
             slot = nk_rect(right, l.caption.y + 2, bs, bs);
             right -= 2;
@@ -293,7 +293,7 @@ namespace nkx::ui {
     }
 
 
-    frame_part hit_test(const window_view& v, const window_layout& l, struct nk_vec2 p) {
+    frame_part hit_test(const window_view& v, const window_layout& l, nkx::point p) {
         const struct nk_rect b = v.bounds;
         if (!inside(b, p)) {
             return frame_part::none;
@@ -334,8 +334,8 @@ namespace nkx::ui {
         return frame_part::frame;
     }
 
-    struct nk_vec2 outer_size(const context& ui, any_size client_arg, const window_options& options) {
-        const struct nk_vec2 client = client_arg.value;
+    nkx::size outer_size(const context& ui, nkx::size client_arg, const window_options& options) {
+        const struct nk_vec2 client = client_arg;
         window_view v{};
         v.bounds = nk_rect(0, 0, 1000, 1000);
         v.kind = options.kind;
@@ -373,8 +373,8 @@ namespace nkx::ui {
         return under_modal(ui, nk_window_find(ui.native(), n.c_str()));
     }
 
-    bool covered(const context& ui, std::string_view name, any_point p_arg) {
-        const struct nk_vec2 p = p_arg.value;
+    bool covered(const context& ui, std::string_view name, nkx::point p_arg) {
+        const struct nk_vec2 p = p_arg;
         const std::string n(name);
         const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
         return w != nullptr && covered_above(ui.native(), w, p);
@@ -394,7 +394,7 @@ namespace nkx::ui {
                          .outline = r->outline, .last_mouse = p};
     }
 
-    struct nk_rect window_system_box(const context& ui, std::string_view name) {
+    nkx::rect window_system_box(const context& ui, std::string_view name) {
         const std::string n(name);
         const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
         const window_tracker::record* r = w != nullptr ? ui.windows().find(w->name) : nullptr;
@@ -734,7 +734,7 @@ namespace nkx::ui {
             view.sizable = options.sizable && !view.maximized && !view.collapsed;
             struct nk_rect b = state.bounds;
             if (view.maximized) {
-                b = options.maximize_area ? *options.maximize_area : viewport_known(vp) ? vp : state.bounds;
+                b = options.maximize_area ? *options.maximize_area : viewport_known(vp) ? nkx::rect(vp) : state.bounds;
             }
             view.bounds = b;
             if (view.collapsed) {
@@ -1081,9 +1081,9 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------------------ bars
 
-    bar_window::bar_window(context& ui, std::string_view name, any_rect bounds_arg, const bar_options& options)
+    bar_window::bar_window(context& ui, std::string_view name, nkx::rect bounds_arg, const bar_options& options)
         : m_ui(ui) {
-        const struct nk_rect bounds = bounds_arg.value;
+        const struct nk_rect bounds = bounds_arg;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_bar belongs at the frame's top level");
         if (ctx->current != nullptr) {

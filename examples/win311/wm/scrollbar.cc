@@ -64,6 +64,6 @@ namespace win311::wm {
     }
 
     void paint_scrollbar(const nkx::canvas& c, const look::theme& t, const nkx::ui::scrollbar_state& state, irect r) {
-        scrollbar_look(t).paint(c, state.view(r.nk(), scroll_metrics), {});
+        scrollbar_look(t).paint(c, state.view(r, scroll_metrics), {});
     }
 }

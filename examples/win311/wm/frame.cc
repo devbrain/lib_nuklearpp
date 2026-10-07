@@ -100,7 +100,7 @@ namespace win311::wm {
             const nkx::sdlpp::font& font = t.system_font();
             const int w = look::text_width(font, p.title);
             const int h = static_cast<int>(font.height());
-            const auto clip = c.clip(l.title.nk());
+            const auto clip = c.clip(l.title);
             look::text(c, font, p.title, l.title.x + (l.title.w - w) / 2, l.title.y + (m.bar - h) / 2,
                        t.color(p.active ? sys_color::caption_text : sys_color::inactive_caption_text));
         }
@@ -137,7 +137,7 @@ namespace win311::wm {
         const nkx::sdlpp::font& font = t.system_font();
         const int w = look::text_width(font, title);
         const int h = static_cast<int>(font.height());
-        const auto clip = c.clip(l.title.nk());
+        const auto clip = c.clip(l.title);
         look::text(c, font, title, l.title.x + (l.title.w - w) / 2, l.title.y + (l.title.h - h) / 2,
                    t.color(active ? sys_color::caption_text : sys_color::inactive_caption_text));
     }

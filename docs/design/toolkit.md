@@ -480,7 +480,7 @@ nkx_ui_list(ui, "files", rows.size(), {.columns = {{"Name", 0}, {"Size", 80}}, .
 nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }
 ```
 
-- **Heights.** A height of 0 takes the rest of the window: `nkx::ui::remaining_height(ui)`, the panel's bounds
+- **Heights.** A height of 0 takes the rest of the window: `nkx::remaining_height(ui)`, the panel's bounds
   under the rows so far, less its bottom padding (a panel's clip stops short of its bounds by it). The status bar
   goes to the window's bottom whatever was above it, its sections drawn when its scope ends (fixed widths, the
   others sharing the rest).
@@ -1084,7 +1084,8 @@ doesn't convert to `string_view`, so one string never converts to a list.
 
 Core's geometry parameters (`any_rect`, `any_size`, `any_point`) accept `{x, y, w, h}` in place or any rect-,
 size- or vector-like type. They become public as `nkx::any_rect`, `nkx::any_size` and `nkx::any_point`. These are
-using-declarations of the `nkx::detail` types, which core's signatures already name.
+using-declarations of the `nkx::detail` types, which core's signatures already name. (§22.4 replaced them with the
+value types `nkx::rect`, `nkx::size` and `nkx::point`, which option fields, results and views hold too.)
 
 **Their braced constructors** take any numbers (the `coordinate` concept), converted to `float`: integral and
 floating-point types, and unscoped enum constants (`enum { W = 640, H = 480 }`). `bool`, character types and
@@ -2004,3 +2005,97 @@ in one table in the toolkit's README section.
 A modal opened by name stays open until it is closed, whether or not it is built (as the `bool&` form, whose flag the
 application sees). Closing one that went unbuilt would close modals the application builds only in some states. The
 two forms are separate: a name is built one way.
+
+## 22. Building blocks (step 4 of the review's plan)
+
+The playgrounds drop to raw Nuklear, or rebuild a piece by hand, where the wrapper has no building block: a layout
+cell (`(void)nk_widget(&b, ctx)`, 9 times), the disabled query (`ctx->current->widgets_disabled`), a text's width (the
+font's callback, 5 times), the content area (`nk_window_get_content_region`), a scroll bar or icon view fed the mouse
+by hand with the modal and covering rules copied, a press tracked over a drawn region, and a rectangle type of their
+own, converted with `.nk()` (39 times) and `static_cast<float>` (122 times). Each piece below is added where it
+belongs (core when it needs no toolkit), the toolkit's internals use it, and the playgrounds move to it. In this order:
+
+### 22.1 Cells and placement (done)
+
+- `nkx::cell(ctx)` takes the next cell of the row, as a widget would, and returns `cell_result{bounds, visible,
+  disabled}`: no input is read (`nkx::custom_widget` reads it, for a widget of its own). `visible`: not clipped away;
+  `disabled`: as `is_disabled` (§22.2).
+- `nkx::place(ctx, rect)`: in a layout space (`nkx_space`), the widgets that follow at `rect` (space coordinates),
+  until the next `place`. It is `nkx_at` without a scope or its one-widget check, for a helper the caller's space
+  places (`look.control(ctx, ...)` placing its own widget); `nkx_at` uses it.
+- `nkx::reserve(ctx, height)`: a row `height` tall of one cell, taken: `cell(ctx)` in a row of its own (a window's
+  height claimed for drawing, as the Windows 95 folder window opens an empty space for).
+- `nkx::remaining_height(ctx)`: the height left in the window or group below the rows so far, in the core; the
+  toolkit's `nkx::ui::remaining_height(ui)` goes (a toolkit context converts).
+- `nkx::is_disabled(ctx)` (§22.2) comes with them, as `cell` reports it.
+
+The playgrounds' dialogs take their cells, place their controls and claim their height with them. The toolkit's own
+widgets keep Nuklear's `nk_widget` where they need its three states (shown, clipped, read-only).
+
+### 22.2 Queries (done)
+
+- `nkx::is_disabled(ctx)`: widgets built now are disabled: inside a disabled scope (`nkx_disabled`). A read-only
+  window isn't: Nuklear makes every window under the top one read-only. (Added with §22.1.)
+- `nkx::text_width(font, text)`: a text's width in a font (a reference, or a pointer that may be null: 0), in
+  `font.hh`; the SDL backend's font has it as `font.width(text)`. The toolkit's internal one and the playgrounds'
+  copies of the font's callback go.
+- `nkx::content_region(ctx)`: the area the current window (or group, or popup) lays out in, on the screen, as far as
+  it shows (a group partly scrolled out of its parent: the part that shows). It was a method of
+  `current_window(ctx)`, which nobody found; `nkx_ui_window`'s doc names it.
+
+### 22.3 Input the toolkit applies (done)
+
+The toolkit's widgets read the mouse through its rules: the hit test (§16.1: the window's visible part, no window
+above), a modal cancelling a held press (§17.6), a disabled scope. A scroll bar or an icon view the application lays out
+itself (its own metrics, a desktop) was fed `(mouse, pressed, down)` and repeated those rules by hand. They get the
+toolkit's form:
+- `scrollbar_state::update(ui, bounds, options)` and `update(ui, bounds, metrics, options)`: the input part of
+  `nkx::ui::scrollbar` (which is it, then the paint). As that widget always did, a read-only window's bar takes no
+  press (the icon view and the press area, which activate their window, take one);
+- `icon_view_state::update(ui)`: the mouse part of `nkx::ui::icon_view`, with the wheel; and
+  `update(ui, window)` for a view updated outside its window (a desktop, before its window is built): there is no
+  panel being built, so its rules are the window's name's (`covered`, `blocked_by_modal`), without the visible part
+  or a disabled scope. `{.right_press = true}` makes a right press select as a left one, held while the right button
+  is (its click on the right button's release); the scroll bars stay the left button's;
+- `press_area(ui, state, bounds)`, with a `press_state` the caller keeps: a press on a drawn region, held, and let go
+  over it. It returns `nkx::button_result`, as push buttons and tool buttons do (§21.4): `active` while held with the
+  mouse over it (drawn down), `clicked` on the release over it, `hovered`, `entered`, `left`. The calculator's keys
+  use it. Built every frame while held, or cancelled: a held press seen again after unbuilt frames is let go where the
+  mouse is. (A task bar's buttons act on the press, not the release: they keep their own test.)
+
+A modal cancels a held press even when it comes up over the mouse, where the windows under it still see the button
+down: released there, a press area clicks nothing, a thumb dragged with `live_thumb` off keeps its position, a dragged
+icon reports no move. The win311 dialog's list rows still read the mouse themselves (only their bars moved).
+
+### 22.4 Geometry types (done)
+
+Core takes any rectangle, point or size type (`rect_like`, `vector2_like`, `size_like`) and braces written in place
+(`any_rect`, `any_point`, `any_size`), but only where a function takes one: option structs, painter views and results
+hold Nuklear's `nk_rect` and `nk_vec2`, so a program with its own types converts at each field.
+
+`nkx::rect`, `nkx::point` and `nkx::size` become the value types, replacing `any_rect`, `any_point` and `any_size`:
+- floats, with their fields (`x`, `y`, `w`, `h`; `x`, `y`; `w`, `h`), default constructible, built implicitly from
+  braces of any numbers and from any type of the concept, and converting implicitly to Nuklear's;
+- what the playgrounds' rectangle type has: `right()`, `bottom()`, `contains(p)`, `inset(d)`, `moved(dx, dy)`,
+  `intersection(r)`, `center()`;
+- the parameters that took `any_*` take them; the toolkit's option fields, results and painter views hold them.
+
+A program's own types (an integer rectangle for pixel art) then go anywhere without `.nk()` or casts.
+
+They live in `nuklearpp/geometry.hh`. What moved to them: every parameter that took `any_*`; the toolkit's public
+methods that took Nuklear's (`icon_view_state::lay_out`, `update`, `item_at`, `on_scrollbar`, `icon_rect`,
+`title_rect`, `view`; `scrollbar_state::update` and `view`; `hit_test`); option fields (`modal_options::size` and
+`position`, `window_options::min_size`, `max_size`, `maximize_area`, `padding`, `drag_area`, `icon_view_options::cell`,
+`title_options::below`, ...), results (`button_result::bounds` and the other results' bounds, `custom_widget_result`),
+states (`window_state::bounds`) and painter views. The painters' virtual methods keep Nuklear's types in their
+parameters: changing them would break every painter's overrides for no gain (a painter receives a rectangle; it
+doesn't build one for the toolkit). The playgrounds lost their 39 `.nk()` calls, their rectangle type's `nk()`, and
+the casts that built Nuklear's rectangles and points from integers (122 casts to 72: the rest are arithmetic).
+
+After the review: the getters give them too (`viewport()`, `bounds()`, `content_region()`, `next_widget_bounds`, a
+space's `bounds()`, `outer_size`, `window_system_box`, a toolbar's `next`), so a getter and a field mix in a
+conditional; `nkx::at` takes braces, as `place` does; `tooltip_options::offset`, `popup_geometry::items`,
+`list_row_view::cells`, `lay_out_popup` and `draw_mnemonic_text` hold or take them; `moved` and `inset` take any
+numbers, and `inset` past the middle leaves an empty rectangle at the middle. An `nkx::point` is a position, not a
+size: it doesn't convert to `nkx::size` (a foreign `{x, y}` type and Nuklear's vec2 still do), which caught the
+playgrounds passing points as sizes.

@@ -265,7 +265,7 @@ namespace nkx::ui {
                 struct nk_rect bounds{};
                 float label_x{0};
                 float shortcut_x{0};
-                std::vector<struct nk_rect> items;
+                std::vector<nkx::rect> items;
                 std::vector<item_rec> recs;
                 menu_metrics metrics;   ///< its style's
             };

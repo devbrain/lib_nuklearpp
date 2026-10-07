@@ -81,8 +81,8 @@ namespace win95::shell {
             look::fill(c, band, t.banner_fill());
             const auto& banner = t.banner();
             const int h = std::min(band.h, banner.height());
-            c.image(nk_rect(static_cast<float>(band.x), static_cast<float>(band.bottom() - h),
-                            static_cast<float>(banner.width()), static_cast<float>(h)),
+            c.image(nkx::rect(band.x, band.bottom() - h,
+                            banner.width(), h),
                     banner.sub_image(nk_rect(0, static_cast<float>(banner.height() - h),
                                              static_cast<float>(banner.width()), static_cast<float>(h))));
         }
@@ -104,8 +104,8 @@ namespace win95::shell {
                 look::fill(c, lit, t.color(sys_color::highlight));
             }
             if (it.icon != nullptr && icon > 0) {
-                c.image(nk_rect(static_cast<float>(r.x + icon_left), static_cast<float>(r.y + (r.h - icon) / 2),
-                                static_cast<float>(icon), static_cast<float>(icon)),
+                c.image(nkx::rect(r.x + icon_left, r.y + (r.h - icon) / 2,
+                                icon, icon),
                         *it.icon);
             }
             const int x = static_cast<int>(v.label_x);

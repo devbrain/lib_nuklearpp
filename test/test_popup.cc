@@ -323,13 +323,13 @@ TEST_SUITE("nuklearpp_popup") {
         CHECK(nkx::set_window_position(nkx::context_ref(&f.ctx), "Widgets", {0, 0})); // and for a point
 
         // What each parameter kind accepts
-        static_assert(std::is_convertible_v<my_rect, nkx::detail::any_rect>);
-        static_assert(!std::is_convertible_v<my_size, nkx::detail::any_rect>);
-        static_assert(std::is_convertible_v<my_size, nkx::detail::any_size>);
-        static_assert(std::is_convertible_v<struct nk_vec2, nkx::detail::any_size>);
-        static_assert(!std::is_convertible_v<my_rect, nkx::detail::any_size>);
-        static_assert(std::is_convertible_v<struct nk_vec2, nkx::detail::any_point>);
-        static_assert(!std::is_convertible_v<my_rect, nkx::detail::any_point>);
-        static_assert(!std::is_convertible_v<my_size, nkx::detail::any_point>); // a size isn't a position
+        static_assert(std::is_convertible_v<my_rect, nkx::rect>);
+        static_assert(!std::is_convertible_v<my_size, nkx::rect>);
+        static_assert(std::is_convertible_v<my_size, nkx::size>);
+        static_assert(std::is_convertible_v<struct nk_vec2, nkx::size>);
+        static_assert(!std::is_convertible_v<my_rect, nkx::size>);
+        static_assert(std::is_convertible_v<struct nk_vec2, nkx::point>);
+        static_assert(!std::is_convertible_v<my_rect, nkx::point>);
+        static_assert(!std::is_convertible_v<my_size, nkx::point>); // a size isn't a position
     }
 }

@@ -162,7 +162,7 @@ class win95_app : public examples::app {
             // A bar above the windows, which doesn't take activation; the Start menu is the bar's (a press reaches
             // its button only where the bar shows)
             win95::shell::start_choice chosen{};
-            nkx_ui_bar(ui, win95::shell::taskbar::window_name, bar.nk()) {
+            nkx_ui_bar(ui, win95::shell::taskbar::window_name, bar) {
                 m_taskbar->paint(ctx, nkx::ui::is_menu_open(ui, win95::shell::start_menu::title), tasks);
                 const auto in = nkx::input(ctx);
                 const struct nk_vec2 p = in.mouse_position();

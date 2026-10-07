@@ -34,7 +34,7 @@ namespace win95::look {
         const int ch = v.kind == nkx::ui::frame_kind::tool ? m_theme->appearance().small_caption_height
                                                            : m_theme->appearance().caption_height;
         const irect caption{b.x + f, b.y + f, b.w - 2 * f, ch};
-        l.caption = caption.nk();
+        l.caption = caption;
         int right = caption.right() - 2;
         const int by = caption.y + 2;
         if (has(v.buttons, nkx::ui::caption::close)) {
@@ -55,8 +55,8 @@ namespace win95::look {
                                    icon_size);
             title_x += icon_size + 2;
         }
-        l.title = nk_rect(static_cast<float>(title_x), static_cast<float>(caption.y),
-                          static_cast<float>(std::max(0, right - 2 - title_x)), static_cast<float>(ch));
+        l.title = nkx::rect(title_x, caption.y,
+                          std::max(0, right - 2 - title_x), ch);
         if (v.collapsed) {
             l.client = nk_rect(static_cast<float>(b.x + f), static_cast<float>(caption.bottom()), static_cast<float>(b.w - 2 * f), 0);
         } else {
@@ -95,8 +95,8 @@ namespace win95::look {
         const int fh = static_cast<int>(bold.native().height);
         const std::string text = ellipsized(bold, v.title, title.w);
         c.text({.font = &bold.native()},
-               nk_rect(static_cast<float>(title.x), static_cast<float>(caption.y + (caption.h - fh) / 2),
-                       static_cast<float>(title.w + 1), static_cast<float>(fh)),
+               nkx::rect(title.x, caption.y + (caption.h - fh) / 2,
+                       title.w + 1, fh),
                th.color(v.active ? sys_color::caption_text : sys_color::inactive_caption_text), text);
 
         const auto button = [&](struct nk_rect r, nkx::ui::frame_part part, char g) {

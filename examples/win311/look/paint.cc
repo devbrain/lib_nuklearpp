@@ -31,21 +31,21 @@ namespace win311::look {
 
     void bitmap(const nkx::canvas& c, const theme& t, obm which, int x, int y) {
         const nkx::sdlpp::texture& tex = t.bitmap(which);
-        c.image(nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(tex.width()),
-                        static_cast<float>(tex.height())),
+        c.image(nkx::rect(x, y, tex.width(),
+                        tex.height()),
                 tex.image());
     }
 
     void bitmap_part(const nkx::canvas& c, const theme& t, obm which, irect source, int x, int y, bool inverted) {
-        c.image(nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(source.w),
-                        static_cast<float>(source.h)),
-                (inverted ? t.inverted(which) : t.bitmap(which)).sub_image(source.nk()));
+        c.image(nkx::rect(x, y, source.w,
+                        source.h),
+                (inverted ? t.inverted(which) : t.bitmap(which)).sub_image(source));
     }
 
     void check_mark(const nkx::canvas& c, const theme& t, int x, int y, struct nk_color color) {
         const nkx::sdlpp::texture& mask = t.check_mask();
-        c.image(nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(mask.width()),
-                        static_cast<float>(mask.height())),
+        c.image(nkx::rect(x, y, mask.width(),
+                        mask.height()),
                 mask.image(), color);
     }
 
@@ -74,8 +74,8 @@ namespace win311::look {
         for (std::size_t i = 0; i < lines.size(); ++i) {
             const int w = wincommon::look::raw_text_width(font, lines[i]);
             c.text({.font = &font.native()},
-                   nk_rect(static_cast<float>(center_x - w / 2), static_cast<float>(top + static_cast<int>(i) * line_height),
-                           static_cast<float>(w + 1), static_cast<float>(line_height)),
+                   nkx::rect(center_x - w / 2, top + static_cast<int>(i) * line_height,
+                           w + 1, line_height),
                    color, lines[i]);
         }
         return box;

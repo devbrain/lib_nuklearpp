@@ -10,6 +10,7 @@
  * tree_state does), lays the rows out in a scrolling panel, and draws them through the widget painter.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/widgets.hh>
 
@@ -55,8 +56,8 @@ namespace nkx::ui {
 
     /// What a widget painter is told to draw a tree's row
     struct tree_row_view {
-        struct nk_rect bounds{};
-        struct nk_rect expander{};     ///< empty for a leaf
+        nkx::rect bounds{};
+        nkx::rect expander{};     ///< empty for a leaf
         int depth{0};
         float indent{0};               ///< one level's indent
         std::string_view label;

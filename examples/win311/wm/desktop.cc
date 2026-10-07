@@ -98,12 +98,12 @@ namespace win311::wm {
             }
             items.push_back({.title = i.title, .icon = i.image != nullptr ? &images.back() : nullptr,
                              .selected_icon = nullptr, .overlay = nullptr,
-                             .position = nk_vec2(static_cast<float>(at.x), static_cast<float>(at.y))});
+                             .position = nkx::point(at.x, at.y)});
         }
         m_view.lay_out(m_look, {}, &m_theme->icon_font().native(), items,
                        nk_rect(0, 0, look::screen_width, look::screen_height),
                        {.arrangement = nkx::ui::icon_arrangement::positioned,
-                        .cell = nk_vec2(static_cast<float>(s.icon_spacing), static_cast<float>(s.icon_vertical_spacing)),
+                        .cell = nkx::size(s.icon_spacing, s.icon_vertical_spacing),
                         .icon_size = icon_size,
                         .icon_offset = nk_vec2(0, 0),
                         .title_gap = title_gap,
@@ -118,19 +118,14 @@ namespace win311::wm {
 
         // The mouse: a press on a window's part is that window's (it becomes the active one, not an icon)
         const auto in = nkx::input(ui);
-        const struct nk_vec2 p = in.mouse_position();
-        const bool press = in.pressed(nkx::mouse_button::left);
-        const bool twice = in.pressed(nkx::mouse_button::double_click);
-        if (nkx::ui::blocked_by_modal(ui, window_name)) {
-            m_view.cancel(); // a modal came up during a drag: no move (the toolkit hides the mouse from the desktop)
-        }
-        const bool covered = (press || twice) && !m_view.captured() && nkx::ui::covered(ui, window_name, p);
-        if (covered) {
+        const bool press = in.pressed(nkx::mouse_button::left) || in.pressed(nkx::mouse_button::double_click);
+        if (press && !m_view.captured() && nkx::ui::covered(ui, window_name, in.mouse_position())) {
             m_selected.clear();
             m_view.selected = -1; // painted unselected this frame
             return;
         }
-        const nkx::ui::icon_view_events ev = m_view.update(p, press, twice, in.down(nkx::mouse_button::left));
+        // Built before its window: the toolkit's rules by the window's name (a modal cancels a drag: §22.3)
+        const nkx::ui::icon_view_events ev = m_view.update(ui, window_name);
         const auto id_of = [&](int i) { return m_icons[static_cast<std::size_t>(i)].id; };
         if (ev.pressed >= 0) {
             m_selected = id_of(ev.pressed);

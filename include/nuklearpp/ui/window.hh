@@ -10,6 +10,7 @@
  * window_painter draws all of the frame. Its content goes in the client area, as in any window.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/theme.hh>
@@ -67,7 +68,7 @@ namespace nkx::ui {
      * toolkit clears them when the window is built and sets those that happen.
      */
     struct window_state {
-        struct nk_rect bounds{40, 40, 320, 240}; ///< the restored outer rectangle
+        nkx::rect bounds{40, 40, 320, 240}; ///< the restored outer rectangle
         show_state show{show_state::normal};
         // This frame's events
         bool closed{false};           ///< the close button, the system menu's Close, Alt+F4 (the window stays: hide it)
@@ -92,17 +93,17 @@ namespace nkx::ui {
         bool sizable{false};
         /// Kept above the windows that aren't (palettes, "Always on Top"); still under modals and menus
         bool on_top{false};
-        struct nk_vec2 min_size{80, 40};
-        struct nk_vec2 max_size{0, 0}; ///< 0: unlimited
+        nkx::size min_size{80, 40};
+        nkx::size max_size{0, 0}; ///< 0: unlimited
         on_minimize minimize{on_minimize::collapse};
         move_mode move{move_mode::live};
         float keep_visible{24};        ///< how much of the caption stays inside the viewport
         float snap{0};                 ///< snap to the viewport's and other framed windows' edges within this
-        std::optional<struct nk_rect> maximize_area{}; ///< default: the viewport
+        std::optional<nkx::rect> maximize_area{}; ///< default: the viewport
         bool close_keys{true};         ///< Alt+F4 closes it (when it is active and closable)
         bool scrollbar{false};         ///< the client area scrolls
-        std::optional<struct nk_vec2> padding{}; ///< inside the client area; default: the style's window padding
-        std::optional<struct nk_rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)
+        std::optional<nkx::size> padding{}; ///< inside the client area; default: the style's window padding
+        std::optional<nkx::rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)
     };
 
     // ===========================================================================================================
@@ -119,7 +120,7 @@ namespace nkx::ui {
 
     /// What a window painter is told
     struct window_view {
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         std::string_view title;
         frame_kind kind{frame_kind::window};
         caption buttons{caption::none};
@@ -137,13 +138,13 @@ namespace nkx::ui {
 
     /// Where a frame's parts are (screen coordinates); empty rectangles for parts it hasn't
     struct window_layout {
-        struct nk_rect caption{};    ///< the caption bar, buttons included
-        struct nk_rect title{};      ///< where the title goes
-        struct nk_rect system_box{};
-        struct nk_rect close{};
-        struct nk_rect minimize{};
-        struct nk_rect maximize{};
-        struct nk_rect client{};
+        nkx::rect caption{};    ///< the caption bar, buttons included
+        nkx::rect title{};      ///< where the title goes
+        nkx::rect system_box{};
+        nkx::rect close{};
+        nkx::rect minimize{};
+        nkx::rect maximize{};
+        nkx::rect client{};
         float grip{0};               ///< sizing: how far in from the outer edge a border takes the mouse
         float corner{0};             ///< sizing: how far along an edge from a corner the corner takes the mouse
     };
@@ -165,10 +166,10 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT const window_painter& default_window_painter();
 
     /// The part of a laid-out frame under `p` (the toolkit's hit test, for painters' tests)
-    [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const window_view& v, const window_layout& l, struct nk_vec2 p);
+    [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const window_view& v, const window_layout& l, nkx::point p);
 
     /// The outer size a frame needs around a client area of `client` (the painter's insets)
-    [[nodiscard]] NKX_UI_EXPORT struct nk_vec2 outer_size(const context& ui, any_size client,
+    [[nodiscard]] NKX_UI_EXPORT nkx::size outer_size(const context& ui, nkx::size client,
                                                           const window_options& options = {});
 
     // ===========================================================================================================
@@ -186,13 +187,13 @@ namespace nkx::ui {
     NKX_UI_EXPORT void begin_keyboard_move(context& ui, std::string_view name, bool size = false);
 
     /// Where framed window `name`'s system box was laid out last frame (empty without one)
-    [[nodiscard]] NKX_UI_EXPORT struct nk_rect window_system_box(const context& ui, std::string_view name);
+    [[nodiscard]] NKX_UI_EXPORT nkx::rect window_system_box(const context& ui, std::string_view name);
 
     /**
      * A window above Nuklear window `name` covers `p` (a framed window, a menu, any window begun after it in the
      * stacking order). For applications that read the mouse themselves: a press there isn't theirs.
      */
-    [[nodiscard]] NKX_UI_EXPORT bool covered(const context& ui, std::string_view name, any_point p);
+    [[nodiscard]] NKX_UI_EXPORT bool covered(const context& ui, std::string_view name, nkx::point p);
 
     /**
      * A modal blocks Nuklear window `name`: the toolkit hides the mouse from it (far off, the button up). For
@@ -250,7 +251,7 @@ namespace nkx::ui {
     /// nkx_ui_bar's scope: an unframed Nuklear window, open while its content is built
     class NKX_UI_EXPORT [[nodiscard]] bar_window {
         public:
-            bar_window(context& ui, std::string_view name, any_rect bounds, const bar_options& options = {});
+            bar_window(context& ui, std::string_view name, nkx::rect bounds, const bar_options& options = {});
             ~bar_window();
             bar_window(const bar_window&) = delete;
             bar_window& operator=(const bar_window&) = delete;
@@ -268,7 +269,8 @@ namespace nkx::ui {
 }
 
 /**
- * @brief A framed window; its body builds the client area while the window is shown and not collapsed.
+ * @brief A framed window; its body builds the client area while the window is shown and not collapsed. Inside,
+ * nkx::content_region(ui) is the client area on the screen, nkx::remaining_height(ui) the height left below the rows.
  *
  * Forms: `nkx_ui_window(ui, "Inventory", state, {.title = "Inventory", .sizable = true}) { ... }` (the caller's
  * window_state) and `nkx_ui_window(ui, "Console", {.kind = nkx::ui::frame_kind::tool}) { ... }` (kept by name)

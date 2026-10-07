@@ -177,19 +177,18 @@ namespace wincommon::ui {
         if (!m_open) {
             return std::nullopt;
         }
-        nk_context* ctx = ui.native();
         std::optional<std::uint16_t> result;
         bool open = true;
         // The toolkit runs the frame (the look's window painter draws it): the caption drags an outline, the close
         // button and the system menu's Close cancel
-        const nkx::ui::modal_options options{.size = nk_vec2(static_cast<float>(m_bounds.w), static_cast<float>(m_bounds.h)),
+        const nkx::ui::modal_options options{.size = nkx::size(m_bounds.w, m_bounds.h),
                                              .title = m_caption,
                                              .closable = true,
                                              .movable = true,
                                              .system_box = look.system_box(),
                                              .move = nkx::ui::move_mode::outline,
-                                             .position = nk_vec2(static_cast<float>(m_bounds.x),
-                                                                 static_cast<float>(m_bounds.y))};
+                                             .position = nkx::point(m_bounds.x,
+                                                                 m_bounds.y)};
         nkx_ui_dialog(ui, m_name, open, options) {
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = look.font(m_template);
@@ -203,8 +202,7 @@ namespace wincommon::ui {
                 }
                 // The controls, at their template rectangles relative to the client area (a look's own control
                 // may take two slots)
-                nk_layout_space_begin(ctx, NK_STATIC, static_cast<float>(m_client_h),
-                                      static_cast<int>(m_template.controls.size()) * 2);
+                nkx::space controls(ui, static_cast<float>(m_client_h));
                 for (std::size_t index = 0; index < m_template.controls.size(); ++index) {
                     const dialog_control& ctl = m_template.controls[index];
                     control_state& state = m_controls[index];
@@ -221,7 +219,7 @@ namespace wincommon::ui {
                         }
                         continue;
                     }
-                    nk_layout_space_push(ctx, r.nk());
+                    nkx::place(ui, r);
                     const bool disabled = (ctl.style & ws_disabled) != 0;
                     const bool tab_stop = (ctl.style & ws_tabstop) != 0;
                     std::string& text = state.text;
@@ -230,12 +228,12 @@ namespace wincommon::ui {
                         case control_kind::static_text: {
                             const std::uint32_t type = ctl.style & 0x1F;
                             if (type == 3) { // SS_ICON
-                                (void)nk_widget(&b, ctx);
+                                b = nkx::cell(ui).bounds;
                                 if (state.icon != nullptr) {
                                     c.image(nk_rect(b.x, b.y, 32, 32), state.icon->image());
                                 }
                             } else if (type >= 0x10 && type <= 0x12) { // SS_ETCHEDHORZ, VERT, FRAME
-                                (void)nk_widget(&b, ctx);
+                                b = nkx::cell(ui).bounds;
                                 irect e = irect::of(b);
                                 if (type == 0x10) {
                                     e.h = 2;
@@ -244,7 +242,7 @@ namespace wincommon::ui {
                                 }
                                 look.etched(c, e);
                             } else if (type >= 4 && type <= 9) { // black, gray, white: rectangles (4-6), frames (7-9)
-                                (void)nk_widget(&b, ctx);
+                                b = nkx::cell(ui).bounds;
                                 const struct nk_color color = look.static_color(static_cast<int>((type - 4) % 3));
                                 if (type <= 6) {
                                     look::fill(c, irect::of(b), color);
@@ -273,9 +271,9 @@ namespace wincommon::ui {
                                 (void)nkx::ui::radio(ui, text, m_radio, ctl.id,
                                                      {.disabled = disabled, .tab_stop = tab_stop, .identity = {}});
                             } else if (type == 0x0B) { // BS_OWNERDRAW: its owner draws it; nothing here
-                                (void)nk_widget(&b, ctx);
+                                b = nkx::cell(ui).bounds;
                             } else { // a group box
-                                (void)nk_widget(&b, ctx);
+                                b = nkx::cell(ui).bounds;
                                 look.group_box(c, irect::of(b), text, font, m_base_x);
                             }
                             break;
@@ -300,12 +298,11 @@ namespace wincommon::ui {
                             break;
                         }
                         default: // list boxes, custom controls the look hasn't: placeholders
-                            (void)nk_widget(&b, ctx);
+                            b = nkx::cell(ui).bounds;
                             look.placeholder(c, irect::of(b));
                             break;
                     }
                 }
-                nk_layout_space_end(ctx);
                 if (!result && default_id && nkx::ui::dialog_enter(ui)) {
                     result = default_id;
                 }

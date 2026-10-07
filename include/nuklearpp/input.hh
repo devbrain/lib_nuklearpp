@@ -10,7 +10,7 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
 

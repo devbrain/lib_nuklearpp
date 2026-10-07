@@ -14,7 +14,7 @@
 #include <failsafe/enforce.hh>
 #include <nuklearpp/detail/expected.hh>
 #include <nuklearpp/detail/format.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/nuklear.hh>
 
 #include <sdlpp/image/image.hh>

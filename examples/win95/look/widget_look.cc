@@ -37,8 +37,8 @@ namespace win95::look {
         for (const std::string& line : v.lines) {
             const int w = text_width(font, line);
             c.text({.font = &font.native()},
-                   nk_rect(static_cast<float>(static_cast<int>(v.center_x) - w / 2), static_cast<float>(y),
-                           static_cast<float>(w + 1), static_cast<float>(fh)),
+                   nkx::rect(static_cast<int>(v.center_x) - w / 2, y,
+                           w + 1, fh),
                    ink, line);
             y += fh;
         }

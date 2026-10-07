@@ -52,7 +52,7 @@ namespace gallery {
                 if (nkx::ui::tool_button(ui, "Wrap", {.checked = m_wrap, .tooltip = "Word wrap"})) m_wrap = !m_wrap;
             }
             const int tab = nkx::ui::tab_bar(ui, "toolkit.tabs", {"&Menus", "&List", "&Splitter", "T&ree", "&Properties"});
-            const float page_h = nkx::ui::remaining_height(ui) - 30; // the status bar's
+            const float page_h = nkx::remaining_height(ui) - 30; // the status bar's
             nkx_ui_tab_page(ui, "toolkit.page", {.height = page_h}) {
                 switch (tab) {
                     case 0: menus_page(ui); break;

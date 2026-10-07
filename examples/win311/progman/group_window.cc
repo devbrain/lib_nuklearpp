@@ -102,12 +102,12 @@ namespace win311::progman {
         for (const item& it : m_items) {
             images.push_back(it.icon.image());
             items.push_back({.title = it.title, .icon = &images.back(), .selected_icon = nullptr, .overlay = nullptr,
-                             .position = nk_vec2(static_cast<float>(it.position.x), static_cast<float>(it.position.y))});
+                             .position = nkx::point(it.position.x, it.position.y)});
         }
         const res::system_settings& s = t.settings();
-        m_view.lay_out(painter, {}, &t.icon_font().native(), items, client.nk(),
+        m_view.lay_out(painter, {}, &t.icon_font().native(), items, client,
                        {.arrangement = nkx::ui::icon_arrangement::positioned,
-                        .cell = nk_vec2(static_cast<float>(s.icon_spacing), static_cast<float>(s.icon_vertical_spacing)),
+                        .cell = nkx::size(s.icon_spacing, s.icon_vertical_spacing),
                         .icon_size = icon_size,
                         .icon_offset = nk_vec2(icon_inset, icon_inset),
                         .title_gap = title_gap,

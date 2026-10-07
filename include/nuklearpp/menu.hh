@@ -11,6 +11,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
@@ -102,33 +103,33 @@ namespace nkx {
         public:
             /// Text header
             template<detail::text_like Title>
-            menu(context_ref ctx, const menu_options& options, const Title& title, detail::any_size size)
-                : scope_guard(ctx, begin_text(ctx, options, detail::to_nk_text(title).view(), size.value)) {
+            menu(context_ref ctx, const menu_options& options, const Title& title, nkx::size size)
+                : scope_guard(ctx, begin_text(ctx, options, detail::to_nk_text(title).view(), size)) {
             }
 
             template<detail::text_like Title>
-            menu(context_ref ctx, const Title& title, detail::any_size size)
+            menu(context_ref ctx, const Title& title, nkx::size size)
                 : menu(ctx, menu_options{}, title, size) {
             }
 
             /// Icon (symbol or image) left of the title
             template<detail::icon Icon, detail::text_like Title>
-            menu(context_ref ctx, const Icon& icon, const Title& title, detail::any_size size)
+            menu(context_ref ctx, const Icon& icon, const Title& title, nkx::size size)
                 : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
-                                                   detail::icon_position::first, size.value)) {
+                                                   detail::icon_position::first, size)) {
             }
 
             /// Icon (symbol or image) right of the title
             template<detail::text_like Title, detail::icon Icon>
-            menu(context_ref ctx, const Title& title, const Icon& icon, detail::any_size size)
+            menu(context_ref ctx, const Title& title, const Icon& icon, nkx::size size)
                 : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
-                                                   detail::icon_position::last, size.value)) {
+                                                   detail::icon_position::last, size)) {
             }
 
             /// Only an icon; `id` identifies the menu and isn't shown
             template<detail::icon Icon>
-            menu(context_ref ctx, menu_id id, const Icon& icon, detail::any_size size)
-                : scope_guard(ctx, begin_icon(ctx, id, icon, size.value)) {
+            menu(context_ref ctx, menu_id id, const Icon& icon, nkx::size size)
+                : scope_guard(ctx, begin_icon(ctx, id, icon, size)) {
             }
 
         private:

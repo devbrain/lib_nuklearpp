@@ -124,9 +124,9 @@ namespace win95::shell {
         }
         const int fh = static_cast<int>(t.font().native().height);
         const nkx::ui::icon_view_events ev = nkx::ui::icon_view(
-            ui, name, m_view, items, view.inset(2).nk(),
+            ui, name, m_view, items, view.inset(2),
             {.arrangement = nkx::ui::icon_arrangement::rows,
-             .cell = nk_vec2(static_cast<float>(a.icon_spacing), static_cast<float>(a.icon_vertical_spacing)),
+             .cell = nkx::size(a.icon_spacing, a.icon_vertical_spacing),
              .icon_size = icon_size,
              .title_gap = 4,
              .scroll_line = static_cast<float>(fh + 3)});
@@ -135,7 +135,6 @@ namespace win95::shell {
 
     folder_events folder_window::build(nkx::ui::context& ui, const look::theme& t, const res::installation& inst) {
         folder_events ev;
-        nk_context* ctx = ui.native();
         if (m_state.show != nkx::ui::show_state::hidden) {
             m_shown_as = m_state.show;
         }
@@ -153,7 +152,7 @@ namespace win95::shell {
                        .minimize = nkx::ui::on_minimize::hide,
                        .move = nkx::ui::move_mode::outline,
                        .maximize_area = work}) {
-            const struct nk_rect region = nk_window_get_content_region(ctx);
+            const struct nk_rect region = nkx::content_region(ui);
             const irect client = irect::of(region);
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = t.font();
@@ -175,7 +174,7 @@ namespace win95::shell {
             // The menu bar: SHDOCVW's folder frame menu, as the toolkit's menu bar (laid out by Windows 95's painter)
             const irect bar{client.x, client.y, client.w, bar_h};
             std::optional<std::uint16_t> chosen;
-            nkx_ui_menubar(ui, {.bounds = bar.nk(), .group = m_name + ".menu"}) {
+            nkx_ui_menubar(ui, {.bounds = bar, .group = m_name + ".menu"}) {
                 for (const auto& title : m_menu) {
                     nkx_ui_menu(ui, title.text) {
                         build_items(ui, title.children, chosen);
@@ -206,8 +205,7 @@ namespace win95::shell {
                 count.replace(at, 2, std::to_string(m_objects.size()));
             }
             look::text(c, font, count, pane.x + 3, pane.y + (pane.h - fh) / 2, t.color(sys_color::button_text));
-            nk_layout_space_begin(ctx, NK_STATIC, region.h, 0);
-            nk_layout_space_end(ctx);
+            nkx::reserve(ui, region.h); // the window's height, claimed: the view is drawn on it
         }
         ev.closed = ev.closed || m_state.closed;
         return ev;

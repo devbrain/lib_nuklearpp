@@ -6,7 +6,7 @@
  */
 
 #include <nuklearpp/context.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/ui/theme.hh>
@@ -174,8 +174,8 @@ namespace nkx::ui {
             // ----------------------------------------------------------------------------------------- viewport
 
             /// The screen area popups stay in (UI units); unset, they aren't moved
-            void set_viewport(any_rect r) noexcept { m_viewport = r.value; }
-            [[nodiscard]] struct nk_rect viewport() const noexcept { return m_viewport; }
+            void set_viewport(nkx::rect r) noexcept { m_viewport = r; }
+            [[nodiscard]] nkx::rect viewport() const noexcept { return m_viewport; }
 
             // ------------------------------------------------------------------------------------------ painters
 

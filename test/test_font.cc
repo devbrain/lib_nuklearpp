@@ -127,4 +127,16 @@ TEST_SUITE("nuklearpp_font") {
         }
         CHECK(f.ctx.style.font == original);
     }
+
+    TEST_CASE("text_width measures as Nuklear does; no font or no text is 0 (§22.2)") {
+        const nk_user_font font = make_font(12, 7);
+        nk_user_font sized = font; // a width that depends on the height it is given
+        sized.width = [](nk_handle, float h, const char*, int len) -> float { return static_cast<float>(len) * h; };
+        CHECK(nkx::text_width(sized, "ab") == doctest::Approx(24));
+        CHECK(nkx::text_width(font, "abc") == doctest::Approx(21));
+        CHECK(nkx::text_width(&font, "abcd") == doctest::Approx(28));
+        CHECK(nkx::text_width(font, "") == doctest::Approx(0));
+        CHECK(nkx::text_width(static_cast<const nk_user_font*>(nullptr), "abc") == doctest::Approx(0));
+        CHECK(nkx::text_width(font, std::string_view("abcdef", 2)) == doctest::Approx(14)); // its length, not to a 0
+    }
 }

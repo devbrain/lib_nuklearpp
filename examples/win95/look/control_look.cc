@@ -186,7 +186,7 @@ namespace win95::look {
             fill(c, field, t.color(sys_color::highlight));
             focus_rect(c, field, inverse_of(t.color(sys_color::highlight)));
         }
-        const auto clip = c.clip(field.nk());
+        const auto clip = c.clip(field);
         text(c, font, std::string(v.text), field.x + 1, r.y + (r.h - fh) / 2,
              t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
     }

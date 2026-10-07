@@ -44,8 +44,8 @@ namespace win311::look {
         for (const std::string& line : v.lines) {
             const int w = static_cast<int>(theme::text_width(font, line)); // raw: titles have no mnemonics
             c.text({.font = &font.native()},
-                   nk_rect(static_cast<float>(center - w / 2), static_cast<float>(y), static_cast<float>(w + 1),
-                           static_cast<float>(line_height)),
+                   nkx::rect(center - w / 2, y, w + 1,
+                           line_height),
                    ink, line);
             y += line_height;
         }

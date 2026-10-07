@@ -18,7 +18,8 @@
 #include <vector>
 
 namespace wincommon::look {
-    /// A rectangle of whole pixels; right() and bottom() are exclusive
+    /// A rectangle of whole pixels; right() and bottom() are exclusive. It goes wherever nkx takes a rectangle
+    /// (nkx::rect: docs/design/toolkit.md §22.4)
     struct irect {
         int x{0};
         int y{0};
@@ -37,9 +38,6 @@ namespace wincommon::look {
         /// Shrunk by `n` on every side
         [[nodiscard]] constexpr irect inset(int n) const noexcept { return {x + n, y + n, w - 2 * n, h - 2 * n}; }
         [[nodiscard]] constexpr irect moved(int dx, int dy) const noexcept { return {x + dx, y + dy, w, h}; }
-        [[nodiscard]] struct nk_rect nk() const noexcept {
-            return nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h));
-        }
         /// A Nuklear rectangle's whole pixels (truncated)
         [[nodiscard]] static irect of(struct nk_rect r) noexcept {
             return {static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.w), static_cast<int>(r.h)};

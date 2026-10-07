@@ -11,6 +11,7 @@
  * frame of the click.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/theme.hh>
@@ -65,7 +66,7 @@ namespace nkx::ui {
     /// fit (`above_y`, its bottom), moved left to stay in the viewport
     struct title_options {
         std::string_view group{};                 ///< titles of one group switch while the mouse moves along them
-        std::optional<struct nk_vec2> below{};    ///< default: the title's bottom-left
+        std::optional<nkx::point> below{};    ///< default: the title's bottom-left
         std::optional<float> above_y{};           ///< default: the title's top
         /// False: a press doesn't open it (open_menu does, e.g. on an icon's click, which a drag mustn't); the
         /// rectangle still takes double clicks and closes the open menu when clicked
@@ -125,19 +126,19 @@ namespace nkx::ui {
         bool checked{false};
         bool radio{false};
         bool highlighted{false};
-        struct nk_rect bounds{};   ///< the full inner width, after the band
+        nkx::rect bounds{};   ///< the full inner width, after the band
         const struct nk_image* icon{nullptr};
     };
 
     struct popup_view {
-        struct nk_rect bounds{};   ///< with its border
+        nkx::rect bounds{};   ///< with its border
         float label_x{0};          ///< where labels start
         float shortcut_x{0};       ///< where shortcut texts start
         std::span<const item_view> items;
     };
 
     struct title_view {
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         std::string_view text;     ///< with `&` marks
         bool open{false};
         bool hovered{false};
@@ -179,10 +180,10 @@ namespace nkx::ui {
 
     /// A popup's geometry
     struct popup_geometry {
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         float label_x{0};
         float shortcut_x{0};
-        std::vector<struct nk_rect> items;
+        std::vector<nkx::rect> items;
     };
 
     /**
@@ -191,7 +192,7 @@ namespace nkx::ui {
      * widest label; `right_margin` after the widest shortcut (or label). For painters and their tests.
      */
     [[nodiscard]] NKX_UI_EXPORT popup_geometry lay_out_popup(std::span<const popup_item_desc> items, const menu_metrics& m,
-                                                           struct nk_vec2 at);
+                                                           nkx::point at);
 
     /// True while any menu is open
     [[nodiscard]] NKX_UI_EXPORT bool any_menu_open(const context& ui);
@@ -202,7 +203,7 @@ namespace nkx::ui {
 
     /// Draws text with `&` marks: the marked letter underlined, `&&` a literal `&`
     NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
-                                          struct nk_vec2 at, struct nk_color color);
+                                          nkx::point at, struct nk_color color);
 
     /// The width of text with `&` marks (the marks don't count)
     [[nodiscard]] NKX_UI_EXPORT float mnemonic_text_width(const struct nk_user_font* font, std::string_view text);
@@ -214,7 +215,7 @@ namespace nkx::ui {
     struct menubar_options {
         /// The bar's rectangle (screen coordinates, in the window being built): for a window that lays out its own
         /// frame (Program Manager's). Default: the window's menu bar, at its top (Nuklear's)
-        std::optional<struct nk_rect> bounds{};
+        std::optional<nkx::rect> bounds{};
         /// Its titles' group, shared with nkx_ui_menu_at titles of the same group (system menu boxes). Default:
         /// the window's own
         std::string_view group{};
@@ -244,9 +245,9 @@ namespace nkx::ui {
             struct context_tag {};
 
             menu(in_bar_tag, context& ui, std::string_view title);
-            menu(at_tag, context& ui, std::string_view title, any_rect hot, const title_options& options = {});
+            menu(at_tag, context& ui, std::string_view title, nkx::rect hot, const title_options& options = {});
             menu(submenu_tag, context& ui, std::string_view label, const menu_item_options& options = {});
-            menu(context_tag, context& ui, std::string_view name, any_rect trigger);
+            menu(context_tag, context& ui, std::string_view name, nkx::rect trigger);
             ~menu();
             menu(const menu&) = delete;
             menu& operator=(const menu&) = delete;
@@ -274,7 +275,7 @@ namespace nkx::ui {
     /// nkx_ui_menu_at's scope: a title the application lays out at `hot`
     class [[nodiscard]] menu_at : public menu {
         public:
-            menu_at(context& ui, std::string_view title, any_rect hot, const title_options& options = {})
+            menu_at(context& ui, std::string_view title, nkx::rect hot, const title_options& options = {})
                 : menu(at_tag{}, ui, title, hot, options) {
             }
     };
@@ -290,7 +291,7 @@ namespace nkx::ui {
     /// nkx_ui_context_menu's scope: a right click in `trigger` opens it at the mouse
     class [[nodiscard]] context_menu : public menu {
         public:
-            context_menu(context& ui, std::string_view name, any_rect trigger)
+            context_menu(context& ui, std::string_view name, nkx::rect trigger)
                 : menu(context_tag{}, ui, name, trigger) {
             }
     };

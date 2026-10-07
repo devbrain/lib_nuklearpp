@@ -163,8 +163,7 @@ namespace win311::look {
     }
 
     float theme::text_width(const nkx::sdlpp::font& font, std::string_view text) {
-        const struct nk_user_font& f = font.native();
-        return f.width(f.userdata, f.height, text.data(), static_cast<int>(text.size()));
+        return font.width(text);
     }
 
     struct nk_image theme::halftone(struct nk_rect r) const {

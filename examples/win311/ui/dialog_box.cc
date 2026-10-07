@@ -24,9 +24,7 @@ namespace win311::ui {
         /// sets it, Backspace clears it ("None")
         void hotkey(nkx::ui::context& ui, const look::theme& t, const std::string& name, std::uint16_t id,
                     std::string& text) {
-            nk_context* ctx = ui.native();
-            struct nk_rect b{};
-            (void)nk_widget(&b, ctx);
+            const struct nk_rect b = nkx::cell(ui).bounds;
             const nkx::ui::focus_result f =
                 nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".hotkey." + std::to_string(id)), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = true,
@@ -51,7 +49,7 @@ namespace win311::ui {
             look::fill(c, r, t.color(res::sys_color::window));
             look::outline(c, r, t.color(res::sys_color::window_frame));
             const nkx::sdlpp::font& font = t.dialog_font();
-            const auto clip = c.clip(r.inset(1).nk());
+            const auto clip = c.clip(r.inset(1));
             look::text(c, font, text, r.x + 2, r.y + (r.h - static_cast<int>(font.height())) / 2 - 1,
                        t.color(res::sys_color::window_text));
         }
@@ -60,10 +58,9 @@ namespace win311::ui {
         /// `integral`: shrunk to whole rows (no LBS_NOINTEGRALHEIGHT), as Windows does
         bool list_box(nkx::ui::context& ui, const look::theme& t, const std::string& name, std::uint16_t id,
                       control_state& state, bool integral) {
-            nk_context* ctx = ui.native();
-            struct nk_rect b{};
-            (void)nk_widget(&b, ctx);
-            irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
+            const nkx::cell_result slot = nkx::cell(ui);
+            const struct nk_rect b = slot.bounds;
+            irect r = irect::of(b);
             const nkx::ui::focus_result f =
                 nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".list." + std::to_string(id)), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
@@ -82,11 +79,9 @@ namespace win311::ui {
             const int visible = std::max(1, area.h / rh);
             state.vbar.set_range(0, std::max(0, count - visible), visible, 1);
             const auto in = nkx::input(ui);
-            const bool off = ui.native()->current->widgets_disabled != 0; // WS_DISABLED: no clicks
+            const bool off = slot.disabled; // WS_DISABLED: no clicks
             const struct nk_vec2 p = in.mouse_position();
-            (void)state.vbar.update(bar.nk(), wm::scroll_metrics, p,
-                                   !off && in.pressed(nkx::mouse_button::left),
-                                   in.down(nkx::mouse_button::left), wm::scroll_options);
+            state.vbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options); // the toolkit's rules (§22.3)
             if (!off && area.contains(p) && in.wheel().y != 0) {
                 state.vbar.scroll_lines(-static_cast<int>(in.wheel().y) * 3);
             }
@@ -130,7 +125,7 @@ namespace win311::ui {
             look::fill(c, r, t.color(res::sys_color::window));
             look::outline(c, r, t.color(res::sys_color::window_frame));
             {
-                const auto clip = c.clip(area.nk());
+                const auto clip = c.clip(area);
                 const int fh = static_cast<int>(font.height());
                 for (int i = state.vbar.position(); i < count && i <= state.vbar.position() + visible; ++i) {
                     const list_row& row = state.rows[static_cast<std::size_t>(i)];
@@ -162,10 +157,9 @@ namespace win311::ui {
         /// A multicolumn owner-drawn list box of icons, one row, a horizontal scroll bar; true on a double click
         bool icon_list(nkx::ui::context& ui, const look::theme& t, const std::string& name, std::uint16_t id,
                        control_state& state) {
-            nk_context* ctx = ui.native();
-            struct nk_rect b{};
-            (void)nk_widget(&b, ctx);
-            const irect r{static_cast<int>(b.x), static_cast<int>(b.y), static_cast<int>(b.w), static_cast<int>(b.h)};
+            const nkx::cell_result slot = nkx::cell(ui);
+            const struct nk_rect b = slot.bounds;
+            const irect r = irect::of(b);
             const nkx::ui::focus_result f =
                 nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".icons." + std::to_string(id)), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
@@ -177,11 +171,9 @@ namespace win311::ui {
             const int visible = std::max(1, area.w / icon_column);
             state.hbar.set_range(0, std::max(0, count - visible), visible, 1);
             const auto in = nkx::input(ui);
-            const bool off = ui.native()->current->widgets_disabled != 0; // WS_DISABLED: no clicks
+            const bool off = slot.disabled; // WS_DISABLED: no clicks
             const struct nk_vec2 p = in.mouse_position();
-            (void)state.hbar.update(bar.nk(), wm::scroll_metrics, p,
-                                   !off && in.pressed(nkx::mouse_button::left),
-                                   in.down(nkx::mouse_button::left), wm::scroll_options);
+            state.hbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options); // the toolkit's rules (§22.3)
             const auto show = [&](int i) {
                 if (i < state.hbar.position()) {
                     state.hbar.set_position(i);
@@ -219,7 +211,7 @@ namespace win311::ui {
             look::fill(c, r, t.color(res::sys_color::window));
             look::outline(c, r, t.color(res::sys_color::window_frame));
             {
-                const auto clip = c.clip(area.nk());
+                const auto clip = c.clip(area);
                 for (int i = state.hbar.position(); i < count && i < state.hbar.position() + visible + 1; ++i) {
                     const irect cell{area.x + (i - state.hbar.position()) * icon_column, area.y, icon_column, area.h};
                     if (i == state.selected) {
@@ -249,7 +241,7 @@ namespace win311::ui {
 
     struct nk_vec2 dialog_look::frame_size() const {
         const wm::dialog_layout l = wm::layout_dialog(wm::dialog_client_at(0, 0, 0, 0));
-        return nk_vec2(static_cast<float>(l.outer.w), static_cast<float>(l.outer.h));
+        return nkx::size(l.outer.w, l.outer.h);
     }
 
     irect dialog_look::screen() const {
@@ -289,7 +281,7 @@ namespace win311::ui {
         if (!list && !hotkey_field) {
             return {};
         }
-        nk_layout_space_push(ui.native(), r.nk());
+        nkx::place(ui, r);
         const std::string dialog(name);
         control_outcome out{.handled = true};
         if (hotkey_field) {

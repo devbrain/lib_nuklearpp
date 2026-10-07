@@ -32,7 +32,7 @@ namespace gallery {
                                                   2 * radius, 2 * radius);
             std::optional<int> picked;
             nkx_popup(ctx, active, "piemenu", bounds, nkx::popup_flags::no_scrollbar) {
-                nkx_row(ctx, nk_window_get_content_region(ctx.native()).h, 1) {
+                nkx_row(ctx, nkx::content_region(ctx).h, 1) {
                     const auto w = nkx::custom_widget(ctx);
                     const nkx::canvas c = w.canvas();
                     const float r = w.bounds.w / 2;

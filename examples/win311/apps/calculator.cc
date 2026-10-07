@@ -238,7 +238,6 @@ namespace win311::apps {
 
     void calculator::build(nkx::ui::context& ui) {
         const look::theme& t = *m_theme;
-        nk_context* ctx = ui.native();
         if (m_open) {
             std::optional<std::uint16_t> chosen;
             nkx_ui_window(ui, window_name, m_state,
@@ -248,7 +247,7 @@ namespace win311::apps {
                            .system_box = true,
                            .minimize = nkx::ui::on_minimize::report,
                            .move = nkx::ui::move_mode::outline}) {
-                const struct nk_rect region = nk_window_get_content_region(ctx);
+                const struct nk_rect region = nkx::content_region(ui);
                 const int cx = static_cast<int>(region.x);
                 const int cy = static_cast<int>(region.y);
                 const nkx::canvas c(ui.ref());
@@ -258,7 +257,7 @@ namespace win311::apps {
                 const int fh = static_cast<int>(font.height());
 
                 // The menu bar: the toolkit's, laid out and drawn by Windows 3.1's menu painter
-                nkx_ui_menubar(ui, {.bounds = irect{cx, cy, client_w, menu_h + 1}.nk(), .group = menu_group}) {
+                nkx_ui_menubar(ui, {.bounds = irect{cx, cy, client_w, menu_h + 1}, .group = menu_group}) {
                     for (const res::menu_item& title : m_menu) {
                         nkx_ui_menu(ui, title.text) {
                             for (const res::menu_item& it : title.children) {
@@ -292,30 +291,16 @@ namespace win311::apps {
                                memory.y + (memory.h - fh) / 2, black);
                 }
 
-                // The mouse: a key acts when the button comes up over it
-                const auto in = nkx::input(ui);
-                const struct nk_vec2 p = in.mouse_position();
-                if (in.pressed(nkx::mouse_button::left) && !nkx::ui::covered(ui, window_name, p)) {
-                    for (std::size_t i = 0; i < m_keys.size(); ++i) {
-                        if (m_keys[i].r.moved(bx, by).contains(p)) {
-                            m_pressed = static_cast<int>(i);
-                        }
-                    }
-                }
-                if (m_pressed >= 0) {
-                    const key_def& held = m_keys[static_cast<std::size_t>(m_pressed)];
-                    m_pressed_inside = held.r.moved(bx, by).contains(p);
-                    if (!in.down(nkx::mouse_button::left)) {
-                        if (m_pressed_inside) {
-                            press(held.what);
-                        }
-                        m_pressed = -1;
-                    }
-                }
+                // The mouse: a key acts when the button comes up over it (§22.3)
+                m_key_presses.resize(m_keys.size());
                 for (std::size_t i = 0; i < m_keys.size(); ++i) {
                     const key_def& k = m_keys[i];
                     const irect r = k.r.moved(bx, by);
-                    const bool down = static_cast<int>(i) == m_pressed && m_pressed_inside;
+                    const nkx::button_result key = nkx::ui::press_area(ui, m_key_presses[i], r);
+                    if (key) {
+                        press(k.what);
+                    }
+                    const bool down = key.active;
                     draw_key(c, r, k.frame);
                     // Held down: the label moves one pixel down and right (not measured)
                     const int o = down ? 1 : 0;
@@ -332,7 +317,7 @@ namespace win311::apps {
             }
             if (m_state.closed) {
                 m_open = false;
-                m_pressed = -1;
+                m_key_presses.clear(); // a held key let go
             }
             if (m_state.minimize_pressed) {
                 m_state.show = nkx::ui::show_state::minimized; // an icon on the desktop (desktop_mouse)
@@ -363,9 +348,9 @@ namespace win311::apps {
         }
         const std::string title = "##calc.icon";
         bool restore = false, close = false;
-        nkx_ui_menu_at(ui, title, icon.nk(),
+        nkx_ui_menu_at(ui, title, icon,
                        {.group = {},
-                        .below = nk_vec2(static_cast<float>(icon.x - 2), static_cast<float>(icon.bottom() + 2)),
+                        .below = nkx::point(icon.x - 2, icon.bottom() + 2),
                         .above_y = static_cast<float>(icon.y - 2),
                         .opens_on_press = false,
                         .system_box = false}) {

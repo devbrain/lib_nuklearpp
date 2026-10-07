@@ -21,7 +21,7 @@ namespace win95::look {
         const irect r = irect::of(v.bounds);
         // The track: the face dithered with white
         fill(c, r, t.color(sys_color::button_face));
-        c.image(r.nk(), t.halftone().sub_image(r.nk()), t.color(sys_color::button_highlight));
+        c.image(r, t.halftone().sub_image(r), t.color(sys_color::button_highlight));
         // The arrows: raised, pressed flat with the glyph a pixel down and right; grayed with nothing to scroll
         const auto arrow = [&](struct nk_rect area, char g, bool down) {
             const irect b = irect::of(area);

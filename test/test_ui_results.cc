@@ -184,4 +184,96 @@ TEST_SUITE("ui::results") {
         CHECK(on.active);
         f.run(ui_test::release_at(p_on), body);
     }
+
+    TEST_CASE("press_area: held and let go over it clicks; dragged off, it doesn't; disabled or under a modal, nothing "
+              "(§22.3)") {
+        ui_test::menu_frames f;
+        nkx::ui::press_state state;
+        nkx::button_result key{};
+        bool off = false, open = false;
+        const struct nk_rect r = nk_rect(50, 50, 40, 30);
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                const nkx::disabled scope(ui, off);
+                key = nkx::ui::press_area(ui, state, r);
+            }
+            nkx_ui_modal(ui, "M", open, {.size = {80, 40}, .position = nk_vec2(300, 250)}) {}
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(60, 60), body);
+        CHECK(key.hovered);
+        CHECK(key.entered);
+        CHECK(key.bounds.w == doctest::Approx(40));
+        f.run(ui_test::press(60, 60), body);
+        CHECK(key.active);
+        CHECK(state.captured());
+        f.run(ui_test::release(60, 60), body);
+        CHECK(static_cast<bool>(key));
+        CHECK_FALSE(key.active);
+        CHECK_FALSE(state.captured());
+
+        // Dragged off: up, not clicked
+        f.run(ui_test::press(60, 60), body);
+        f.run(ui_test::move(200, 200), body);
+        CHECK_FALSE(key.active);
+        CHECK(key.left);
+        f.run(ui_test::release(200, 200), body);
+        CHECK_FALSE(static_cast<bool>(key));
+
+        // Pressed elsewhere and dragged onto it: nothing
+        f.run(ui_test::press(200, 200), body);
+        f.run(ui_test::move(60, 60), body);
+        CHECK_FALSE(key.active);
+        f.run(ui_test::release(60, 60), body);
+        CHECK_FALSE(static_cast<bool>(key));
+
+        // Disabled: no mouse
+        off = true;
+        f.run(ui_test::move(61, 61), body);
+        CHECK_FALSE(key.hovered);
+        f.run(ui_test::press(61, 61), body);
+        f.run(ui_test::release(61, 61), body);
+        CHECK_FALSE(static_cast<bool>(key));
+        off = false;
+
+        // A modal while it is held lets it go
+        f.run(ui_test::press(60, 60), body);
+        REQUIRE(state.captured());
+        open = true;
+        f.run(ui_test::move(60, 60), body);
+        f.run(ui_test::move(60, 60), body);
+        CHECK_FALSE(state.captured());
+        open = false;
+        f.run(ui_test::move(60, 60), body);
+        f.run(ui_test::move(60, 60), body);
+        f.run(ui_test::release(60, 60), body);
+        CHECK_FALSE(static_cast<bool>(key));
+    }
+
+    TEST_CASE("press_area: a modal that comes up over the held point lets the press go; released there, nothing "
+              "(§22.3)") {
+        ui_test::menu_frames f;
+        nkx::ui::press_state state;
+        nkx::button_result key{};
+        bool open = false;
+        int clicks = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                key = nkx::ui::press_area(ui, state, nk_rect(50, 50, 40, 30));
+                clicks += key ? 1 : 0;
+            }
+            // Over the key: the windows under it still see the mouse there, and the button down
+            nkx_ui_modal(ui, "M", open, {.size = {120, 80}, .position = nk_vec2(20, 20)}) {}
+        };
+        f.run(ui_test::move(60, 60), body);
+        f.run(ui_test::press(60, 60), body);
+        REQUIRE(state.captured());
+        open = true;
+        f.run(ui_test::move(61, 61), body);
+        f.run(ui_test::move(61, 61), body);
+        CHECK_FALSE(state.captured());
+        CHECK_FALSE(key.active); // not drawn down under the modal
+        f.run(ui_test::release(61, 61), body);
+        CHECK(clicks == 0);
+    }
 }

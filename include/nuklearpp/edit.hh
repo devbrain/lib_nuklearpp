@@ -15,6 +15,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/flags.hh>
 #include <nuklearpp/layout.hh>
@@ -84,7 +85,7 @@ namespace nkx {
         bool hovered = false;      ///< the mouse is over it
         bool entered = false;      ///< the mouse moved onto it this frame
         bool left = false;         ///< the mouse moved off it this frame
-        struct nk_rect bounds{};   ///< the field's cell
+        nkx::rect bounds{};   ///< the field's cell
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return changed;

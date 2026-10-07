@@ -189,4 +189,58 @@ TEST_SUITE("ui::scrollbar") {
         f.run(release(205, top + 150), body);
         CHECK(s.position() == reached);
     }
+
+    TEST_CASE("update(ui, bounds, metrics): the caller's metrics; a press in the window scrolls; a modal lets a held "
+              "thumb go (§22.3)") {
+        menu_frames f;
+        scrollbar_state s;
+        s.set_range(0, 100, 10, 5);
+        bool open = false;
+        const struct nk_rect r = nk_rect(200, 20, 17, 200);
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                s.update(ui, r, win311);
+            }
+            nkx_ui_modal(ui, "M", open, {.size = {80, 40}, .position = nk_vec2(0, 250)}) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(press(205, r.y + r.h - 8), body); // win311's forward arrow: 17 long
+        CHECK(s.position() == 5);
+        f.run(release(205, r.y + r.h - 8), body);
+        const float top = s.view(r, win311).thumb.y;
+        f.run(press(205, top + 3), body);
+        f.run(move(205, top + 40), body);
+        REQUIRE(s.captured());
+        open = true;
+        f.run(move(205, top + 60), body);
+        f.run(move(205, top + 80), body);
+        CHECK_FALSE(s.captured());
+    }
+
+    TEST_CASE("update(ui): a thumb dragged with live_thumb off, a modal over the mouse: the drag is cancelled, the "
+              "position kept (§22.3)") {
+        menu_frames f;
+        scrollbar_state s;
+        s.set_range(0, 100, 10, 5);
+        bool open = false;
+        const struct nk_rect r = nk_rect(200, 20, 17, 200);
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                s.update(ui, r, win311, {.live_thumb = false});
+            }
+            nkx_ui_modal(ui, "M", open, {.size = {150, 250}, .position = nk_vec2(120, 0)}) {} // over the bar
+        };
+        f.run(move(0, 0), body);
+        const float top = s.view(r, win311).thumb.y;
+        f.run(press(205, top + 3), body);
+        f.run(move(205, top + 80), body);
+        REQUIRE(s.captured());
+        REQUIRE(s.position() == 0); // not live: on its release
+        open = true;
+        f.run(move(205, top + 90), body);
+        f.run(move(205, top + 90), body);
+        f.run(release(205, top + 90), body);
+        CHECK_FALSE(s.captured());
+        CHECK(s.position() == 0); // cancelled, not committed
+    }
 }

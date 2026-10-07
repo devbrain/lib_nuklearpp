@@ -12,6 +12,7 @@
  * toolkit): the toolkit has focusable versions of the dialog controls.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/label.hh>
@@ -65,7 +66,7 @@ namespace nkx::ui {
      * whether it has the focus. A click in `bounds` focuses it, unless `options.click` is false (a label). For custom
      * widgets; the toolkit's controls call it.
      */
-    NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, any_rect bounds,
+    NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, nkx::rect bounds,
                                          const focus_options& options = {});
 
     /// The ID focusable() wants for a name, within the identity scopes open (nkx_ui_id_scope: toolkit.md §19.4)
@@ -504,7 +505,7 @@ namespace nkx::ui {
 
     /// What a control painter is told
     struct control_view {
-        struct nk_rect bounds{};
+        nkx::rect bounds{};
         /// With `&` marks. It may view a per-thread buffer (a formatted label): use it before formatting text of
         /// your own (core's multi-argument text, a formatted toolkit label)
         std::string_view text;
@@ -519,7 +520,7 @@ namespace nkx::ui {
 
     /// What a control painter is told to draw a drop-down list
     struct drop_list_view {
-        struct nk_rect bounds{};              ///< the list, its border included
+        nkx::rect bounds{};              ///< the list, its border included
         std::span<const std::string> items;
         int first{0};                          ///< the first item shown
         int rows{0};                           ///< how many show

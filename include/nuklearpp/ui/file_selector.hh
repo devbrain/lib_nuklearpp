@@ -10,6 +10,7 @@
  * current directory. With a root it can't go above it. It reads directories only: it never writes.
  */
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/widgets.hh>
 
@@ -35,7 +36,7 @@ namespace nkx::ui {
         bool must_exist{true};                       ///< false: a name not there is chosen too (Save)
         std::optional<std::filesystem::path> start{}; ///< where it opens the first time; default: the current directory
         std::optional<std::filesystem::path> root{};  ///< it can't go above this directory
-        struct nk_vec2 size{560, 420};
+        nkx::size size{560, 420};
     };
 
     /// A file selector's state: kept for the context (pinned) under its name, so it reopens where it was

@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
@@ -33,7 +34,7 @@ namespace nkx {
 
     /// Options of nkx::combo
     struct combo_options {
-        struct nk_vec2 size{}; ///< the popup: 0 width = the header's width, 0 height = fit the items
+        nkx::size size{}; ///< the popup: 0 width = the header's width, 0 height = fit the items
         float item_height = 0; ///< 0 = the automatic row height
     };
 
@@ -248,8 +249,8 @@ namespace nkx {
         public:
             template<typename... Args>
                 requires (sizeof...(Args) > 0)
-            dropdown(context_ref ctx, detail::any_size size, const Args&... header)
-                : scope_guard(ctx, begin_dropdown(ctx, size.value, header...)) {
+            dropdown(context_ref ctx, nkx::size size, const Args&... header)
+                : scope_guard(ctx, begin_dropdown(ctx, size, header...)) {
             }
 
         private:

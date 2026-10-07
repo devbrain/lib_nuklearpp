@@ -36,7 +36,7 @@ namespace wincommon::look {
 
     void fill(const nkx::canvas& c, irect r, struct nk_color color) {
         if (!r.empty()) {
-            c.fill_rect(r.nk(), color);
+            c.fill_rect(r, color);
         }
     }
 
@@ -75,8 +75,7 @@ namespace wincommon::look {
     }
 
     int raw_text_width(const nkx::sdlpp::font& font, std::string_view text) {
-        const struct nk_user_font& f = font.native();
-        return static_cast<int>(f.width(f.userdata, f.height, text.data(), static_cast<int>(text.size())) + 0.5f);
+        return static_cast<int>(font.width(text) + 0.5f);
     }
 
     void text(const nkx::canvas& c, const nkx::sdlpp::font& font, std::string_view s, int x, int y,
@@ -87,8 +86,8 @@ namespace wincommon::look {
         }
         const int w = raw_text_width(font, plain.text);
         const int h = static_cast<int>(font.height());
-        c.text({.font = &font.native()}, nk_rect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(w + 1),
-                                                 static_cast<float>(h)),
+        c.text({.font = &font.native()}, nkx::rect(x, y, w + 1,
+                                                 h),
                color, plain.text);
         if (plain.underline != std::string::npos) {
             const std::string_view rest = std::string_view(plain.text);
@@ -112,7 +111,7 @@ namespace wincommon::look {
     void halftone(const nkx::canvas& c, const nkx::sdlpp::texture& pattern, irect r, struct nk_color color) {
         const irect clipped = irect::intersection(r, {0, 0, pattern.width(), pattern.height()});
         if (!clipped.empty()) {
-            c.image(clipped.nk(), pattern.sub_image(clipped.nk()), color);
+            c.image(clipped, pattern.sub_image(clipped), color);
         }
     }
 

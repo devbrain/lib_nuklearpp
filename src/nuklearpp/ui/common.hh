@@ -3,9 +3,10 @@
 /**
  * @file common.hh
  * @brief Small helpers the toolkit's sources share (internal): the top-level window being built, a point in a
- * rectangle, a text's width, UTF-8 (docs/design/toolkit.md §20.1)
+ * rectangle, UTF-8 (docs/design/toolkit.md §20.1); a text's width is core's nkx::text_width (§22.2)
  */
 
+#include <nuklearpp/font.hh>
 #include <nuklearpp/nuklear.hh>
 
 #include <cstddef>
@@ -34,14 +35,6 @@ namespace nkx::ui {
     /// `p` in `r`, taken half-open: its left and top edges in, its right and bottom out (an empty one holds nothing)
     [[nodiscard]] inline bool inside(const struct nk_rect& r, struct nk_vec2 p) noexcept {
         return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
-    }
-
-    /// `text`'s width in `font` (0 without a font)
-    [[nodiscard]] inline float text_width(const struct nk_user_font* font, std::string_view text) {
-        if (font == nullptr || text.empty()) {
-            return 0;
-        }
-        return font->width(font->userdata, font->height, text.data(), static_cast<int>(text.size()));
     }
 
     /// The length of the UTF-8 sequence `lead` starts

@@ -8,6 +8,8 @@
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include <nuklearpp/layout.hh>
+
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -16,7 +18,7 @@ namespace nkx::ui {
     /// The window being built has its widgets disabled (nkx_disabled, or a control disabled by its options, which
     /// opens that scope): the toolkit's controls then take no mouse, keys or focus (docs/design/toolkit.md §15.3)
     [[nodiscard]] inline bool effectively_disabled(const nk_context* ctx) noexcept {
-        return ctx->current != nullptr && ctx->current->widgets_disabled != 0;
+        return nkx::detail::is_disabled(ctx); // core's nkx::is_disabled (§22.1)
     }
 
     /// A modal is open and `root` (a window being built) is neither it nor an application popup above it: the popup

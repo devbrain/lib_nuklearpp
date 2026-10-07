@@ -230,8 +230,8 @@ namespace win95::shell {
 
     start_choice start_menu::build(nkx::ui::context& ui, look::irect button) const {
         start_choice choice;
-        nkx_ui_menu_at(ui, title, button.nk(),
-                       {.group = {}, .below = nk_vec2(static_cast<float>(button.x), static_cast<float>(button.bottom())),
+        nkx_ui_menu_at(ui, title, button,
+                       {.group = {}, .below = nkx::point(button.x, button.bottom()),
                         .above_y = static_cast<float>(button.y), .opens_on_press = true, .system_box = false,
                         .popup = menu_look::start_menu_style()}) {
             build_items(ui, m_items, 32, choice);

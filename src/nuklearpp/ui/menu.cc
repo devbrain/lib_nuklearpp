@@ -39,7 +39,7 @@ namespace nkx::ui {
     }
 
     void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
-                            struct nk_vec2 at, struct nk_color color) {
+                            nkx::point at, struct nk_color color) {
         if (font == nullptr) {
             return;
         }
@@ -159,7 +159,7 @@ namespace nkx::ui {
 
     // -------------------------------------------------------------------------------------------------- layout
 
-    popup_geometry lay_out_popup(std::span<const popup_item_desc> items, const menu_metrics& m, struct nk_vec2 at) {
+    popup_geometry lay_out_popup(std::span<const popup_item_desc> items, const menu_metrics& m, nkx::point at) {
         float widest_label = 0, widest_shortcut = 0;
         float inner_h = 0;
         for (const popup_item_desc& it : items) {
@@ -318,9 +318,9 @@ namespace nkx::ui {
         m_open = layer.push_menu(id, 0);
     }
 
-    menu::menu(at_tag, context& ui, std::string_view title, any_rect hot_arg, const title_options& options)
+    menu::menu(at_tag, context& ui, std::string_view title, nkx::rect hot_arg, const title_options& options)
         : m_ui(ui) {
-        const struct nk_rect hot = hot_arg.value;
+        const struct nk_rect hot = hot_arg;
         popup_layer& layer = ui.layer();
         const std::uint64_t id = popup_layer::title_id(options.group, title);
         const std::uint64_t group = options.group.empty() ? 0 : identity::hash(options.group);
@@ -342,9 +342,9 @@ namespace nkx::ui {
         m_open = !options.disabled && layer.push_menu(path, parent->level + 1, options.popup);
     }
 
-    menu::menu(context_tag, context& ui, std::string_view name, any_rect trigger_arg)
+    menu::menu(context_tag, context& ui, std::string_view name, nkx::rect trigger_arg)
         : m_ui(ui) {
-        const struct nk_rect trigger = trigger_arg.value;
+        const struct nk_rect trigger = trigger_arg;
         popup_layer& layer = ui.layer();
         const std::uint64_t id = identity::mix(identity::hash("##nkx.context"), identity::hash(name));
         // Clipped to the part of the panel that shows (a trigger scrolled out of a group takes no click)
@@ -368,8 +368,8 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------- application popups
 
-    void open_popup(context& ui, std::string_view name, any_rect anchor_arg) {
-        const struct nk_rect anchor = anchor_arg.value;
+    void open_popup(context& ui, std::string_view name, nkx::rect anchor_arg) {
+        const struct nk_rect anchor = anchor_arg;
         ui.layer().open_popup(identity::hash(name), anchor);
     }
 
@@ -381,9 +381,9 @@ namespace nkx::ui {
         return ui.layer().popup_open(identity::hash(name));
     }
 
-    popup::popup(context& ui, std::string_view name, any_size size_arg)
+    popup::popup(context& ui, std::string_view name, nkx::size size_arg)
         : m_ui(ui) {
-        const struct nk_vec2 size = size_arg.value;
+        const struct nk_vec2 size = size_arg;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_popup belongs at the frame's top level, after the windows");
         popup_layer& layer = ui.layer();

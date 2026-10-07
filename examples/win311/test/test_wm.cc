@@ -20,7 +20,7 @@ namespace {
     const frame_style progman{.sizable = true, .minimize_box = true, .maximize_box = true, .menu_bar = true};
     const irect outer{64, 48, 512, 336};
 
-    struct nk_vec2 at(int x, int y) { return nk_vec2(static_cast<float>(x), static_cast<float>(y)); }
+    struct nk_vec2 at(int x, int y) { return nkx::point(x, y); }
 
     /// The system font's widths of the longest texts of a minimized window's system menu (others: narrower)
     nk_user_font vga_font() {

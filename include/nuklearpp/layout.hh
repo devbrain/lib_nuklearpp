@@ -18,7 +18,7 @@
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/flags.hh>
-#include <nuklearpp/detail/geometry.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/detail/string.hh>
 
@@ -36,6 +36,11 @@ namespace nkx {
         /// Layout state of the panel being built (window, group, popup...), or nullptr outside any panel
         [[nodiscard]] inline const nk_panel* current_panel(const nk_context* ctx) noexcept {
             return (ctx != nullptr && ctx->current != nullptr) ? ctx->current->layout : nullptr;
+        }
+
+        /// nkx::is_disabled on Nuklear's context (the toolkit asks it there): inside a disabled scope
+        [[nodiscard]] inline bool is_disabled(const nk_context* ctx) noexcept {
+            return ctx != nullptr && ctx->current != nullptr && ctx->current->widgets_disabled != 0;
         }
 
         /// True inside an nkx::row with a column count (Nuklear's begin/push/end row), where nkx::width applies
@@ -541,7 +546,7 @@ namespace nkx {
      * bounds exactly (nk_widget_bounds alone returns the unrounded value). Useful for custom drawing or placing
      * a popup next to the widget.
      */
-    [[nodiscard]] inline struct nk_rect next_widget_bounds(context_ref ctx) {
+    [[nodiscard]] inline nkx::rect next_widget_bounds(context_ref ctx) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::next_widget_bounds must be used inside a window or group");
         const struct nk_rect bounds = nk_widget_bounds(ctx.native());
         const auto whole = [](float v) { return static_cast <float>(static_cast <int>(v)); };
@@ -598,7 +603,7 @@ namespace nkx {
 
             /// The space in screen coordinates (Nuklear's nk_layout_space_bounds reports the panel's top instead
             /// of the space's, and adds the row spacing to the height)
-            [[nodiscard]] struct nk_rect bounds() const noexcept {
+            [[nodiscard]] nkx::rect bounds() const noexcept {
                 return nk_rect(m_origin.x, m_origin.y, m_width, m_height);
             }
 
@@ -679,7 +684,7 @@ namespace nkx {
             }
 
             /// The space in screen coordinates (see nkx::space_view)
-            [[nodiscard]] struct nk_rect bounds() const noexcept { return m_view.bounds(); }
+            [[nodiscard]] nkx::rect bounds() const noexcept { return m_view.bounds(); }
 
             /// Space coordinates (origin at the space's top-left corner) to screen coordinates
             template<typename Geometry>
@@ -720,10 +725,9 @@ namespace nkx {
      */
     class [[nodiscard]] at {
         public:
-            template<detail::rect_like Rect>
-            at(context_ref ctx, const Rect& rect)
+            at(context_ref ctx, nkx::rect rect)
                 : m_ctx(ctx),
-                  m_start_index(begin_at(ctx, detail::to_nk_rect(rect))) {
+                  m_start_index(begin_at(ctx, rect)) {
             }
 
             ~at() {
@@ -736,17 +740,95 @@ namespace nkx {
             at& operator =(const at&) = delete;
 
         private:
-            /// Validates, pushes `rect` and returns the widget count so far, to check that one widget used it
-            static int begin_at(context_ref ctx, struct nk_rect rect) {
-                DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::at must be used inside nkx::space");
-                DEBUG_ENFORCE(rect.w >= 0 && rect.h >= 0 && "nkx::at: width and height must not be negative");
-                nk_layout_space_push(ctx.native(), rect);
-                return detail::current_panel(ctx)->row.index;
-            }
+            /// Validates, places `rect` and returns the widget count so far, to check that one widget used it
+            static int begin_at(context_ref ctx, struct nk_rect rect);
 
             context_ref m_ctx;
             int m_start_index;
     };
+
+    /**
+     * @brief Places the widgets that follow at `rect` (pixels, from the space's top-left corner), inside an nkx::space:
+     * nkx::at without its scope, for a helper the caller's space places (docs/design/toolkit.md §22.1). Nuklear keeps
+     * the placement for every following widget until the next; nkx::at ends its own.
+     */
+    inline void place(context_ref ctx, nkx::rect rect_arg) {
+        const struct nk_rect rect = rect_arg;
+        DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::place must be used inside nkx::space");
+        DEBUG_ENFORCE(rect.w >= 0 && rect.h >= 0 && "nkx::place: width and height must not be negative");
+        nk_layout_space_push(ctx.native(), rect);
+    }
+
+    inline int at::begin_at(context_ref ctx, struct nk_rect rect) {
+        DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::at must be used inside nkx::space");
+        place(ctx, rect);
+        return detail::current_panel(ctx)->row.index;
+    }
+
+    /// Widgets built now are disabled: inside a disabled scope (nkx_disabled). A read-only window isn't (Nuklear makes
+    /// every window under the top one read-only). False outside a window
+    [[nodiscard]] inline bool is_disabled(context_ref ctx) noexcept {
+        return detail::is_disabled(ctx.native());
+    }
+
+    /// A layout cell taken by nkx::cell
+    struct cell_result {
+        nkx::rect bounds{}; ///< on the screen
+        bool visible{false};     ///< not clipped away: something to draw
+        bool disabled{false};    ///< widgets built now are disabled (nkx::is_disabled)
+    };
+
+    /**
+     * @brief Takes the next cell of the row, as a widget would, for drawing of one's own; no input is read
+     * (nkx::custom_widget reads it). Inside a window or group.
+     */
+    [[nodiscard]] inline cell_result cell(context_ref ctx) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::cell must be used inside a window or group");
+        cell_result r;
+        if (detail::current_panel(ctx) == nullptr) {
+            return r;
+        }
+        struct nk_rect bounds{};
+        r.visible = nk_widget(&bounds, ctx.native()) != NK_WIDGET_INVALID;
+        r.bounds = bounds;
+        r.disabled = is_disabled(ctx);
+        return r;
+    }
+
+    /// A row `height` pixels tall of one cell, taken (nkx::cell in a row of its own): an area claimed for drawing
+    inline cell_result reserve(context_ref ctx, float height) {
+        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::reserve must be used inside a window or group");
+        if (detail::current_panel(ctx) == nullptr) {
+            return {};
+        }
+        nk_layout_row_dynamic(ctx.native(), height, 1);
+        return cell(ctx);
+    }
+
+    /// The height left in the current window or group below the rows so far (0 outside one): a last row's height
+    [[nodiscard]] inline float remaining_height(context_ref ctx) noexcept {
+        const nk_context* native = ctx.native();
+        if (native->current == nullptr || native->current->layout == nullptr) {
+            return 0;
+        }
+        // The next row starts after the current one (its height includes the row spacing); the panel's bounds run
+        // to its bottom edge, its clip stops short of it by the panel's padding
+        const struct nk_panel* p = native->current->layout;
+        const struct nk_style_window& ws = native->style.window;
+        float padding = ws.padding.y;
+        switch (p->type) {
+            case NK_PANEL_GROUP: padding = ws.group_padding.y; break;
+            case NK_PANEL_POPUP: padding = ws.popup_padding.y; break;
+            case NK_PANEL_CONTEXTUAL: padding = ws.contextual_padding.y; break;
+            case NK_PANEL_COMBO: padding = ws.combo_padding.y; break;
+            case NK_PANEL_MENU: padding = ws.menu_padding.y; break;
+            case NK_PANEL_TOOLTIP: padding = ws.tooltip_padding.y; break;
+            default: break;
+        }
+        const float next = p->at_y + p->row.height;
+        const float bottom = p->bounds.y + p->bounds.h;
+        return std::max(0.0f, std::floor(bottom - next - ws.spacing.y - padding));
+    }
 
     /**
      * @brief Group flags: the subset of Nuklear's nk_panel_flags that is meaningful for a group.

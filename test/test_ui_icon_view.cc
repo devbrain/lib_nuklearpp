@@ -10,6 +10,7 @@
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -369,5 +370,119 @@ TEST_SUITE("ui::icon_view") {
         f.run(move(80, 60), body);
         CHECK_FALSE(moved);
         CHECK(got.clicked == -1);
+    }
+
+    TEST_CASE("update(ui, window) outside the window: a press where a window above covers the view is ignored; a "
+              "right press selects when asked (§22.3)") {
+        menu_frames f;
+        icon_view_state s;
+        const auto items = items_titled({"A", "B", "C"});
+        lay_out(s, items, nk_rect(0, 0, 400, 100), {.arrangement = icon_arrangement::rows, .cell = {80, 70}});
+        const struct nk_rect a = s.icon_rect(0);
+        const struct nk_rect c = s.icon_rect(2);
+        bool right = false;
+        nkx::ui::icon_view_events ev;
+        const auto body = [&](nkx::ui::context& ui) {
+            lay_out(s, items, nk_rect(0, 0, 400, 100), {.arrangement = icon_arrangement::rows, .cell = {80, 70}});
+            ev = s.update(ui, "Desk", {.right_press = right}); // before its window, at the frame's top level
+            nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
+                       nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
+            nkx_window(ui, "Over", nk_rect(c.x - 10, c.y - 10, 60, 60), nkx::window_flags::no_scrollbar) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(a.x + 5, a.y + 5), body);
+        CHECK(ev.pressed == 0);
+        CHECK(s.selected == 0);
+        f.run(release(a.x + 5, a.y + 5), body);
+        f.run(press(c.x + 5, c.y + 5), body); // under "Over"
+        CHECK(ev.pressed == -1);
+        CHECK(s.selected == 0);
+        f.run(release(c.x + 5, c.y + 5), body);
+
+        const struct nk_rect b = s.icon_rect(1);
+        f.run(button(NK_BUTTON_RIGHT, b.x + 5, b.y + 5, true), body);
+        CHECK(s.selected == 0); // a right press doesn't select by default
+        f.run(button(NK_BUTTON_RIGHT, b.x + 5, b.y + 5, false), body);
+        right = true;
+        f.run(button(NK_BUTTON_RIGHT, b.x + 5, b.y + 5, true), body);
+        CHECK(s.selected == 1);
+        f.run(button(NK_BUTTON_RIGHT, b.x + 5, b.y + 5, false), body);
+    }
+
+    TEST_CASE("update(ui, window): a drag cancelled by a modal over the mouse reports no move; a right press clicks "
+              "on the right button's release and leaves the scroll bars alone (§22.3)") {
+        menu_frames f;
+        icon_view_state s;
+        const auto items = items_titled({"A", "B"});
+        bool open = false, right = false;
+        nkx::ui::icon_view_events ev;
+        std::optional<std::pair<int, nkx::point>> moved;
+        int clicked = -1;
+        const icon_view_options o{.arrangement = icon_arrangement::rows, .cell = {80, 70}, .movable = true};
+        const auto body = [&](nkx::ui::context& ui) {
+            lay_out(s, items, nk_rect(0, 0, 400, 100), o);
+            ev = s.update(ui, "Desk", {.right_press = right});
+            if (ev.moved) moved = ev.moved;
+            if (ev.clicked >= 0) clicked = ev.clicked;
+            nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
+                       nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
+            nkx_ui_modal(ui, "M", open, {.size = {200, 150}, .position = nk_vec2(0, 0)}) {} // over the items
+        };
+        lay_out(s, items, nk_rect(0, 0, 400, 100), o);
+        const struct nk_rect a = s.icon_rect(0);
+        f.run(move(0, 0), body);
+        f.run(press(a.x + 5, a.y + 5), body);
+        f.run(move(a.x + 25, a.y + 15), body);
+        REQUIRE(s.captured());
+        open = true;
+        f.run(move(a.x + 30, a.y + 20), body);
+        f.run(move(a.x + 30, a.y + 20), body);
+        f.run(release(a.x + 30, a.y + 20), body);
+        CHECK_FALSE(moved.has_value());
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+
+        right = true;
+        f.run(button(NK_BUTTON_RIGHT, a.x + 5, a.y + 5, true), body);
+        f.run(move(a.x + 5, a.y + 5), body);
+        CHECK(clicked == -1); // held: not yet
+        f.run(button(NK_BUTTON_RIGHT, a.x + 5, a.y + 5, false), body);
+        CHECK(clicked == 0);
+    }
+
+    TEST_CASE("with right_press, a scroll bar held with the left button stops when the left is let go, the right still "
+              "down (§22.3)") {
+        menu_frames f;
+        icon_view_state s;
+        std::vector<std::string> titles;
+        for (int i = 0; i < 40; ++i) {
+            titles.push_back("I" + std::to_string(i));
+        }
+        const auto items = items_titled(titles);
+        const icon_view_options o{.arrangement = icon_arrangement::rows, .cell = {80, 70}};
+        const struct nk_rect client = nk_rect(0, 0, 200, 150); // 2 across, 20 rows: a vertical bar
+        const auto body = [&](nkx::ui::context& ui) {
+            lay_out(s, items, client, o);
+            (void)s.update(ui, "Desk", {.right_press = true});
+            nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
+                       nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
+        };
+        f.run(move(0, 0), body);
+        const float down_x = client.w - bars.thickness / 2, down_y = client.h - 4; // the down arrow
+        REQUIRE(s.on_scrollbar(nkx::point(down_x, down_y)));
+        const float top = s.icon_rect(0).y;
+        f.run(press(down_x, down_y), body);
+        f.run(button(NK_BUTTON_RIGHT, down_x, down_y, true), body);
+        f.run(release(down_x, down_y), body); // the left let go, the right still down
+        const float at_release = s.icon_rect(0).y;
+        CHECK(at_release < top); // it scrolled while held
+        for (int i = 0; i < 40; ++i) {
+            f.run(move(down_x, down_y), body);
+        }
+        CHECK(s.icon_rect(0).y == doctest::Approx(at_release)); // and stopped with the left button
+        CHECK_FALSE(s.captured());
+        f.run(button(NK_BUTTON_RIGHT, down_x, down_y, false), body);
     }
 }

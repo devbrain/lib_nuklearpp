@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include <nuklearpp/detail/expected.hh>
+#include <nuklearpp/font.hh>
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp_sdlpp_export.h>
 
@@ -86,6 +87,8 @@ namespace nkx::sdlpp {
             operator const struct nk_user_font&() const noexcept { return native(); } // NOLINT: nkx::set_font(ctx, f)
 
             [[nodiscard]] float height() const noexcept { return native().height; } ///< ascent + descent, pixels
+            /// `text`'s width, pixels (nkx::text_width)
+            [[nodiscard]] float width(std::string_view text) const { return nkx::text_width(native(), text); }
             [[nodiscard]] float size() const noexcept;                            ///< the requested size
             [[nodiscard]] bool is_bitmap() const noexcept;
             [[nodiscard]] float ascent() const noexcept;      ///< from the line's top to the baseline, pixels

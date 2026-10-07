@@ -12,6 +12,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/label.hh>
@@ -73,7 +74,7 @@ namespace nkx {
         bool active = false;  ///< held down
         bool entered = false; ///< the mouse moved onto it this frame
         bool left = false;    ///< the mouse moved off it this frame
-        struct nk_rect bounds{}; ///< the button's cell, e.g. to anchor a context menu (also set when clipped)
+        nkx::rect bounds{}; ///< the button's cell, e.g. to anchor a context menu (also set when clipped)
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return clicked;

@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
@@ -119,7 +120,7 @@ namespace nkx {
     struct chart_result {
         std::optional <chart_point> hovered_point{}; ///< the point under the mouse
         std::optional <chart_point> clicked_point{}; ///< the point clicked this frame (following the button trigger)
-        struct nk_rect bounds{};               ///< the chart's cell
+        nkx::rect bounds{};               ///< the chart's cell
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return clicked_point.has_value();

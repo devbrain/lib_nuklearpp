@@ -6,6 +6,7 @@
 
 #include <utility>
 
+#include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/layout.hh>
 
@@ -24,7 +25,7 @@ namespace nkx {
         bool active = false;  ///< pressed: the left button went down over it and is still held
         bool entered = false; ///< the mouse moved onto it this frame
         bool left = false;    ///< the mouse moved off it this frame
-        struct nk_rect bounds{}; ///< the widget's cell, e.g. to anchor a context menu (also set when clipped)
+        nkx::rect bounds{}; ///< the widget's cell, e.g. to anchor a context menu (also set when clipped)
 
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return changed;
@@ -38,7 +39,7 @@ namespace nkx {
             bool active = false;
             bool entered = false;
             bool left = false;
-            struct nk_rect bounds{};
+            nkx::rect bounds{};
         };
 
         /**

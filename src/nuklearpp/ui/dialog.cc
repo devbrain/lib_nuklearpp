@@ -6,6 +6,7 @@
 #include <nuklearpp/ui/dialog.hh>
 
 #include <nuklearpp/ui/keyboard.hh>
+#include <nuklearpp/window.hh>
 
 #include "common.hh"
 #include "identity.hh"
@@ -82,7 +83,7 @@ namespace nkx::ui {
             }
             m_hushed = true;
             // Where it opens: given, else centered; afterwards where it is moved
-            struct nk_rect r = nk_rect(0, 0, options.size.x, options.size.y);
+            struct nk_rect r = nk_rect(0, 0, options.size.w, options.size.h);
             if (options.position) {
                 r.x = options.position->x;
                 r.y = options.position->y;
@@ -171,7 +172,7 @@ namespace nkx::ui {
         const float spacing = ctx->style.window.spacing.x;
         const float n = static_cast<float>(labels.size());
         const float total = n * bw + (n - 1) * spacing;
-        const float lead = std::max(0.0f, (nk_window_get_content_region(ctx).w - total) / 2);
+        const float lead = std::max(0.0f, (nkx::content_region(ui).w - total) / 2);
 
         DEBUG_ENFORCE((labels.size() <= 32 || options.disabled == 0) &&
                       "nkx::ui::dialog_buttons: the disabled mask covers the first 32 buttons");
