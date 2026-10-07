@@ -10,7 +10,7 @@
  * view's geometry is its options (the arrangement, the cell, where the icon and the title sit), which differ between
  * views of one look.
  *
- * Two forms. The widget, inside a window: `nkx::ui::icon_view(ui, state, name, items, bounds)` handles the mouse
+ * Two forms. The widget, inside a window: `nkx::ui::icon_view(ui, name, state, items, bounds)` handles the mouse
  * and the keyboard and paints. The parts, for applications that route the mouse themselves (a window manager, a
  * desktop under every window): `state.lay_out(...)`, `state.update(...)`, `state.paint(...)`.
  */
@@ -195,7 +195,12 @@ namespace nkx::ui {
      * arrows, Home, End and Enter when focused, and paints its items and scroll bars (its background is the
      * application's): active when its window is the active one, focused when the keyboard's focus is on it.
      */
-    NKX_UI_EXPORT icon_view_events icon_view(context& ui, icon_view_state& state, std::string_view name,
+    NKX_UI_EXPORT icon_view_events icon_view(context& ui, std::string_view name, icon_view_state& state,
                                              std::span<const icon_item> items, any_rect bounds,
                                              const icon_view_options& options = {});
+    /// The same with its state kept under `name` in the current window (docs/design/toolkit.md §21.2)
+    NKX_UI_EXPORT icon_view_events icon_view(context& ui, std::string_view name, std::span<const icon_item> items,
+                                             any_rect bounds, const icon_view_options& options = {});
+    /// The kept state of icon view `name` in the current window (its selection, its scroll)
+    [[nodiscard]] NKX_UI_EXPORT icon_view_state& icon_view_state_of(context& ui, std::string_view name);
 }

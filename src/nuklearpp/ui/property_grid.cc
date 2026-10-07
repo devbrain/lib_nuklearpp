@@ -47,12 +47,12 @@ namespace nkx::ui {
     // ------------------------------------------------------------------------------------------------ the grid
 
     property_grid_state& property_grid_state_of(context& ui, std::string_view name) {
-        return ui.state<property_grid_state>(id{identity::kept("##nkx.grid", name)});
+        return identity::kept_state<property_grid_state>(ui, "##nkx.grid", name);
     }
 
     property_grid::property_grid(context& ui, std::string_view name, const property_grid_options& options)
         : m_ui(ui),
-          m_state(&ui.state<property_grid_state>(id{identity::kept("##nkx.grid", name)})) {
+          m_state(&identity::kept_state<property_grid_state>(ui, "##nkx.grid", name)) {
         start(name, options);
     }
 
@@ -132,57 +132,61 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------------------- the rows
 
-    bool property_row(context& ui, std::string_view name, std::string& value) {
-        const property_grid* grid = begin_row(ui, name);
-        return grid != nullptr && nkx::ui::edit(ui, field_name(*grid, name), value).changed;
-    }
-
-    bool property_row(context& ui, std::string_view name, bool& value) {
+    nkx::widget_result property_row(context& ui, std::string_view name, std::string& value) {
         const property_grid* grid = begin_row(ui, name);
         if (grid == nullptr) {
-            return false;
+            return {};
+        }
+        const nkx::edit_result r = nkx::ui::edit(ui, field_name(*grid, name), value);
+        return nkx::widget_result{r.changed, r.hovered, false, r.entered, r.left, r.bounds};
+    }
+
+    nkx::widget_result property_row(context& ui, std::string_view name, bool& value) {
+        const property_grid* grid = begin_row(ui, name);
+        if (grid == nullptr) {
+            return {};
         }
         const std::string identity = field_name(*grid, name); // no label: the row's name is the grid's
-        return nkx::ui::checkbox(ui, "", value, {.is_default = false, .disabled = false, .tab_stop = true,
-                                                 .identity = identity})
-            .changed;
+        return nkx::ui::checkbox(ui, "", value, {.disabled = false, .tab_stop = true, .identity = identity});
     }
 
-    bool property_row(context& ui, std::string_view name, int& value, number_range<int> range) {
+    nkx::widget_result property_row(context& ui, std::string_view name, int& value, number_range<int> range) {
         const property_grid* grid = begin_row(ui, name);
         if (grid == nullptr) {
-            return false;
+            return {};
         }
         // Nuklear's number field: "##" hides its label and keys it by its place among the window's fields
-        return static_cast<bool>(nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max,
-                                               range.step));
+        return nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step);
     }
 
-    bool property_row(context& ui, std::string_view name, float& value, number_range<float> range) {
+    nkx::widget_result property_row(context& ui, std::string_view name, float& value, number_range<float> range) {
         const property_grid* grid = begin_row(ui, name);
         if (grid == nullptr) {
-            return false;
+            return {};
         }
         const bool was_nan = std::isnan(value);
-        const bool changed = static_cast<bool>(
-            nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step));
-        return changed && !(was_nan && std::isnan(value)); // (Nuklear reports a NaN changed: NaN != NaN)
+        nkx::widget_result r = nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step);
+        r.changed = r.changed && !(was_nan && std::isnan(value)); // (Nuklear reports a NaN changed: NaN != NaN)
+        return r;
     }
 
-    bool property_row(context& ui, std::string_view name, double& value, number_range<double> range) {
+    nkx::widget_result property_row(context& ui, std::string_view name, double& value, number_range<double> range) {
         const property_grid* grid = begin_row(ui, name);
         if (grid == nullptr) {
-            return false;
+            return {};
         }
         const bool was_nan = std::isnan(value);
-        const bool changed = static_cast<bool>(
-            nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step));
-        return changed && !(was_nan && std::isnan(value));
+        nkx::widget_result r = nkx::property(ui, "##" + field_name(*grid, name), value, range.min, range.max, range.step);
+        r.changed = r.changed && !(was_nan && std::isnan(value));
+        return r;
     }
 
-    bool property_row(context& ui, std::string_view name, int& value, string_list choices) {
+    nkx::widget_result property_row(context& ui, std::string_view name, int& value, string_list choices) {
         const property_grid* grid = begin_row(ui, name);
-        return grid != nullptr && nkx::ui::combo_box(ui, field_name(*grid, name), choices, value);
+        if (grid == nullptr) {
+            return {};
+        }
+        return nkx::ui::combo_box(ui, field_name(*grid, name), value, choices);
     }
 
     void property_row(context& ui, std::string_view name, std::string_view text) {

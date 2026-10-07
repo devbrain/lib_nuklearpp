@@ -37,7 +37,7 @@ namespace {
                 behind_menu = true;
                 (void)nkx::ui::menu_item(ui, "x");
             }
-            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+            nkx_ui_modal(ui, "Modal", open, {.size = {240, 160}}) {
                 nkx_row(ui, 30, 1) {
                     if (nkx::button(ui, "Inside")) inside = true;
                 }
@@ -106,7 +106,7 @@ TEST_SUITE("ui::dialog") {
         bool open = true;
         int pressed = -1;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "Properties", {.size = {300, 140}}) {
+            nkx_ui_dialog(ui, "Properties", open, {.size = {300, 140}}) {
                 nkx_row(ui, 20, 1) {
                     nkx::label(ui, "Name");
                 }
@@ -193,7 +193,7 @@ TEST_SUITE("ui::dialog") {
         bool child = false;
         int child_pressed = -1;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, parent, "P", {.size = {300, 200}, .position = nk_vec2(100, 100)}) {
+            nkx_ui_dialog(ui, "P", parent, {.size = {300, 200}, .position = nk_vec2(100, 100)}) {
                 nkx_row(ui, 40, 1) {
                     if (nkx::ui::button(ui, "Open")) {
                         child = true;
@@ -201,7 +201,7 @@ TEST_SUITE("ui::dialog") {
                 }
             }
             // The child, built after its parent: the same frame's release must not reach it
-            nkx_ui_dialog(ui, child, "C", {.size = {300, 200}, .position = nk_vec2(100, 100)}) {
+            nkx_ui_dialog(ui, "C", child, {.size = {300, 200}, .position = nk_vec2(100, 100)}) {
                 nkx_row(ui, 40, 1) {
                     if (nkx::ui::button(ui, "Help")) {
                         child_pressed = 1;
@@ -229,8 +229,8 @@ TEST_SUITE("ui::dialog") {
         bool parent = true;
         bool child = true;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, parent, "P", {.size = {300, 200}, .position = nk_vec2(100, 100)}) {}
-            nkx_ui_dialog(ui, child, "C", {.size = {200, 120}, .position = nk_vec2(120, 110)}) {}
+            nkx_ui_dialog(ui, "P", parent, {.size = {300, 200}, .position = nk_vec2(100, 100)}) {}
+            nkx_ui_dialog(ui, "C", child, {.size = {200, 120}, .position = nk_vec2(120, 110)}) {}
         };
         f.run(ui_test::move(0, 0), body);
         f.run(ui_test::move(0, 0), body);

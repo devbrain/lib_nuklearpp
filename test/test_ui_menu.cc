@@ -33,7 +33,7 @@ namespace {
             }
             nkx_ui_menu_at(ui, "File", nk_rect(10, 10, 40, 20), {.group = "bar"}) {
                 if (nkx::ui::menu_item(ui, "&Open\tCtrl+O")) chosen = "open";
-                if (nkx::ui::menu_item(ui, "&Save", {.grayed = true})) chosen = "save";
+                if (nkx::ui::menu_item(ui, "&Save", {.disabled = true})) chosen = "save";
                 nkx::ui::menu_separator(ui);
                 nkx_ui_submenu(ui, "&Recent") {
                     if (nkx::ui::menu_item(ui, "a.txt")) chosen = "a";

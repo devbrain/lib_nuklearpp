@@ -65,6 +65,7 @@ namespace nkx {
     }
 
     /// Options of nkx::edit: `nkx::edit(ctx, {.flags = nkx::edit_box, .max_length = 512}, notes)`
+    /// (nkx::ui::edit_options repeats these fields, then adds its own: a field added here goes there too)
     struct edit_options {
         nkx::flags <edit_flags> flags = edit_field;
         nk_plugin_filter filter = nullptr;       ///< default: any character

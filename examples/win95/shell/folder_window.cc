@@ -36,10 +36,10 @@ namespace win95::shell {
                 if (it.separator) {
                     nkx::ui::menu_separator(ui);
                 } else if (it.popup) {
-                    nkx_ui_submenu(ui, it.text, {.grayed = it.grayed}) {
+                    nkx_ui_submenu(ui, it.text, {.disabled = it.grayed}) {
                         build_items(ui, it.children, chosen);
                     }
-                } else if (nkx::ui::menu_item(ui, it.text, {.grayed = it.grayed, .checked = it.checked})) {
+                } else if (nkx::ui::menu_item(ui, it.text, {.disabled = it.grayed, .checked = it.checked})) {
                     chosen = it.id;
                 }
             }
@@ -124,7 +124,7 @@ namespace win95::shell {
         }
         const int fh = static_cast<int>(t.font().native().height);
         const nkx::ui::icon_view_events ev = nkx::ui::icon_view(
-            ui, m_view, name, items, view.inset(2).nk(),
+            ui, name, m_view, items, view.inset(2).nk(),
             {.arrangement = nkx::ui::icon_arrangement::rows,
              .cell = nk_vec2(static_cast<float>(a.icon_spacing), static_cast<float>(a.icon_vertical_spacing)),
              .icon_size = icon_size,

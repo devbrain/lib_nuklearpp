@@ -351,7 +351,7 @@ TEST_SUITE("ui::window") {
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         bool open = true;
         auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {200, 100}, .title = "D", .closable = true, .movable = true,
+            nkx_ui_dialog(ui, "D", open, {.size = {200, 100}, .title = "D", .closable = true, .movable = true,
                                           .system_box = true, .move = nkx::ui::move_mode::outline,
                                           .position = nk_vec2(100, 100)}) {}
         };
@@ -457,7 +457,7 @@ TEST_SUITE("ui::window") {
         auto body = [&](nkx::ui::context& ui) {
             nkx_ui_bar(ui, "Bar", nk_rect(0, 0, 640, 480)) {}
             nkx_ui_popup(ui, "pop", nk_vec2(50, 50)) {}
-            nkx_ui_dialog(ui, open, "D", {.size = {200, 100}, .title = "D", .position = nk_vec2(100, 100)}) {}
+            nkx_ui_dialog(ui, "D", open, {.size = {200, 100}, .title = "D", .position = nk_vec2(100, 100)}) {}
         };
         f.run(move(0, 0), body);
         nkx::ui::open_popup(*f.ui, "pop", nk_rect(20, 20, 50, 20));
@@ -583,9 +583,9 @@ TEST_SUITE("ui::window") {
                     nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Open"); }
                 }
                 nkx_ui_toolbar(ui) { (void)nkx::ui::tool_button(ui, "Bold", {.checked = true}); }
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", items, text); }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
             }
-            nkx_ui_dialog(ui, open, "D", {.size = {120, 80}, .position = nk_vec2(400, 300)}) {}
+            nkx_ui_dialog(ui, "D", open, {.size = {120, 80}, .position = nk_vec2(400, 300)}) {}
         };
         // The caller's own pushes fill each of Nuklear's stacks: any toolkit push would overflow them
         const int vectors = NK_VECTOR_STACK_SIZE, item_slots = NK_STYLE_ITEM_STACK_SIZE;
@@ -629,5 +629,57 @@ TEST_SUITE("ui::window") {
         for (int i = 0; i < vectors; ++i) nk_style_pop_vec2(&f.ctx);
         for (int i = 0; i < item_slots; ++i) nk_style_pop_style_item(&f.ctx);
         for (int i = 0; i < floats; ++i) nk_style_pop_float(&f.ctx);
+    }
+
+    TEST_CASE("a keyboard move is cancelled when a modal comes up over its window (§21.5)") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(100, 100, 200, 150);
+        bool open = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {}
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::begin_keyboard_move(*f.ui, "W");
+        f.ui->key_event(nkx::ui::key::right, true);
+        f.ui->key_event(nkx::ui::key::right, false);
+        f.run(move(0, 0), body);
+        REQUIRE(w.state.bounds.x == doctest::Approx(108)); // moving
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::right, true);
+        f.ui->key_event(nkx::ui::key::right, false);
+        f.run(move(0, 0), body);
+        CHECK(w.state.bounds.x == doctest::Approx(100)); // cancelled: back where it started
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::right, true);
+        f.ui->key_event(nkx::ui::key::right, false);
+        f.run(move(0, 0), body);
+        CHECK(w.state.bounds.x == doctest::Approx(100)); // and stays ended
+    }
+
+    TEST_CASE("Escape goes to a modal that came up over a keyboard move, not to the move (§21.5)") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(100, 100, 200, 150);
+        bool open = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {}
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::begin_keyboard_move(*f.ui, "W");
+        f.run(move(0, 0), body);
+        open = true;
+        f.run(move(0, 0), body); // the modal's first frame
+        f.ui->key_event(nkx::ui::key::escape, true); // the next, with no idle frame between
+        f.ui->key_event(nkx::ui::key::escape, false);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(open); // Escape closed the modal
     }
 }

@@ -180,7 +180,7 @@ namespace nkx::ui {
         const std::string window = "##nkx.files." + std::string(name);
         nk_context* ctx = ui.native();
         const bool opening = nk_window_find(ctx, window.c_str()) == nullptr;
-        nkx_ui_dialog(ui, open, window, {.size = o.size, .title = o.title}) {
+        nkx_ui_dialog(ui, window, open, {.size = o.size, .title = o.title}) {
             if (opening) {
                 set_focus(ui, focus_id(ui, window + ".name")); // it starts in the name field, as Windows' do
             }
@@ -232,7 +232,7 @@ namespace nkx::ui {
                 }
                 nk_layout_row(ctx, NK_DYNAMIC, 28, 2, name_ratios);
                 label(ui, "&Type:");
-                if (combo_box(ui, window + ".type", labels, s.filter)) {
+                if (combo_box(ui, window + ".type", s.filter, labels)) {
                     s.pattern.clear();
                     s.stale = true;
                 }

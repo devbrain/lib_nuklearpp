@@ -41,6 +41,15 @@ namespace nkx::ui::identity {
         return mix(hash(kind), hash(name));
     }
 
+    /// A widget kind's state kept under `name` in the window being built (§19.3, §21.2): asked outside any window, it
+    /// would be another, empty state, so a debug check catches it
+    template<typename T>
+    [[nodiscard]] T& kept_state(context& ui, std::string_view kind, std::string_view name) {
+        DEBUG_ENFORCE(ui.native()->current != nullptr &&
+                      "nkx::ui: a widget's kept state (list_state_of and the like) belongs inside its window");
+        return ui.state<T>(id{kept(kind, name)});
+    }
+
     /// The name Nuklear knows a toolkit widget's group or list view by (its scroll position is kept under it): the
     /// kind's kept key within the identity scopes open, so equal names of other kinds or in other scopes are other
     /// groups (§19.4)

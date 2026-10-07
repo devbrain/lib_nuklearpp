@@ -25,7 +25,7 @@ namespace gallery {
                         nkx::ui::menu_separator(ui);
                         if (nkx::ui::menu_item(ui, "&Clear List")) m_last = "Clear List";
                     }
-                    if (nkx::ui::menu_item(ui, "&Save\tCtrl+S", {.grayed = true})) m_last = "Save";
+                    if (nkx::ui::menu_item(ui, "&Save\tCtrl+S", {.disabled = true})) m_last = "Save";
                     nkx::ui::menu_separator(ui);
                     if (nkx::ui::menu_item(ui, "E&xit\tAlt+F4")) m_last = "Exit";
                 }
@@ -47,7 +47,7 @@ namespace gallery {
             nkx_ui_toolbar(ui) {
                 if (nkx::ui::tool_button(ui, "New", {.tooltip = "A new file"})) m_last = "New (toolbar)";
                 if (nkx::ui::tool_button(ui, "Open", {.tooltip = "Open a file"})) m_opening = true;
-                if (nkx::ui::tool_button(ui, "Save", {.grayed = true})) m_last = "Save (toolbar)";
+                if (nkx::ui::tool_button(ui, "Save", {.disabled = true})) m_last = "Save (toolbar)";
                 nkx::ui::tool_separator(ui);
                 if (nkx::ui::tool_button(ui, "Wrap", {.checked = m_wrap, .tooltip = "Word wrap"})) m_wrap = !m_wrap;
             }
@@ -84,7 +84,7 @@ namespace gallery {
             nkx_ui_context_menu(ui, "area", area.bounds) {
                 if (nkx::ui::menu_item(ui, "Cu&t")) m_last = "Cut";
                 if (nkx::ui::menu_item(ui, "&Copy")) m_last = "Copy";
-                if (nkx::ui::menu_item(ui, "&Paste", {.grayed = true})) m_last = "Paste";
+                if (nkx::ui::menu_item(ui, "&Paste", {.disabled = true})) m_last = "Paste";
             }
         }
         nkx_row(ui, 28, 3) {
@@ -216,7 +216,7 @@ namespace gallery {
                                                                   {"All files", "*"}}})) {
             m_last = "Opened " + path->filename().string();
         }
-        nkx_ui_dialog(ui, m_dialog, "Rename", {.size = {320, 190}}) {
+        nkx_ui_dialog(ui, "Rename", m_dialog, {.size = {320, 190}}) {
             // Focusable controls: the dialog starts on the field; Tab moves on, Alt+N comes back
             nkx_row(ui, 20, 1) {
                 nkx::ui::label(ui, "&New name:");
@@ -226,7 +226,7 @@ namespace gallery {
             }
             // A drop-down list: a click, Alt+Down or F4 drops it down above every window
             nkx_row(ui, 28, 1) {
-                (void)nkx::ui::combo_box(ui, "kind", m_kinds, m_kind, {.visible_rows = 4});
+                (void)nkx::ui::combo_box(ui, "kind", m_kind, m_kinds, {.visible_rows = 4});
             }
             switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
                 case 0:

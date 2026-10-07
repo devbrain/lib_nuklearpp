@@ -105,7 +105,7 @@ namespace gallery {
 
         // The path as a toolbar: one button per directory, Up first
         nkx_ui_toolbar(ui, {.height = 26}) {
-            if (nkx::ui::tool_button(ui, "Up", {.grayed = !m_directory.has_relative_path(), .tooltip = "The parent folder"})) {
+            if (nkx::ui::tool_button(ui, "Up", {.disabled = !m_directory.has_relative_path(), .tooltip = "The parent folder"})) {
                 go = m_directory.parent_path();
             }
             nkx::ui::tool_separator(ui);

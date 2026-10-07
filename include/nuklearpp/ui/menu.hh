@@ -38,7 +38,7 @@ namespace nkx::ui {
     };
 
     struct menu_item_options {
-        bool grayed{false};  ///< shown, highlighted under the mouse, but not chosen
+        bool disabled{false}; ///< shown, highlighted under the mouse, but not chosen (a look draws it grayed)
         bool checked{false}; ///< a check mark (or a radio mark with `radio`)
         bool radio{false};
         /// Its icon, drawn in its popup's icon column (the popup's style gives it room). Its texture must outlive
@@ -326,7 +326,7 @@ namespace nkx::ui {
 /**
  * @brief A submenu: an item that opens another popup at its side.
  *
- * Form: `nkx_ui_submenu(ui, "&Recent") { ...items... }` (also `nkx_ui_submenu(ui, "&Recent", {.grayed = true})`)
+ * Form: `nkx_ui_submenu(ui, "&Recent") { ...items... }` (also `nkx_ui_submenu(ui, "&Recent", {.disabled = true})`)
  */
 #define nkx_ui_submenu(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::submenu, nkx_ui_submenu_, toolkit, __VA_ARGS__)

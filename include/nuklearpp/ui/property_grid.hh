@@ -9,6 +9,7 @@
  * value changed. Names are the rows' identities in the grid: unique in a section.
  */
 
+#include <nuklearpp/widget.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/string_list.hh>
 #include <nuklearpp/ui/widgets.hh>
@@ -100,14 +101,16 @@ namespace nkx::ui {
         T step{1};
     };
 
-    // The rows (inside nkx_ui_property_grid): true when the value changed
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, std::string& value);
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, bool& value);
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, int& value, number_range<int> range);
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, float& value, number_range<float> range);
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, double& value, number_range<double> range);
+    // The rows (inside nkx_ui_property_grid): each tests as changed, and reports the mouse over its value's cell
+    // (the value column, not the name) and that cell's bounds
+    // (§21.4)
+    NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, std::string& value);
+    NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, bool& value);
+    NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, int& value, number_range<int> range);
+    NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, float& value, number_range<float> range);
+    NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, double& value, number_range<double> range);
     /// A choice among `choices` (a drop-down list); `value` is the index chosen
-    NKX_UI_EXPORT bool property_row(context& ui, std::string_view name, int& value, string_list choices);
+    NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, int& value, string_list choices);
 
     namespace detail {
         /// A number property_row edits through its int or double row (not bool, not a character type)
@@ -124,7 +127,8 @@ namespace nkx::ui {
      * row (a long double at a double's precision, clamped to its range) (docs/design/toolkit.md §15.7, §16.6)
      */
     template<detail::property_number T>
-    bool property_row(context& ui, std::string_view name, T& value, std::type_identity_t<number_range<T>> range) {
+    nkx::widget_result property_row(context& ui, std::string_view name, T& value,
+                                    std::type_identity_t<number_range<T>> range) {
         if constexpr (std::integral<T>) {
             const auto to_int = [](T v) {
                 return static_cast<int>(std::clamp<long double>(static_cast<long double>(v),
@@ -132,12 +136,12 @@ namespace nkx::ui {
                                                                 std::numeric_limits<int>::max()));
             };
             int v = to_int(value);
-            const bool changed =
+            const nkx::widget_result r =
                 property_row(ui, name, v, number_range<int>{to_int(range.min), to_int(range.max), to_int(range.step)});
-            if (changed) {
+            if (r.changed) {
                 value = static_cast<T>(v);
             }
-            return changed;
+            return r;
         } else {
             const auto to_double = [](T x) {
                 return static_cast<double>(std::clamp<T>(x, static_cast<T>(std::numeric_limits<double>::lowest()),
@@ -147,18 +151,18 @@ namespace nkx::ui {
             // A step too small for a double stays positive (the double row needs one)
             const double step =
                 range.step > 0 ? std::max(to_double(range.step), std::numeric_limits<double>::min()) : to_double(range.step);
-            const bool changed =
+            const nkx::widget_result r =
                 property_row(ui, name, v, number_range<double>{to_double(range.min), to_double(range.max), step});
-            if (changed) {
+            if (r.changed) {
                 value = static_cast<T>(v);
             }
-            return changed;
+            return r;
         }
     }
     /// Read-only text
     NKX_UI_EXPORT void property_row(context& ui, std::string_view name, std::string_view text);
 
-    /// A named property grid's state (outside its scope)
+    /// A named property grid's state (outside its scope; inside the window, within the same identity scope)
     [[nodiscard]] NKX_UI_EXPORT property_grid_state& property_grid_state_of(context& ui, std::string_view name);
 }
 

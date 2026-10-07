@@ -142,7 +142,7 @@ TEST_SUITE("ui::keyboard") {
         bool open = true;
         int pressed = -1;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {300, 120}}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {300, 120}}) {
                 if (const int b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1});
                     b >= 0) {
                     pressed = b;
@@ -170,7 +170,7 @@ TEST_SUITE("ui::keyboard") {
         bool open = true;
         int pressed = -1;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {300, 120}}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {300, 120}}) {
                 if (const int b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1});
                     b >= 0) {
                     pressed = b;
@@ -343,7 +343,7 @@ TEST_SUITE("ui::combo_box") {
             void operator()(nkx::ui::context& ui) {
                 nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                     nkx_row(ui, 28, 1) {
-                        if (nkx::ui::combo_box(ui, "groups", items, selected, {.visible_rows = 3})) {
+                        if (nkx::ui::combo_box(ui, "groups", selected, items, {.visible_rows = 3})) {
                             ++changes;
                         }
                     }
@@ -410,7 +410,7 @@ TEST_SUITE("ui::keyboard") {
             nkx_ui_menu_at(ui, "&File", nk_rect(0, 0, 40, 20)) {
                 (void)nkx::ui::menu_item(ui, "&New");
             }
-            nkx_ui_dialog(ui, open, "D", {.size = {300, 140}}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {300, 140}}) {
                 nkx_row(ui, 20, 1) { nkx::ui::label(ui, "&File Name:"); }
                 nkx_row(ui, 28, 1) { field_focused = nkx::ui::edit(ui, "file", text).focused; }
                 (void)nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1});
@@ -437,7 +437,7 @@ TEST_SUITE("ui::keyboard") {
         std::string command = "NOTEPAD.EXE", directory, key = "ab";
         bool directory_focused = false, command_focused = false, key_focused = false;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {300, 160}}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {300, 160}}) {
                 nkx_row(ui, 28, 1) { command_focused = nkx::ui::edit(ui, "command", command).focused; }
                 nkx_row(ui, 28, 1) { directory_focused = nkx::ui::edit(ui, "directory", directory).focused; }
                 nkx_row(ui, 28, 1) { key_focused = nkx::ui::edit(ui, "key", key).focused; }
@@ -501,7 +501,7 @@ TEST_SUITE("ui::edit_combo") {
             void operator()(nkx::ui::context& ui) {
                 nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                     nkx_row(ui, 28, 1) {
-                        if (nkx::ui::edit_combo(ui, "open", items, text, {.visible_rows = 2})) {
+                        if (nkx::ui::edit_combo(ui, "open", text, items, {.visible_rows = 2})) {
                             ++changes;
                         }
                     }
@@ -671,7 +671,7 @@ TEST_SUITE("ui::edit_combo with Nuklear's keys") {
         std::string text;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", items, text); }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
             }
         };
         f.run(move(0, 0), body);

@@ -302,6 +302,15 @@ namespace nkx::ui {
         bool focus_on_click{true};   ///< false: a click doesn't focus it (a toolbar's button: docs/design/toolkit.md §17.3)
     };
 
+    /// A check box's or a radio button's options: a push button's, without the default button's mark (§21.3)
+    struct toggle_options {
+        bool disabled{false};
+        bool tab_stop{true};         ///< false: Tab passes it by (its mnemonic still focuses it, and a click unless
+                                     ///< focus_on_click is false)
+        std::string_view identity{}; ///< its identity in the window when the label is empty or repeats; default: the label
+        bool focus_on_click{true};   ///< false: a click doesn't focus it
+    };
+
     /// A push button: true when clicked, or pressed with Space / Enter while focused, or by its mnemonic
     [[nodiscard]] NKX_UI_EXPORT nkx::button_result button(context& ui, std::string_view label,
                                                            const button_options& options = {});
@@ -404,13 +413,13 @@ namespace nkx::ui {
         text_align align{}; ///< NK_TEXT_LEFT, NK_TEXT_CENTERED, NK_TEXT_RIGHT, or nkx::align::right and the like
     };
 
-    /// A check box: true when it changed (`options`: tab_stop and disabled; is_default doesn't apply)
+    /// A check box: true when it changed
     NKX_UI_EXPORT nkx::widget_result checkbox(context& ui, std::string_view label, bool& value,
-                                              const button_options& options = {});
+                                              const toggle_options& options = {});
 
     /// A radio button of a group sharing `selected`: true when it became the selected one
     NKX_UI_EXPORT nkx::widget_result radio(context& ui, std::string_view label, int& selected, int value,
-                                           const button_options& options = {});
+                                           const toggle_options& options = {});
 
     /**
      * A radio button over any enum or integral type: `radio(ui, "&Easy", app.difficulty, difficulty::easy)`. The value
@@ -420,7 +429,7 @@ namespace nkx::ui {
         requires(std::is_enum_v<T> ||
                  (std::integral<T> && !std::same_as<T, int> && !std::same_as<T, bool>))
     nkx::widget_result radio(context& ui, std::string_view label, T& selected, std::type_identity_t<T> value,
-                             const button_options& options = {}) {
+                             const toggle_options& options = {}) {
         int on = selected == value ? 1 : 0; // the int form over one bit: this button's
         nkx::widget_result r = radio(ui, label, on, 1, options);
         if (r.changed) {
@@ -429,9 +438,20 @@ namespace nkx::ui {
         return r;
     }
 
+    /// A text field's options: core's (nkx::edit_options), then the toolkit's (§21.3)
+    struct edit_options {
+        nkx::flags<edit_flags> flags = edit_field;
+        nk_plugin_filter filter = nullptr;        ///< default: any character
+        std::optional<std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited
+        bool focus = false;                       ///< give this field the keyboard now
+        bool password = false;                    ///< show one '*' per character (single line)
+        bool disabled = false;
+        bool tab_stop = true;                     ///< false: Tab passes it by (a click still focuses it)
+    };
+
     /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
     NKX_UI_EXPORT nkx::edit_result edit(context& ui, std::string_view name, std::string& text,
-                                        const nkx::edit_options& options = {});
+                                        const edit_options& options = {});
 
     /// A label whose `&` letter focuses the next focusable widget (`&Name:` before its text field)
     NKX_UI_EXPORT nkx::display_result label(context& ui, std::string_view text, const label_options& options = {});
@@ -455,8 +475,9 @@ namespace nkx::ui {
     }
 
     struct combo_options {
-        int visible_rows{8};   ///< the drop-down list's height, in rows (it scrolls past them)
+        int visible_rows{8}; ///< the drop-down list's height, in rows (it scrolls past them)
         bool tab_stop{true}; ///< false: Tab passes it by (a click or its mnemonic still focuses it)
+        bool disabled{false};
     };
 
     /**
@@ -465,8 +486,8 @@ namespace nkx::ui {
      * too. True when `selected` changed. The box is as tall as the painter says; the cell can be taller (a dialog
      * template's combo box counts its list).
      */
-    NKX_UI_EXPORT nkx::widget_result combo_box(context& ui, std::string_view name, string_list items,
-                                               int& selected, const combo_options& options = {});
+    NKX_UI_EXPORT nkx::widget_result combo_box(context& ui, std::string_view name, int& selected, string_list items,
+                                               const combo_options& options = {});
 
     /**
      * An editable combo box (Windows' CBS_DROPDOWN): a text field (focusable as `name`) with a button dropping a
@@ -474,8 +495,8 @@ namespace nkx::ui {
      * the text matches highlighted); Up and Down step through the items into the text. True when `text` changed
      * (typed or chosen). The box is as tall as the painter's combo_height; the cell can be taller.
      */
-    NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, std::string_view name, string_list items,
-                                                std::string& text, const combo_options& options = {});
+    NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, std::string_view name, std::string& text,
+                                                string_list items, const combo_options& options = {});
 
     // ===========================================================================================================
     // Control painter: how the focusable controls look

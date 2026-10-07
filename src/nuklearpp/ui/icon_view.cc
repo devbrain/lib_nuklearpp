@@ -9,6 +9,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/widgets.hh>
 
+#include "identity.hh"
 #include "common.hh"
 #include "keyboard_state.hh"
 #include "popup_layer.hh"
@@ -430,7 +431,7 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------------------ widget
 
-    icon_view_events icon_view(context& ui, icon_view_state& state, std::string_view name,
+    icon_view_events icon_view(context& ui, std::string_view name, icon_view_state& state,
                                std::span<const icon_item> items, any_rect bounds_arg,
                                const icon_view_options& options) {
         const struct nk_rect bounds = bounds_arg.value;
@@ -487,5 +488,14 @@ namespace nkx::ui {
         ev.scrolled = mouse.scrolled;
         state.paint(ui, nkx::canvas(ui.ref()), active_window(ui, root), focused);
         return ev;
+    }
+
+    icon_view_events icon_view(context& ui, std::string_view name, std::span<const icon_item> items, any_rect bounds,
+                               const icon_view_options& options) {
+        return icon_view(ui, name, icon_view_state_of(ui, name), items, bounds, options);
+    }
+
+    icon_view_state& icon_view_state_of(context& ui, std::string_view name) {
+        return identity::kept_state<icon_view_state>(ui, "##nkx.icon_view", name);
     }
 }

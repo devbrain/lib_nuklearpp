@@ -122,12 +122,13 @@ TEST_SUITE("ui::disabled") {
         int kind = 0, tab = 0;
         const std::vector<std::string> kinds{"Window", "Dialog"};
         struct nk_rect combo{}, rows{};
+        std::vector<int> selection{-1}; // read inside the window, where the list keeps its state
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_disabled(ui) {
                     nkx_row(ui, 28, 1) {
                         combo = nkx::next_widget_bounds(ui);
-                        (void)nkx::ui::combo_box(ui, "kind", kinds, kind);
+                        (void)nkx::ui::combo_box(ui, "kind", kind, kinds);
                     }
                     (void)nkx::ui::tab_bar(ui, {"One", "Two"}, tab);
                     nkx_ui_list(ui, "files", 3, {.height = 100}) {
@@ -138,6 +139,7 @@ TEST_SUITE("ui::disabled") {
                             }
                         }
                     }
+                    selection = nkx::ui::list_state_of(ui, "files").selection;
                 }
             }
         };
@@ -151,7 +153,7 @@ TEST_SUITE("ui::disabled") {
         f.run(release_at(*two), body);
         CHECK(tab == 0);
         click(f, rows, body);
-        CHECK(nkx::ui::list_state_of(*f.ui, "files").selection.empty());
+        CHECK(selection.empty());
     }
 
     TEST_CASE("focus on a button that becomes disabled isn't reported: Space doesn't press it until it's enabled") {
@@ -186,7 +188,7 @@ TEST_SUITE("ui::disabled") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_disabled(ui) {
-                    nkx_ui_toolbar(ui) { (void)nkx::ui::tool_button(ui, "Cut", {.grayed = true}); }
+                    nkx_ui_toolbar(ui) { (void)nkx::ui::tool_button(ui, "Cut", {.disabled = true}); }
                     nkx_row(ui, 28, 1) {
                         next = nkx::next_widget_bounds(ui);
                         after = nkx::ui::button(ui, "After") || after;
@@ -221,7 +223,7 @@ TEST_SUITE("ui::disabled") {
         bool open = true, valid = false;
         int answer = -1;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {240, 120}, .title = "D"}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D"}) {
                 nkx_disabled(ui, !valid) {
                     if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
                                                               {.default_index = 0, .cancel_index = 1});
@@ -258,7 +260,7 @@ TEST_SUITE("ui::disabled") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_disabled(ui, disabled) {
                     nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "field", text); }
-                    nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", history, combo_text); }
+                    nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", combo_text, history); }
                 }
             }
         };
@@ -314,7 +316,7 @@ TEST_SUITE("ui::disabled") {
         bool open = true;
         int answer = -1;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {240, 120}, .title = "D"}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D"}) {
                 if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
                                                           {.default_index = 0, .cancel_index = 1, .disabled = 1u << 0});
                     b >= 0) {
@@ -370,7 +372,7 @@ TEST_SUITE("ui::disabled") {
         int answer = -1;
         struct nk_rect area{};
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, open, "D", {.size = {240, 120}, .title = "D", .position = nk_vec2(100, 100)}) {
+            nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D", .position = nk_vec2(100, 100)}) {
                 area = nkx::next_widget_bounds(ui);
                 if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
                                                           {.default_index = 0, .cancel_index = 1, .disabled = 0b11});
@@ -394,14 +396,14 @@ TEST_SUITE("ui::disabled") {
         f.ui->set_viewport(nk_rect(0, 0, 600, 400));
         bool outer = true, inner = false, x_disabled = false, x = false, y = false;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_dialog(ui, outer, "A", {.size = {300, 160}, .title = "A", .position = nk_vec2(50, 50)}) {
+            nkx_ui_dialog(ui, "A", outer, {.size = {300, 160}, .title = "A", .position = nk_vec2(50, 50)}) {
                 nkx_row(ui, 28, 2) {
                     y = nkx::ui::button(ui, "Y") || y;
                     x = nkx::ui::button(ui, "X", {.disabled = x_disabled}) || x;
                 }
             }
             if (inner) {
-                nkx_ui_dialog(ui, inner, "B", {.size = {200, 100}, .title = "B", .position = nk_vec2(80, 80)}) {
+                nkx_ui_dialog(ui, "B", inner, {.size = {200, 100}, .title = "B", .position = nk_vec2(80, 80)}) {
                     nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Z"); }
                 }
             }
@@ -421,5 +423,49 @@ TEST_SUITE("ui::disabled") {
         f.run(move(0, 0), body);
         CHECK(y); // the focus went to the first stop, not back to the disabled X
         CHECK_FALSE(x);
+    }
+
+    TEST_CASE("disabled by their options: a combo box, a text field, a tool button, a menu item (§21.3)") {
+        menu_frames f;
+        int kind = 0;
+        std::string text = "abc";
+        bool tool = false, item = false;
+        const std::vector<std::string> kinds{"Window", "Dialog"};
+        struct nk_rect combo{}, field{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_menubar(ui) {
+                    nkx_ui_menu(ui, "&File") { item = nkx::ui::menu_item(ui, "&Store", {.disabled = true}) || item; }
+                }
+                nkx_ui_toolbar(ui) { tool = nkx::ui::tool_button(ui, "Save", {.disabled = true}) || tool; }
+                nkx_row(ui, 28, 1) {
+                    combo = nkx::next_widget_bounds(ui);
+                    (void)nkx::ui::combo_box(ui, "kind", kind, kinds, {.disabled = true});
+                }
+                nkx_row(ui, 28, 1) {
+                    field = nkx::next_widget_bounds(ui);
+                    (void)nkx::ui::edit(ui, "field", text, {.disabled = true});
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        click(f, combo, body);
+        CHECK_FALSE(f.where("Dialog").has_value()); // its list didn't drop down
+        click(f, field, body);
+        f.run([](nk_context* c) { nk_input_char(c, 'x'); }, body);
+        f.run(move(0, 0), body);
+        CHECK(text == "abc"); // no typing
+        const auto save = f.where("Save");
+        REQUIRE(save.has_value());
+        click(f, nk_rect(save->x, save->y, 4, 4), body);
+        CHECK_FALSE(tool);
+        const auto title = f.where("File");
+        REQUIRE(title.has_value());
+        click(f, nk_rect(title->x, title->y, 4, 4), body);
+        f.run(move(0, 0), body);
+        const auto save_item = f.where("Store");
+        REQUIRE(save_item.has_value());
+        click(f, nk_rect(save_item->x, save_item->y, 4, 4), body);
+        CHECK_FALSE(item);
     }
 }

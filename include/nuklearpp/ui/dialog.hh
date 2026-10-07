@@ -45,8 +45,8 @@ namespace nkx::ui {
         public:
             struct dialog_tag {};
 
-            modal(context& ui, bool& open, std::string_view name, const modal_options& options = {});
-            modal(dialog_tag, context& ui, bool& open, std::string_view name, const modal_options& options = {});
+            modal(context& ui, std::string_view name, bool& open, const modal_options& options = {});
+            modal(dialog_tag, context& ui, std::string_view name, bool& open, const modal_options& options = {});
             ~modal();
             modal(const modal&) = delete;
             modal& operator=(const modal&) = delete;
@@ -57,7 +57,7 @@ namespace nkx::ui {
             explicit operator bool() const & noexcept { return m_shown; }
 
         private:
-            void begin(bool& open, std::string_view name, const modal_options& options, bool dialog);
+            void begin(std::string_view name, bool& open, const modal_options& options, bool dialog);
 
             context& m_ui;
             bool m_begun{false};
@@ -71,10 +71,14 @@ namespace nkx::ui {
     /// nkx_ui_dialog's scope: a modal whose dialog_buttons take Enter and Escape (the form without a tag)
     class [[nodiscard]] dialog : public modal {
         public:
-            dialog(context& ui, bool& open, std::string_view name, const modal_options& options = {})
-                : modal(dialog_tag{}, ui, open, name, options) {
+            dialog(context& ui, std::string_view name, bool& open, const modal_options& options = {})
+                : modal(dialog_tag{}, ui, name, open, options) {
             }
     };
+
+    /// The window state of the modal or dialog named `name` in nkx_ui_modal or nkx_ui_dialog: where it is while open
+    /// (read it to save it; set it while open to move it). It opens at its options' position, else centered
+    [[nodiscard]] NKX_UI_EXPORT window_state& modal_state_of(context& ui, std::string_view name);
 
     /// In a dialog: Enter this frame, unless a focused button took it (for dialogs that lay out their own buttons)
     [[nodiscard]] NKX_UI_EXPORT bool dialog_enter(context& ui);
@@ -166,16 +170,16 @@ namespace nkx::ui {
  * @brief A modal window while `open` (a bool): the top modal gets all input. Escape or its close button sets
  * `open` to false. At the frame's top level.
  *
- * Form: `nkx_ui_modal(ui, open, "Delete", {.size = {320, 140}}) { ...widgets... }`
+ * Form: `nkx_ui_modal(ui, "Delete", open, {.size = {320, 140}}) { ...widgets... }`
  */
-#define nkx_ui_modal(toolkit, open, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::modal, nkx_ui_modal_, toolkit, open, __VA_ARGS__)
+#define nkx_ui_modal(toolkit, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::modal, nkx_ui_modal_, toolkit, __VA_ARGS__)
 
 /**
  * @brief A dialog: a modal window whose nkx::ui::dialog_buttons take Enter (default) and Escape (cancel); the
  * application closes it (`open = false`) when it has its answer.
  *
- * Form: `nkx_ui_dialog(ui, open, "Properties", {.size = {360, 220}}) { ...widgets...; dialog_buttons(...) }`
+ * Form: `nkx_ui_dialog(ui, "Properties", open, {.size = {360, 220}}) { ...widgets...; dialog_buttons(...) }`
  */
-#define nkx_ui_dialog(toolkit, open, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::ui::dialog, nkx_ui_dialog_, toolkit, open, __VA_ARGS__)
+#define nkx_ui_dialog(toolkit, ...) \
+    NKX_SCOPE_IF_OPEN(::nkx::ui::dialog, nkx_ui_dialog_, toolkit, __VA_ARGS__)

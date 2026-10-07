@@ -136,14 +136,14 @@ namespace nkx::ui {
     /// The ID a node gets from its parent's and its label (to compare with tree_state::selected)
     [[nodiscard]] NKX_UI_EXPORT std::uint64_t tree_node_id(std::uint64_t parent, std::string_view label) noexcept;
 
-    /// A named tree's state (outside its scope)
+    /// A named tree's state (outside its scope; inside the window, within the same identity scope)
     [[nodiscard]] NKX_UI_EXPORT tree_state& tree_state_of(context& ui, std::string_view name);
 }
 
 /**
  * @brief A tree view; its body builds the nodes. Form: `nkx_ui_tree(ui, "assets") { nkx_ui_tree_node(ui, "Textures")
  * { nkx_ui_tree_node(ui, "stone.png", {.leaf = true}) {} } }`, or with the caller's tree_state:
- * `nkx_ui_tree(ui, my_state, "assets", {.height = 200})`
+ * `nkx_ui_tree(ui, "assets", my_state, {.height = 200})`
  */
 #define nkx_ui_tree(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::tree_view, nkx_ui_tree_, toolkit, __VA_ARGS__)

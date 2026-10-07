@@ -190,7 +190,7 @@ namespace wincommon::ui {
                                              .move = nkx::ui::move_mode::outline,
                                              .position = nk_vec2(static_cast<float>(m_bounds.x),
                                                                  static_cast<float>(m_bounds.y))};
-        nkx_ui_dialog(ui, open, m_name, options) {
+        nkx_ui_dialog(ui, m_name, open, options) {
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = look.font(m_template);
             nkx_font_scope(ui, font.native()) {
@@ -268,12 +268,10 @@ namespace wincommon::ui {
                                 }
                             } else if (type == 2 || type == 3 || type == 5 || type == 6) {
                                 (void)nkx::ui::checkbox(ui, text, state.checked,
-                                                        {.is_default = false, .disabled = disabled, .tab_stop = tab_stop,
-                                                         .identity = {}});
+                                                        {.disabled = disabled, .tab_stop = tab_stop, .identity = {}});
                             } else if (type == 4 || type == 9) {
                                 (void)nkx::ui::radio(ui, text, m_radio, ctl.id,
-                                                     {.is_default = false, .disabled = disabled, .tab_stop = tab_stop,
-                                                      .identity = {}});
+                                                     {.disabled = disabled, .tab_stop = tab_stop, .identity = {}});
                             } else if (type == 0x0B) { // BS_OWNERDRAW: its owner draws it; nothing here
                                 (void)nk_widget(&b, ctx);
                             } else { // a group box
@@ -293,10 +291,10 @@ namespace wincommon::ui {
                                                                painter.combo_height(&font.native())) / row);
                             const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
                             if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
-                                (void)nkx::ui::edit_combo(ui, combo, state.items, text,
+                                (void)nkx::ui::edit_combo(ui, combo, text, state.items,
                                                           {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
                             } else {
-                                (void)nkx::ui::combo_box(ui, combo, state.items, state.selected,
+                                (void)nkx::ui::combo_box(ui, combo, state.selected, state.items,
                                                          {.visible_rows = std::max(1, rows), .tab_stop = tab_stop});
                             }
                             break;

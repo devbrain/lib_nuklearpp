@@ -8,6 +8,7 @@
 
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/window.hh>
+#include <nuklearpp/widget.hh>
 
 #include "common.hh"
 
@@ -29,6 +30,10 @@ namespace nkx::ui {
     /// The toolkit's hit test (docs/design/toolkit.md §16.1): `p` is in `r`, in the visible part of the panel being
     /// built (its clip), in a window that takes input, and no window above covers it
     [[nodiscard]] bool hits(const nk_context* ctx, struct nk_rect r, struct nk_vec2 p) noexcept;
+    /// The mouse over `r`, as core's results report it: in the window's visible part, not under another window
+    /// (a menu, a drop-down list, a window above); `active`, a press that began on it still held. Nothing when
+    /// `off` (a disabled control). The toolkit's controls and tool buttons report it (§21.4)
+    [[nodiscard]] nkx::widget_result observed(const context& ui, struct nk_rect r, bool off);
 
     /// Moves `win` to the top of Nuklear's stacking order without focusing it (Nuklear's own way, as
     /// nk_window_set_focus does, also makes it the window Nuklear's input goes to)

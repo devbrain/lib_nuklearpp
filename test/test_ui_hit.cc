@@ -119,7 +119,7 @@ TEST_SUITE("ui::hit") {
                         nk_label(ui.native(), "first", NK_TEXT_LEFT);
                         nk_layout_row_dynamic(ui.native(), 28, 1);
                         hidden = nkx::next_widget_bounds(ui);
-                        (void)nkx::ui::combo_box(ui, "kind", kinds, kind);
+                        (void)nkx::ui::combo_box(ui, "kind", kind, kinds);
                         nk_group_end(ui.native());
                     }
                 }
@@ -212,7 +212,7 @@ TEST_SUITE("ui::hit") {
         bool inside = false;
         const auto body = [&](nkx::ui::context& ui) {
             w(ui);
-            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+            nkx_ui_modal(ui, "Modal", open, {.size = {240, 160}}) {
                 nkx_row(ui, 30, 1) { inside = nkx::ui::button(ui, "Inside") || inside; }
             }
         };
@@ -398,7 +398,7 @@ TEST_SUITE("ui::hit") {
                 nkx_row(ui, 100, 1) { nkx::label(ui, ""); }
                 nkx_row(ui, 28, 1) {
                     box = nkx::next_widget_bounds(ui);
-                    got = nkx::ui::combo_box(ui, "kind", kinds, kind);
+                    got = nkx::ui::combo_box(ui, "kind", kind, kinds);
                 }
             }
         };
@@ -419,7 +419,7 @@ TEST_SUITE("ui::hit") {
         bool open = true, inside = false, first = false, second = false;
         const auto body = [&](nkx::ui::context& ui) {
             w(ui);
-            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+            nkx_ui_modal(ui, "Modal", open, {.size = {240, 160}}) {
                 nkx_row(ui, 30, 1) { inside = nkx::ui::button(ui, "Inside") || inside; }
             }
             nkx_ui_popup(ui, "p", {120, 100}) {
@@ -497,7 +497,7 @@ TEST_SUITE("ui::hit") {
         const std::vector<std::string> labels{"General", "Display"};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "Below", nk_rect(0, 0, 400, 500), nkx::window_flags::no_scrollbar) {
-                tab = nkx::ui::tab_bar(ui, "tabs", labels, tab);
+                tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
@@ -779,7 +779,7 @@ TEST_SUITE("ui::hit") {
                     }
                 }
                 // Under the popup's list (these don't test Nuklear's read-only flag: the hit test is theirs)
-                tab = nkx::ui::tab_bar(ui, "tabs", labels, tab);
+                tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
@@ -914,7 +914,7 @@ TEST_SUITE("ui::hit") {
                     now = false;
                 }
             }
-            nkx_ui_modal(ui, open, "Modal", {.size = {240, 160}}) {
+            nkx_ui_modal(ui, "Modal", open, {.size = {240, 160}}) {
                 nkx_row(ui, 30, 1) { inside = nkx::ui::button(ui, "Inside") || inside; }
             }
         };
@@ -1017,7 +1017,7 @@ TEST_SUITE("ui::hit") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_window(ui, "F", state) {
                 const struct nk_rect client = nk_window_get_content_region(ui.native());
-                const auto ev = nkx::ui::icon_view(ui, icons, "icons", items, client,
+                const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, client,
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
                                                     .icon_offset = {0, 0}, .movable = true, .scrollable = false});
                 if (ev.moved) moved = ev.moved;
@@ -1178,13 +1178,13 @@ TEST_SUITE("ui::hit") {
         struct nk_rect icon{};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                const auto ev = nkx::ui::icon_view(ui, icons, "icons", items, nk_rect(0, 0, 400, 300),
+                const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
                                                     .icon_offset = {0, 0}, .movable = true, .scrollable = false});
                 moved = moved || ev.moved.has_value();
                 icon = icons.icon_rect(0);
             }
-            nkx_ui_modal(ui, open, "Modal", {.size = {100, 60}}) {}
+            nkx_ui_modal(ui, "Modal", open, {.size = {100, 60}}) {}
         };
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
@@ -1282,7 +1282,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 (void)nkx::ui::scrollbar(ui, bar, nk_rect(300, 20, 16, 200));
             }
-            nkx_ui_modal(ui, open, "Modal", {.size = {100, 60}}) {}
+            nkx_ui_modal(ui, "Modal", open, {.size = {100, 60}}) {}
         };
         f.run(move(0, 0), body);
         const float thumb = bar.view(nk_rect(300, 20, 16, 200), nkx::ui::scrollbar_metrics_of(*f.ui)).thumb.y;
@@ -1306,7 +1306,7 @@ TEST_SUITE("ui::hit") {
         nkx::ui::list_state rows;
         std::string text = "abc";
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_modal(ui, open, "Dialog", {.size = {300, 260}}) {
+            nkx_ui_modal(ui, "Dialog", open, {.size = {300, 260}}) {
                 nkx_ui_list(ui, "files", rows, 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         (void)nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
@@ -1355,13 +1355,13 @@ TEST_SUITE("ui::hit") {
         struct nk_rect icon{};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                const auto ev = nkx::ui::icon_view(ui, icons, "icons", items, nk_rect(0, 0, 400, 300),
+                const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
                                                     .icon_offset = {0, 0}, .movable = true, .scrollable = false});
                 moved = moved || ev.moved.has_value();
                 icon = icons.icon_rect(0);
             }
-            nkx_ui_modal(ui, open, "Modal", {.size = {100, 60}}) {}
+            nkx_ui_modal(ui, "Modal", open, {.size = {100, 60}}) {}
         };
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
@@ -1495,7 +1495,7 @@ TEST_SUITE("ui::hit") {
         menu_frames f;
         bool open = true;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_modal(ui, open, "Dialog", {.size = {300, 200}}) {
+            nkx_ui_modal(ui, "Dialog", open, {.size = {300, 200}}) {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "OK"); }
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(0, 40, 100, 60)) != 0) {
@@ -1535,7 +1535,7 @@ TEST_SUITE("ui::hit") {
                         pop(ui);
                     }
                 }
-                nkx_ui_modal(ui, open, "Modal", {.size = {240, 180}}) {
+                nkx_ui_modal(ui, "Modal", open, {.size = {240, 180}}) {
                     nkx_row(ui, 30, 1) { ok += nkx::ui::button(ui, "OK") ? 1 : 0; }
                     if (popup_in_modal) {
                         pop(ui);
@@ -1566,7 +1566,7 @@ TEST_SUITE("ui::hit") {
         menu_frames f;
         bool open = true;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_modal(ui, open, "Dialog", {.size = {300, 200}}) {
+            nkx_ui_modal(ui, "Dialog", open, {.size = {300, 200}}) {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "OK"); }
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(0, 40, 100, 60)) != 0) {
@@ -1739,7 +1739,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) {
                     box = nkx::next_widget_bounds(ui);
-                    (void)nkx::ui::combo_box(ui, "kind", kinds, kind);
+                    (void)nkx::ui::combo_box(ui, "kind", kind, kinds);
                 }
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "core", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(20, 150, 150, 60)) != 0) {
@@ -1762,8 +1762,8 @@ TEST_SUITE("ui::hit") {
         int tab = 0, apply = 0;
         const std::vector<std::string> labels{"General", "Display"};
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_ui_modal(ui, open, "Dialog", {.size = {300, 220}}) {
-                tab = nkx::ui::tab_bar(ui, "tabs", labels, tab);
+            nkx_ui_modal(ui, "Dialog", open, {.size = {300, 220}}) {
+                tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_row(ui, 28, 1) { apply += nkx::ui::button(ui, "&Apply") ? 1 : 0; }
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "core", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(0, 100, 150, 60)) != 0) {
@@ -1784,5 +1784,79 @@ TEST_SUITE("ui::hit") {
         f.run(move(0, 0), body);
         CHECK(tab == 0);
         CHECK(apply == 0);
+    }
+
+    TEST_CASE("a window a modal blocks takes no shortcut; the modal and the frame's top level do (§21.5)") {
+        menu_frames f;
+        bool open = false, in_window = false, top_level = false, in_modal = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                in_window = nkx::ui::shortcut(ui, "Ctrl+S") || in_window; // built before the modal
+            }
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {
+                in_modal = nkx::ui::shortcut(ui, "Ctrl+M") || in_modal;
+            }
+            top_level = nkx::ui::shortcut(ui, "Ctrl+Q") || top_level;
+        };
+        const auto press_keys = [&](char32_t c) {
+            f.ui->key_event(K::character, true, {.shift = false, .ctrl = true, .alt = false}, c, 0);
+            f.ui->key_event(K::character, false, {.shift = false, .ctrl = true, .alt = false}, c, 0);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        press_keys(U'S');
+        REQUIRE(in_window); // without a modal, the window's shortcut works
+        in_window = false;
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        press_keys(U'S');
+        press_keys(U'M');
+        press_keys(U'Q');
+        CHECK_FALSE(in_window);
+        CHECK(in_modal);
+        CHECK(top_level);
+    }
+
+    TEST_CASE("under a modal, a window's take_key, take_char and next_key take nothing; a popup opened over the modal "
+              "gets keys, one opened before it doesn't (§21.5)") {
+        menu_frames f;
+        bool open = false;
+        bool key_taken = false, char_taken = false, next_taken = false, early = false, late = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                key_taken = nkx::ui::take_key(ui, K::f5) || key_taken;
+                char_taken = nkx::ui::take_char(ui, U'q') || char_taken;
+                next_taken = nkx::ui::next_key(ui).has_value() || next_taken;
+            }
+            nkx_ui_popup(ui, "early", {80, 60}) { early = nkx::ui::take_key(ui, K::f6) || early; }
+            nkx_ui_popup(ui, "late", {80, 60}) { late = nkx::ui::take_key(ui, K::f7) || late; }
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {}
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "early", {300, 20, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "late", {300, 200, 10, 10}); // over the modal
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto press = [&](K k) {
+            hit_key(*f.ui, k);
+            f.run(move(0, 0), body);
+        };
+        press(K::f5);
+        press(K::f6);
+        press(K::f7);
+        f.ui->key_event(K::character, true, {}, U'q', 0);
+        f.ui->key_event(K::character, false, {}, U'q', 0);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(key_taken);
+        CHECK_FALSE(char_taken);
+        CHECK_FALSE(next_taken);
+        CHECK_FALSE(early);
+        CHECK(late);
     }
 }

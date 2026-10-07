@@ -85,7 +85,7 @@ nkx_ui_frame(ui) {               // ui.begin_frame() ... ui.end_frame()
             nkx_ui_menu(ui, "&File") {
                 if (nkx::ui::menu_item(ui, "&Open\tCtrl+O")) open();
                 nkx::ui::menu_separator(ui);
-                if (nkx::ui::menu_item(ui, "&Save", {.grayed = !dirty})) save();
+                if (nkx::ui::menu_item(ui, "&Save", {.disabled = !dirty})) save();
             }
         }
         nkx_ui_context_menu(ui, row_bounds) {                // the toolkit's: tracked, unclipped
@@ -311,9 +311,9 @@ nkx_ui_menu_at(ui, "start", button, {.above_y = button.y, .popup = {.item_height
 ### 5.3 Modality, dialogs and message boxes
 
 ```cpp
-nkx_ui_modal(ui, open, "Delete", {.size = {320, 140}}) { ...widgets... }   // Esc or its close button: open = false
+nkx_ui_modal(ui, "Delete", open, {.size = {320, 140}}) { ...widgets... }   // Esc or its close button: open = false
 
-nkx_ui_dialog(ui, open, "Properties", {.size = {360, 220}}) {
+nkx_ui_dialog(ui, "Properties", open, {.size = {360, 220}}) {
     ...widgets...
     switch (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
         case 0: apply(); open = false; break;
@@ -464,7 +464,7 @@ Each keeps its state under a name (window lifetime, §4.3) or takes the caller's
 nkx_ui_toolbar(ui) {                                               // buttons left to right
     if (nkx::ui::tool_button(ui, "Open", {.tooltip = "Open a file"})) open();
     nkx::ui::tool_separator(ui);
-    if (nkx::ui::tool_button(ui, "Wrap", {.checked = wrap})) wrap = !wrap;   // also an nk_image; .grayed
+    if (nkx::ui::tool_button(ui, "Wrap", {.checked = wrap})) wrap = !wrap;   // also an nk_image; .disabled
 }
 const int tab = nkx::ui::tab_bar(ui, "settings", {"&General", "&Display"});  // or (ui, labels, my_int)
 nkx_ui_tab_page(ui, "settings.page") { switch (tab) { ... } }      // framed; only the current page is built
@@ -785,7 +785,7 @@ Manager's group windows, Windows 95's folder windows. The toolkit has the view; 
 ```cpp
 nkx::ui::icon_view_state view;                                           // the caller's
 std::vector<nkx::ui::icon_item> items{{.title = "Notepad", .icon = &notepad}, ...};
-const auto ev = nkx::ui::icon_view(ui, view, "files", items, bounds, {.arrangement = nkx::ui::icon_arrangement::rows,
+const auto ev = nkx::ui::icon_view(ui, "files", view, items, bounds, {.arrangement = nkx::ui::icon_arrangement::rows,
                                                                        .cell = {75, 75}});
 if (ev.activated >= 0) open(ev.activated);                                // a double click, or Enter
 ```
@@ -1365,7 +1365,8 @@ returns core's types, with the same meaning of `bool`:
 **Argument order.** Existing signatures aren't reordered: that would break every caller. The toolkit's convention
 is written down instead: the context, then the identity (a name or label), then the caller's state, then the
 values, then options. Three places that break it get a conforming form, which replaces the old one (§18):
-- `edit_combo(ui, name, items, text, options)`, like `combo_box(ui, name, items, selected, options)`;
+- `edit_combo(ui, name, items, text, options)`, like `combo_box(ui, name, items, selected, options)` (§21.1 later puts
+  the state before the list: `combo_box(ui, name, selected, items)`, `edit_combo(ui, name, text, items)`);
 - `list(ui, name, state, rows, options)` and `tree_view(ui, name, state, options)`, like
   `framed_window(ui, name, state, options)`.
 
@@ -1742,7 +1743,8 @@ kept are removed:
   `nkx_ui_status_bar`;
 - the state-first `list`, `tree_view`, `splitter` and `property_grid` constructors (§15.7, §16.5): the name comes
   before the state;
-- `edit_combo(ui, name, text, items, options)` (§15.7): the items come before the text.
+- `edit_combo(ui, name, text, items, options)` (§15.7): the items come before the text. (§21.1 brings this order back:
+  the state before the list.)
 
 From here on, a renamed or reordered API changes outright, and the repository's own uses move in the same change.
 
@@ -1790,7 +1792,8 @@ before. A name's kept state may then be reused across kinds, and an application'
   focus_id(ui, "files"))` reaches a list named `"files"`; a list and a tree with the same name in one window share
   the focus. An identity scope (§19.4) keeps them apart.
 - **A named tab bar's tab** is no longer the application's `ui.state<int>(name)`; to read or set it from outside,
-  pass the current tab (`tab_bar(ui, name, labels, current)`).
+  pass the current tab (`tab_bar(ui, name, labels, current)`; since §21.1, `tab_bar(ui, name, current, labels)`, or
+  `tab_state_of`, §21.2).
 
 ### 19.4 An identity scope (done)
 
@@ -1905,3 +1908,95 @@ focusable control (1,300 lines). It is split, after 20.1–20.3:
   default control painter.
 
 An input policy change is then reviewed apart from the controls' drawing.
+
+## 21. Toolkit API consistency (step 3 of the review's plan)
+
+The API review found the toolkit's conventions (§15.7: the context, the identity, the caller's state, the values,
+the options) applied unevenly, and similar controls taking, keeping and reporting things differently. The changes are
+made outright (§18): the repository's own uses move with them. Each subsection is implemented and reviewed on its own,
+in this order.
+
+### 21.1 Argument order (done)
+
+The forms that still broke the convention take it:
+- `modal(ui, name, open, options)` and `dialog(ui, name, open, options)`, as `file_selector(ui, name, open, options)`
+  already did (`nkx_ui_modal(ui, "Find", open, {...})`);
+- `icon_view(ui, name, state, items, bounds, options)`;
+- `tab_bar(ui, name, current, labels)`, `combo_box(ui, name, selected, items, options)` and
+  `edit_combo(ui, name, text, items, options)`: the state before the values, even when the values are a list, as
+  `radio(ui, label, selected, value)` and `property_row(ui, name, value, choices)` have it. The unnamed tab bar,
+  whose identity is its labels, stays `tab_bar(ui, labels, current)`.
+- Core differs, as §15.7 says: `nkx::window(ctx, open, name, ...)` and `nkx_popup(ctx, open, name, ...)` keep the
+  caller's `bool` first.
+
+The stand-alone `scrollbar(ui, state, bounds)` has no identity, so its state comes first. The documentation of
+`nkx_ui_tree` and `nkx_ui_list` shows the name-first forms.
+
+### 21.2 Kept state for every stateful widget (done)
+
+A widget the toolkit can keep state for offers both forms (§4.1), and its kept state can be reached from outside:
+- `splitter_state_of(ui, name)` and `tab_state_of(ui, name)` (a named tab bar's current tab) join `list_state_of`,
+  `tree_state_of`, `property_grid_state_of`, `window_state_of` and `file_selector_state_of`;
+- `icon_view(ui, name, items, bounds, options)` keeps its state by name, with `icon_view_state_of(ui, name)`;
+- `modal_state_of(ui, name)` gives the `window_state` of a modal or dialog by the name given to `nkx_ui_modal` or
+  `nkx_ui_dialog`: where it is while open (to save it, or to move it while open). It opens at its options' position,
+  else centered, every time, as file selectors and message boxes do.
+
+The accessors of state kept in a window (lists, trees, property grids, splitters, tab bars, icon views) belong inside
+that window, within the same identity scope (§19.4): a debug check catches one called outside any window, which used
+to return a fresh state silently (a release build still does). An application that drives another window from a
+widget's state (a list's selection enabling a toolbar's Delete) keeps the state itself and passes it
+(`nkx_ui_list(ui, "files", my_state, n)`). State kept for the whole program can be asked anywhere: `window_state_of`,
+`file_selector_state_of`, `modal_state_of`.
+
+### 21.3 One spelling for the same option (done)
+
+- **Disabled** is `disabled` everywhere: `tool_button_options::grayed`, `menu_item_options::grayed` and the submenus'
+  become `disabled` (painters' views keep the look's word, `grayed`).
+- **Toggles** take `toggle_options` (`disabled`, `tab_stop`, `identity`, `focus_on_click`: the push button's
+  options, in their order, without `is_default`).
+- **Combo boxes** (`combo_options`) gain `disabled`, as push buttons have. (Not `identity`: a combo box's name is
+  its identity. Not `focus_on_click`: an editable combo box's field is a text field, which a click focuses.)
+- **Text fields**: `nkx::ui::edit(ui, name, text, options)` takes the toolkit's `edit_options`: core's text field
+  options, flat (`flags`, `filter`, `max_length`, `focus`, `password`), then `disabled` and `tab_stop`, so
+  `{.password = true, .disabled = locked}` is written as one list. A core `nkx::edit_options` variable no longer
+  passes to `nkx::ui::edit`; a comment on core's struct says the toolkit's copy follows it.
+
+### 21.4 One result for the same thing (done)
+
+- `tool_button` returns `nkx::button_result` (its bounds anchor a drop-down menu under it), as `button` does.
+- `property_row` returns `nkx::widget_result` (it tests as changed, as before), as check boxes do; its mouse and
+  bounds are the value's cell, not the name's.
+- Disabled, by its option or an enclosing scope, a tool button reports no mouse, as the toolkit's controls; `active`
+  is a press that began on it, still held (the controls' rule, which they now share).
+- `menu_item` stays `bool`: menus are drawn by the popup layer after the frame, so there are no bounds to report.
+
+### 21.5 A blocked window's shortcuts (done)
+
+`shortcut`, `take_key`, `next_key` and `take_char` are first come, first served across the frame, so a main window's
+`shortcut(ui, "Ctrl+S")`, built before the dialog over it, fired while the dialog was up. Called while building a
+window a modal blocks (`blocked_by_modal`), they take nothing. Called at the frame's top level, outside every window,
+they stay global, for application-wide keys. An application popup opened over the modal gets keys; one opened before
+it is under it (the mouse still reaches every popup). A keyboard move or size (the system menu's) in progress when a
+modal comes up over its window is cancelled, and Escape is the modal's from its first frame.
+
+### 21.6 Painters and names
+
+- **Setting a painter** is the context's: `ui.set_control_painter(p)` and the like. The free `set_*_painter(ui, p)`
+  functions, which only forwarded, go.
+- **Default implementations**: `menu_painter` and `message_box_painter` had pure virtual methods and unexported
+  defaults, so changing one method meant writing them all. Their methods get the default look, as the other painters'
+  have.
+- **View structs**: `widget_painter::list_row` takes a `list_row_view` (its ten parameters), as `tree_row` and
+  `icon_item` take theirs.
+- **Names that clash**: the message box's `icon`, `buttons` and `answer` become `message_icon`, `message_buttons` and
+  `message_answer` (`window_options::icon` and `buttons` are fields of other types); `nkx_ui_frame`'s scope type
+  `frame` becomes `frame_scope` (frames are also window frames: `frame_kind`, `frame_part`).
+
+### 21.7 Opening modals by name
+
+Application popups open by name (`open_popup`, `close_popup`, `is_popup_open`); modals took only the caller's
+`bool&`. Modals get the name form too: `open_modal(ui, name)`, `close_modal(ui, name)`, `is_modal_open(ui, name)`, and
+`nkx_ui_modal(ui, name, options)` / `nkx_ui_dialog(ui, name, options)` without a `bool&`. A message box stays open
+while the application asks it (§11), and a file selector keeps its `bool&` form; both are documented with the others
+in one table in the toolkit's README section.

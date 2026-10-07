@@ -264,7 +264,7 @@ namespace win311::apps {
                             for (const res::menu_item& it : title.children) {
                                 if (it.separator) {
                                     nkx::ui::menu_separator(ui);
-                                } else if (nkx::ui::menu_item(ui, it.text, {.grayed = it.grayed,
+                                } else if (nkx::ui::menu_item(ui, it.text, {.disabled = it.grayed,
                                                                             .checked = it.id == cmd::standard,
                                                                             .radio = false})) {
                                     chosen = it.id;
@@ -370,10 +370,10 @@ namespace win311::apps {
                         .opens_on_press = false,
                         .system_box = false}) {
             restore = nkx::ui::menu_item(ui, "&Restore");
-            (void)nkx::ui::menu_item(ui, "&Move", {.grayed = true, .checked = false, .radio = false});
-            (void)nkx::ui::menu_item(ui, "&Size", {.grayed = true, .checked = false, .radio = false});
-            (void)nkx::ui::menu_item(ui, "Mi&nimize", {.grayed = true, .checked = false, .radio = false});
-            (void)nkx::ui::menu_item(ui, "Ma&ximize", {.grayed = true, .checked = false, .radio = false});
+            (void)nkx::ui::menu_item(ui, "&Move", {.disabled = true, .checked = false, .radio = false});
+            (void)nkx::ui::menu_item(ui, "&Size", {.disabled = true, .checked = false, .radio = false});
+            (void)nkx::ui::menu_item(ui, "Mi&nimize", {.disabled = true, .checked = false, .radio = false});
+            (void)nkx::ui::menu_item(ui, "Ma&ximize", {.disabled = true, .checked = false, .radio = false});
             nkx::ui::menu_separator(ui);
             close = nkx::ui::menu_item(ui, "&Close\tAlt+F4");
         }

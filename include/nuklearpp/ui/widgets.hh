@@ -9,6 +9,7 @@
  * pass your own state object instead of the name.
  */
 
+#include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/string_list.hh>
@@ -159,15 +160,16 @@ namespace nkx::ui {
 
     struct tool_button_options {
         bool checked{false};
-        bool grayed{false};
+        bool disabled{false};
         std::string_view tooltip{};
         float width{0};       ///< 0: square for an image, the text's width for text
     };
 
-    /// A toolbar button with text: true when clicked (never when grayed)
-    [[nodiscard]] NKX_UI_EXPORT bool tool_button(context& ui, std::string_view text, const tool_button_options& options = {});
+    /// A toolbar button with text: true when clicked (never when disabled)
+    [[nodiscard]] NKX_UI_EXPORT nkx::button_result tool_button(context& ui, std::string_view text,
+                                                               const tool_button_options& options = {});
     /// A toolbar button with an image
-    [[nodiscard]] NKX_UI_EXPORT bool tool_button(context& ui, const struct nk_image& image,
+    [[nodiscard]] NKX_UI_EXPORT nkx::button_result tool_button(context& ui, const struct nk_image& image,
                                                  const tool_button_options& options = {});
     /// A divider between groups of toolbar buttons
     NKX_UI_EXPORT void tool_separator(context& ui);
@@ -181,7 +183,7 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels);
     /// The same with the caller's current tab, identified by `name` (its keyboard focus: two bars with the same
     /// labels stay apart, and renaming a tab keeps the focus)
-    NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, string_list labels, int& current);
+    NKX_UI_EXPORT int tab_bar(context& ui, std::string_view name, int& current, string_list labels);
     /// The caller's current tab, identified by its labels: two bars with the same labels share the focus, and
     /// changing a label changes the identity (the named form above doesn't)
     NKX_UI_EXPORT int tab_bar(context& ui, string_list labels, int& current);
@@ -302,8 +304,13 @@ namespace nkx::ui {
     NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
                                            const list_row_options& options = {});
 
-    /// The state of list `name` in the current window (to read its selection outside its scope)
+    /// The state of list `name` in the current window (to read its selection outside its scope; inside the window,
+    /// within the same identity scope)
     [[nodiscard]] NKX_UI_EXPORT list_state& list_state_of(context& ui, std::string_view name);
+    /// The state of splitter `name` in the current window (its share, to save or to set)
+    [[nodiscard]] NKX_UI_EXPORT splitter_state& splitter_state_of(context& ui, std::string_view name);
+    /// The current tab of the named tab bar `name` in the current window (to read or set it)
+    [[nodiscard]] NKX_UI_EXPORT int& tab_state_of(context& ui, std::string_view name);
 
     // ===========================================================================================================
     // Painter
@@ -405,7 +412,7 @@ namespace nkx::ui {
     NKX_SCOPE_IF_OPEN(::nkx::ui::tab_page, nkx_ui_tab_page_, toolkit, __VA_ARGS__)
 
 /**
- * @brief A list view of `row_count` rows, its state kept under `name` (or pass a list_state& before the name).
+ * @brief A list view of `row_count` rows, its state kept under `name` (or pass a list_state& after the name).
  *
  * Form: `nkx_ui_list(ui, "files", n, {.columns = {{"Name"}, {"Size", 80}}}) {
  *     for (int i : nkx::ui::visible_rows(ui)) nkx::ui::list_row(ui, i, {name[i], size[i]}); }`

@@ -64,7 +64,7 @@ namespace nkx::ui {
 
     splitter::splitter(context& ui, std::string_view name, const splitter_options& options)
         : m_ui(ui),
-          m_state(&ui.state<splitter_state>(id{identity::kept("##nkx.splitter", name)})),
+          m_state(&identity::kept_state<splitter_state>(ui, "##nkx.splitter", name)),
           m_name(name),
           m_options(options) {
         start();
@@ -273,11 +273,11 @@ namespace nkx::ui {
 
     namespace {
         template<typename Draw>
-        bool tool(context& ui, float width, const tool_button_options& options, Draw&& draw) {
+        nkx::button_result tool(context& ui, float width, const tool_button_options& options, Draw&& draw) {
             toolbar* bar = ui.building().tools;
             DEBUG_ENFORCE(bar != nullptr && "nkx::ui::tool_button must be used inside nkx_ui_toolbar");
             if (bar == nullptr) {
-                return false;
+                return {};
             }
             nk_context* ctx = ui.native();
             const struct nk_rect slot = bar->next(width);
@@ -290,20 +290,23 @@ namespace nkx::ui {
                     pressed.set(ctx->style.button.normal, active).set(ctx->style.button.hover, active);
                 }
                 // Grayed: core's scope, which nests (Nuklear's raw end would end an enclosing disabled scope)
-                const nkx::disabled scope(ui, options.grayed);
+                const nkx::disabled scope(ui, options.disabled);
                 clicked = draw(ctx);
             }
             // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened): §17.1
-            if (!options.tooltip.empty() &&
-                hits(ctx, nk_layout_space_rect_to_screen(ctx, slot), nkx::input(ui).mouse_position())) {
+            const struct nk_rect bounds = nk_layout_space_rect_to_screen(ctx, slot);
+            // Disabled (its option or an enclosing scope), it reports no mouse, as the toolkit's controls
+            const nkx::widget_result o = observed(ui, bounds, options.disabled || effectively_disabled(ctx));
+            if (!options.tooltip.empty() && hits(ctx, bounds, ctx->input.mouse.pos)) {
                 const std::string tip(options.tooltip);
                 nk_tooltip(ctx, tip.c_str());
             }
-            return clicked && !options.grayed;
+            // As a push button reports itself (§21.4): its bounds anchor a drop-down menu under it
+            return nkx::button_result{clicked && !options.disabled, o.hovered, o.active, o.entered, o.left, bounds};
         }
     }
 
-    bool tool_button(context& ui, std::string_view text, const tool_button_options& options) {
+    nkx::button_result tool_button(context& ui, std::string_view text, const tool_button_options& options) {
         nk_context* ctx = ui.native();
         const float w = options.width > 0 ? options.width
                                           : text_width(ctx->style.font, text) + 2 * ctx->style.button.padding.x + 8;
@@ -312,7 +315,7 @@ namespace nkx::ui {
         });
     }
 
-    bool tool_button(context& ui, const struct nk_image& image, const tool_button_options& options) {
+    nkx::button_result tool_button(context& ui, const struct nk_image& image, const tool_button_options& options) {
         toolbar* bar = ui.building().tools;
         const float w = options.width > 0 ? options.width : (bar != nullptr ? bar->height() : 28);
         return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
@@ -340,10 +343,10 @@ namespace nkx::ui {
     }
 
     int tab_bar(context& ui, std::string_view name, string_list labels) {
-        return tab_bar_with(ui, focus_id(ui, name), labels, ui.state<int>(id{identity::kept("##nkx.tabs", name)}));
+        return tab_bar_with(ui, focus_id(ui, name), labels, identity::kept_state<int>(ui, "##nkx.tabs", name));
     }
 
-    int tab_bar(context& ui, std::string_view name, string_list labels, int& current) {
+    int tab_bar(context& ui, std::string_view name, int& current, string_list labels) {
         return tab_bar_with(ui, focus_id(ui, name), labels, current);
     }
 
@@ -447,7 +450,7 @@ namespace nkx::ui {
 
     list::list(context& ui, std::string_view name, int row_count, const list_options& options)
         : m_ui(ui),
-          m_state(&ui.state<list_state>(id{identity::kept("##nkx.list", name)})) {
+          m_state(&identity::kept_state<list_state>(ui, "##nkx.list", name)) {
         start(name, row_count, options);
     }
 
@@ -754,8 +757,16 @@ namespace nkx::ui {
         return result;
     }
 
+    splitter_state& splitter_state_of(context& ui, std::string_view name) {
+        return identity::kept_state<splitter_state>(ui, "##nkx.splitter", name);
+    }
+
+    int& tab_state_of(context& ui, std::string_view name) {
+        return identity::kept_state<int>(ui, "##nkx.tabs", name);
+    }
+
     list_state& list_state_of(context& ui, std::string_view name) {
-        return ui.state<list_state>(id{identity::kept("##nkx.list", name)});
+        return identity::kept_state<list_state>(ui, "##nkx.list", name);
     }
 
     // =========================================================================================================

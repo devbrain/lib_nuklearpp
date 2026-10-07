@@ -194,4 +194,54 @@ TEST_SUITE("ui::identity") {
         CHECK(first_a > 0); // scrolled
         CHECK(first_b == 0);
     }
+
+    TEST_CASE("every stateful widget's kept state can be reached: splitter, tab bar, icon view, modal (§21.2)") {
+        menu_frames f;
+        const std::vector<std::string> labels{"General", "Display"};
+        std::vector<nkx::ui::icon_item> items{{.title = "A", .position = nk_vec2(10, 10)},
+                                              {.title = "B", .position = nk_vec2(150, 10)}};
+        int tab = -1, selected = -2;
+        float first = 0, second = 0;
+        bool open = false, move_it = false; // the modal last: it would block the window
+        struct nk_rect icon_a{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx::ui::tab_state_of(ui, "tabs") = 1; // set from outside the bar
+                tab = nkx::ui::tab_bar(ui, "tabs", labels);
+                nkx::ui::splitter_state_of(ui, "split").ratio = 0.25f; // the splitter lays its panes out by it
+                nkx_ui_splitter(ui, "split", {.height = 60}) {
+                    nkx_ui_pane(ui) { first = nk_window_get_content_region(ui.native()).w; }
+                    nkx_ui_pane(ui) { second = nk_window_get_content_region(ui.native()).w; }
+                }
+                (void)nkx::ui::icon_view(ui, "icons", items, nk_rect(0, 200, 300, 100),
+                                         {.arrangement = nkx::ui::icon_arrangement::positioned,
+                                          .icon_offset = {0, 0}, .scrollable = false});
+                icon_a = nkx::ui::icon_view_state_of(ui, "icons").icon_rect(0);
+                selected = nkx::ui::icon_view_state_of(ui, "icons").selected;
+            }
+            if (move_it) {
+                nkx::ui::modal_state_of(ui, "M").bounds.x = 50; // moved while open
+                move_it = false;
+            }
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}, .position = nk_vec2(10, 300)}) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(tab == 1);
+        CHECK(first * 2 < second); // a quarter and three quarters, not the default halves
+        f.run(move(icon_a.x + 4, icon_a.y + 4), body);
+        f.run(press(icon_a.x + 4, icon_a.y + 4), body); // the kept view takes the click: its state is the one asked
+        f.run(release(icon_a.x + 4, icon_a.y + 4), body);
+        f.run(move(0, 0), body);
+        CHECK(selected == 0);
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        move_it = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const struct nk_window* m = nk_window_find(&f.ctx, "M");
+        REQUIRE(m != nullptr);
+        CHECK(m->bounds.x == doctest::Approx(50));
+    }
 }

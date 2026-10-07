@@ -89,29 +89,27 @@ namespace nkx::ui {
             }
         }
 
-        /// The mouse over `r`, as core's results report it: in the window's visible part, not under another window
-        /// (a menu, a drop-down list, a window above); `active`, a press that began on it still held. Nothing when
-        /// `off` (a disabled control)
-        [[nodiscard]] nkx::widget_result observed(const context& ui, struct nk_rect r, bool off) {
-            const nk_context* ctx = ui.native();
-            nkx::widget_result o;
-            o.bounds = r;
-            if (off || ctx->current == nullptr || ctx->current->layout == nullptr) {
-                return o;
-            }
-            const struct nk_input* in = &ctx->input;
-            const bool now = hits(ctx, r, in->mouse.pos); // the toolkit's hit test (§16.1), now and a frame ago
-            const bool before = hits(ctx, r, in->mouse.prev);
-            o.hovered = now;
-            o.active = now && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, r, nk_true) != 0;
-            o.entered = now && !before;
-            o.left = before && !now;
-            return o;
-        }
 
         void ring(context& ui, struct nk_rect r) {
             ui.current_widget_painter().focus_ring(nkx::canvas(ui.ref()), r, ui.current_theme());
         }
+    }
+
+    nkx::widget_result observed(const context& ui, struct nk_rect r, bool off) {
+        const nk_context* ctx = ui.native();
+        nkx::widget_result o;
+        o.bounds = r;
+        if (off || ctx->current == nullptr || ctx->current->layout == nullptr) {
+            return o;
+        }
+        const struct nk_input* in = &ctx->input;
+        const bool now = hits(ctx, r, in->mouse.pos); // the toolkit's hit test (§16.1), now and a frame ago
+        const bool before = hits(ctx, r, in->mouse.prev);
+        o.hovered = now;
+        o.active = now && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, r, nk_true) != 0;
+        o.entered = now && !before;
+        o.left = before && !now;
+        return o;
     }
 
     // =========================================================================================================
@@ -291,7 +289,7 @@ namespace nkx::ui {
         }
     }
 
-    nkx::widget_result checkbox(context& ui, std::string_view label, bool& value, const button_options& options) {
+    nkx::widget_result checkbox(context& ui, std::string_view label, bool& value, const toggle_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
@@ -326,7 +324,7 @@ namespace nkx::ui {
     }
 
     nkx::widget_result radio(context& ui, std::string_view label, int& selected, int value,
-                             const button_options& options) {
+                             const toggle_options& options) {
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const bool custom = painter.draws_controls();
@@ -424,8 +422,12 @@ namespace nkx::ui {
         }
     }
 
-    nkx::edit_result edit(context& ui, std::string_view name, std::string& text, const nkx::edit_options& options) {
-        return edit_field(ui, name, text, options, true);
+    nkx::edit_result edit(context& ui, std::string_view name, std::string& text, const edit_options& options) {
+        const nkx::disabled scope(ui, options.disabled);
+        return edit_field(ui, name, text,
+                          {.flags = options.flags, .filter = options.filter, .max_length = options.max_length,
+                           .focus = options.focus, .password = options.password},
+                          options.tab_stop);
     }
 
     namespace {
@@ -505,8 +507,9 @@ namespace nkx::ui {
         };
     }
 
-    nkx::widget_result combo_box(context& ui, std::string_view name, string_list items, int& selected,
+    nkx::widget_result combo_box(context& ui, std::string_view name, int& selected, string_list items,
                    const combo_options& options) {
+        const nkx::disabled scope(ui, options.disabled); // (core's scope, which nests: §15.3)
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const nk_hash window = root_window(ctx);
@@ -572,8 +575,9 @@ namespace nkx::ui {
         return result;
     }
 
-    nkx::widget_result edit_combo(context& ui, std::string_view name, string_list items, std::string& text,
+    nkx::widget_result edit_combo(context& ui, std::string_view name, std::string& text, string_list items,
                                   const combo_options& options) {
+        const nkx::disabled scope(ui, options.disabled); // (core's scope, which nests: §15.3)
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
         const nk_hash window = root_window(ctx);

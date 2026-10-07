@@ -347,7 +347,7 @@ namespace nkx::ui {
         }
         const std::uint64_t path = identity::mix(parent->path, label_id(label));
         (void)layer.add_item(label_id(label), label, item_kind::submenu, options, path);
-        m_open = !options.grayed && layer.push_menu(path, parent->level + 1, options.popup);
+        m_open = !options.disabled && layer.push_menu(path, parent->level + 1, options.popup);
     }
 
     menu::menu(context_tag, context& ui, std::string_view name, any_rect trigger_arg)

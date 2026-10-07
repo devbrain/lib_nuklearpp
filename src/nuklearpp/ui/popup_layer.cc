@@ -636,7 +636,7 @@ namespace nkx::ui {
             r.shortcut = std::string(text.substr(tab + 1));
         }
         r.kind = kind;
-        r.grayed = options.grayed;
+        r.grayed = options.disabled; // (the look's word: drawn grayed)
         r.checked = options.checked;
         r.radio = options.radio;
         r.sub_path = sub_path;

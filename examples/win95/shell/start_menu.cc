@@ -209,14 +209,14 @@ namespace win95::shell {
                 icon = m_theme->icon(*i.icon, icon_size).image();
             }
             if (i.submenu) {
-                nkx_ui_submenu(ui, i.text, {.grayed = false, .checked = false, .radio = false, .icon = icon,
+                nkx_ui_submenu(ui, i.text, {.disabled = false, .checked = false, .radio = false, .icon = icon,
                                             .popup = menu_look::submenu_style()}) {
                     build_items(ui, i.children, 16, choice);
                 }
                 continue;
             }
             // A file's item is known by its file: "README.TXT" and "README.LNK" are both "README"
-            const nkx::ui::menu_item_options options{.grayed = i.grayed, .checked = false, .radio = false, .icon = icon,
+            const nkx::ui::menu_item_options options{.disabled = i.grayed, .checked = false, .radio = false, .icon = icon,
                                                      .popup = {}};
             const bool chosen = i.entry ? nkx::ui::menu_item(ui, nkx::ui::id{std::hash<std::string>{}(i.entry->file.string())},
                                                              i.text, options)

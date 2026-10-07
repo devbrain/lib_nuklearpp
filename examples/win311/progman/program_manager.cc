@@ -1005,7 +1005,7 @@ namespace win311::progman {
             for (const res::menu_item& it : list) {
                 if (it.separator) {
                     nkx::ui::menu_separator(ui);
-                } else if (nkx::ui::menu_item(ui, it.text, {.grayed = it.grayed, .checked = it.checked, .radio = false})) {
+                } else if (nkx::ui::menu_item(ui, it.text, {.disabled = it.grayed, .checked = it.checked, .radio = false})) {
                     chosen.emplace_back(it.id, owner);
                 }
             }

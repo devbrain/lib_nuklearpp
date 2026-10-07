@@ -40,17 +40,17 @@ namespace nkx::ui {
 
     // --------------------------------------------------------------------------------------------------- modals
 
-    modal::modal(context& ui, bool& open, std::string_view name, const modal_options& options)
+    modal::modal(context& ui, std::string_view name, bool& open, const modal_options& options)
         : m_ui(ui) {
-        begin(open, name, options, false);
+        begin(name, open, options, false);
     }
 
-    modal::modal(dialog_tag, context& ui, bool& open, std::string_view name, const modal_options& options)
+    modal::modal(dialog_tag, context& ui, std::string_view name, bool& open, const modal_options& options)
         : m_ui(ui) {
-        begin(open, name, options, true);
+        begin(name, open, options, true);
     }
 
-    void modal::begin(bool& open, std::string_view name, const modal_options& options, bool dialog) {
+    void modal::begin(std::string_view name, bool& open, const modal_options& options, bool dialog) {
         nk_context* ctx = m_ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_modal and nkx_ui_dialog belong at the frame's top level");
         if (ctx->current != nullptr || !open) {
@@ -63,7 +63,7 @@ namespace nkx::ui {
             return;
         }
         const std::string window(name);
-        window_state& state = m_ui.keep<window_state>("##nkx.modal." + window);
+        window_state& state = modal_state_of(m_ui, name);
         if (nk_window_find(ctx, window.c_str()) == nullptr) {
             // Opening: the click that opened it (this frame's) isn't its own; a button under the mouse stays up
             for (std::size_t b = 0; b < m_saved_buttons.size(); ++b) {
@@ -120,6 +120,10 @@ namespace nkx::ui {
                 ctx->input.mouse.buttons[b].clicked = m_saved_buttons[b].clicked;
             }
         }
+    }
+
+    window_state& modal_state_of(context& ui, std::string_view name) {
+        return ui.keep<window_state>("##nkx.modal." + std::string(name));
     }
 
     bool dialog_enter(context& ui) {
@@ -290,7 +294,7 @@ namespace nkx::ui {
         std::optional<answer> result;
         const std::string name = "##nkx.msgbox." + std::string(id);
         {
-            const modal box(modal::dialog_tag{}, ui, open, name,
+            const modal box(modal::dialog_tag{}, ui, name, open,
                             {.size = size,
                              .title = options.title.empty() ? std::string_view(" ") : options.title,
                              .closable = false,

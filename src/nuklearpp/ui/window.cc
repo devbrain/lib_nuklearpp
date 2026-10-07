@@ -608,8 +608,11 @@ namespace nkx::ui {
         if (m_drag.kind != drag_kind::none && !known(m_drag.window)) {
             m_drag = {};
         }
+        // Escape ends a keyboard move, unless a modal came up over its window: the modal's then, the move is
+        // cancelled when its window is built (§21.5)
+        const nk_hash modal = ui.layer().top_modal_window();
         if ((m_drag.kind == drag_kind::keyboard_move || m_drag.kind == drag_kind::keyboard_size) &&
-            ui.keys().take(key::escape)) {
+            (modal == 0 || modal == m_drag.window) && ui.keys().take(key::escape)) {
             m_cancelled = true;
         }
         // A press on another window (not the desktop's, not a toolkit popup, not a bar that doesn't activate) leaves
@@ -815,6 +818,12 @@ namespace nkx::ui {
                         break;
                     case window_tracker::drag_kind::keyboard_move:
                     case window_tracker::drag_kind::keyboard_size: {
+                        if (top_modal != 0 && top_modal != mine) {
+                            // A modal came up over it: the keys are the modal's, the move is cancelled (§21.5)
+                            state.bounds = d.start;
+                            d = {};
+                            break;
+                        }
                         const float step = 8;
                         float kx = 0, ky = 0;
                         if (take_key(ui, key::left)) kx -= step;
@@ -991,36 +1000,36 @@ namespace nkx::ui {
                                 .system_box = true}) {
                     // A dialog's has only what applies to it: Move and Close
                     const bool dialog = options.kind == frame_kind::dialog;
-                    if (!dialog && menu_item(ui, "&Restore", {.grayed = normal, .checked = false, .radio = false})) {
+                    if (!dialog && menu_item(ui, "&Restore", {.disabled = normal, .checked = false, .radio = false})) {
                         if (state.show == show_state::maximized) {
                             state.maximize_pressed = true;
                         }
                         state.show = show_state::normal;
                     }
-                    if (menu_item(ui, "&Move", {.grayed = !options.movable || !normal, .checked = false, .radio = false})) {
+                    if (menu_item(ui, "&Move", {.disabled = !options.movable || !normal, .checked = false, .radio = false})) {
                         tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_move, .window = w->name,
                                          .start = view.bounds, .press = ctx->input.mouse.pos, .current = view.bounds,
                                          .outline = options.move == move_mode::outline,
                                          .last_mouse = ctx->input.mouse.pos};
                     }
-                    if (!dialog && menu_item(ui, "&Size", {.grayed = !options.sizable || !normal, .checked = false, .radio = false})) {
+                    if (!dialog && menu_item(ui, "&Size", {.disabled = !options.sizable || !normal, .checked = false, .radio = false})) {
                         tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_size, .window = w->name,
                                          .start = view.bounds, .press = ctx->input.mouse.pos, .current = view.bounds,
                                          .outline = options.move == move_mode::outline,
                                          .last_mouse = ctx->input.mouse.pos};
                     }
-                    if (!dialog && menu_item(ui, "Mi&nimize", {.grayed = !has(options.buttons, caption::minimize) ||
+                    if (!dialog && menu_item(ui, "Mi&nimize", {.disabled = !has(options.buttons, caption::minimize) ||
                                                               state.show == show_state::minimized,
                                                     .checked = false, .radio = false})) {
                         act(frame_part::minimize);
                     }
-                    if (!dialog && menu_item(ui, "Ma&ximize", {.grayed = !has(options.buttons, caption::maximize) ||
+                    if (!dialog && menu_item(ui, "Ma&ximize", {.disabled = !has(options.buttons, caption::maximize) ||
                                                               state.show == show_state::maximized,
                                                     .checked = false, .radio = false})) {
                         act(frame_part::maximize);
                     }
                     menu_separator(ui);
-                    if (menu_item(ui, "&Close\tAlt+F4", {.grayed = !has(options.buttons, caption::close),
+                    if (menu_item(ui, "&Close\tAlt+F4", {.disabled = !has(options.buttons, caption::close),
                                                          .checked = false, .radio = false})) {
                         state.closed = true;
                     }

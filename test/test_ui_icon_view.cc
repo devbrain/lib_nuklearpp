@@ -248,7 +248,7 @@ TEST_SUITE("ui::icon_view") {
         nkx::ui::icon_view_events got;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
-                got = nkx::ui::icon_view(ui, s, "icons", items, nk_rect(0, 0, 300, 200), {.cell = {80, 70}});
+                got = nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200), {.cell = {80, 70}});
             }
         };
         f.run(move(0, 0), body);
@@ -286,7 +286,7 @@ TEST_SUITE("ui::icon_view") {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
                 nk_layout_row_dynamic(ui.native(), 150, 1);
                 if (nk_group_begin(ui.native(), "g", NK_WINDOW_NO_SCROLLBAR) != 0) {
-                    (void)nkx::ui::icon_view(ui, s, "icons", items, nk_rect(10, 10, 200, 100), {.cell = {80, 70}});
+                    (void)nkx::ui::icon_view(ui, "icons", s, items, nk_rect(10, 10, 200, 100), {.cell = {80, 70}});
                     nk_group_end(ui.native());
                 }
             }
@@ -340,7 +340,7 @@ TEST_SUITE("ui::icon_view") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
                 const nkx::disabled scope(ui, off);
-                got = nkx::ui::icon_view(ui, s, "icons", items, nk_rect(0, 0, 300, 200),
+                got = nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200),
                                          {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0},
                                           .movable = true, .scrollable = false});
                 moved = moved || got.moved.has_value();

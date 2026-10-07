@@ -451,15 +451,29 @@ namespace nkx::ui {
         ui.keys().focus(ui, root_window(ui.native()), id);
     }
 
+    namespace {
+        /// Asked while building a window a modal blocks: its keys are the modal's, not the application's (§21.5).
+        /// At the frame's top level, outside every window, keys stay global. An application popup opened before
+        /// the modal is under it too (the mouse's rule admits every popup: §17.1)
+        [[nodiscard]] bool keys_blocked(const context& ui) noexcept {
+            const nk_hash modal = ui.layer().top_modal_window();
+            const struct nk_window* root = building_window(ui.native());
+            return modal != 0 && root != nullptr && root->name != modal && !ui.layer().popup_over_top_modal(root->name);
+        }
+    }
+
     bool shortcut(context& ui, const keys& keys) {
-        return ui.keys().take(keys.k, keys.mods, keys.ch);
+        return !keys_blocked(ui) && ui.keys().take(keys.k, keys.mods, keys.ch);
     }
 
     bool take_key(context& ui, key k, modifiers mods, char32_t ch) {
-        return ui.keys().take(k, mods, ch);
+        return !keys_blocked(ui) && ui.keys().take(k, mods, ch);
     }
 
     std::optional<key_press> next_key(context& ui) {
+        if (keys_blocked(ui)) {
+            return std::nullopt;
+        }
         for (keyboard::press& p : ui.keys().presses()) {
             if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt) {
                 p.used = true;
@@ -470,6 +484,9 @@ namespace nkx::ui {
     }
 
     bool take_char(context& ui, char32_t ch) {
+        if (keys_blocked(ui)) {
+            return false;
+        }
         ch = upper_case(ch);
         for (keyboard::press& p : ui.keys().presses()) {
             if (!p.used && p.k == key::character && p.ch == ch && !p.mods.ctrl && !p.mods.alt) {

@@ -32,14 +32,14 @@ namespace nkx::ui {
     }
 
     tree_state& tree_state_of(context& ui, std::string_view name) {
-        return ui.state<tree_state>(id{identity::kept("##nkx.tree", name)});
+        return identity::kept_state<tree_state>(ui, "##nkx.tree", name);
     }
 
     // ------------------------------------------------------------------------------------------------ the view
 
     tree_view::tree_view(context& ui, std::string_view name, const tree_options& options)
         : m_ui(ui),
-          m_state(&ui.state<tree_state>(id{identity::kept("##nkx.tree", name)})) {
+          m_state(&identity::kept_state<tree_state>(ui, "##nkx.tree", name)) {
         start(name, options);
     }
 

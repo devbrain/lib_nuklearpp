@@ -130,7 +130,7 @@ TEST_SUITE("ui::widgets") {
                 nkx_ui_toolbar(ui) {
                     if (nkx::ui::tool_button(ui, "Open")) open = true;
                     nkx::ui::tool_separator(ui);
-                    if (nkx::ui::tool_button(ui, "Save", {.grayed = true})) save = true;
+                    if (nkx::ui::tool_button(ui, "Save", {.disabled = true})) save = true;
                 }
             }
         };
@@ -281,8 +281,8 @@ TEST_SUITE("ui::widgets") {
         std::string two = "Two";
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                (void)nkx::ui::tab_bar(ui, "upper", {"One", "Two"}, first);
-                (void)nkx::ui::tab_bar(ui, "lower", {std::string_view("One"), std::string_view(two)}, second);
+                (void)nkx::ui::tab_bar(ui, "upper", first, {"One", "Two"});
+                (void)nkx::ui::tab_bar(ui, "lower", second, {std::string_view("One"), std::string_view(two)});
             }
         };
         f.run(move(0, 0), body);

@@ -67,7 +67,7 @@ TEST_SUITE("ui::scopes") {
                 nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); }
             }
             if (open) {
-                if (auto d = nkx::ui::dialog(ui, open, "D", {.size = {200, 100}, .title = "D",
+                if (auto d = nkx::ui::dialog(ui, "D", open, {.size = {200, 100}, .title = "D",
                                                             .position = nk_vec2(300, 200)})) {
                     dialog_built = true;
                 }
@@ -90,7 +90,7 @@ TEST_SUITE("ui::scopes") {
         f.ui->set_viewport(nk_rect(0, 0, 600, 400));
         bool open = true, escaped = false;
         const auto body = [&](nkx::ui::context& ui) {
-            if (auto d = nkx::ui::dialog(ui, open, "D", {.size = {200, 100}, .title = "D"})) {
+            if (auto d = nkx::ui::dialog(ui, "D", open, {.size = {200, 100}, .title = "D"})) {
                 escaped = nkx::ui::dialog_escape(ui) || escaped;
             }
         };

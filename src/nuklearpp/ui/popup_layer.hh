@@ -115,6 +115,12 @@ namespace nkx::ui {
                 }
                 return 0;
             }
+            /// `window` is an application popup's opened over the current top modal (or with no modal): its keys
+            /// aren't blocked (§21.5), where one opened before the modal is under it
+            [[nodiscard]] bool popup_over_top_modal(nk_hash window) const noexcept {
+                const nk_hash modal = top_modal_window();
+                return std::ranges::any_of(m_popups, [&](const app_popup& p) { return p.window == window && p.modal == modal; });
+            }
             /// Brings this frame's application popups above the other windows (not focusing them)
             void raise_popups(nk_context* ctx);
             /// `window` is a modal's (this frame's or the last)
