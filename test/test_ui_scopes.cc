@@ -50,29 +50,6 @@ namespace {
     static_assert(!std::is_constructible_v<bool, nkx::ui::theme_override&>);
 }
 
-// The old status bar names still work (deprecated: docs/design/toolkit.md §14.4); here their warnings are off
-#if defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#elif defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4996)
-#endif
-static_assert(std::is_same_v<nkx::ui::statusbar, nkx::ui::status_bar>);
-static_assert(std::is_same_v<nkx::ui::statusbar_options, nkx::ui::status_bar_options>);
-
-namespace {
-    /// The old macro, with options
-    void old_status_bar(nkx::ui::context& ui) {
-        nkx_ui_statusbar(ui, {.height = 20}) { nkx::ui::status_section(ui, "Old name"); }
-    }
-}
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#elif defined(_MSC_VER)
-#pragma warning(pop)
-#endif
-
 TEST_SUITE("ui::scopes") {
     TEST_CASE("the scope types without macros or tags: a dialog, a menu title at a rectangle, its submenu") {
         ui_test::menu_frames f;
@@ -89,9 +66,6 @@ TEST_SUITE("ui::scopes") {
                 }
                 nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); }
             }
-            nkx_window(ui, "Old", nk_rect(400, 300, 200, 100), nkx::window_flags::no_scrollbar) {
-                old_status_bar(ui);
-            }
             if (open) {
                 if (auto d = nkx::ui::dialog(ui, open, "D", {.size = {200, 100}, .title = "D",
                                                             .position = nk_vec2(300, 200)})) {
@@ -102,7 +76,6 @@ TEST_SUITE("ui::scopes") {
         f.run(ui_test::move(0, 0), body);
         CHECK(dialog_built);
         CHECK(f.where("Ready").has_value());
-        CHECK(f.where("Old name").has_value());
         open = false;
         f.run(ui_test::move(0, 0), body);
         f.run(ui_test::press(20, 10), body); // the File title

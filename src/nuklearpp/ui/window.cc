@@ -372,6 +372,11 @@ namespace nkx::ui {
         }
     }
 
+    bool blocked_by_modal(const context& ui, std::string_view name) {
+        const std::string n(name);
+        return under_modal(ui, nk_window_find(ui.native(), n.c_str()));
+    }
+
     bool covered(const context& ui, std::string_view name, any_point p_arg) {
         const struct nk_vec2 p = p_arg.value;
         const std::string n(name);
@@ -407,6 +412,10 @@ namespace nkx::ui {
     // ---------------------------------------------------------------------------------------------- the tracker
 
     const struct nk_window* open_popup_of(const struct nk_window* w) noexcept {
+        // (a minimized window shows none: Nuklear keeps a popup it no longer builds until the window opens again)
+        if ((w->flags & NK_WINDOW_MINIMIZED) != 0) {
+            return nullptr;
+        }
         return w->popup.win != nullptr && w->popup.active != 0 ? w->popup.win : nullptr;
     }
 
@@ -459,9 +468,11 @@ namespace nkx::ui {
         if (win == nullptr || ctx->current->layout == nullptr || (win->flags & NK_WINDOW_NO_INPUT) != 0) {
             return false;
         }
-        // The building window's own open popup covers its controls, unless the popup is being built
+        // The building window's own open popup takes its mouse: nothing outside the popup is hit while it is open
+        // (a press outside closes a drop-down list and goes nowhere else, as in Windows; a blocking popup stays)
+        // (§17.8)
         const struct nk_window* popup = open_popup_of(win);
-        if (popup != nullptr && ctx->current != popup && inside(popup->bounds, p)) {
+        if (popup != nullptr && ctx->current != popup) {
             return false;
         }
         return inside(r, p) && inside(ctx->current->layout->clip, p) && !covered_above(ctx, win, p);

@@ -302,13 +302,6 @@ namespace nkx::ui {
     NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, std::string_view name, string_list items,
                                                 std::string& text, const combo_options& options = {});
 
-    /// The former order (docs/design/toolkit.md §15.7: the items before the value, as combo_box takes them)
-    [[deprecated("use edit_combo(ui, name, items, text, options)")]]
-    inline nkx::widget_result edit_combo(context& ui, std::string_view name, std::string& text, string_list items,
-                                         const combo_options& options = {}) {
-        return edit_combo(ui, name, items, text, options);
-    }
-
     // ===========================================================================================================
     // Control painter: how the focusable controls look
     // ===========================================================================================================

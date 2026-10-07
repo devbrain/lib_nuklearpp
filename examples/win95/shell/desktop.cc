@@ -63,6 +63,9 @@ namespace win95::shell {
         const struct nk_vec2 p = in.mouse_position();
         const bool mine = !nkx::ui::covered(ui, window_name, p) && m_area.contains(p);
         const bool press = mine && (in.pressed(nkx::mouse_button::left) || in.pressed(nkx::mouse_button::right));
+        if (nkx::ui::blocked_by_modal(ui, window_name)) {
+            m_view.cancel(); // a modal came up during a press: it is cancelled (toolkit.md §17.6)
+        }
         const nkx::ui::icon_view_events ev =
             m_view.update(p, press, mine && in.pressed(nkx::mouse_button::double_click), in.down(nkx::mouse_button::left));
         return ev.activated >= 0 ? std::optional(static_cast<std::size_t>(ev.activated)) : std::nullopt;

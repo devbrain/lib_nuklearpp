@@ -205,36 +205,4 @@ TEST_SUITE("ui::adapters") {
         CHECK(same_state);
         CHECK(first_width < 150); // a quarter of the width, not the default half
     }
-
-#if defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-    TEST_CASE("the former orders still work (deprecated)") {
-        ui_test::menu_frames f;
-        std::string text = "x";
-        const std::vector<std::string> items{"a", "b"};
-        nkx::ui::list_state rows;
-        nkx::ui::tree_state nodes;
-        nkx::ui::splitter_state split;
-        nkx::ui::property_grid_state props;
-        bool built = false;
-        const auto body = [&](nkx::ui::context& ui) {
-            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "open", text, items); }
-                nkx_ui_list(ui, rows, "files", 2, {.height = 80}) { built = true; }
-                nkx_ui_tree(ui, nodes, "tree", {.height = 80}) {}
-                nkx_ui_splitter(ui, split, "split", {.height = 60}) {
-                    nkx_ui_pane(ui) {}
-                    nkx_ui_pane(ui) {}
-                }
-                nkx_ui_property_grid(ui, props, "props", {.height = 60}) {}
-            }
-        };
-        f.run(ui_test::move(0, 0), body);
-        CHECK(built);
-    }
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
 }

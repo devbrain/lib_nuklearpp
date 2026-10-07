@@ -44,12 +44,6 @@ namespace nkx::ui {
             property_grid(context& ui, std::string_view name, const property_grid_options& options = {});
             property_grid(context& ui, std::string_view name, property_grid_state& state,
                           const property_grid_options& options = {});
-            /// The former order (docs/design/toolkit.md §16.5: the name before the state)
-            [[deprecated("use property_grid(ui, name, state, options)")]]
-            property_grid(context& ui, property_grid_state& state, std::string_view name,
-                          const property_grid_options& options = {})
-                : property_grid(ui, name, state, options) {
-            }
             ~property_grid();
             property_grid(const property_grid&) = delete;
             property_grid& operator=(const property_grid&) = delete;

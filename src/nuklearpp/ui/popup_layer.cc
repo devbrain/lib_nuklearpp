@@ -81,6 +81,12 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------------- frames
 
+    void popup_layer::refresh_modals() {
+        m_prev_modals.swap(m_modals);
+        m_modals.clear();
+        m_modal_building.clear();
+    }
+
     void popup_layer::begin_frame(context& ui) {
         nk_context* ctx = ui.native();
         m_prev_titles.swap(m_titles);
@@ -92,15 +98,15 @@ namespace nkx::ui {
         m_chosen_path = 0;
         m_chosen_item = 0;
         m_double_clicked = 0;
-        m_prev_modals.swap(m_modals);
-        m_modals.clear();
-        m_modal_building.clear();
         m_escaped_modal = 0;
         menu_keys(ui);
         track_dropdown(ctx);
-        // Escape is the layer's when something it closes is open; else it stays a key (an application's)
-        if ((!m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty() || m_drop) &&
-            ui.keys().take(key::escape)) {
+        // Escape is the layer's when something it closes is open; else it stays a key (an application's). Not a
+        // modal held under its open core popup: the dialog isn't cancelled behind the list (§17.8)
+        const bool held = ui.keys().held(ui.keys().scope(ui));
+        const bool closes = held ? !m_chain.empty() || m_drop.has_value() // (only what is open on top)
+                                 : !m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty() || m_drop.has_value();
+        if (closes && ui.keys().take(key::escape)) {
             m_escape_pending = true;
         }
         take_escape();
@@ -425,6 +431,12 @@ namespace nkx::ui {
             }
         }
 
+        // Held under the window's open core popup (§17.8), its menu bar isn't opened from the keyboard; a menu already
+        // open (by the mouse) takes its keys
+        if (m_chain.empty() && kb.held(scope)) {
+            m_kbd_bar = false; // (a bar lit before the popup opened goes out)
+            return;
+        }
         if (m_chain.empty()) {
             // Alt (alone) or F10: the scope's menu bar, its first title highlighted; again: off
             if (kb.take(key::menu)) {

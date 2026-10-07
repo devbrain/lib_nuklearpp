@@ -125,6 +125,10 @@ namespace win311::progman {
         return m_view.on_scrollbar(p);
     }
 
+    void group_window::cancel_scroll() noexcept {
+        m_view.cancel();
+    }
+
     bool group_window::scroll(struct nk_vec2 mouse, bool pressed, bool down) {
         (void)m_view.update(mouse, pressed, false, down);
         return m_view.captured();

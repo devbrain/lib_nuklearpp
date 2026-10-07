@@ -1233,6 +1233,15 @@ namespace win311::progman {
         const auto in = nkx::input(ctx);
         const struct nk_vec2 mouse = in.mouse_position();
         // While a menu is open the toolkit keeps the buttons from everything else: nothing to do here
+        // A modal came up during a drag: it is cancelled (a thumb keeps its position, a button isn't pressed, an
+        // outline isn't applied), as Windows cancels a capture then
+        if (m_drag.what != wm::drag::kind::none && m_ui != nullptr && nkx::ui::blocked_by_modal(*m_ui, window_name)) {
+            if (m_drag.what == wm::drag::kind::scroll) {
+                m_groups[static_cast<std::size_t>(m_drag.window)].cancel_scroll();
+            }
+            m_drag = {};
+            return;
+        }
         if (m_drag.what == wm::drag::kind::scroll) {
             group_window& g = m_groups[static_cast<std::size_t>(m_drag.window)];
             if (!g.scroll(mouse, false, in.down(nkx::mouse_button::left))) {

@@ -257,8 +257,8 @@ namespace nkx::ui {
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
         const bool off = effectively_disabled(ctx);
-        if (off) {
-            state.cancel();
+        if (off || under_modal(ui, building_window(ctx))) {
+            state.cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
         }
         const bool takes = !off && (ctx->current->layout->flags & NK_WINDOW_ROM) == 0 &&
                            hits(ctx, ctx->current->layout->clip, p); // (the hit test: §17.1)

@@ -121,6 +121,9 @@ namespace win311::wm {
         const struct nk_vec2 p = in.mouse_position();
         const bool press = in.pressed(nkx::mouse_button::left);
         const bool twice = in.pressed(nkx::mouse_button::double_click);
+        if (nkx::ui::blocked_by_modal(ui, window_name)) {
+            m_view.cancel(); // a modal came up during a drag: no move (the toolkit hides the mouse from the desktop)
+        }
         const bool covered = (press || twice) && !m_view.captured() && nkx::ui::covered(ui, window_name, p);
         if (covered) {
             m_selected.clear();

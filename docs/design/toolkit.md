@@ -1011,9 +1011,8 @@ implementation. This section records what changes and how. Each item is implemen
 this order.
 
 **Compatibility.**
-- Renamed things keep their old names as `[[deprecated]]` aliases for one release, and old macros build the
-  deprecated types. Code using either compiles with deprecation warnings, which a `-Werror` build turns into
-  errors. Compatibility is at the source level: a shared library's old symbols are gone.
+- Renamed things kept their old names as `[[deprecated]]` aliases at first; §18 removed them all (the project has no
+  users to migrate). Compatibility is at the source level: a shared library's old symbols are gone.
 - The repository's own uses move to the new names in the same change.
 - Otherwise, nothing that compiles today stops compiling, except:
   - the misuse §14.1 turns into an error;
@@ -1128,7 +1127,7 @@ field types would change every aggregate that callers fill, which is left for a 
 **Names.**
 - `statusbar`, `statusbar_options` and `nkx_ui_statusbar` become `status_bar`, `status_bar_options` and
   `nkx_ui_status_bar`, like `tree_view` and `icon_view`. The painter's method is already `status_bar`. The old
-  names stay as deprecated aliases. The forward declaration in `context.hh` moves to the new name.
+  names are gone (§18). The forward declaration in `context.hh` moves to the new name.
 - `menubar` stays: it is Nuklear's and core's name (`nk_menubar`, `nkx::menubar`), and the toolkit's menu bar
   mirrors core's. `toolbar` is one word in common use.
 
@@ -1203,7 +1202,8 @@ A second outside review compared the core wrapper with the toolkit again. It rep
 three convention problems; each was checked against the code. One bug, §15.2, came from §14.5. This section
 records the fixes. Each subsection is implemented and reviewed on its own, in this order.
 
-**Compatibility.** As in §14: old forms stay, deprecated where a new form replaces them. The exception is §15.6:
+**Compatibility.** As in §14, a new form replaces an old one outright (the deprecated forms first kept here were
+removed by §18). Also §15.6:
 code that converts a toolkit control's result to `bool` implicitly (`bool b = nkx::ui::button(...)`, or
 `return nkx::ui::button(...)` from a `bool` function) must convert it explicitly, as core's results already
 require.
@@ -1356,15 +1356,15 @@ returns core's types, with the same meaning of `bool`:
 - **Binary compatibility.** With GCC and Clang, return types aren't part of the mangled names, so a binary built
   against the old headers links against a new shared library without error. It then calls these functions without
   the hidden pointer a struct result is returned through: undefined behaviour, in practice memory corruption or a
-  crash. MSVC's decorated names include the return type, so there an old binary fails to load instead. The
-  deprecated forms of §15.7 are inline, so they aren't exported either. Clients rebuild. A release with this
+  crash. MSVC's decorated names include the return type, so there an old binary fails to load instead. Clients
+  rebuild. A release with this
   change should bump the major version, which is the shared library's SOVERSION.
 
 ### 15.7 Conventions and typed adapters (proposal 6; done)
 
 **Argument order.** Existing signatures aren't reordered: that would break every caller. The toolkit's convention
 is written down instead: the context, then the identity (a name or label), then the caller's state, then the
-values, then options. Three places that break it get a conforming form, with the old one deprecated:
+values, then options. Three places that break it get a conforming form, which replaces the old one (§18):
 - `edit_combo(ui, name, items, text, options)`, like `combo_box(ui, name, items, selected, options)`;
 - `list(ui, name, state, rows, options)` and `tree_view(ui, name, state, options)`, like
   `framed_window(ui, name, state, options)`.
@@ -1372,7 +1372,7 @@ values, then options. Three places that break it get a conforming form, with the
 Core and the toolkit differ (`nkx::checkbox(ctx, value, text)`, `nkx::ui::checkbox(ui, label, value)`). That stays: the
 toolkit's label is also its identity, which comes first.
 
-The repository's own uses of the deprecated forms move with them: the dialog runner and tests for `edit_combo`, and
+The repository's own uses of the old forms move with them: the dialog runner and tests for `edit_combo`, and
 `file_selector.cc`, the gallery and tests for the state-first `list` and `tree_view`.
 
 **Typed adapters.**
@@ -1480,8 +1480,7 @@ window's widgets, an `nkx_disabled` scope), before `update`. Releasing then repo
 
 - With `live_thumb` on, the scrolling done before the cancel stays.
 - Enabled again while the button is still down, the view ignores the button until the next press.
-- A press held while a modal opens on top isn't cancelled: the view keeps the mouse it captured, as a Windows control
-  does, and the release reports the drag.
+- A press held while a modal opens on top is cancelled, as Windows cancels a capture when a modal comes up (§17.6).
 
 Not covered: a disabled icon view still paints as enabled. `icon_item_view` has no disabled state yet.
 
@@ -1517,8 +1516,7 @@ quickstart creates the context without it, so its text field gets no typing in a
 
 `splitter(ui, state, name, options)` and `property_grid(ui, state, name, options)` still took the state first.
 They get the conforming forms, `splitter(ui, name, state, options)` and `property_grid(ui, name, state, options)`;
-the old forms stay deprecated (§15.7), and the repository's own uses move. The old forms are inline now, delegating
-to the new ones: source keeps compiling, but a program built against an earlier shared library must be rebuilt.
+the old forms are gone (§18), and the repository's own uses move.
 
 ### 16.6 Property rows keep a double's precision (gap 2; done)
 
@@ -1637,3 +1635,113 @@ row's, else the first.
   popup, so their own core popup counted as covering them and they never opened. They record it as context triggers
   do. A title or trigger declared in a popup answers only on it, while it is open: a hot spot reaching past the
   popup, or left from a popup closed last frame, opens nothing on the window.
+
+### 17.6 Modals, core popups and read-only panels (after a sixth outside review)
+
+- **A modal opened during a drag.** §16.2 claimed a held drag survives a modal opening on top. It doesn't: the popup
+  layer hides the mouse from the windows a modal blocks (the position far off, the button up), so an icon view took
+  that for the drop and reported a move to (-1e6, -1e6). As Windows cancels a capture when a modal comes up, the icon
+  view and the standalone scroll bar now `cancel()` while a modal is open and their window is neither that modal nor
+  an application popup above it. No move or click is reported; the scroll bar keeps the position it had. The cancel
+  matters most where the layer doesn't hide the mouse: over the modal itself, the button still down. Applications
+  that hold a press in a state they update themselves ask `blocked_by_modal(ui, name)` and cancel; the win311
+  playground's desktop and Program Manager's group scroll bars do.
+- **Keys behind a core popup.** The hit test kept the mouse off a window's controls under its own open Nuklear popup
+  (a core combo's list, `nkx_popup`), but the keyboard went on: a focused owner button fired on Space behind the popup.
+  While the window with the keyboard has its Nuklear popup open, its controls take no keys. (First done by using up
+  the frame's key presses; §17.8 replaced that with holding the window.) The popup's own widgets take Nuklear's keys,
+  which are untouched. The focus stays where it was, caret and all, and the keys reach it again when the popup
+  closes.
+  - Toolkit controls built inside such a popup get no toolkit keys either; a click still works.
+  - The full rule is §17.8's.
+  - Nuklear leaves a popup closed by a press outside it, or one the application stops building, marked open through
+    that frame, so the keys of the frame carrying the closing press (or of the first frame without the popup) are
+    used up too. A click from such a window into another uses up that frame's keys as well.
+- **Read-only after refocusing.** §17.5's re-activation raised the window but left the panel being built read-only
+  (Nuklear marks it so in `nk_begin` when the window isn't on top, and `nk_end` copies the panel's flags back), so
+  typing still failed. When `set_focus` raises the window being built, the read-only mark comes off the window and its
+  panels too, unless its own Nuklear popup is open (then it is Nuklear's, on purpose). Widgets built after the call
+  take that frame's mouse, even where another window covered them when the frame began; this needs a press on the
+  overlap in the very frame of a `set_focus`, and is left so.
+
+### 17.7 The core popup's keys, before the menus (after a seventh outside review)
+
+- **The owner's menus.** §17.6 used up the keys in `keyboard::navigate`, after the popup layer had taken the menus'
+  keys, so Alt+F and Enter still ran an owner's menu command behind an open core popup. The hold now runs before the
+  popup layer (`keyboard::hold`, called by `context::begin_frame` after the window tracker): the menus' keys (Alt,
+  F10, Alt+letter, a menu's items) and the controls' are used up together. Escape keeps its own way.
+- **Nuklear's Enter.** Without toolkit key events, Enter falls back to Nuklear's `NK_KEY_ENTER`, which using up the
+  toolkit's presses couldn't block. `take_enter` now refuses it for a control under its window's open Nuklear popup.
+
+**The rule** of this section (presses used up, with exceptions for Ctrl and for menus on top) let keys through to the
+owner's controls by those exceptions; §17.8 replaces it.
+
+A minimized window shows no popup: Nuklear keeps a popup it no longer builds until the window opens again, so
+`open_popup_of` ignores a minimized window's.
+
+Program Manager (win311 playground) cancels any drag of its own when a modal comes up: a held caption button isn't
+pressed, a move or size outline isn't applied. The win95 desktop cancels its icon view's press the same way.
+
+**Not covered: a focus scope for core popups.** Toolkit controls built inside a Nuklear popup (`nkx_popup`, a core
+combo's list) work by mouse only: the hold uses up the toolkit's keys for the whole window, the popup's controls
+included. A popup's own focus scope, as application popups have (§16.1), would keep them keyboard-operable while
+blocking the owner's controls. The toolkit identifies a control's window by its top-level window, and Nuklear's popups
+are not in Nuklear's window list, so parking, restoring, Tab order and mnemonics would need a third kind of owner. It
+is left for a design step of its own. For keyboard-operable panels, use `nkx_ui_popup`, which has that scope.
+
+**This frame's modals.** The hold ran before the popup layer took last frame's modals as the open ones, so on the first
+frame after a modal came up it asked about the window that had had the keyboard: a core popup inside the new modal
+didn't hold the keys (Space pressed the modal's button behind it), and one in the window underneath did (Space was
+lost to the modal's button). The layer's modals are now refreshed first in the frame (`popup_layer::refresh_modals`,
+before the window tracker), so the tracker's blocked presses and the hold see this frame's, as the menus already did.
+An Escape given by `context::key_escape()` (the example applications' way) is a key press like any other, so the hold
+takes it too.
+
+### 17.8 Holding the window, not the keys (after an eighth outside review)
+
+§17.6 and §17.7 kept the owner's controls from the keys by using up the frame's presses, with exceptions: Ctrl for
+the application's shortcuts, everything while a menu was open on top. The exceptions reached the controls too: with
+File opened by the mouse over the core popup, Space pressed the owner's focused button; Ctrl+End moved the owner's
+focused list.
+
+**The window is held, the keys aren't used up.** `keyboard::hold` (still first, after the modals are refreshed and the
+window tracker) records the held window: the window with the keyboard, while its own Nuklear popup is open. Then:
+- **Its controls:** `keyboard::focused` and `focusable` report nothing focused in it, so lists, trees, combo boxes, tab
+  bars, icon views and buttons, which act only when focused, take no keys. The focus stays where it is.
+- **Its text fields:** a held field leaves Nuklear's edit state as it is (it isn't unfocused), so its caret and
+  selection are there when the popup closes.
+- **Its window-wide keys:** Tab and mnemonics skip it; `take_enter` refuses Enter (a dialog's default button, and
+  Nuklear's Enter when keys aren't fed) for a control under the window's open Nuklear popup; a tab bar's Ctrl+Tab
+  skips it.
+- **Its menu bar:** isn't opened from the keyboard (Alt, F10, Alt+letter); a bar lit by the keyboard before the popup
+  opened goes out. A menu already open (by the mouse) takes its keys as always.
+- **Escape:** closes only what is open on top, a menu or a drop-down list. It cancels neither a held modal nor a held
+  application popup, nor one beneath. As Nuklear's popups have no Escape of their own, Escape then does nothing.
+  Alt+F4 still closes a held framed window or dialog, as in Windows.
+- **Its mouse:** while a window's own Nuklear popup is open, nothing of the window outside the popup is hit (§16.1's
+  hit test). A blocking popup (`nkx_popup`) keeps the window's controls from the mouse until it closes; a press
+  outside a drop-down list closes it and goes nowhere else, as in Windows.
+- **The application's keys:** `shortcut`, `take_key` and `next_key` see every key, with any modifier: nothing is used
+  up. What is held is the owner's controls, not the keys.
+
+The frames around a popup's opening and closing are as §17.6 says. The hold is settled again in `keyboard::navigate`,
+once a press or an activation of the frame has moved the keyboard, so a window activated with its popup open is held
+from that frame. When the popup closes, the focused widget reports focused again without `gained` (the focus never
+moved), and a held text field's painter shows it unfocused meanwhile. Toolkit controls inside a core popup still work by
+mouse only (§17.7, Not covered).
+
+Nuklear closes a popup from inside it (`nk_popup_close`); a popup the application simply stops building leaves its
+window read-only until Nuklear's next activation of it, so a text field there takes no typing meanwhile. That is
+Nuklear's; the test closes the popup Nuklear's way.
+
+## 18. No deprecated forms
+
+The project has no users yet, so it keeps no compatibility shims. The `[[deprecated]]` forms the revisions above
+kept are removed:
+- `statusbar`, `statusbar_options` and `nkx_ui_statusbar` (§14.4): use `status_bar`, `status_bar_options`,
+  `nkx_ui_status_bar`;
+- the state-first `list`, `tree_view`, `splitter` and `property_grid` constructors (§15.7, §16.5): the name comes
+  before the state;
+- `edit_combo(ui, name, text, items, options)` (§15.7): the items come before the text.
+
+From here on, a renamed or reordered API changes outright, and the repository's own uses move in the same change.

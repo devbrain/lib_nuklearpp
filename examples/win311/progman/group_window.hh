@@ -73,6 +73,8 @@ namespace win311::progman {
 
             /// Feeds the mouse to the scroll bars; returns true while one of them holds it
             bool scroll(struct nk_vec2 mouse, bool pressed, bool down);
+            /// Lets a held scroll bar press go (a modal came up)
+            void cancel_scroll() noexcept;
 
             /// Scrolls for the mouse wheel: `notches` up (positive) or down; the vertical bar, else the horizontal one
             /// (`horizontal` asks for the horizontal bar). Returns true if the view moved.

@@ -57,11 +57,6 @@ namespace nkx::ui {
         public:
             splitter(context& ui, std::string_view name, const splitter_options& options = {});
             splitter(context& ui, std::string_view name, splitter_state& state, const splitter_options& options = {});
-            /// The former order (docs/design/toolkit.md §16.5: the name before the state)
-            [[deprecated("use splitter(ui, name, state, options)")]]
-            splitter(context& ui, splitter_state& state, std::string_view name, const splitter_options& options = {})
-                : splitter(ui, name, state, options) {
-            }
             ~splitter();
             splitter(const splitter&) = delete;
             splitter& operator=(const splitter&) = delete;
@@ -130,10 +125,6 @@ namespace nkx::ui {
             std::vector<section> m_sections;
             status_bar* m_outer{nullptr};
     };
-
-    /// The old names (docs/design/toolkit.md §14.4)
-    using statusbar [[deprecated("use nkx::ui::status_bar")]] = status_bar;
-    using statusbar_options [[deprecated("use nkx::ui::status_bar_options")]] = status_bar_options;
 
     /// A section of the status bar: `width` 0 shares the space the fixed ones leave
     NKX_UI_EXPORT void status_section(context& ui, std::string_view text, float width = 0);
@@ -252,11 +243,6 @@ namespace nkx::ui {
         public:
             list(context& ui, std::string_view name, int row_count, const list_options& options = {});
             list(context& ui, std::string_view name, list_state& state, int row_count, const list_options& options = {});
-            /// The former order (docs/design/toolkit.md §15.7: the name before the state, as framed windows take it)
-            [[deprecated("use list(ui, name, state, row_count, options)")]]
-            list(context& ui, list_state& state, std::string_view name, int row_count, const list_options& options = {})
-                : list(ui, name, state, row_count, options) {
-            }
             ~list();
             list(const list&) = delete;
             list& operator=(const list&) = delete;
@@ -407,10 +393,6 @@ namespace nkx::ui {
  */
 #define nkx_ui_status_bar(toolkit, ...) \
     NKX_SCOPE_ALWAYS(::nkx::ui::status_bar, nkx_ui_status_bar_, toolkit __VA_OPT__(,) __VA_ARGS__)
-
-/// The old name (docs/design/toolkit.md §14.4): it builds the deprecated alias, so its uses warn
-#define nkx_ui_statusbar(toolkit, ...) \
-    NKX_SCOPE_ALWAYS(::nkx::ui::statusbar, nkx_ui_statusbar_, toolkit __VA_OPT__(, ) __VA_ARGS__)
 
 /// @brief A toolbar: `nkx_ui_toolbar(ui) { if (nkx::ui::tool_button(ui, "Open")) open(); }`
 #define nkx_ui_toolbar(toolkit, ...) \

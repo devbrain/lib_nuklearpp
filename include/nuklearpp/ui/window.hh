@@ -196,6 +196,13 @@ namespace nkx::ui {
      */
     [[nodiscard]] NKX_UI_EXPORT bool covered(const context& ui, std::string_view name, any_point p);
 
+    /**
+     * A modal blocks Nuklear window `name`: the toolkit hides the mouse from it (far off, the button up). For
+     * applications that hold a press themselves (an icon_view_state or scrollbar_state updated directly): cancel it
+     * then, as Windows cancels a capture when a modal comes up (docs/design/toolkit.md §17.6).
+     */
+    [[nodiscard]] NKX_UI_EXPORT bool blocked_by_modal(const context& ui, std::string_view name);
+
     enum class cursor_shape : std::uint8_t { arrow, size_we, size_ns, size_nwse, size_nesw };
 
     /// The cursor the frame under the mouse (or the drag going on) wants; after the windows are built

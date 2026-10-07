@@ -111,6 +111,16 @@ namespace nkx::ui {
         return w != nullptr ? w->name : 0;
     }
 
+    void keyboard::hold(context& ui) {
+        // The window with the keyboard has its own Nuklear popup open (a core combo's list, nkx_popup): the window is
+        // held. Its controls aren't focused (they take no keys), Tab, mnemonics, Enter and Ctrl+Tab skip it, its menu
+        // bar isn't opened from the keyboard and Escape doesn't cancel it. Nothing is used up: an open menu, the
+        // application's shortcuts and keys take theirs. The focus stays where it is (docs/design/toolkit.md §17.8)
+        const nk_hash k = scope(ui);
+        const struct nk_window* w = shown_window(ui.native(), k);
+        m_held_window = w != nullptr && open_popup_of(w) != nullptr ? k : 0;
+    }
+
     void keyboard::navigate(context& ui) {
         // A window Nuklear has freed (a closed dialog) loses its focus: opened again, it starts afresh
         const auto alive = [&](nk_hash w) {
@@ -227,6 +237,13 @@ namespace nkx::ui {
             const auto it = m_remembered.find(window);
             const bool still = it != m_remembered.end() && still_focusable(window, it->second);
             m_focus = still ? target{window, it->second} : stops.front()->who;
+        }
+
+        // Held as of the scope now settled (a press or an activation this frame may have moved it)
+        const struct nk_window* scope_window = shown_window(ui.native(), window);
+        m_held_window = scope_window != nullptr && open_popup_of(scope_window) != nullptr ? window : 0;
+        if (held(window)) {
+            return; // held: neither Tab nor mnemonics (§17.8)
         }
 
         // Tab and Shift+Tab (Ctrl+Tab belongs to tab bars)
@@ -356,6 +373,14 @@ namespace nkx::ui {
                 if (w->name == window && (w->flags & NK_WINDOW_HIDDEN) == 0) {
                     raise_window(ctx, w);
                     ctx->active = w;
+                    // Its panels being built lose Nuklear's read-only mark too (nk_end copies the panel's flags back),
+                    // unless its own popup is open (§17.6)
+                    if (building_window(ctx) == w && open_popup_of(w) == nullptr) {
+                        w->flags &= ~static_cast<nk_flags>(NK_WINDOW_ROM); // (raise_window skips a window on top)
+                        for (struct nk_panel* p = ctx->current->layout; p != nullptr; p = p->parent) {
+                            p->flags &= ~static_cast<nk_flags>(NK_WINDOW_ROM);
+                        }
+                    }
                     break;
                 }
             }
@@ -379,7 +404,7 @@ namespace nkx::ui {
             m_focus = who;
         }
         focus_result r;
-        r.focused = m_focus == who;
+        r.focused = m_focus == who && !held(window); // (held: not reported, still where it is: §17.8)
         r.gained = r.focused && !(m_frame_start_focus == who);
         r.mnemonic = m_mnemonic == who;
         if (r.focused) {
@@ -523,6 +548,13 @@ namespace nkx::ui {
     }
 
     bool take_enter(context& ui) {
+        // Not for a control under its window's open Nuklear popup (§17.8)
+        const nk_context* ctx = ui.native();
+        const struct nk_window* root = building_window(ctx);
+        const struct nk_window* popup = root != nullptr ? open_popup_of(root) : nullptr;
+        if (popup != nullptr && ctx->current != popup) {
+            return false;
+        }
         if (ui.keys().fed()) {
             return ui.keys().take(key::enter);
         }
@@ -539,6 +571,11 @@ namespace nkx::ui {
 
     std::uint64_t focus_id(std::string_view name) noexcept {
         return popup_layer::hash(name);
+    }
+
+    bool under_modal(const context& ui, const struct nk_window* root) noexcept {
+        const nk_hash modal = ui.layer().top_modal_window();
+        return modal != 0 && root != nullptr && root->name != modal && !ui.layer().popup_window(root->name);
     }
 
     void set_focus(context& ui, std::uint64_t id) {
@@ -985,6 +1022,8 @@ namespace nkx::ui {
             const std::uint64_t id = focus_id(name);
             bool& was_active = edit_was_active(ui, id);
             nkx::edit_options o = options;
+            // Held under its window's open core popup, Nuklear's field keeps its state (caret, selection) for after
+            const bool held = ui.keys().held(window);
             const bool want = !effectively_disabled(ctx) && ui.keys().focused(window, id);
             if (want && !was_active) {
                 o.focus = true; // Tabbed to, or focused by a mnemonic: Nuklear's field takes the keyboard
@@ -1019,10 +1058,12 @@ namespace nkx::ui {
             if (r.focus_gained) {
                 ui.keys().focus(ui, window, id);
             }
-            if (!f.focused && !r.focus_gained && r.focused) {
+            if (!held && !f.focused && !r.focus_gained && r.focused) {
                 nkx::edit_unfocus(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
             }
-            was_active = r.focused && (f.focused || r.focus_gained);
+            if (!held) {
+                was_active = r.focused && (f.focused || r.focus_gained);
+            }
             painter.edit_frame(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = {}, .hovered = r.hovered,
                                                        .pressed = false, .focused = f.focused,
                                                        .disabled = effectively_disabled(ctx), .is_default = false,

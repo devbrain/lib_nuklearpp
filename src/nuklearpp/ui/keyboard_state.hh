@@ -19,6 +19,10 @@ namespace nkx::ui {
         return ctx->current != nullptr && ctx->current->widgets_disabled != 0;
     }
 
+    /// A modal is open and `root` (a window being built) is neither it nor an application popup above it: the popup
+    /// layer hides the mouse from it (docs/design/toolkit.md §17.6)
+    [[nodiscard]] bool under_modal(const context& ui, const struct nk_window* root) noexcept;
+
     /// Enter this frame, used up: the toolkit's key when it is fed keys, else Nuklear's (left in place)
     [[nodiscard]] bool take_enter(context& ui);
 
@@ -36,6 +40,10 @@ namespace nkx::ui {
             void event(key k, bool down, modifiers mods, char32_t ch, char32_t latin);
             /// This frame's presses (the events since the last frame)
             void begin_frame();
+            /// Before the popup layer: the window with the keyboard is held while its own Nuklear popup is open (§17.8)
+            void hold(context& ui);
+            /// `window` is held: its controls take no keys
+            [[nodiscard]] bool held(nk_hash window) const noexcept { return window != 0 && window == m_held_window; }
             /// Tab, Shift+Tab and mnemonics, after the popup layer took the keys it wanted
             void navigate(context& ui);
             void end_frame();
@@ -57,11 +65,11 @@ namespace nkx::ui {
             /// another window is parked (docs/design/toolkit.md §17.2)
             void focus(context& ui, nk_hash window, std::uint64_t id);
             [[nodiscard]] bool focused(nk_hash window, std::uint64_t id) const noexcept {
-                return m_focus == target{window, id};
+                return m_focus == target{window, id} && !held(window);
             }
             /// The focus is on a push button in `window` (it is then the default one)
             [[nodiscard]] bool button_focused(nk_hash window) const noexcept {
-                if (m_focus.window != window) {
+                if (m_focus.window != window || held(window)) {
                     return false;
                 }
                 for (const entry& e : m_prev_order) {
@@ -93,6 +101,7 @@ namespace nkx::ui {
             std::vector<press> m_presses;
             bool m_fed{false};
             bool m_alt_alone{false};
+            nk_hash m_held_window{0}; ///< the window with the keyboard, its own Nuklear popup open
 
             target m_focus;
             target m_frame_start_focus;

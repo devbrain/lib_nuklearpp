@@ -388,7 +388,7 @@ namespace nkx::ui {
             if (take_key(ui, key::left)) current = std::max(0, current - 1);
             if (take_key(ui, key::right)) current = std::min(n - 1, current + 1);
         }
-        if (!off && ui.keys().scope(ui) == window) {
+        if (!off && ui.keys().scope(ui) == window && !ui.keys().held(window)) {
             if (take_key(ui, key::tab, {.shift = false, .ctrl = true, .alt = false})) current = (current + 1) % n;
             if (take_key(ui, key::tab, {.shift = true, .ctrl = true, .alt = false})) current = (current + n - 1) % n;
         }

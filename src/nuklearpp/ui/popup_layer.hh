@@ -24,6 +24,8 @@ namespace nkx::ui {
         public:
             // ------------------------------------------------------------------------------------------- frames
 
+            /// First in a frame: last frame's modals become the ones open (the tracker and the keyboard ask: §17.7)
+            void refresh_modals();
             /// Tracks this frame's input against last frame's record, then masks the input the toolkit consumes
             void begin_frame(context& ui);
             /// Lays out and draws the open menus, then unmasks the input

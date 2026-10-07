@@ -486,8 +486,8 @@ namespace nkx::ui {
         // (Nuklear makes every window under the top one read-only: not a test here). Disabled, it lets a held press
         // go: a drag begun before reports no move when released after
         const bool off = effectively_disabled(ctx);
-        if (off) {
-            state.cancel();
+        if (off || under_modal(ui, root)) {
+            state.cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
         }
         const bool takes = !off && hits(ctx, ctx->current->layout->clip, p); // (§16.1)
         const icon_view_events mouse = state.update(p, takes && in.pressed(mouse_button::left),
