@@ -2367,3 +2367,136 @@ pass one in). A `font_ref` refers to a font that lives on: a temporary doesn't c
 - `group_header_height(ctx)`: a titled group's header, for the rest of its height.
 - `escape_mnemonics(text)` and `parse_mnemonics(text)`: a text shown as it is where `&` marks a mnemonic, and a
   label's text without its marks with its marked letter's place (a look drawing GDI's own underline).
+
+## 27. Child windows: an MDI area (step 4 of the second review)
+
+Windows 3.11's Program Manager keeps its group windows inside its client area: a window manager of its own of about
+600 lines (frames, hit tests, move and size drags, caption buttons, icons, the maximized child in the menu bar, the
+modal and covering rules copied by hand). This is the toolkit's form of it: an MDI area with persistent state, inside
+which child windows are framed panels. It is a design for review; nothing is implemented yet.
+
+### 27.1 The area and its state
+
+`nkx_ui_mdi(ui, name, state, options) { ... }` is a scope in a window's body (a toolkit window's, or a core one's): the
+area is the rest of the window (or `options.height`), drawn with the workspace's color. `mdi_state` is the caller's
+(or kept by name, with `mdi_state_of`), and holds, for each child, by a stable identity (`nkx::ui::id`):
+
+- its `window_state` (the same as a top-level window's): bounds *relative to the area*, show state, the restored
+  bounds while maximized or minimized, and an icon position;
+- the sibling order (back to front), the active child, and the maximized one, if any.
+
+Children are built in the area's scope, back to front, from the order the state gives:
+
+```cpp
+nkx_ui_mdi(ui, "groups", m_mdi) {
+    for (const nkx::ui::id child : nkx::ui::mdi_order(ui)) {      // a snapshot: stable while iterating
+        nkx_ui_child(ui, child, {.title = name_of(child), .sizable = true}) { ...the group's icons... }
+    }
+}
+```
+
+`window_options` serves the children as it serves windows (title, caption buttons, system box, sizable, minimum and
+maximum size, the move mode); a field that has no meaning inside an area (`maximize_area`, `keep_on_top`) is asserted
+unset. The window painter draws a child's frame (a `frame_kind::child`, its own metrics), so a look draws both.
+
+### 27.2 Timing
+
+The order is a snapshot taken when the area begins, and doesn't change during the frame. What changes it (a press
+activating a child, a close, a new child, a command) is recorded and applied when the area ends, so it shows from the
+next frame. A child first built this frame is appended at the top; it is drawn this frame but takes no input and
+covers no sibling until the next, as a new top-level window has had no input yet. Covering uses the siblings'
+rectangles as last laid out, as the window tracker does for windows.
+
+### 27.3 Input isolation
+
+Nuklear gives every panel the input in its bounds: two overlapping children would both see a click. While a child's
+frame and body are built, the area hides the mouse from it (as the popup layer hides it from windows under a modal:
+position away, buttons up, no wheel) where a sibling above it covers the mouse; it gives it back after the child.
+That covers raw Nuklear widgets in a child's body as well as the toolkit's, whose hit test also asks the area.
+
+A press in a child (its frame or its body) captures the mouse for that child until the button is let go: while held,
+the other children see no mouse at all, and the captured child sees it anywhere (a slider dragged out of its child, a
+frame dragged beyond the area), as the window tracker's capture does for windows (§17.5).
+
+### 27.4 A child's identity
+
+`root_window()` gives a group, and so a child's panel, its top-level window's identity, which is right for Nuklear (a
+window's lookup, its order) but not for the keyboard. A *logical window* is added beside it: the innermost child being
+built, else the top-level window. The keyboard's focus and its memory, the Tab order, `has_keyboard`, shortcuts,
+mnemonics, the ownership of an application popup opened from a child, and the capture key on it. Every place that
+asks `root_window()` for one of those asks the logical window instead (one helper, so they can't disagree).
+
+### 27.5 Activation and the keyboard
+
+Top-level activation (the window tracker's) and the active child (the area's) are separate: the parent window is
+active when any of its children is pressed, and its active child is the one pressed. The keyboard goes to the active
+child of the active window; each child remembers its focus, Tab cycles within it, and closing a menu or a dialog
+gives it back, as a top-level window's is given back today.
+
+Keys, by the MDI convention: Ctrl+F6 the next child (Shift+Ctrl+F6 the previous), Ctrl+F4 closes the active one (when
+closable), Alt+- opens its system menu. Ctrl+Tab does Ctrl+F6's work only with `mdi_options::ctrl_tab`: a tab bar
+already takes Ctrl+Tab in its window (§8).
+
+### 27.6 Maximize and minimize
+
+- **Maximized:** the child fills the area, without a frame. Its system box and restore button go into the parent's
+  menu bar, through `menubar_options` (the bar's indent and its group, which the toolkit fills from the area:
+  `mdi_menubar(ui, state)`), and the parent's title composes as `mdi_title(state, "Program Manager")` ("Program
+  Manager - [Accessories]"). Both are helpers the application calls, so its presentation stays its own.
+- **Activating another child while one is maximized maximizes it** and restores the other (Windows MDI transfers
+  maximization); closing the maximized child does the same for the next.
+- **Minimized:** the child becomes an icon at the area's bottom (the window painter draws it: `child_icon`), in the
+  slots `arrange_icons` lays out; a double click restores it, a click opens its system menu.
+- **Restoring** gives the child its restored bounds back, from either state.
+
+### 27.7 Commands
+
+On `mdi_state`: `activate(id)`, `close(id)`, `next()` / `previous()`, `cascade()`, `tile(direction)`,
+`arrange_icons()`. They act on the area as last laid out and are applied when the area next ends (§27.2).
+
+### 27.8 The frame code, shared
+
+`begin_window_frame()` assumes a top-level window (`nk_begin`), and the frame's style is saved once, for one frame at
+a time (`window_tracker::save_frame_style`). The frame's layout, painting and interaction (hit test, caption
+buttons, move and size drags, outline, the system box) move into one frame engine; two adapters drive it: the
+top-level one (`nk_begin`/`nk_end`, the style saved and restored) and the child one (a panel in the area, placed at its
+bounds, which changes no window style). Nothing is copied between them.
+
+### 27.9 Walkthroughs
+
+- **Overlapping text inputs.** Children A (below) and B (above) each have a text field at one screen point; the user
+  clicks there. A is built with the mouse hidden (B covers it): its field sees no press. B's does: B becomes the active
+  child (already on top), its field takes the toolkit's focus, keyed by B's logical window. Nuklear has one active text
+  field per window and A and B share one: B's taking it ends A's, which the toolkit already handles for two fields of
+  one window (`unfocus_edit`). Typing goes to B. Activating A again (Ctrl+F6) gives A's remembered focus back to its
+  field.
+- **Closing the active child.** Its close button, Close, or Ctrl+F4 sets its `closed`; the application stops building
+  it. When the area ends it leaves the order, and the next child down becomes active (maximized, if it was), with its
+  remembered focus; the child's kept state is forgotten. A popup it owned closes with it.
+- **Dragging beyond the host.** A move or size drag began on a child's frame captures the mouse (§27.3): it goes on
+  with the mouse outside the area, and outside the parent window (whose capture holds the mouse for it, §17.5). The
+  outline is clipped to the area; on release the bounds keep the caption reachable inside the area (`keep_visible`).
+- **A modal during a drag.** As for a top-level window (§17.6, §22.3): the parent window is blocked, so the drag is
+  cancelled on the next frame: an outline isn't applied, a live move goes back to where it started, a held caption
+  button isn't pressed, the child capture ends and the area's mouse hiding with it.
+
+### 27.10 What Program Manager keeps
+
+Its group windows' contents (the icon views, built in `nkx_ui_child`), its menus (the bar is declared with
+`mdi_menubar`), its title (`mdi_title`), its commands (Cascade, Tile, Arrange Icons call the state's), its .INI
+placement (read into and written from `mdi_state`). `wm/frame.*`, `wm/window.hh` and the mouse handling of
+`program_manager.cc` go.
+
+### 27.11 Not in this version
+
+Scrolling the area when children extend past it (Windows' MDI client scroll bars): children are kept with their
+captions reachable instead. Children of children. Moving a child between areas.
+
+### 27.12 Order of work
+
+1. The logical window (§27.4) and the frame engine with its top-level adapter (§27.8), behaviour unchanged.
+2. The area, its state, children as panels with the child adapter, the order and timing, input isolation and capture.
+3. Activation, the keyboard and its keys; maximize, minimize, icons, the menu bar and title helpers; the commands.
+4. Program Manager moves to it.
+
+Each is reviewed on its own; the playgrounds' pixel scenes stay identical through 1-3 and are the judge of 4.
