@@ -90,7 +90,7 @@ class win95_app : public examples::app {
             m_engine = std::move(*engine);
             m_engine->apply(toolkit());
             m_theme = &m_engine->theme();
-            ui.set_font(m_theme->font());
+            nkx::set_font(ui.ref(), m_theme->font());
 
             m_start.emplace(*m_installation, *m_theme);
             const auto& ini = m_installation->win_ini();

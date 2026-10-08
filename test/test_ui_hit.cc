@@ -559,7 +559,7 @@ TEST_SUITE("ui::hit") {
         CHECK(tab == 0);
         CHECK(sort == -1);
         CHECK(selection.empty());
-        CHECK(tree.selected == 0);
+        CHECK(tree.selected.empty());
         CHECK(section_open);
         CHECK(bar.position() == 0);
         CHECK(split.ratio < 0); // never dragged
@@ -604,7 +604,7 @@ TEST_SUITE("ui::hit") {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "First"); }
                 nkx_row(ui, 28, 1) { second = nkx::ui::button(ui, "Second") || second; }
                 if (now) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "First"));
+                    nkx::ui::set_focus(ui, "First");
                     now = false;
                 }
             }
@@ -910,7 +910,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { w.go = nkx::ui::button(ui, "Go") || w.go; }
                 if (now) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "Go"));
+                    nkx::ui::set_focus(ui, "Go");
                     now = false;
                 }
             }
@@ -946,7 +946,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "B", nk_rect(100, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "First"); }
                 if (now) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "First"));
+                    nkx::ui::set_focus(ui, "First");
                     now = false;
                 }
             }
@@ -1048,7 +1048,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Go"); }
                 if (now == 1) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "Go"));
+                    nkx::ui::set_focus(ui, "Go");
                     now = 0;
                 }
             }
@@ -1158,7 +1158,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "C", nk_rect(250, 0, 200, 200), nkx::window_flags::no_scrollbar) {}
             nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Go"); }
-                nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "Go")); // as the win95 folder window does while active
+                nkx::ui::set_focus(ui, "Go"); // as the win95 folder window does while active
             }
         };
         f.run(move(0, 0), body);
@@ -1248,7 +1248,7 @@ TEST_SUITE("ui::hit") {
             nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "field", text); }
                 if (now == 1) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "field"));
+                    nkx::ui::set_focus(ui, "field");
                     now = 0;
                 }
             }

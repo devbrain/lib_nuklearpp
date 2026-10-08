@@ -40,6 +40,11 @@ namespace nkx::ui {
     /// Nuklear field or property the child before left active lets go before it takes another's typing (§27.5)
     void hand_keyboard(context& ui, nk_hash parent, nk_hash child);
 
+    /// A control's focus key: its identity (a name's hash, or a key) within the identity scopes open (§28.14)
+    [[nodiscard]] std::uint64_t focus_key(const context& ui, id ident) noexcept;
+    /// focusable() for a control that has its focus key already (the toolkit's own controls)
+    focus_result register_focusable(context& ui, std::uint64_t key, nkx::rect bounds, const focus_options& options = {});
+
     /// Child window `child` is being built and isn't its area's active one: the area activates it when it ends
     /// (a widget of it took the focus: docs/design/toolkit.md §27.5)
     void activate_building_child(context& ui, nk_hash child);
@@ -120,6 +125,8 @@ namespace nkx::ui {
             /// The window keys go to (docs/design/toolkit.md §16.1): the top modal, else an open application popup,
             /// else the window last pressed or activated, else (before any) Nuklear's active window
             [[nodiscard]] nk_hash scope(context& ui) const;
+            /// A control that takes text has the focus in the window with the keyboard (§28.10)
+            [[nodiscard]] bool text_has_focus(context& ui) const;
             /// The Nuklear window keys go to (scope's, before its active child is asked)
             [[nodiscard]] nk_hash native_scope(context& ui) const;
 
@@ -139,5 +146,6 @@ namespace nkx::ui {
             nk_hash m_key_window{0};  ///< the window last pressed or activated
             nk_hash m_seen_active{0}; ///< the framed window active at the last frame's start
             nk_hash m_last_scope{0};  ///< the window keys went to last frame
+            nk_hash m_restore_pending{0}; ///< the scope whose remembered focus waits for its widget (§27.5)
     };
 }

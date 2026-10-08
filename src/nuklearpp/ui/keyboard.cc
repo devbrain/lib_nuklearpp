@@ -244,10 +244,25 @@ namespace nkx::ui {
                 m_focus = {};
             }
             const bool changed = (m_frame_start_focus.window != 0 && m_focus.window == 0) || now != 0 || k != m_last_scope;
+            if (k != m_last_scope || m_focus.window != 0) {
+                m_restore_pending = 0;
+            }
             m_last_scope = k;
-            if (m_focus.window == 0 && changed && !press_on_stop) {
-                if (const auto it = m_remembered.find(k); it != m_remembered.end() && still_focusable(k, it->second)) {
-                    m_focus = {k, it->second};
+            if (m_focus.window == 0 && (changed || k == m_restore_pending) && !press_on_stop) {
+                if (const auto it = m_remembered.find(k); it != m_remembered.end()) {
+                    const target who{k, it->second};
+                    const bool absent = std::ranges::none_of(m_prev_order, [&](const entry& e) { return e.who == who; });
+                    if (still_focusable(k, it->second)) {
+                        m_focus = who;
+                        m_restore_pending = 0;
+                    } else if (absent) {
+                        // Its widget wasn't there last frame (a child shown again, hidden till then): it gets it back
+                        // once it is, while the keyboard stays there and nothing else took the focus (one there but
+                        // disabled doesn't take it when enabled later)
+                        m_restore_pending = k;
+                    } else {
+                        m_restore_pending = 0;
+                    }
                 }
             }
         }
@@ -436,6 +451,7 @@ namespace nkx::ui {
             o.tab_stop = false;
             o.focus_on_click = false;
             o.push_button = false;
+            o.takes_text = false; // (it edits nothing: the application's keys aren't held back for it)
             m_order.push_back({who, bounds, o});
             return {};
         }
@@ -479,7 +495,15 @@ namespace nkx::ui {
         return nk_input_is_key_pressed(&ui->input, NK_KEY_ENTER) != 0;
     }
 
-    focus_result focusable(context& ui, std::uint64_t id, nkx::rect bounds_arg, const focus_options& options) {
+    std::uint64_t focus_key(const context& ui, id ident) noexcept {
+        return ui.scoped(ident.value);
+    }
+
+    focus_result focusable(context& ui, id ident, nkx::rect bounds, const focus_options& options) {
+        return register_focusable(ui, focus_key(ui, ident), bounds, options);
+    }
+
+    focus_result register_focusable(context& ui, std::uint64_t id, nkx::rect bounds_arg, const focus_options& options) {
         const struct nk_rect bounds = bounds_arg;
         // Disabled: registered in order, but no Tab stop, mnemonic, click focus or default button; focus left on it
         // isn't reported (docs/design/toolkit.md §15.3)
@@ -493,18 +517,14 @@ namespace nkx::ui {
         return ui.keys().add(me, id, bounds, options, !off && !child_has_it && pressed_in(ui, bounds), off);
     }
 
-    std::uint64_t focus_id(const context& ui, std::string_view name) noexcept {
-        return ui.scoped(identity::hash(name));
-    }
-
     bool under_modal(const context& ui, const struct nk_window* root) noexcept {
         const nk_hash modal = ui.layer().top_modal_window();
         return modal != 0 && root != nullptr && root->name != modal && !ui.layer().popup_window(root->name);
     }
 
-    void set_focus(context& ui, std::uint64_t id) {
+    void set_focus(context& ui, id ident) {
         DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::set_focus must be used inside a window");
-        ui.keys().focus(ui, logical_window(ui), id);
+        ui.keys().focus(ui, logical_window(ui), focus_key(ui, ident));
     }
 
     namespace {
@@ -518,20 +538,79 @@ namespace nkx::ui {
         }
     }
 
+    namespace {
+        /// A key a text field edits: a character typed without Ctrl or Alt, Backspace, Del, the arrows, Home, End
+        [[nodiscard]] bool edits_text(key k, modifiers mods, char32_t ch) noexcept {
+            if (!nkx::text_edit_mods(mods.alt)) { // (the backend's rule: with Alt, no editing)
+                return false;
+            }
+            switch (k) {
+                case key::character: {
+                    if (!mods.ctrl) {
+                        return true;
+                    }
+                    // the backend's text shortcuts, Shift too (one table with it: clipboard, undo, line start and end)
+                    return nkx::text_shortcut(upper_case(ch)).has_value();
+                }
+                case key::space: return !mods.ctrl; // (typed: a space)
+                case key::backspace:
+                case key::del:
+                case key::left:
+                case key::right:
+                case key::up:
+                case key::down:
+                case key::home:
+                case key::end: return true;
+                default: return false;
+            }
+        }
+    }
+
+    bool keyboard::text_has_focus(context& ui) const {
+        if (m_focus.window == 0 || m_focus.window != scope(ui) || held(m_focus.window)) {
+            return false;
+        }
+        return std::ranges::any_of(m_prev_order, [&](const entry& e) { return e.who == m_focus && e.options.takes_text; });
+    }
+
+    bool take_own_key(context& ui, key k, modifiers mods, char32_t ch) {
+        return !keys_blocked(ui) && ui.keys().take(k, mods, ch);
+    }
+
+    bool take_own_char(context& ui, char32_t ch) {
+        if (keys_blocked(ui)) {
+            return false;
+        }
+        ch = upper_case(ch);
+        for (keyboard::press& p : ui.keys().presses()) {
+            if (!p.used && p.k == key::character && p.ch == ch && !p.mods.ctrl && !p.mods.alt) {
+                p.used = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // (the application's: a focused text field keeps the keys it edits, §28.10)
+
     bool shortcut(context& ui, const keys& keys) {
-        return !keys_blocked(ui) && ui.keys().take(keys.k, keys.mods, keys.ch);
+        return take_key(ui, keys.k, keys.mods, keys.ch);
     }
 
     bool take_key(context& ui, key k, modifiers mods, char32_t ch) {
-        return !keys_blocked(ui) && ui.keys().take(k, mods, ch);
+        if (edits_text(k, mods, ch) && ui.keys().text_has_focus(ui)) {
+            return false;
+        }
+        return take_own_key(ui, k, mods, ch);
     }
 
     std::optional<key_press> next_key(context& ui) {
         if (keys_blocked(ui)) {
             return std::nullopt;
         }
+        const bool text = ui.keys().text_has_focus(ui);
         for (keyboard::press& p : ui.keys().presses()) {
-            if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt) {
+            if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt && !(text && edits_text(p.k, p.mods, p.latin != 0 ? p.latin : p.ch))) {
                 p.used = true;
                 return key_press{p.k, p.mods, p.ch, p.latin};
             }
@@ -540,7 +619,7 @@ namespace nkx::ui {
     }
 
     bool take_char(context& ui, char32_t ch) {
-        if (keys_blocked(ui)) {
+        if (keys_blocked(ui) || ui.keys().text_has_focus(ui)) {
             return false;
         }
         ch = upper_case(ch);

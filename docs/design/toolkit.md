@@ -555,13 +555,13 @@ nkx_ui_window(ui, "Console", {.title = "Console", .kind = nkx::ui::frame_kind::t
   the application sets it.
 - **Caption buttons** are pressed while the mouse is held over them and act on release over them. A double click on
   the caption maximizes and restores (when `.buttons` has maximize). `.system_box` puts a box at the caption's left
-  that opens a menu through the popup layer (§5.1): Restore, Move, Size, Minimize, Maximize, Close as allowed,
-  then the application's items (`nkx_ui_window_menu(ui) { ... }` inside the window). Move and Size from that menu
-  work by the arrow keys.
+  that opens a menu through the popup layer (§5.1): Restore, Move, Size, Minimize, Maximize, Close as allowed;
+  an application with its own menu sets `.own_system_menu` and declares it at `window_system_box()`
+  (§28.16). Move and Size from that menu work by the arrow keys.
 - **Activation.** A press anywhere in the window brings it to the front and makes it active. The painter gets
-  `active` (inactive captions are usually dimmed); `nkx::ui::active_window(ui)` names it; `nkx::ui::activate_window(ui,
-  name)` brings one forward. Keys go to the active window (§8): Alt+F4 closes it when it is closable (`.close_keys`
-  sets which keys, or none).
+  `active` (inactive captions are usually dimmed); `window_state::activated` tells a window it became active (a
+  query by name comes in §30); `nkx::ui::activate_window(ui, name)` brings one forward. Keys go to the active window
+  (§8): Alt+F4 closes it when it is closable (`.close_keys = false`: it doesn't).
 - **A menu bar** in a framed window is `nkx_ui_menubar` at the top of its content, as now. The painter draws the
   frame and caption only.
 - **Scale.** The frame's metrics come from the painter (from the font, for the default one), so a game's UI scale
@@ -595,8 +595,9 @@ centered, closable when the modal is. The `chrome = false` option goes away: tod
 padding, border or background) at a given `position` that the application frames itself, which is how the
 playground paints Windows 3.1 dialogs.
 
-**Not in the toolkit.** Desktop icons, MDI (windows clipped inside another window's client area), task switching
-and docking. They are window managers built on framed windows. The Windows 3.11 playground has one (§9).
+**Not in the toolkit.** Desktop icons, task switching and docking. They are window managers built on framed
+windows. The Windows 3.11 playground has one (§9). (MDI, windows clipped inside another window's client area, came
+later: §27.)
 
 **How it is built** (`window.hh`, `window.cc`).
 - **The Nuklear window.** A framed window is a Nuklear window whose bounds are the frame's outer rectangle, with
@@ -1902,8 +1903,8 @@ Enter and left Alt+Up for whatever came after; both now take the two, as `edit_c
 
 `keyboard.cc` held focus routing, Tab and mnemonics, shortcut keys, Unicode helpers, the control painter and every
 focusable control (1,300 lines). It is split, after 20.1–20.3:
-- `keyboard.cc`: presses, the focus, navigation, holding, `focusable`, `focus_id`, `set_focus`, `take_enter`,
-  shortcuts and keys (`take_key`, `next_key`, `take_char`);
+- `keyboard.cc`: presses, the focus, navigation, holding, `focusable`, `set_focus`, `take_enter`,
+  shortcuts and keys (`take_key`, `next_key`, `take_char`, `take_own_key`, `take_own_char`);
 - `text.cc`: `upper_case` and the public mnemonic functions (the scanner is `mnemonic.hh`, UTF-8 `common.hh`);
 - `controls.cc`: button, check box, radio button, label, text field, combo box and editable combo box, and the
   default control painter.
@@ -2512,7 +2513,8 @@ bounds, which changes no window style). Nothing is copied between them.
   field.
 - **Closing the active child.** Its close button, Close, or Ctrl+F4 sets its `closed`; the application stops building
   it. When the area ends it leaves the order, and the next child down becomes active (maximized, if it was), with its
-  remembered focus. Its window state stays in `mdi_state` (opened again, it is where it was) until `forget(id)`. A popup it owned closes with it.
+  remembered focus. Its window state stays in `mdi_state` (opened again, it is where it was) until `forget(id)`. A popup
+  it owned closes with it.
 - **Dragging beyond the host.** A move or size drag began on a child's frame captures the mouse (§27.3): it goes on
   with the mouse outside the area, and outside the parent window (whose capture holds the mouse for it, §17.5). The
   outline is clipped to the area; on release the bounds keep the caption reachable inside the area (`keep_visible`).
@@ -2535,7 +2537,8 @@ captions reachable instead. Children of children. Moving a child between areas.
 
 ### 27.12 Order of work
 
-1. The logical window (§27.4) and the frame engine with its top-level adapter (§27.8), behaviour unchanged. (Done: `frame_run` in `window_frame.hh` holds a frame's layout, caption buttons, drags, keyboard
+1. The logical window (§27.4) and the frame engine with its top-level adapter (§27.8), behaviour unchanged. (Done:
+   `frame_run` in `window_frame.hh` holds a frame's layout, caption buttons, drags, keyboard
    moves, cursor, Alt+F4 and system menu, parameterized by its key, its space, what covers it, whether a modal blocks
    it and whether it is active; `begin_window_frame` is the top-level adapter. `logical_window()` is the keyboard's
    window, `building().child_window` when a child is being built: focus, Tab, `has_keyboard`, a context menu's
@@ -2552,11 +2555,19 @@ captions reachable instead. Children of children. Moving a child between areas.
    laid out last frame; it narrows the window's clip to itself and keeps its content width. The keyboard's scope is
    still the top-level window: step 3.)
 3. Activation, the keyboard and its keys; maximize, minimize, icons, the menu bar and title helpers; the commands.
-   Known limits: raw Nuklear trees and groups of one name in two children share their state (the window's table);
-   `mdi_menubar` and `mdi_title` are called before the area, so they show the layout of the frame before; a hidden
-   child loses its focus memory; the default child system menu has no Next; a child numbers at most 4096 raw fields
-   and properties, and Nuklear's collector doesn't see a raw field removed inside a child; tile's grid leaves a hole
-   (3 children: 2 x 2), as Program Manager's does. The state's `minimize`, `maximize`, `restore` keep the rules (one
+   Known limits: Nuklear's trees and groups in children, raw or the core wrapper's (`nkx_tree`, a named
+   `nkx_group`), keep their state in the window's table, by their source line or their name, so two children's are
+   one unless made the child's with `raw_seed(ui)` (nk_tree_push_id's seed, `nkx_tree`'s `.id`) and `raw_name(ui,
+   name)` (a group's name: §28.20); `mdi_menubar` and `mdi_title` are called before the area, so on
+   the frame a child is maximized or restored they show the frame before's layout (one frame); a child numbers at
+   most 4096 raw fields and properties, and Nuklear's collector doesn't see a raw field removed inside a child;
+   tile's grid leaves a hole (3 children: 2 x 2), as Program Manager's does. A hidden child the application still
+   builds keeps what the keyboard remembers of it (the area tells the tracker of it, hidden: nothing at a point,
+   nothing snaps to it, its drag ends, the keyboard is the window's while it is the active one); shown and active
+   again, its widget gets the focus back once it is there (one that comes back disabled doesn't, when enabled
+   later). The default child system menu has Nex&t (Ctrl+F6), as USER's, disabled with one child shown.
+   `raw_seed`/`raw_name` give the child being built's (in `child_scope` too); a loop of trees on one line passes a
+   seed per iteration (`raw_seed(ui, i)`). The state's `minimize`, `maximize`, `restore` keep the rules (one
    maximized child, the active one; an icon stays active).
    (Done, as §27.5-27.7 describe. Also: Nuklear numbers a window's text fields and properties in build order and
    keeps the active one by its number, so each child numbers its own from a base derived from its key (restored
@@ -2565,7 +2576,8 @@ captions reachable instead. Children of children. Moving a child between areas.
    window tracker, one 4096-number range per child within its Nuklear window, so no two children (of one area or of
    two) share numbers. An activation made between frames (a command called outside the area) moves the keyboard at
    the frame's start, before Tab, mnemonics and typing are dispatched, whichever area of the window had it: each
-   built `mdi_state` is linked to the toolkit (a link the state drops when it is destroyed, moved or copied). A child's `activated` is set when
+   built `mdi_state` is linked to the toolkit (a link the state drops when it is destroyed, moved or copied). A child's
+   `activated` is set when
    the area ends and cleared when it next begins; `icon_clicked` is the frame engine's event for an icon's click.)
 4. Program Manager moves to it.
    (Done: its groups are children of an area at its client area (`mdi_options::bounds`: the window lays out its own
@@ -2584,3 +2596,182 @@ captions reachable instead. Children of children. Moving a child between areas.
    with `drag_area` takes the presses in it: content drawn there gets none.)
 
 Each is reviewed on its own; the playgrounds' pixel scenes stay identical through 1-3 and are the judge of 4.
+
+## 28. Defects from the third API review
+
+A third review of the wrapper's consistency and ergonomics (core, toolkit, windows and the MDI area, and the
+playgrounds as users) found these defects; the consistency changes and the missing building blocks follow in §29 and
+§30. Each subsection is implemented on its own; the step is reviewed as a whole.
+
+### 28.1 Activating a hidden window
+
+`activate_window` focused the window in Nuklear even when it was hidden: Nuklear then made the hidden window its
+active one, and `nk_clear` cut its window list there at the frame's end (the win95 playground waited a frame, "once it
+is shown again"). Now a hidden window's activation is recorded by the window tracker and applied when the window is
+next built shown: it becomes the active one and comes to the front then.
+
+### 28.2 A window's `activated`
+
+It was set on a press and when a window was created only, not on `activate_window` nor when the tracker fell back to
+the topmost window after the active one went. The tracker now remembers the window it last reported active; a window
+whose frame finds itself the active one and not yet reported sets `activated`, whatever made it so.
+
+### 28.3 Moving by the keyboard what can't move
+
+`begin_keyboard_move` checked neither `movable` nor the show state: on a maximized window the move wrote the
+maximized position into the restored bounds, and a window that doesn't move moved. The tracker's record keeps both;
+the call does nothing where the system menu's Move (Size) is grayed: not movable (not sizable), not normal. The MDI
+overload checks `movable` too.
+
+### 28.4 Closing, opening and activating a child
+
+`mdi_state::close(id)` was undone the next frame when the application still built the child (it came back as a new
+child, on top and active). A closed child stays closed: `nkx_ui_child` builds nothing for it (and it doesn't come
+back) until `open(id)`. `forget(id)` drops its state as before: built again, it is a new child. `open(id)` of a hidden
+child shows it (an application opening a document child expects to see it); `restore(id)` does from minimized and
+hidden alike, and says so.
+
+### 28.5 Core: an empty text
+
+`text_editor::clear()`, `set_text("")`, `paste("")` and a `text_editor` made from no text passed a null pointer to
+Nuklear, which asserts on it. An empty text is a valid pointer to no characters (paste of nothing does nothing).
+
+### 28.6 Core: fonts that dangle
+
+`set_font` and `font_scope` took any `nk_user_font` reference, a temporary too, which Nuklear then kept a pointer to.
+They take `font_ref` (§26.2), which refuses temporaries and null; `text_width(font_ref, text)` replaces its two
+overloads; the SDL backend's `default_font()` returns a `font_ref` and its `set_font` member goes (core's does that).
+
+### 28.7 Core: a fractional row height
+
+`nkx_row(ctx, 25.5)` and `nkx_row(ctx, h)` with a float `h` became 25 columns (an integer is a column count, §23.7):
+`row` and `grid` refuse floating-point arguments where a count goes, so a height must be said as one.
+
+### 28.8 Core: scrolling a list view to a row
+
+`scroll_list_view_to(ctx, name, index, options)` scrolled to `index * spacing` when given options without the row
+height. It takes the row height itself, and checks it as `list_view` does.
+
+### 28.9 Core: the SDL backend's event coordinates
+
+The backend divided the mouse by its scale but didn't convert to the renderer's logical presentation; the examples'
+harness did that by hand, so a program following the header's loop got wrong positions. `handle_sdl_event` converts
+(it has the renderer); `render()` is `[[nodiscard]]` (it returns an `expected`).
+
+### 28.10 Shortcuts and a focused text field
+
+`shortcut`, `take_key`, `take_char` and `next_key` returned keys a focused text field also edits: `shortcut(ui,
+"Del")` deleted a character and the selected item. While a control that takes text has the keyboard's focus in the
+window that has it, they don't return the keys a field edits: characters without Ctrl or Alt, Backspace, Del, the
+arrows, Home and End.
+
+### 28.11 Tab bar mnemonics
+
+A tab's `&` letter was underlined but did nothing. Alt+letter (a plain letter in a modal, as for other controls)
+selects that tab and focuses the bar.
+
+### 28.12 The default dialog button
+
+`dialog_buttons` pressed the default button on Enter but never drew it as the default. It is drawn so.
+
+### 28.13 A tree node keyed 0
+
+`tree_state::selected` and `activated` used 0 for "none", though a node's key may be 0 (§25.7). They are
+`nkx::ui::id`s (empty: none), and the tree's node identity is an `id` (`tree_node_id(parent, label)`, an empty
+parent for a node at the top; `node_id()`; `expand`/`is_expanded` take one). Code that compared them with 0 for
+"none" still compiles (an integer is a key) and now asks for the node keyed 0: it says `.empty()`.
+
+### 28.14 Focusing a control by its identity
+
+`focus_id` took only a name, so a control given an integer `.identity` (a row's key) couldn't be focused from code;
+`focusable` and `set_focus` took a raw number, so an unscoped one compiled. They take an `id` and scope it:
+`set_focus(ui, "files")`, `set_focus(ui, row)`. A control's default identity is its label as written, mnemonic marks
+included ("&OK"), and the docs say so.
+
+### 28.15 The Windows 95 look and child windows
+
+Its window look ignored `window_view::iconic` and `bar`: a child minimized to an icon got a whole frame squeezed into
+the icon, a maximized child drew its buttons in its own frame while the hit test looked for them in the menu bar. It
+lays out and draws both, as Windows 95 does: minimized, a 160 x 24 bar along the area's bottom (`icons()` gives its
+size) with the child's icon, its title, and restore, maximize and close buttons; maximized, the icon at the menu
+bar's left, minimize, restore and close at its right.
+
+An icon's caption buttons needed the toolkit too. A press on an icon was taken as a press on its box wherever it
+fell, and the area took the mouse only over the box: it takes it over the icon's bounds and box, and a press on a
+button is a button's. The minimize button of a child minimized to an icon restores it, as the bar's first button
+does (the system menu's Minimize stays disabled there).
+
+### 28.16 Docs and small signatures
+
+- canvas.hh's line example passed the thickness positionally (§25.5): `{.thickness = 2}`.
+- `texture::sub_image` and `sub_nine_slice` were templates that refused braces (§22.4): they take `nkx::rect`; the
+  texture gains `size()`.
+- §7.2 promised `nkx_ui_window_menu(ui)` and `active_window(ui)`, which don't exist (`active_window` comes in §30);
+  "not in the toolkit: MDI" is out of date; `window_options::close_keys` said it chose the keys (it is a bool);
+  `window_state` said its events are this frame's, which a child's `activated` isn't (set when its area ends).
+
+### 28.17 Kept states' members for shared-library users
+
+`tree_state::expand()`, `list_state::select_only()` and `list_state::selected()` were defined in the library but their
+types weren't exported: a program linking the shared toolkit couldn't call them. The kept-state types whose members
+are defined out of line are exported.
+
+### 28.18 A child minimized from code
+
+With `on_minimize::hide`, `mdi_state::minimize(id)` left the child minimized and invisible, but the state counted it
+shown: Ctrl+F6 cycled to it and took the keyboard from the visible child. The state learns each child's minimize
+policy when it is built, and counts a child minimized to `hide` or `report` as not shown, as the minimize button
+leaves it; commands and caption actions have one definition of shown. `open` shows such a child again, as it does a
+hidden one; one minimized to an icon or a caption stays shown and active, as before.
+
+### 28.19 `child_scope` is the child's whole scope
+
+It made declarations the child's logical window's but didn't push the child's identity scope, so
+`tab_state_of(ui, "tabs")` and `set_focus(ui, "search")` named other things in it than in the child's body. It pushes
+that scope too. The scope is whole, not nested in the scopes open where it is pushed (`context::push_whole_id_scope`):
+it is made from the area's identity, which has its window and the scopes the area was built in, so the body and a
+`child_scope` anywhere in the window agree.
+
+### 28.20 Core trees and groups in children
+
+`nkx_tree` and a named `nkx_group` keep their state in the shared Nuklear window as raw ones do (§27.12): one helper
+drawn in two children opens in both. `raw_seed` and `raw_name` are documented for them too (`{.id =
+nkx::ui::raw_seed(ui)}`, a group named `nkx::ui::raw_name(ui, "list")`), in mdi.hh and §27.
+
+### 28.21 A child named by a string is titled by it
+
+`window_options::title` defaults to a window's name; a child's identity is an `id`, so `nkx_ui_child(ui, "Document")`
+had no title. A child given a name (a string) is titled by it unless `title` says otherwise.
+
+### 28.22 From the review of §28
+
+- **A control taking text reads its own keys.** The text-field rule (28.10) held Program Manager's shortcut-key
+  field's Backspace back from the field itself: a focusable with `.takes_text` read its keys with `take_key`. The
+  toolkit's own way past the rule is public: `take_own_key` and `take_own_char` are a focused control's own reads.
+- **The rule's keys.** The backend's Ctrl+letter text shortcuts are a field's too (select all, the clipboard, undo
+  and redo, line start and end: `shortcut(ui, "Ctrl+X")` cut twice, Ctrl+B moved the caret and fired the
+  application's shortcut), with Shift too (Ctrl+Shift+B selects to the line's start); one table,
+  `nkx::text_shortcut`, serves the backend and the rule. Space typed in a field is the field's. Keys with Alt aren't,
+  and the backend gives a field none with Alt either (`nkx::text_edit_mods`: Alt+Left had moved the caret and fired
+  the application's Alt+Left; AltGr, Ctrl+Alt, is no editing shortcut). A disabled field edits nothing and holds
+  nothing back. A multiline field's Enter, Tab and Page keys and core edits stay outside the rule (documented).
+- **A tree's top isn't parent 0.** With key 0 a node (28.13), `tree_node_id({}, "a")` equalled
+  `tree_node_id(id{0}, "a")`: a top-level node from a tag. `tree_node_id`, `expand` and `is_expanded` refuse a string
+  (a label converted to a name's identity matched no label-built node); a name as an identity is `id{"name"}`.
+- **A child first built keeps its show state.** Its implicit opening shows nothing: a layout restored with a hidden
+  child keeps it hidden until `open()`.
+- **Icons only take icon slots.** Arrange Icons and the first free slot count children minimized to an icon, not
+  those minimized out of sight (28.18).
+- **A widget focused in a child_scope activates its child**, as one in its body does (§27.5): the scope tells the
+  keyboard its state and child (`child_scope` takes the state mutable).
+- **A newer activation supersedes a waiting one.** `activate_window` on a hidden window waits until it is shown
+  (28.1); activating another window meanwhile drops that wait, so the latest request wins.
+- **A withheld key sends nothing.** The backend withheld a press (Alt held; a letter without Ctrl) by sending it as
+  released, and its release as released again: Nuklear counts every call, and two in one frame read as a press
+  (Alt+Backspace erased a character; a quick "a" was Ctrl+A). It keeps which keys it pressed: a withheld press sends
+  nothing, a release goes only to a key held (Left and Right let go of the word move too, if Ctrl changed).
+- **The README** told callers to convert SDL's coordinates before handing events over, which the backend now does
+  (28.9): converted twice, x = 100 at 2x became 25. Events go in as SDL gives them.
+
+(Also from this review, for §29: `tile_mode::horizontal`/`vertical` mean the opposite of `split::horizontal`: they
+become `rows`/`columns`; `mdi_options::height` takes 0 as the rest of the window, as the containers do.)

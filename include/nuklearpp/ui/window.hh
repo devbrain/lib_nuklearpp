@@ -66,14 +66,15 @@ namespace nkx::ui {
     };
 
     /**
-     * @brief A framed window's state: plain data, so a game can save its layout. The events are this frame's: the
-     * toolkit clears them when the window is built and sets those that happen.
+     * @brief A framed window's state: plain data, so a game can save its layout. The toolkit clears its events when
+     * the window is built and sets those that happen, mostly while it is built (a child's `activated`: when its MDI
+     * area ends).
      */
     struct window_state {
         nkx::rect bounds{40, 40, 320, 240}; ///< the restored outer rectangle
         show_state show{show_state::normal};
         nkx::optional<nkx::point> icon_at{};  ///< a child's icon, minimized (§27.6): where (none: the first free slot)
-        // This frame's events
+        // Its events (see above)
         bool closed{false};           ///< the close button, the system menu's Close, Alt+F4 (the window stays: hide it)
         bool minimize_pressed{false};
         bool maximize_pressed{false}; ///< maximize or restore (the toolkit has changed `show`)
@@ -105,7 +106,7 @@ namespace nkx::ui {
         float keep_visible{24};        ///< how much of the caption stays inside the viewport
         float snap{0};                 ///< snap to the viewport's and other framed windows' edges within this
         nkx::optional<nkx::rect> maximize_area{}; ///< default: the viewport
-        bool close_keys{true};         ///< Alt+F4 closes it (when it is active and closable)
+        bool close_keys{true};         ///< Alt+F4 closes it (when it is active and closable); false: it doesn't
         bool scrollbars{false};        ///< the client area scrolls
         nkx::optional<nkx::size> padding{}; ///< inside the client area; default: the style's window padding
         nkx::optional<nkx::rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)

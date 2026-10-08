@@ -138,7 +138,7 @@ TEST_SUITE("ui::identity") {
                     b = nkx::ui::list_state_of(ui, "files").selection;
                     nkx_row(ui, 28, 1) { pressed += nkx::ui::button(ui, "OK") ? 1 : 0; }
                     if (focus_now) {
-                        nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "OK"));
+                        nkx::ui::set_focus(ui, "OK");
                         focus_now = false;
                     }
                 }
@@ -262,7 +262,7 @@ TEST_SUITE("ui::identity") {
                     if (nkx::ui::button(ui, "Go", {.identity = "second"})) second = true;
                 }
                 if (focus_now) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "second")); // the name's focus id is the button's
+                    nkx::ui::set_focus(ui, "second"); // the name is the button's identity
                     focus_now = false;
                 }
                 ui.state<int>(nkx::ui::id{"count"}) = 3;
@@ -295,7 +295,7 @@ TEST_SUITE("ui::identity") {
                     }
                 }
                 if (focus_now) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "Go")); // the label's identity: no button has it
+                    nkx::ui::set_focus(ui, "Go"); // the label's identity: no button has it
                     focus_now = false;
                 }
             }
@@ -309,5 +309,71 @@ TEST_SUITE("ui::identity") {
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
         CHECK(clicked == 0); // the first Tab stop is row 0's own
+    }
+}
+
+TEST_SUITE("ui::identity") {
+    TEST_CASE("set_focus takes an identity: a row's key, a label as written, scoped as the control's (§28.14)") {
+        menu_frames f;
+        int clicked = -1;
+        bool ok = false;
+        nkx::ui::id focus_now{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_ui_id_scope(ui, "rows") {
+                    nkx_row(ui, 24, 3) {
+                        for (int i = 0; i < 3; ++i) {
+                            if (nkx::ui::button(ui, "Go", {.identity = i})) clicked = i;
+                        }
+                    }
+                    nkx_row(ui, 24, 1) {
+                        if (nkx::ui::button(ui, "&OK")) ok = true;
+                    }
+                    if (!focus_now.empty()) {
+                        nkx::ui::set_focus(ui, focus_now);
+                        focus_now = {};
+                    }
+                }
+            }
+        };
+        const auto press_space = [&] {
+            f.ui->key_event(nkx::ui::key::space, true);
+            f.ui->key_event(nkx::ui::key::space, false);
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        focus_now = 2;
+        f.run(move(0, 0), body);
+        press_space();
+        CHECK(clicked == 2);
+        CHECK_FALSE(ok);
+        focus_now = "&OK";
+        f.run(move(0, 0), body);
+        press_space();
+        CHECK(ok);
+        CHECK(clicked == 2);
+    }
+
+    TEST_CASE("a custom focusable in a scope is focused by the same identity: both scope it (§28.14)") {
+        menu_frames f;
+        bool focus_now = false, focused = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_ui_id_scope(ui, "part") {
+                    (void)nkx::ui::focusable(ui, "first", {10, 40, 50, 20});
+                    focused = nkx::ui::focusable(ui, 7, {70, 40, 50, 20}).focused;
+                    if (focus_now) {
+                        nkx::ui::set_focus(ui, 7);
+                        focus_now = false;
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        focus_now = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(focused);
     }
 }

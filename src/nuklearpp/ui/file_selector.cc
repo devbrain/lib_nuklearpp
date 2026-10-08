@@ -182,7 +182,7 @@ namespace nkx::ui {
         const bool opening = nk_window_find(ctx, window.c_str()) == nullptr;
         nkx_ui_dialog(ui, window, open, {.size = o.size, .title = o.title}) {
             if (opening) {
-                set_focus(ui, focus_id(ui, window + ".name")); // it starts in the name field, as Windows' do
+                set_focus(ui, window + ".name"); // it starts in the name field, as Windows' do
             }
             // The path bar: Up, and where it is
             const bool at_root = o.root && s.directory.lexically_normal() == o.root->lexically_normal();

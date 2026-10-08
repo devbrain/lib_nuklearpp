@@ -26,18 +26,18 @@ namespace win311::ui {
                     std::string& text) {
             const struct nk_rect b = nkx::cell(ui).bounds;
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".hotkey." + std::to_string(id)), b,
+                nkx::ui::focusable(ui, name + ".hotkey." + std::to_string(id), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = true,
                                     .tab_stop = true, .push_button = false});
             if (f.focused) {
                 using nkx::ui::key;
-                if (nkx::ui::take_key(ui, key::backspace)) {
+                if (nkx::ui::take_own_key(ui, key::backspace)) { // (its own: it takes text, §28.10)
                     text = "None";
                 }
                 for (const nkx::ui::modifiers mods : {nkx::ui::modifiers{.shift = false, .ctrl = true, .alt = true},
                                                       nkx::ui::modifiers{.shift = true, .ctrl = true, .alt = false}}) {
                     for (char ch = '0'; ch <= 'Z'; ++ch) {
-                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_key(ui, key::character, mods, static_cast<char32_t>(ch))) {
+                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_own_key(ui, key::character, mods, static_cast<char32_t>(ch))) {
                             continue;
                         }
                         text = std::string(mods.alt ? "Ctrl + Alt + " : "Ctrl + Shift + ") + ch;
@@ -62,7 +62,7 @@ namespace win311::ui {
             const struct nk_rect b = slot.bounds;
             irect r = irect::of(b);
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".list." + std::to_string(id)), b,
+                nkx::ui::focusable(ui, name + ".list." + std::to_string(id), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
                                     .tab_stop = true, .push_button = false});
             const nkx::sdlpp::font& font = t.dialog_font();
@@ -145,7 +145,7 @@ namespace win311::ui {
             const struct nk_rect b = slot.bounds;
             const irect r = irect::of(b);
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, nkx::ui::focus_id(ui, name + ".icons." + std::to_string(id)), b,
+                nkx::ui::focusable(ui, name + ".icons." + std::to_string(id), b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
                                     .tab_stop = true, .push_button = false});
             const int count = static_cast<int>(state.icons.size());

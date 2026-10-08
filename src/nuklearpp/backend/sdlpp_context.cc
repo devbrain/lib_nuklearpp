@@ -179,9 +179,7 @@ namespace nkx::sdlpp {
     struct nk_context* context::native() noexcept { return &m_impl->ctx; }
     ::sdlpp::renderer& context::renderer() noexcept { return *m_impl->renderer; }
     const context_options& context::options() const noexcept { return m_impl->options; }
-    const struct nk_user_font* context::default_font() const noexcept { return m_impl->default_font; }
-
-    void context::set_font(const font& f) { nkx::set_font(ref(), f.native()); }
+    font_ref context::default_font() const noexcept { return m_impl->default_font; }
 
     void context::begin_input() {
         const std::uint64_t ticks = SDL_GetTicks();
@@ -196,51 +194,69 @@ namespace nkx::sdlpp {
 
     bool context::handle_event(const ::sdlpp::event& e) { return handle_sdl_event(e.raw()); }
 
-    bool context::handle_sdl_event(const SDL_Event& e) {
+    bool context::handle_sdl_event(const SDL_Event& event) {
         DEBUG_ENFORCE(m_impl->ctx.style.font != nullptr &&
                       "nkx::sdlpp::context: no font is set (built with NUKLEARPP_SDLPP_DEFAULT_FONT=none?)");
         nk_context* ctx = &m_impl->ctx;
         const context_options& opts = m_impl->options;
-        if (opts.window != nullptr && SDL_GetWindowFromEvent(&e) != opts.window->get()) {
+        if (opts.window != nullptr && SDL_GetWindowFromEvent(&event) != opts.window->get()) {
             return false; // another window's event
         }
+        // The mouse in the renderer's coordinates (its logical presentation, its scale), then the context's scale
+        SDL_Event converted = event;
+        SDL_ConvertEventToRenderCoordinates(m_impl->renderer->get(), &converted);
+        const SDL_Event& e = converted;
         const float scale = opts.scale;
         switch (e.type) {
             case SDL_EVENT_KEY_UP:
             case SDL_EVENT_KEY_DOWN: {
                 const bool down = e.type == SDL_EVENT_KEY_DOWN;
                 const bool ctrl = (e.key.mod & SDL_KMOD_CTRL) != 0;
-                const auto key = [&](nk_keys k, bool pressed) { nk_input_key(ctx, k, pressed ? nk_true : nk_false); };
+                // With Alt held, keys are the application's (menus, accelerators; AltGr is Ctrl+Alt): no text editing
+                // (a release still goes through). The toolkit's rule for a focused field agrees (nkx::text_edit_mods)
+                const bool edits = down && nkx::text_edit_mods((e.key.mod & SDL_KMOD_ALT) != 0);
+                const auto key = [&](nk_keys k, bool pressed) {
+                    bool& held = m_impl->held[static_cast<std::size_t>(k)];
+                    if (pressed || held) { // (a withheld press, or a release of a key not held, sends nothing)
+                        nk_input_key(ctx, k, pressed ? nk_true : nk_false);
+                        held = pressed;
+                    }
+                };
                 switch (e.key.key) {
                     case SDLK_RSHIFT:
                     case SDLK_LSHIFT: key(NK_KEY_SHIFT, down); break;
                     case SDLK_RCTRL:
                     case SDLK_LCTRL: key(NK_KEY_CTRL, down); break;
-                    case SDLK_DELETE: key(NK_KEY_DEL, down); break;
+                    case SDLK_DELETE: key(NK_KEY_DEL, edits); break;
                     case SDLK_RETURN:
                     case SDLK_KP_ENTER: key(NK_KEY_ENTER, down); break;
                     case SDLK_TAB: key(NK_KEY_TAB, down); break;
-                    case SDLK_BACKSPACE: key(NK_KEY_BACKSPACE, down); break;
+                    case SDLK_BACKSPACE: key(NK_KEY_BACKSPACE, edits); break;
                     case SDLK_HOME:
-                        key(NK_KEY_TEXT_START, down);
+                        key(NK_KEY_TEXT_START, edits);
                         key(NK_KEY_SCROLL_START, down);
                         break;
                     case SDLK_END:
-                        key(NK_KEY_TEXT_END, down);
+                        key(NK_KEY_TEXT_END, edits);
                         key(NK_KEY_SCROLL_END, down);
                         break;
                     case SDLK_PAGEDOWN: key(NK_KEY_SCROLL_DOWN, down); break;
                     case SDLK_PAGEUP: key(NK_KEY_SCROLL_UP, down); break;
-                    case SDLK_A: key(NK_KEY_TEXT_SELECT_ALL, down && ctrl); break;
-                    case SDLK_Z: key(NK_KEY_TEXT_UNDO, down && ctrl); break;
-                    case SDLK_R: key(NK_KEY_TEXT_REDO, down && ctrl); break;
-                    case SDLK_C: key(NK_KEY_COPY, down && ctrl); break;
-                    case SDLK_V: key(NK_KEY_PASTE, down && ctrl); break;
-                    case SDLK_X: key(NK_KEY_CUT, down && ctrl); break;
-                    case SDLK_B: key(NK_KEY_TEXT_LINE_START, down && ctrl); break;
-                    case SDLK_E: key(NK_KEY_TEXT_LINE_END, down && ctrl); break;
-                    case SDLK_UP: key(NK_KEY_UP, down); break;
-                    case SDLK_DOWN: key(NK_KEY_DOWN, down); break;
+                    case SDLK_A:
+                    case SDLK_Z:
+                    case SDLK_R:
+                    case SDLK_C:
+                    case SDLK_V:
+                    case SDLK_X:
+                    case SDLK_B:
+                    case SDLK_E: {
+                        // (one table with the toolkit's: nkx::text_shortcut)
+                        const char32_t letter = U'A' + static_cast<char32_t>(e.key.key - SDLK_A);
+                        key(static_cast<nk_keys>(*nkx::text_shortcut(letter)), edits && ctrl); // (Shift too: selecting)
+                        break;
+                    }
+                    case SDLK_UP: key(NK_KEY_UP, edits); break;
+                    case SDLK_DOWN: key(NK_KEY_DOWN, edits); break;
                     case SDLK_ESCAPE: key(NK_KEY_TEXT_RESET_MODE, down); break;
                     case SDLK_INSERT:
                         if (down) {
@@ -248,8 +264,21 @@ namespace nkx::sdlpp {
                         }
                         key(m_impl->insert_mode ? NK_KEY_TEXT_INSERT_MODE : NK_KEY_TEXT_REPLACE_MODE, down);
                         break;
-                    case SDLK_LEFT: key(ctrl ? NK_KEY_TEXT_WORD_LEFT : NK_KEY_LEFT, down); break;
-                    case SDLK_RIGHT: key(ctrl ? NK_KEY_TEXT_WORD_RIGHT : NK_KEY_RIGHT, down); break;
+                    case SDLK_LEFT:
+                    case SDLK_RIGHT: {
+                        // (by words with Ctrl; a release lets go of whichever is held, Ctrl changed meanwhile or not)
+                        const bool left = e.key.key == SDLK_LEFT;
+                        const nk_keys word = left ? NK_KEY_TEXT_WORD_LEFT : NK_KEY_TEXT_WORD_RIGHT;
+                        const nk_keys plain = left ? NK_KEY_LEFT : NK_KEY_RIGHT;
+                        if (down) {
+                            key(ctrl ? plain : word, false);
+                            key(ctrl ? word : plain, edits);
+                        } else {
+                            key(word, false);
+                            key(plain, false);
+                        }
+                        break;
+                    }
                     default: return false;
                 }
                 return true;

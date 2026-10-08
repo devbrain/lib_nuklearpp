@@ -138,9 +138,9 @@ namespace gallery {
         nkx_ui_tree(ui, "toolkit.tree", m_tree) {
             nkx_ui_tree_node(ui, "Project", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
                 nkx_ui_tree_node(ui, "src", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
-                    // With identities of the model's (its indices): the state's selection and activation are them
+                    // With identities of the model's (its indices, 0 too): the state's selection and activation are them
                     for (std::size_t i = 0; i < m_sources.size(); ++i) {
-                        nkx_ui_tree_node(ui, nkx::ui::id{i + 1}, m_sources[i], {.leaf = true}) {}
+                        nkx_ui_tree_node(ui, nkx::ui::id{i}, m_sources[i], {.leaf = true}) {}
                     }
                 }
                 nkx_ui_tree_node(ui, "assets") {
@@ -156,9 +156,9 @@ namespace gallery {
                 nkx_ui_tree_node(ui, "README.md", {.leaf = true}) {}
             }
         }
-        if (m_tree.activated != 0) {
-            const std::uint64_t k = m_tree.activated;
-            m_last = k <= m_sources.size() ? "Activated " + m_sources[k - 1] : "Activated a node";
+        if (!m_tree.activated.empty()) {
+            const std::uint64_t k = m_tree.activated.value;
+            m_last = k < m_sources.size() ? "Activated " + m_sources[k] : "Activated a node";
         }
     }
 

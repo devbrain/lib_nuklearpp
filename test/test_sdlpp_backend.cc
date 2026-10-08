@@ -184,6 +184,117 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         CHECK(h.ui->render().has_value());
     }
 
+    TEST_CASE("Ctrl+letters are the text shortcuts of nkx::text_shortcut, one table with the toolkit's (§28 review)") {
+        headless h;
+        nk_context* ctx = h.ui->native();
+        for (const SDL_Keymod mod : {SDL_Keymod{SDL_KMOD_LCTRL}, SDL_Keymod{SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT},
+                                     SDL_Keymod{SDL_KMOD_LCTRL | SDL_KMOD_LALT}})
+        for (char32_t letter = U'A'; letter <= U'Z'; ++letter) {
+            h.ui->begin_input();
+            SDL_Event e = event_of(SDL_EVENT_KEY_DOWN);
+            e.key.key = SDLK_A + (letter - U'A');
+            e.key.mod = mod;
+            e.key.down = true;
+            (void)h.ui->handle_sdl_event(e);
+            h.ui->end_input();
+            // (with Shift too; with Alt none: nkx::text_edit_mods)
+            const auto expected = nkx::text_edit_mods((mod & SDL_KMOD_ALT) != 0) ? nkx::text_shortcut(letter)
+                                                                                 : std::nullopt;
+            for (int k = NK_KEY_NONE + 1; k < NK_KEY_MAX; ++k) {
+                if (k == NK_KEY_CTRL || k == NK_KEY_SHIFT) {
+                    continue;
+                }
+                const bool down = ctx->input.keyboard.keys[k].down != 0;
+                CHECK_MESSAGE(down == (expected && static_cast<int>(*expected) == k), "Ctrl+", static_cast<char>(letter));
+            }
+            h.ui->begin_input(); // (released)
+            e.type = SDL_EVENT_KEY_UP;
+            e.key.down = false;
+            (void)h.ui->handle_sdl_event(e);
+            h.ui->end_input();
+        }
+    }
+
+    TEST_CASE("with Alt held the backend gives text fields no editing keys; a release still goes through (§28 review)") {
+        headless h;
+        nk_context* ctx = h.ui->native();
+        h.ui->begin_input();
+        SDL_Event e = event_of(SDL_EVENT_KEY_DOWN);
+        e.key.key = SDLK_LEFT;
+        e.key.mod = SDL_KMOD_LALT;
+        e.key.down = true;
+        (void)h.ui->handle_sdl_event(e);
+        h.ui->end_input();
+        CHECK(ctx->input.keyboard.keys[NK_KEY_LEFT].down == 0);
+        h.ui->begin_input();
+        e.key.mod = SDL_KMOD_NONE;
+        (void)h.ui->handle_sdl_event(e); // without Alt: the field's
+        h.ui->end_input();
+        CHECK(ctx->input.keyboard.keys[NK_KEY_LEFT].down != 0);
+        h.ui->begin_input();
+        e.type = SDL_EVENT_KEY_UP;
+        e.key.down = false;
+        e.key.mod = SDL_KMOD_LALT; // released with Alt held: still released
+        (void)h.ui->handle_sdl_event(e);
+        h.ui->end_input();
+        CHECK(ctx->input.keyboard.keys[NK_KEY_LEFT].down == 0);
+    }
+
+    TEST_CASE("a withheld press and its release in one frame send nothing: Nuklear would count them a press (§28 review)") {
+        headless h;
+        nk_context* ctx = h.ui->native();
+        const auto tap = [&](SDL_Keycode k, SDL_Keymod mod) { // pressed and released in one input frame
+            h.ui->begin_input();
+            SDL_Event e = event_of(SDL_EVENT_KEY_DOWN);
+            e.key.key = k;
+            e.key.mod = mod;
+            e.key.down = true;
+            (void)h.ui->handle_sdl_event(e);
+            e.type = SDL_EVENT_KEY_UP;
+            e.key.down = false;
+            (void)h.ui->handle_sdl_event(e);
+            h.ui->end_input();
+        };
+        tap(SDLK_BACKSPACE, SDL_KMOD_LALT);
+        CHECK_FALSE(nk_input_is_key_pressed(&ctx->input, NK_KEY_BACKSPACE)); // Alt+Backspace: the application's
+        tap(SDLK_A, SDL_KMOD_NONE);
+        CHECK_FALSE(nk_input_is_key_pressed(&ctx->input, NK_KEY_TEXT_SELECT_ALL)); // a typed "a": not Ctrl+A
+        tap(SDLK_BACKSPACE, SDL_KMOD_NONE);
+        CHECK(nk_input_is_key_pressed(&ctx->input, NK_KEY_BACKSPACE)); // a real tap still is one
+
+        // Ctrl+Left pressed, Ctrl let go, Left released: neither stays down
+        h.ui->begin_input();
+        SDL_Event e = event_of(SDL_EVENT_KEY_DOWN);
+        e.key.key = SDLK_LEFT;
+        e.key.mod = SDL_KMOD_LCTRL;
+        e.key.down = true;
+        (void)h.ui->handle_sdl_event(e);
+        h.ui->end_input();
+        CHECK(ctx->input.keyboard.keys[NK_KEY_TEXT_WORD_LEFT].down != 0);
+        h.ui->begin_input();
+        e.type = SDL_EVENT_KEY_UP;
+        e.key.down = false;
+        e.key.mod = SDL_KMOD_NONE;
+        (void)h.ui->handle_sdl_event(e);
+        h.ui->end_input();
+        CHECK(ctx->input.keyboard.keys[NK_KEY_TEXT_WORD_LEFT].down == 0);
+        CHECK(ctx->input.keyboard.keys[NK_KEY_LEFT].down == 0);
+    }
+
+    TEST_CASE("mouse events are converted to the renderer's coordinates: a logical presentation's (§28.9)") {
+        headless h(400, 300);
+        REQUIRE(SDL_SetRenderLogicalPresentation(h.renderer->get(), 200, 150, SDL_LOGICAL_PRESENTATION_STRETCH));
+        nk_context* ctx = h.ui->native();
+        h.ui->begin_input();
+        SDL_Event motion = event_of(SDL_EVENT_MOUSE_MOTION);
+        motion.motion.x = 100.0f;
+        motion.motion.y = 60.0f;
+        CHECK(h.ui->handle_sdl_event(motion));
+        h.ui->end_input();
+        CHECK(ctx->input.mouse.pos.x == doctest::Approx(50.0f));
+        CHECK(ctx->input.mouse.pos.y == doctest::Approx(30.0f));
+    }
+
     TEST_CASE("SDL events become Nuklear input; both entries agree") {
         headless h;
         nk_context* ctx = h.ui->native();
@@ -337,6 +448,9 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         CHECK(img.w == 4);
         CHECK(tex->sub_image(nk_rect(1, 0, 2, 2)).region[0] == 1);
         CHECK(tex->nine_slice(1, 0, 1, 0).l == 1);
+        CHECK(tex->size() == nkx::size(4, 2));
+        CHECK(tex->sub_image({2, 0, 2, 2}).region[0] == 2); // braces: an nkx::rect (§28.16)
+        CHECK(tex->sub_nine_slice({0, 0, 4, 2}, 1, 0, 1, 0).r == 1);
         CHECK_FALSE(nkx::sdlpp::texture::from_pixels(*h.renderer, 4, 4, rgba).has_value()); // wrong byte count
     }
 

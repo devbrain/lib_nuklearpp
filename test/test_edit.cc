@@ -308,3 +308,19 @@ TEST_SUITE("nuklearpp_edit") {
         CHECK_FALSE(still.entered);
     }
 }
+
+TEST_SUITE("nuklearpp_edit") {
+    TEST_CASE("text_editor: an empty text is nothing, not a crash (§28.5)") {
+        nkx::text_editor editor{"hello"};
+        editor.clear();
+        CHECK(editor.text().empty());
+        editor.set_text("");
+        CHECK(editor.text().empty());
+        CHECK_FALSE(editor.paste(""));
+        CHECK_FALSE(editor.paste(std::string_view{})); // (no characters at all: Nuklear would assert)
+        nkx::text_editor empty{std::string_view{}};
+        CHECK(empty.text().empty());
+        CHECK(empty.paste("ab"));
+        CHECK(empty.text() == "ab");
+    }
+}

@@ -5,6 +5,7 @@
  * @brief Private state of nkx::sdlpp::context and nkx::sdlpp::font (shared by their implementation files)
  */
 
+#include <array>
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -180,6 +181,9 @@ namespace nkx::sdlpp {
         const struct nk_user_font* default_font = nullptr;
         bool text_input = false;
         bool insert_mode = false;
+        /// The Nuklear keys pressed and not released yet: a press withheld (Alt held, a letter without Ctrl) sends
+        /// nothing, a release only goes to a key held (Nuklear counts each call: two in a frame read as a press)
+        std::array<bool, NK_KEY_MAX> held{};
         std::uint64_t last_ticks = 0;
     };
 }

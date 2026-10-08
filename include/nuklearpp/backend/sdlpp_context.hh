@@ -10,6 +10,7 @@
 
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/expected.hh>
+#include <nuklearpp/font.hh>
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp_sdlpp_export.h>
 
@@ -78,9 +79,10 @@ namespace nkx::sdlpp {
             /// Ends the frame's input: build the UI after this
             void end_input();
 
-            /// Feeds an event from lib_sdlpp's event queue; true if the UI used it
+            /// Feeds an event from lib_sdlpp's event queue, as SDL gave it (the mouse is converted to the renderer's
+            /// coordinates here: its logical presentation and scale, §28.9); true if the UI used it
             bool handle_event(const ::sdlpp::event& e);
-            /// Feeds a raw SDL event, for applications that poll SDL themselves; true if the UI used it
+            /// Feeds a raw SDL event, for applications that poll SDL themselves (as handle_event); true if the UI used it
             bool handle_sdl_event(const SDL_Event& e);
 
             /**
@@ -88,13 +90,11 @@ namespace nkx::sdlpp {
              * commands to triangles, uploads new glyphs, and draws them with the renderer (clip rect restored).
              * Also starts or stops SDL text input as a text field gains or loses the keyboard.
              */
-            expected <void, std::string> render();
+            [[nodiscard]] expected <void, std::string> render();
 
-            /// The context's font (nkx::set_font); the font must outlive its use
-            void set_font(const font& f);
-
-            /// The built-in font (null when built with NUKLEARPP_SDLPP_DEFAULT_FONT=none)
-            [[nodiscard]] const struct nk_user_font* default_font() const noexcept;
+            /// The built-in font (none when built with NUKLEARPP_SDLPP_DEFAULT_FONT=none); `nkx::set_font(ctx, f)` sets
+            /// any font as the context's
+            [[nodiscard]] font_ref default_font() const noexcept;
 
             struct impl;
 

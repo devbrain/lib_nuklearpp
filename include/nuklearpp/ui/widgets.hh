@@ -280,7 +280,7 @@ namespace nkx::ui {
     };
 
     /// A list view's state: selection, column widths, sorting, the row activated this frame
-    struct list_state {
+    struct NKX_UI_EXPORT list_state {
         std::vector<int> selection;   ///< selected rows, sorted
         int anchor{-1};               ///< where a Shift+click range starts
         std::vector<float> widths;    ///< column widths (as dragged); empty: from the options

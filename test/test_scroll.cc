@@ -138,7 +138,7 @@ TEST_SUITE("nuklearpp_scroll") {
         std::size_t first = 0, count = 0, total = 0;
         const auto body = [&](nkx::context_ref ctx) {
             if (jump) {
-                nkx::scroll_list_view_to(ctx, "big", 5000, options);
+                nkx::scroll_list_view_to(ctx, "big", 5000, options.row_height);
                 jump = false;
             }
             nkx_row(ctx, 200, 1) {
@@ -168,7 +168,7 @@ TEST_SUITE("nuklearpp_scroll") {
         bool to_top = false;
         const auto body = [&](nkx::context_ref ctx) {
             if (to_top) {
-                nkx::scroll_list_view_to(ctx, "list", 0, options);
+                nkx::scroll_list_view_to(ctx, "list", 0, options.row_height);
             }
             nkx_row(ctx, 200, 1) {
                 built = 0;
@@ -178,7 +178,7 @@ TEST_SUITE("nuklearpp_scroll") {
                 }
             }
         };
-        f.run(no_input, [&](nkx::context_ref ctx) { nkx::scroll_list_view_to(ctx, "list", 900, options); body(ctx); });
+        f.run(no_input, [&](nkx::context_ref ctx) { nkx::scroll_list_view_to(ctx, "list", 900, options.row_height); body(ctx); });
         f.run(no_input, body);
         CHECK(built > 0);
         rows = 5;

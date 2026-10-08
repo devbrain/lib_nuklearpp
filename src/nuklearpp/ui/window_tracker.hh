@@ -98,6 +98,9 @@ namespace nkx::ui {
                 struct nk_rect system_box{};
                 bool outline{false}; ///< it moves by an outline
                 bool sizable{false};
+                bool movable{false};
+                bool normal{false};  ///< neither maximized nor minimized (a keyboard move or size applies: §28.3)
+                bool hidden{false};  ///< a child built hidden: known (its keyboard memory stays), not there
             };
             /// Records a framed window shown this frame
             void add(const record& r) { m_frames.push_back(r); }
@@ -124,10 +127,17 @@ namespace nkx::ui {
             }
             /// Nuklear window `parent`'s active child (its area reports it when it ends), if it is still laid out
             [[nodiscard]] nk_hash active_child(nk_hash parent) const noexcept {
+                // (not a hidden one: the keyboard is the window's then)
                 const auto it = m_active_child.find(parent);
-                return it != m_active_child.end() && find_child(it->second) != nullptr ? it->second : 0;
+                const record* r = it != m_active_child.end() ? find_child(it->second) : nullptr;
+                return r != nullptr && !r->hidden ? it->second : 0;
             }
             void set_active_child(nk_hash parent, nk_hash child) { m_active_child[parent] = child; }
+            /// The child last given the keyboard in `parent`, hidden or not (active_child skips a hidden one)
+            [[nodiscard]] nk_hash keyboard_child(nk_hash parent) const noexcept {
+                const auto it = m_active_child.find(parent);
+                return it != m_active_child.end() ? it->second : 0;
+            }
 
             /// A press this frame went to `child` of `parent` though nothing else saw it (a menu title of the child's
             /// took it): the area applies it as a press (its caller hands the keyboard over: hand_keyboard)
@@ -188,6 +198,12 @@ namespace nkx::ui {
             void raise_on_top(nk_context* ctx) const;
 
             [[nodiscard]] nk_hash active() const noexcept { return m_active; }
+            /// The window activated while hidden (activate_window): it becomes the active one when next shown (§28.1)
+            void set_pending_activation(nk_hash window) noexcept { m_pending_activation = window; }
+            [[nodiscard]] nk_hash pending_activation() const noexcept { return m_pending_activation; }
+            /// The window last told it became active (its `activated` event: §28.2)
+            [[nodiscard]] nk_hash reported_active() const noexcept { return m_reported_active; }
+            void set_reported_active(nk_hash window) noexcept { m_reported_active = window; }
             /// The window active when no modal was up (the one a modal now open came up over)
             [[nodiscard]] nk_hash active_before_modal() const noexcept { return m_active_before_modal; }
             void set_active(nk_hash window) noexcept { m_active = window; }
@@ -259,6 +275,8 @@ namespace nkx::ui {
             std::unordered_map<nk_hash, std::unordered_map<nk_hash, nk_uint>> m_numbering; ///< numbering_base's
             std::vector<layered> m_layered, m_prev_layered;
             nk_hash m_active{0};
+            nk_hash m_pending_activation{0};
+            nk_hash m_reported_active{0};
             nk_hash m_active_before_modal{0};
             drag m_drag;
             bool m_cancelled{false};

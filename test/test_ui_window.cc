@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/window.hh>
 
 #include <string>
 #include <vector>
@@ -786,5 +787,137 @@ TEST_SUITE("ui::window") {
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
         CHECK_FALSE(open); // Escape closed the modal
+    }
+}
+
+TEST_SUITE("ui::window") {
+    TEST_CASE("activate_window on a hidden window: applied when it is shown; Nuklear's window list stays whole (§28.1)") {
+        menu_frames f;
+        nkx::ui::window_state a, b;
+        a.bounds = nk_rect(0, 0, 200, 150);
+        b.bounds = nk_rect(300, 0, 200, 150);
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {}
+            nkx_ui_window(ui, "B", b) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        a.show = show_state::hidden;
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "A"); // hidden
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nk_window_find(&f.ctx, "B") != nullptr); // (the list wasn't cut at A)
+        CHECK(nkx::ui::is_window_active(*f.ui, "B"));
+        a.show = show_state::normal;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_window_active(*f.ui, "A"));
+        CHECK(f.ctx.end != nullptr);
+        CHECK(std::string(f.ctx.end->name_string) == "A"); // in front
+    }
+
+    TEST_CASE("a newer activate_window supersedes a hidden window's waiting one (§28 review)") {
+        menu_frames f;
+        nkx::ui::window_state a, b, c;
+        a.bounds = nk_rect(0, 0, 150, 100);
+        b.bounds = nk_rect(200, 0, 150, 100);
+        c.bounds = nk_rect(400, 0, 150, 100);
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {}
+            nkx_ui_window(ui, "B", b) {}
+            nkx_ui_window(ui, "C", c) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_window_active(*f.ui, "C"));
+        a.show = show_state::hidden;
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "A"); // hidden: waits
+        nkx::ui::activate_window(*f.ui, "B"); // the newer request
+        a.show = show_state::normal;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_window_active(*f.ui, "B"));
+    }
+
+    TEST_CASE("a window's activated: from activate_window, and when the active one goes (§28.2)") {
+        menu_frames f;
+        nkx::ui::window_state a, b;
+        a.bounds = nk_rect(0, 0, 200, 150);
+        b.bounds = nk_rect(300, 0, 200, 150);
+        bool show_b = true;
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {}
+            if (show_b) {
+                nkx_ui_window(ui, "B", b) {}
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_window_active(*f.ui, "B"));
+        nkx::ui::activate_window(*f.ui, "A");
+        f.run(move(0, 0), body);
+        CHECK(a.activated);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(a.activated); // (once)
+        nkx::ui::activate_window(*f.ui, "B");
+        f.run(move(0, 0), body);
+        CHECK(b.activated);
+        show_b = false; // the active one goes: A becomes active
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_window_active(*f.ui, "A"));
+        CHECK(a.activated);
+    }
+
+    TEST_CASE("begin_keyboard_move does nothing where the system menu grays Move: maximized, not movable (§28.3)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        one_window w;
+        w.state.bounds = nk_rect(100, 100, 200, 150);
+        w.options.buttons = caption_buttons::close | caption_buttons::maximize;
+        w.state.show = show_state::maximized;
+        f.run(move(0, 0), std::ref(w));
+        f.run(move(0, 0), std::ref(w));
+        nkx::ui::begin_keyboard_move(*f.ui, "W");
+        f.ui->key_event(nkx::ui::key::right, true);
+        f.ui->key_event(nkx::ui::key::right, false);
+        f.run(move(0, 0), std::ref(w));
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(move(0, 0), std::ref(w));
+        CHECK(w.state.bounds.x == doctest::Approx(100)); // the restored bounds untouched
+        w.state.show = show_state::normal;
+        w.options.movable = false;
+        f.run(move(0, 0), std::ref(w));
+        f.run(move(0, 0), std::ref(w));
+        nkx::ui::begin_keyboard_move(*f.ui, "W");
+        f.ui->key_event(nkx::ui::key::right, true);
+        f.ui->key_event(nkx::ui::key::right, false);
+        f.run(move(0, 0), std::ref(w));
+        CHECK(w.state.bounds.x == doctest::Approx(100));
+    }
+}
+
+TEST_SUITE("ui::window") {
+    TEST_CASE("activated again after no window was active (§28.2)") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(0, 0, 200, 150);
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_window(ui, "Core", nk_rect(300, 0, 200, 150), nkx::window_flags::no_scrollbar) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_window_active(*f.ui, "W"));
+        f.run(at(nk_vec2(400, 80)), body); // a press on the core window: no framed window is active
+        f.run(press_at(nk_vec2(400, 80)), body);
+        f.run(release_at(nk_vec2(400, 80)), body);
+        REQUIRE_FALSE(nkx::ui::is_window_active(*f.ui, "W"));
+        nkx::ui::activate_window(*f.ui, "W"); // (not a press: the tracker's report)
+        f.run(move(0, 0), body);
+        CHECK(w.state.activated);
     }
 }

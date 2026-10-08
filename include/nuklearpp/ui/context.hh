@@ -43,6 +43,7 @@ namespace nkx::ui {
     class tree_view;
     class property_grid;
     class mdi_area;
+    class mdi_state;
     struct tree_row_view;
 
     /// The containers being built, innermost (internal: their parts find them here)
@@ -57,6 +58,9 @@ namespace nkx::ui {
         /// The child window being built (an MDI area's, docs/design/toolkit.md §27.4): the keyboard's window
         /// there, where Nuklear's is its top-level window; 0 outside one
         nk_hash child_window{0};
+        /// A child_scope's: the state and the child it is for (a widget focused in it activates the child, §27.5)
+        mdi_state* scoped_state{nullptr};
+        std::uint64_t scoped_child{0};
     };
 
     /// The keys the toolkit understands (Nuklear's own key list has no Alt, Space, letters or function keys)
@@ -188,6 +192,9 @@ namespace nkx::ui {
             [[nodiscard]] std::uint64_t scoped(std::uint64_t key) const noexcept;
             /// nkx_ui_id_scope's work: identities made until the matching pop are within `part` too
             void push_id_scope(std::uint64_t part);
+            /// A scope that is `scope` itself, not within the open ones (an MDI child's, made from its area's identity,
+            /// which has them: its body and child_scope agree wherever they are: §28.19); popped by pop_id_scope
+            void push_whole_id_scope(std::uint64_t scope);
             void pop_id_scope() noexcept;
 
             /// Pinned state: kept, whatever window asks, until forget(name); for what outlives a window (a file
@@ -377,7 +384,7 @@ namespace nkx::ui {
     };
 
     /**
-     * nkx_ui_id_scope's scope: identities made inside it (focus_id, kept state's names: a list's, a tree's, a
+     * nkx_ui_id_scope's scope: identities made inside it (focus identities, kept state's names: a list's, a tree's, a
      * splitter's…, a context menu's) are within `part` too, so equal labels or names in two scopes are two things.
      * Scopes nest. Names that are application-wide aren't scoped: windows', popups', modals' and menu titles'.
      */

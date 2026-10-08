@@ -48,7 +48,7 @@ namespace nkx::sdlpp {
      * @code
      * auto icons = nkx::sdlpp::texture::load(renderer, "icons.png");
      * nkx::button(ctx, icons->image(), "Open");
-     * nkx::image(ctx, icons->sub_image(nk_rect(0, 0, 32, 32)));
+     * nkx::image(ctx, icons->sub_image({0, 0, 32, 32}));
      * @endcode
      *
      * The images carry the texture's size, so sub-images and nine-slices address its pixels. Nuklear keeps only
@@ -118,6 +118,7 @@ namespace nkx::sdlpp {
             [[nodiscard]] const ::sdlpp::texture& sdlpp_texture() const noexcept { return m_texture; }
             [[nodiscard]] int width() const noexcept { return m_width; }
             [[nodiscard]] int height() const noexcept { return m_height; }
+            [[nodiscard]] nkx::size size() const noexcept { return {m_width, m_height}; }
             [[nodiscard]] explicit operator bool() const noexcept { return static_cast <bool>(m_texture); }
 
             /// The whole texture
@@ -126,9 +127,8 @@ namespace nkx::sdlpp {
             }
 
             /// A region of the texture, in pixels (e.g. one icon of an atlas)
-            template<nkx::detail::rect_like Rect>
-            [[nodiscard]] struct nk_image sub_image(const Rect& region) const {
-                const struct nk_rect r = checked_region(nkx::detail::to_nk(region));
+            [[nodiscard]] struct nk_image sub_image(nkx::rect region) const {
+                const struct nk_rect r = checked_region(region);
                 return nk_subimage_ptr(native(), size_u16(m_width), size_u16(m_height), r);
             }
 
@@ -141,10 +141,9 @@ namespace nkx::sdlpp {
             }
 
             /// A region of the texture as a nine-slice (see nine_slice)
-            template<nkx::detail::rect_like Rect>
-            [[nodiscard]] struct nk_nine_slice sub_nine_slice(const Rect& region, nk_ushort left, nk_ushort top,
+            [[nodiscard]] struct nk_nine_slice sub_nine_slice(nkx::rect region, nk_ushort left, nk_ushort top,
                                                               nk_ushort right, nk_ushort bottom) const {
-                const struct nk_rect r = checked_region(nkx::detail::to_nk(region));
+                const struct nk_rect r = checked_region(region);
                 DEBUG_ENFORCE(static_cast <float>(left + right) <= r.w && static_cast <float>(top + bottom) <= r.h &&
                               "nkx::sdlpp::texture: the nine-slice borders don't fit in the region");
                 return nk_sub9slice_ptr(native(), size_u16(m_width), size_u16(m_height), r, left, top, right, bottom);

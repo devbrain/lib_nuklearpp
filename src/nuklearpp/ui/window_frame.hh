@@ -73,6 +73,9 @@ namespace nkx::ui {
             window_layout layout{};
             float caption_h{0}; ///< the caption's height (a move keeps it reachable)
             bool took_press{false}; ///< a press this frame was the frame's (its body doesn't see it)
+            bool child_menu{false}; ///< its system menu is a child's: it has Next (Ctrl+F6)
+            bool next_chosen{false}; ///< its system menu's Next was chosen (the adapter acts on it)
+            bool next_enabled{true}; ///< there is a next child (two shown at least)
             std::string sys_title;
 
         private:

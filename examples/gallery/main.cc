@@ -53,7 +53,7 @@ class gallery_app : public examples::app {
         void build(nkx::context_ref ctx) override {
             // The Fonts window's choice for the whole UI (the built-in font otherwise)
             const nkx::sdlpp::font* chosen = m_fonts.whole_ui_font(ui());
-            nkx::set_font(ctx, chosen != nullptr ? chosen->native() : *ui().default_font());
+            nkx::set_font(ctx, chosen != nullptr ? nkx::font_ref(*chosen) : ui().default_font());
 
             m_overview.draw(ctx, m_shown);
             gallery::canvas_window(ctx, m_shown.canvas);

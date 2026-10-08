@@ -6,6 +6,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <optional>
 #include <string_view>
 
 #include <failsafe/enforce.hh>
@@ -59,6 +60,30 @@ namespace nkx {
         scroll_down = NK_KEY_SCROLL_DOWN,
         scroll_up = NK_KEY_SCROLL_UP
     };
+
+    /// Whether a backend gives text fields their editing keys with these modifiers: not with Alt held (Alt's keys are
+    /// the application's, AltGr is Ctrl+Alt); Shift and Ctrl edit (selecting, by words). One rule for the backends and
+    /// for the toolkit's rule that a focused field keeps its keys (docs/design/toolkit.md §28.10)
+    [[nodiscard]] constexpr bool text_edit_mods(bool alt) noexcept {
+        return !alt;
+    }
+
+    /// The text fields' Ctrl+letter shortcuts a backend maps (`letter` upper case), with or without Shift: select
+    /// all, copy, cut, paste, undo, redo, line start and end (Emacs' Ctrl+B and Ctrl+E). nullopt: none. One table for
+    /// the backends and for the toolkit's rule that a focused field keeps its keys (docs/design/toolkit.md §28.10)
+    [[nodiscard]] constexpr std::optional<key> text_shortcut(char32_t letter) noexcept {
+        switch (letter) {
+            case U'A': return key::text_select_all;
+            case U'C': return key::copy;
+            case U'X': return key::cut;
+            case U'V': return key::paste;
+            case U'Z': return key::text_undo;
+            case U'R': return key::text_redo;
+            case U'B': return key::text_line_start;
+            case U'E': return key::text_line_end;
+            default: return std::nullopt;
+        }
+    }
 
     /**
      * @brief This frame's input as Nuklear received it from the backend: `const auto in = nkx::input(ctx);`

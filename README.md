@@ -116,8 +116,8 @@ Its design is `docs/design/toolkit.md`.
 auto ui = nkx::sdlpp::context::create(renderer, {.window = &window}).value();
 nkx::ui::context toolkit(ui->ref()); // the toolkit's, on the same Nuklear context
 
-// For each SDL event, between the backend's begin_input() and end_input() (convert coordinates first when the
-// renderer is scaled: SDL_ConvertEventToRenderCoordinates):
+// For each SDL event as SDL gave it, between the backend's begin_input() and end_input() (the backend converts the
+// mouse to the renderer's coordinates itself: don't convert it first):
 nkx::sdlpp::toolkit_event(toolkit, event); // the toolkit's keys: Alt, letters, F-keys (Nuklear's list lacks them)
 ui->handle_sdl_event(event);               // every event, keys included: Nuklear's mouse, text and keys
 

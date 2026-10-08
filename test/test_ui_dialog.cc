@@ -424,3 +424,35 @@ TEST_SUITE("ui::dialog") {
         CHECK_FALSE(plain);
     }
 }
+
+TEST_SUITE("ui::dialog") {
+    TEST_CASE("a dialog's default button is drawn as the default (§28.12)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        struct recorder final : nkx::ui::control_painter {
+            mutable std::vector<bool> defaults;
+            [[nodiscard]] bool draws_controls() const override { return true; }
+            void button(const nkx::canvas&, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override {
+                defaults.push_back(v.is_default);
+            }
+        } painter;
+        f.ui->set_control_painter(&painter);
+        bool open = true;
+        std::string name;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, "D", open, {.size = {300, 140}}) {
+                nkx_row(ui, 24, 1) {
+                    (void)nkx::ui::edit(ui, "name", name); // (the first Tab stop: no button has the focus)
+                }
+                (void)nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 1, .cancel_index = 0});
+            }
+        };
+        f.run(move(0, 0), body);
+        painter.defaults.clear();
+        f.run(move(0, 0), body);
+        REQUIRE(painter.defaults.size() >= 2);
+        CHECK_FALSE(painter.defaults[0]);
+        CHECK(painter.defaults[1]);
+        f.ui->set_control_painter(nullptr);
+    }
+}

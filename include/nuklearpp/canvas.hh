@@ -84,7 +84,7 @@ namespace nkx {
      * nkx::canvas c(ctx, origin);                 // coordinates relative to `origin`; nkx::canvas(ctx): screen coordinates
      * c.fill_rect({15, 15, 210, 210}, nk_rgb(247, 230, 154), {.rounding = 5});
      * c.fill_circle({70, 300}, 50, nk_rgb(255, 0, 0));
-     * c.line({15, 10}, {200, 10}, nk_rgb(189, 45, 75), 2);
+     * c.line({15, 10}, {200, 10}, nk_rgb(189, 45, 75), {.thickness = 2});
      * c.text({30, 30, 150, 20}, nk_rgb(0, 0, 0), "Score: ", score);
      * @endcode
      *

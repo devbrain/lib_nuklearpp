@@ -23,7 +23,7 @@ namespace nkx::ui {
      * nkx_ui_theme_override(ui, {.separator = nk_rgb(255, 0, 0)}) { ... }
      * @endcode
      */
-    struct theme {
+    struct NKX_UI_EXPORT theme {
         // Menus (popups and the menu bar)
         std::optional<struct nk_color> menu_background{};     ///< <- contextual_button.normal (a color item, else window.background)
         std::optional<struct nk_color> menu_text{};           ///< <- contextual_button.text_normal
@@ -64,7 +64,7 @@ namespace nkx::ui {
         std::optional<float> popup_border_width{}; ///< <- window.menu_border
 
         /// These overrides with `over`'s set slots replacing them
-        [[nodiscard]] NKX_UI_EXPORT theme merged(const theme& over) const;
+        [[nodiscard]] theme merged(const theme& over) const;
     };
 
     /// Every slot of the theme, resolved

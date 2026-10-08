@@ -79,6 +79,10 @@ namespace nkx::ui {
         m_id_scopes.push_back(m_id_scopes.empty() ? part : identity::mix(m_id_scopes.back(), part));
     }
 
+    void context::push_whole_id_scope(std::uint64_t scope) {
+        m_id_scopes.push_back(scope);
+    }
+
     void context::pop_id_scope() noexcept {
         DEBUG_ENFORCE(!m_id_scopes.empty() && "nkx::ui::id_scope: popped more than pushed");
         if (!m_id_scopes.empty()) {

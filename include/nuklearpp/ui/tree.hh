@@ -16,6 +16,7 @@
 
 #include <nuklearpp_ui_export.h>
 
+#include <concepts>
 #include <cstdint>
 #include <string_view>
 #include <unordered_set>
@@ -23,18 +24,26 @@
 
 namespace nkx::ui {
     /// A tree's state: kept by name in the window, or the caller's
-    struct tree_state {
+    struct NKX_UI_EXPORT tree_state {
         std::unordered_set<std::uint64_t> expanded;
-        std::uint64_t selected{0};   ///< the selected node's ID; 0: none
-        std::uint64_t activated{0};  ///< the node double-clicked (or Entered) this frame; 0: none
+        id selected{};   ///< the selected node (empty: none); a key may be 0 (§28.13)
+        id activated{};  ///< the node double-clicked (or Entered) this frame (empty: none)
 
-        [[nodiscard]] bool is_expanded(std::uint64_t node) const { return expanded.contains(node); }
-        void expand(std::uint64_t node, bool open = true);
+        [[nodiscard]] bool is_expanded(id node) const { return expanded.contains(node.value); }
+        void expand(id node, bool open = true);
+        /// (a label isn't a node's identity: tree_node_id(parent, label) is; a name as one is `id{"name"}`)
+        template<typename S>
+            requires std::convertible_to<const S&, std::string_view>
+        bool is_expanded(const S&) const = delete;
+        template<typename S>
+            requires std::convertible_to<const S&, std::string_view>
+        void expand(const S&, bool = true) = delete;
 
         // The rows as built last frame, for the keyboard (internal)
         struct row {
             std::uint64_t id{0};
             std::uint64_t parent{0};
+            bool top{true};    ///< no parent (a node keyed 0 is one: `parent` doesn't say)
             bool expandable{false};
         };
         std::vector<row> rows;
@@ -114,7 +123,7 @@ namespace nkx::ui {
         public:
             /// A node whose ID is its parent's and its label's
             tree_node(context& ui, std::string_view label, const tree_node_options& options = {});
-            /// A node whose ID is `ident` itself (not 0): tree_state::selected and activated are it (§24.4). An
+            /// A node whose ID is `ident` itself (0 too): tree_state::selected and activated are it (§24.4, §28.13). An
             /// nkx::ui::id written as one, so a label never turns into an identity by a conversion
             template<typename I>
                 requires std::same_as<std::remove_cvref_t<I>, id>
@@ -130,7 +139,7 @@ namespace nkx::ui {
             /// Name it instead: `if (auto s = Scope(...))` (the macros do).
             explicit operator bool() const&& noexcept = delete;
             explicit operator bool() const & noexcept { return m_open; }
-            [[nodiscard]] std::uint64_t node_id() const noexcept { return m_id; }
+            [[nodiscard]] id node_id() const noexcept { return id{m_id}; }
 
         private:
             void start(id ident, std::string_view label, const tree_node_options& options);
@@ -142,8 +151,13 @@ namespace nkx::ui {
             bool m_open{false};
     };
 
-    /// The ID a node gets from its parent's and its label (to compare with tree_state::selected)
-    [[nodiscard]] NKX_UI_EXPORT std::uint64_t tree_node_id(std::uint64_t parent, std::string_view label) noexcept;
+    /// The ID a node gets from its parent's (empty: a node at the top; a parent keyed 0 is one, not the top) and its
+    /// label (to compare with tree_state::selected)
+    [[nodiscard]] NKX_UI_EXPORT id tree_node_id(id parent, std::string_view label) noexcept;
+    /// (the parent is an identity: a label is tree_node_id({}, "Project"), a name as one `id{"Project"}`)
+    template<typename S>
+        requires std::convertible_to<const S&, std::string_view>
+    id tree_node_id(const S&, std::string_view) = delete;
 
     /// A named tree's state (outside its scope; inside the window, within the same identity scope)
     [[nodiscard]] NKX_UI_EXPORT tree_state& tree_state_of(context& ui, std::string_view name);

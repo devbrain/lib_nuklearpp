@@ -485,19 +485,19 @@ namespace nkx::ui {
         state.lay_out(ui, items, bounds, options);
         icon_view_events ev;
         // The keyboard, when focused: the arrows, Home, End, Enter
-        const std::uint64_t id = focus_id(ui, name);
-        const bool focused = focusable(ui, id, bounds,
+        const std::uint64_t id = focus_key(ui, name);
+        const bool focused = register_focusable(ui, id, bounds,
                                        {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
                                         .tab_stop = true, .push_button = false})
                                  .focused;
         if (focused) {
-            if (take_key(ui, key::right)) state.step(1, 0);
-            if (take_key(ui, key::left)) state.step(-1, 0);
-            if (take_key(ui, key::down)) state.step(0, 1);
-            if (take_key(ui, key::up)) state.step(0, -1);
-            if (take_key(ui, key::home)) state.step_to(0);
-            if (take_key(ui, key::end)) state.step_to(static_cast<int>(items.size()) - 1);
-            if (take_key(ui, key::enter) && state.selected >= 0) {
+            if (take_own_key(ui, key::right)) state.step(1, 0);
+            if (take_own_key(ui, key::left)) state.step(-1, 0);
+            if (take_own_key(ui, key::down)) state.step(0, 1);
+            if (take_own_key(ui, key::up)) state.step(0, -1);
+            if (take_own_key(ui, key::home)) state.step_to(0);
+            if (take_own_key(ui, key::end)) state.step_to(static_cast<int>(items.size()) - 1);
+            if (take_own_key(ui, key::enter) && state.selected >= 0) {
                 ev.activated = state.selected;
             }
         }
@@ -508,7 +508,7 @@ namespace nkx::ui {
         const struct nk_window* root = building_window(ctx);
         const bool takes = !effectively_disabled(ctx) && hits(ctx, ctx->current->layout->clip, p);
         if (takes && (in.pressed(mouse_button::left) || in.pressed(mouse_button::double_click)) && inside(bounds, p)) {
-            set_focus(ui, id); // a press gives it the keyboard
+            ui.keys().focus(ui, logical_window(ui), id); // a press gives it the keyboard (`id`: its focus key)
         }
         if (ev.activated < 0) {
             ev.activated = mouse.activated;

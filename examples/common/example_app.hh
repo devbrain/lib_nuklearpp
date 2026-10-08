@@ -130,9 +130,7 @@ namespace examples {
                 if (m_toolkit) {
                     nkx::sdlpp::toolkit_event(*m_toolkit, e.raw()); // the toolkit's keys
                 }
-                SDL_Event raw = e.raw();
-                SDL_ConvertEventToRenderCoordinates(get_renderer().get(), &raw);
-                m_ui->handle_sdl_event(raw);
+                m_ui->handle_sdl_event(e.raw()); // (in the renderer's coordinates: the backend converts)
             }
 
             /// A script's `key` step: modifiers joined by '+' to a key, as shortcuts are written ("Alt" alone is Alt

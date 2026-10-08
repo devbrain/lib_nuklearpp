@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/window.hh>
+#include <nuklearpp/tree.hh>
 
 #include <algorithm>
 #include <functional>
@@ -596,6 +597,7 @@ namespace {
         float bar_indent{0};
         std::string title;
         struct nk_vec2 origin{};
+        bool one_disabled{false}; ///< the children's first field disabled
 
         kb_app() {
             parent.bounds = nk_rect(0, 0, 600, 420);
@@ -629,7 +631,7 @@ namespace {
                             client[n] = nkx::content_region(ui);
                             nkx_row(ui, 28, 1) {
                                 field1[n] = nk_widget_bounds(ui.native());
-                                focused1[n] = nkx::ui::edit(ui, "one", one[n]).focused;
+                                focused1[n] = nkx::ui::edit(ui, "one", one[n], {.disabled = one_disabled}).focused;
                             }
                             nkx_row(ui, 28, 1) {
                                 focused2[n] = nkx::ui::edit(ui, "two", two[n]).focused;
@@ -772,7 +774,7 @@ TEST_SUITE("ui::mdi") {
                         nkx_ui_child(ui, c) {
                             nkx_row(ui, 28, 1) {
                                 if (focus_a && c == id("A")) {
-                                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "one"));
+                                    nkx::ui::set_focus(ui, "one");
                                     focus_a = false;
                                 }
                                 const bool f1 = nkx::ui::edit(ui, "one", text).focused;
@@ -1109,6 +1111,56 @@ TEST_SUITE("ui::mdi") {
         REQUIRE(title.has_value());
         CHECK(title->y > app.mdi.system_box(id("A")).y); // under its icon
         CHECK(app.mdi.active() == id("A")); // (the press activated it; an icon can stay the active child)
+
+        // An icon with its own minimize button (Windows 95's minimized bar): it restores the child (§28.15)
+        struct bar_icons final : nkx::ui::window_painter {
+            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+                                                         const nkx::ui::resolved_theme& t) const override {
+                nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, t);
+                if (v.iconic) {
+                    l.minimize = nkx::rect(v.bounds.x + v.bounds.w - 10, v.bounds.y, 10, 10);
+                    l.system_box.w -= 10;
+                }
+                return l;
+            }
+        } painter;
+        f.ui->set_window_painter(&painter);
+        idle(f, app);
+        const nkx::rect box = app.mdi.system_box(id("A"));
+        const struct nk_vec2 restore{box.x + box.w + 5, box.y + 5};
+        f.run(at(restore), std::ref(app));
+        f.run(press_at(restore), std::ref(app));
+        f.run(release_at(restore), std::ref(app));
+        idle(f, app);
+        f.ui->set_window_painter(nullptr);
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::normal);
+
+        // A box a painter insets in the icon (Windows 3.1's, 2 pixels in) takes the mouse all over
+        struct inset_icons final : nkx::ui::window_painter {
+            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+                                                         const nkx::ui::resolved_theme& t) const override {
+                nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, t);
+                if (v.iconic) {
+                    l.system_box.x += 4;
+                    l.system_box.y += 4;
+                }
+                return l;
+            }
+        } inset;
+        app.mdi.minimize(id("A"));
+        f.ui->set_window_painter(&inset);
+        idle(f, app);
+        const nkx::rect in = app.mdi.system_box(id("A"));
+        const struct nk_vec2 corner{in.x + in.w - 2, in.y + in.h - 2}; // in the box, past the icon's bounds
+        f.run(at(corner), std::ref(app));
+        f.run([&](nk_context* c) {
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(corner.x), static_cast<int>(corner.y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(corner.x), static_cast<int>(corner.y), nk_true);
+        }, std::ref(app));
+        f.run(release_at(corner), std::ref(app));
+        idle(f, app);
+        f.ui->set_window_painter(nullptr);
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::normal);
     }
 
     TEST_CASE("an icon is shown in the area, wherever its place") {
@@ -1848,7 +1900,7 @@ TEST_SUITE("ui::mdi") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 200, 100), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) {
-                    nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "bg"));
+                    nkx::ui::set_focus(ui, "bg");
                     (void)nkx::ui::edit(ui, "bg", t2);
                 }
             }
@@ -2427,7 +2479,7 @@ TEST_SUITE("ui::mdi") {
                                     (void)nk_edit_string(ui.native(), NK_EDIT_FIELD, buf, &len, 32, nk_filter_default);
                                 } else {
                                     if (focus_b) {
-                                        nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, "Go"));
+                                        nkx::ui::set_focus(ui, "Go");
                                         focus_b = false;
                                     }
                                     (void)nkx::ui::button(ui, "Go");
@@ -2506,5 +2558,533 @@ TEST_SUITE("ui::mdi") {
             nk_input_char(c, 'X');
         }, body);
         CHECK(len == 0);
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("raw trees in two children are two with raw_seed; raw_name gives each child its group name") {
+        bool core = false;
+        SUBCASE("nk_tree_push_id") {}
+        SUBCASE("nkx_tree, the core wrapper's (§28.20)") { core = true; }
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 200);
+        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 200);
+        mdi.open(id("A"));
+        mdi.open(id("B"));
+        std::map<std::string, bool> open;
+        std::map<std::string, struct nk_rect> header;
+        std::map<std::string, std::string> names;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        const std::string n = c == id("A") ? "A" : "B";
+                        nkx_ui_child(ui, c) {
+                            names[n] = nkx::ui::raw_name(ui, "list");
+                            header[n] = nkx::content_region(ui); // (the tree lays out its own first row)
+                            open[n] = false;
+                            if (core) {
+                                nkx_tree(ui.ref(), nkx::tree_kind::tab, {.id = nkx::ui::raw_seed(ui)}, "Items") {
+                                    open[n] = true;
+                                }
+                                nkx_row(ui, 40, 1) {
+                                    nkx_group(ui.ref(), nkx::ui::raw_name(ui, "list"), "List") {} // (as documented)
+                                }
+                            } else {
+                                open[n] = nk_tree_push_id(ui.native(), NK_TREE_TAB, "Items", NK_MINIMIZED,
+                                                          nkx::ui::raw_seed(ui)) != 0;
+                                if (open[n]) {
+                                    nk_tree_pop(ui.native());
+                                }
+                            }
+                        }
+                    }
+                }
+                names["P"] = nkx::ui::raw_name(ui, "list");
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK(names["A"] != names["B"]);
+        CHECK(names["P"] == "list"); // outside a child, as is
+        const struct nk_vec2 p = nk_vec2(header["A"].x + 60, header["A"].y + 10); // on the tree's header
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        f.run(move(595, 415), body);
+        CHECK(open["A"]);
+        CHECK_FALSE(open["B"]); // its own tree
+    }
+
+    TEST_CASE("a hidden child keeps what it remembers of the keyboard: shown and active again, its field has the focus") {
+        menu_frames f;
+        kb_app app;
+        idle(f, app);
+        click(f, app, center(app.field1["A"]));
+        REQUIRE(app.focused1["A"]);
+        app.mdi.window(id("A")).show = nkx::ui::show_state::hidden;
+        idle(f, app, 4);
+        CHECK_FALSE(app.focused1["A"]); // (not built: hidden)
+        app.mdi.window(id("A")).show = nkx::ui::show_state::normal;
+        app.mdi.activate(id("A"));
+        idle(f, app, 2);
+        CHECK(app.focused1["A"]);
+    }
+
+    TEST_CASE("a child's system menu has Next (Ctrl+F6): the next child becomes active") {
+        menu_frames f;
+        kb_app app;
+        idle(f, app);
+        REQUIRE(app.mdi.active() == id("B"));
+        f.ui->key_event(nkx::ui::key::character, true, {.alt = true}, U'-');
+        f.ui->key_event(nkx::ui::key::character, false, {.alt = true}, U'-');
+        idle(f, app);
+        const auto next = f.where("Next");
+        REQUIRE(next.has_value());
+        f.run(at(*next), std::ref(app));
+        f.run(press_at(*next), std::ref(app));
+        f.run(release_at(*next), std::ref(app));
+        idle(f, app);
+        CHECK(app.mdi.active() == id("A"));
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("a child minimized from code out of sight isn't shown: the visible one is active, Ctrl+F6 skips it (§28.18)") {
+        nkx::ui::on_minimize policy = nkx::ui::on_minimize::hide;
+        SUBCASE("hide") {}
+        SUBCASE("report") { policy = nkx::ui::on_minimize::report; }
+        menu_frames f;
+        kb_app app;
+        app.options.minimize = policy;
+        idle(f, app);
+        app.mdi.minimize(id("B"));
+        idle(f, app);
+        CHECK(app.mdi.active() == id("A"));
+        keys(f, app, "Ctrl+F6");
+        CHECK(app.mdi.active() == id("A")); // not to the invisible child
+        click(f, app, center(app.field1["A"]));
+        CHECK(app.focused1["A"]); // the keyboard is the visible child's
+        app.mdi.open(id("B")); // open shows it again
+        idle(f, app);
+        CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::normal);
+        CHECK(app.mdi.active() == id("B"));
+    }
+
+    TEST_CASE("a keyboard move of a child that becomes hidden ends: the next click is the clicked field's") {
+        menu_frames f;
+        kb_app app;
+        idle(f, app);
+        nkx::ui::begin_keyboard_move(*f.ui, app.mdi, id("B"));
+        idle(f, app, 1);
+        app.mdi.window(id("B")).show = nkx::ui::show_state::hidden;
+        idle(f, app, 2);
+        click(f, app, center(app.field1["A"]));
+        CHECK(app.focused1["A"]);
+    }
+
+    TEST_CASE("Next in a child's system menu by its letter, beside Maximize's") {
+        menu_frames f;
+        kb_app app;
+        app.options.buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize |
+                              nkx::ui::caption_buttons::maximize;
+        idle(f, app);
+        f.ui->key_event(nkx::ui::key::character, true, {.alt = true}, U'-');
+        f.ui->key_event(nkx::ui::key::character, false, {.alt = true}, U'-');
+        idle(f, app);
+        f.ui->key_event(nkx::ui::key::character, true, {}, U't');
+        f.ui->key_event(nkx::ui::key::character, false, {}, U't');
+        idle(f, app);
+        CHECK(app.mdi.active() == id("A"));
+        CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::normal);
+    }
+
+    TEST_CASE("a child shown again with its remembered field disabled: enabled later, it doesn't take the focus") {
+        menu_frames f;
+        kb_app app;
+        idle(f, app);
+        click(f, app, center(app.field1["A"]));
+        REQUIRE(app.focused1["A"]);
+        app.mdi.window(id("A")).show = nkx::ui::show_state::hidden;
+        idle(f, app, 3);
+        app.one_disabled = true;
+        app.mdi.window(id("A")).show = nkx::ui::show_state::normal;
+        app.mdi.activate(id("A"));
+        idle(f, app, 3);
+        app.one_disabled = false;
+        idle(f, app, 2);
+        CHECK_FALSE(app.focused1["A"]);
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("no child shown (both minimized to hidden): the window's own controls take the focus from a click") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
+        mdi.window(id("B")).bounds = nk_rect(250, 5, 200, 120);
+        mdi.open(id("A"));
+        mdi.open(id("B"));
+        std::string tool;
+        bool tool_focused = false;
+        struct nk_rect field{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent, {.padding = nkx::size(0, 0)}) {
+                nkx_row(ui, 28, 1) {
+                    field = nk_widget_bounds(ui.native());
+                    tool_focused = nkx::ui::edit(ui, "tool", tool).focused;
+                }
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        nkx_ui_child(ui, c, {.minimize = nkx::ui::on_minimize::hide}) {}
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        mdi.minimize(id("B"));
+        mdi.minimize(id("A")); // (neither is shown: no child is active, §28.18)
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        const struct nk_vec2 p = center(field);
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        f.run(at(p), body);
+        CHECK(tool_focused);
+    }
+
+    TEST_CASE("nothing snaps to a hidden child") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 120);
+        mdi.window(id("C")).show = nkx::ui::show_state::hidden;
+        mdi.open(id("C"));
+        mdi.open(id("A"));
+        struct nk_rect caption{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi, {.bounds = nkx::rect(100, 100, 400, 300)}) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        nkx_ui_child(ui, c, {.keep_visible = 0, .snap = 8}) {
+                            if (c == id("A")) {
+                                const struct nk_rect r = nkx::content_region(ui);
+                                caption = nk_rect(r.x, r.y - 12, r.w, 8);
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        // A's left edge to 5 pixels right of the hidden child's (empty) record at the screen's 0: -95 in the area
+        const struct nk_vec2 grab = center(caption);
+        const float dx = -95 - 10;
+        f.run(at(grab), body);
+        f.run(press_at(grab), body);
+        f.run(at(nk_vec2(grab.x + dx, grab.y)), body);
+        f.run(release_at(nk_vec2(grab.x + dx, grab.y)), body);
+        CHECK(mdi.window(id("A")).bounds.x == doctest::Approx(-95));
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("hiding a child during its keyboard move cancels the move: Escape, then a click, are another's") {
+        menu_frames f;
+        kb_app app;
+        idle(f, app);
+        nkx::ui::begin_keyboard_move(*f.ui, app.mdi, id("A"));
+        keys(f, app, "Right"); // (moving: 8 pixels)
+        REQUIRE(app.mdi.window(id("A")).bounds.x == doctest::Approx(18));
+        app.mdi.window(id("A")).show = nkx::ui::show_state::hidden;
+        f.ui->key_event("Escape");
+        f.run(move(595, 415), std::ref(app));
+        click(f, app, center(app.field1["B"]));
+        CHECK(app.focused1["B"]);
+        CHECK(app.mdi.window(id("A")).bounds.x == doctest::Approx(10)); // cancelled: back where it started
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("hiding a child during its raw property drag lets the mouse grab go") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.open(id("B"));
+        mdi.open(id("A"));
+        int value = 12;
+        struct nk_rect prop{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        nkx_ui_child(ui, c, {.minimize = nkx::ui::on_minimize::hide}) {
+                            if (c == id("A")) {
+                                nkx_row(ui, 28, 1) {
+                                    prop = nk_widget_bounds(ui.native());
+                                    nk_property_int(ui.native(), "#n", 0, &value, 1000, 1, 1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        const struct nk_vec2 p = nk_vec2(prop.x + 30, prop.y + prop.h / 2);
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(at(nk_vec2(p.x + 5, p.y)), body);
+        REQUIRE(f.ctx.input.mouse.grabbed);
+        mdi.minimize(id("A")); // hidden, still the active one
+        f.run(at(nk_vec2(p.x + 6, p.y)), body);
+        f.run(release_at(nk_vec2(p.x + 6, p.y)), body);
+        f.run(move(595, 415), body);
+        CHECK_FALSE(f.ctx.input.mouse.grabbed);
+    }
+
+    TEST_CASE("hiding an icon during its drag puts the icon back, its restored bounds untouched") {
+        menu_frames f;
+        kb_app app;
+        app.options.minimize = nkx::ui::on_minimize::icon;
+        idle(f, app);
+        app.mdi.window(id("A")).show = nkx::ui::show_state::minimized;
+        idle(f, app);
+        const nkx::point place = *app.mdi.window(id("A")).icon_at;
+        const nkx::rect bounds = app.mdi.window(id("A")).bounds;
+        const nkx::rect box = app.mdi.system_box(id("A"));
+        const struct nk_vec2 on = nk_vec2(box.x + 4, box.y + 4);
+        f.run(at(on), std::ref(app));
+        f.run(press_at(on), std::ref(app));
+        f.run(at(nk_vec2(on.x + 40, on.y - 30)), std::ref(app)); // the icon follows
+        REQUIRE(app.mdi.window(id("A")).icon_at->x == doctest::Approx(place.x + 40));
+        app.mdi.window(id("A")).show = nkx::ui::show_state::hidden;
+        f.run(at(nk_vec2(on.x + 41, on.y - 30)), std::ref(app));
+        f.run(release_at(nk_vec2(on.x + 41, on.y - 30)), std::ref(app));
+        CHECK(app.mdi.window(id("A")).icon_at->x == doctest::Approx(place.x));
+        CHECK(app.mdi.window(id("A")).bounds == bounds);
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("a hidden sibling doesn't end the raw property being typed into in the active child") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.window(id("C")).show = nkx::ui::show_state::hidden;
+        mdi.open(id("C"));
+        mdi.open(id("A"));
+        int value = 12;
+        struct nk_rect prop{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        nkx_ui_child(ui, c) {
+                            if (c == id("A")) {
+                                nkx_row(ui, 28, 1) {
+                                    prop = nk_widget_bounds(ui.native());
+                                    nk_property_int(ui.native(), "#n", 0, &value, 1000, 1, 1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        const struct nk_vec2 p = nk_vec2(prop.x + prop.w - 26, prop.y + prop.h / 2); // its value: text mode
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        f.run(at(p), body);
+        f.run([](nk_context* c) { nk_input_char(c, '9'); }, body);
+        f.run([](nk_context* c) { nk_input_key(c, NK_KEY_ENTER, nk_true); }, body);
+        f.run([](nk_context* c) { nk_input_key(c, NK_KEY_ENTER, nk_false); }, body);
+        f.run(move(595, 415), body);
+        CHECK(value != 12); // the typing reached it
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("a closed child stays closed though the application still builds it, until open() (§28.4)") {
+        menu_frames f;
+        mdi_app app;
+        two_children(f, app);
+        app.extra = {"A", "B"}; // (the application builds its documents whatever the order says)
+        app.mdi.close(id("A"));
+        f.run(move(590, 410), std::ref(app));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"B"});
+        CHECK_FALSE(app.seen.contains("A"));
+        app.mdi.open(id("A"));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"B", "A"});
+        CHECK(app.mdi.active() == id("A"));
+    }
+
+    TEST_CASE("open() of a hidden child shows it (§28.4)") {
+        nkx::ui::mdi_state mdi;
+        mdi.open(id("A"));
+        mdi.open(id("B"));
+        mdi.window(id("B")).show = nkx::ui::show_state::hidden;
+        mdi.activate(id("A"));
+        mdi.open(id("B"));
+        CHECK(mdi.window(id("B")).show == nkx::ui::show_state::normal);
+        CHECK(mdi.active() == id("B"));
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("child_scope is the child's whole scope: kept states and focus identities name what the body's do (§28.19)") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.open(id("A"));
+        mdi.open(id("B"));
+        int seen_outside = 0;
+        bool focus_now = false, clicked = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_id_scope(ui, "documents") { // the area in a scope; child_scope below outside it
+                    nkx_ui_mdi(ui, "area", mdi) {
+                        const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                        for (const id c : order) {
+                            nkx_ui_child(ui, c) {
+                                if (c == id("A")) {
+                                    ui.state<int>("count") = 5;
+                                    nkx_row(ui, 24, 1) {
+                                        clicked = nkx::ui::button(ui, "Go") || clicked;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                const nkx::ui::child_scope scope(ui, mdi, id("A"));
+                seen_outside = ui.state<int>("count");
+                if (focus_now) {
+                    nkx::ui::set_focus(ui, "Go");
+                    focus_now = false;
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK(seen_outside == 5);
+        REQUIRE(mdi.active() == id("B")); // A inactive: focusing its button activates it (§27.5)
+        focus_now = true;
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        f.ui->key_event(nkx::ui::key::space, true);
+        f.ui->key_event(nkx::ui::key::space, false);
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK(clicked);
+        CHECK(mdi.active() == id("A"));
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("a child named by a string is titled by it, unless its options say otherwise (§28.21)") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("Document")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.window(id("Notes")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.open(id("Document"));
+        mdi.open(id("Notes"));
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    nkx_ui_child(ui, "Document") {}
+                    nkx_ui_child(ui, std::string("Notes"), {.title = "Scratch"}) {}
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK(f.where("Document").has_value());
+        CHECK(f.where("Scratch").has_value());
+        CHECK_FALSE(f.where("Notes").has_value());
+        CHECK(mdi.title(id("Document")) == "Document"); // the state's child is the name's
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("a child set hidden before it is first built stays hidden; open() shows it (§28 review)") {
+        menu_frames f;
+        mdi_app app;
+        app.mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
+        app.mdi.window(id("B")).bounds = nk_rect(250, 10, 200, 150);
+        app.mdi.window(id("B")).show = nkx::ui::show_state::hidden; // a layout restored
+        app.extra = {"A", "B"};
+        f.run(move(590, 410), std::ref(app));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::hidden);
+        CHECK(app.mdi.active() == id("A"));
+        app.mdi.open(id("B"));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::normal);
+        CHECK(app.mdi.active() == id("B"));
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("Arrange Icons gives slots to icons only: a child minimized out of sight takes none (§28 review)") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
+        mdi.window(id("B")).bounds = nk_rect(250, 10, 200, 150);
+        mdi.open(id("A"));
+        mdi.open(id("B"));
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        nkx_ui_child(ui, c, {.minimize = c == id("A") ? nkx::ui::on_minimize::hide
+                                                                      : nkx::ui::on_minimize::icon}) {}
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        mdi.minimize(id("A"));
+        mdi.minimize(id("B"));
+        f.run(move(595, 415), body);
+        mdi.arrange_icons();
+        f.run(move(595, 415), body);
+        const nkx::ui::icon_metrics im = nkx::ui::default_window_painter().icons(f.ui->current_theme());
+        CHECK_FALSE(mdi.window(id("A")).icon_at.has_value());
+        REQUIRE(mdi.window(id("B")).icon_at.has_value());
+        CHECK(mdi.window(id("B")).icon_at->x == doctest::Approx((im.cell.w - im.icon.w) / 2)); // the first slot
     }
 }

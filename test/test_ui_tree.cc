@@ -43,10 +43,10 @@ namespace {
         }
     };
 
-    const std::uint64_t textures = nkx::ui::tree_node_id(0, "Textures");
-    const std::uint64_t sounds = nkx::ui::tree_node_id(0, "Sounds");
-    const std::uint64_t stone = nkx::ui::tree_node_id(textures, "stone");
-    const std::uint64_t rain = nkx::ui::tree_node_id(sounds, "rain");
+    const nkx::ui::id textures = nkx::ui::tree_node_id({}, "Textures");
+    const nkx::ui::id sounds = nkx::ui::tree_node_id({}, "Sounds");
+    const nkx::ui::id stone = nkx::ui::tree_node_id(textures, "stone");
+    const nkx::ui::id rain = nkx::ui::tree_node_id(sounds, "rain");
 }
 
 TEST_SUITE("ui::tree") {
@@ -86,7 +86,7 @@ TEST_SUITE("ui::tree") {
         CHECK(a.state.activated == textures);
         CHECK_FALSE(a.state.is_expanded(textures));
         f.run(release_at(*tex), std::ref(a));
-        CHECK(a.state.activated == 0); // an event lasts one frame
+        CHECK(a.state.activated.empty()); // an event lasts one frame
     }
 
     TEST_CASE("keys: Down and Up move, Right expands then enters, Left collapses then goes to the parent, Enter activates") {
@@ -171,5 +171,100 @@ TEST_SUITE("ui::tree") {
         }, body);
         CHECK(state.activated == 102);
         f.run(release_at(*gamma), body);
+    }
+}
+
+TEST_SUITE("ui::tree") {
+    TEST_CASE("a node keyed 0 is a node: selected, and its children's parent (§28.13)") {
+        menu_frames f;
+        nkx::ui::tree_state state;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_tree(ui, "keyed", state, {.height = 200, .row_height = 20}) {
+                    nkx_ui_tree_node(ui, nkx::ui::id{0}, "zero", {.initially_expanded = true}) {
+                        nkx_ui_tree_node(ui, nkx::ui::id{5}, "child", {.leaf = true}) {}
+                    }
+                    nkx_ui_tree_node(ui, nkx::ui::id{1}, "one", {.leaf = true}) {}
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(state.selected.empty());
+        const auto child = f.where("child");
+        REQUIRE(child.has_value());
+        f.run(press_at(*child), body);
+        f.run(release_at(*child), body);
+        REQUIRE(state.selected == nkx::ui::id{5});
+        hit(*f.ui, K::left); // to its parent, the node keyed 0
+        f.run(move(0, 0), body);
+        CHECK(state.selected == nkx::ui::id{0});
+        CHECK_FALSE(state.selected.empty());
+        hit(*f.ui, K::left); // collapses it
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::left); // at the top: stays
+        f.run(move(0, 0), body);
+        CHECK(state.selected == nkx::ui::id{0});
+        const auto one = f.where("one");
+        REQUIRE(one.has_value());
+        f.run(press_at(*one), body);
+        f.run(release_at(*one), body);
+        hit(*f.ui, K::left); // at the top too: not to the node keyed 0
+        f.run(move(0, 0), body);
+        CHECK(state.selected == nkx::ui::id{1});
+    }
+}
+
+TEST_SUITE("ui::tree") {
+    TEST_CASE("kept states' out-of-line members are callable from a program linking the shared toolkit (§28.17)") {
+        nkx::ui::tree_state tree;
+        tree.expand(textures, true);
+        CHECK(tree.is_expanded(textures));
+        tree.expand(textures, false);
+        CHECK_FALSE(tree.is_expanded(textures));
+        nkx::ui::list_state list;
+        list.select_only(2);
+        CHECK(list.selected(2));
+        CHECK_FALSE(list.selected(1));
+        const nkx::ui::theme base{.menu_text = nk_rgb(1, 2, 3)};
+        CHECK(base.merged({}).menu_text.has_value());
+    }
+}
+
+namespace {
+    template<typename P>
+    concept names_parent = requires(P p) { nkx::ui::tree_node_id(p, "src"); };
+    template<typename N>
+    concept expands_by = requires(nkx::ui::tree_state s, N n) { s.expand(n); };
+    template<typename N>
+    concept asks_by = requires(const nkx::ui::tree_state s, N n) { s.is_expanded(n); };
+}
+
+TEST_SUITE("ui::tree") {
+    TEST_CASE("a child of the node keyed 0 isn't a top-level node of its label; a label isn't an identity (§28 review)") {
+        CHECK(nkx::ui::tree_node_id({}, "a") != nkx::ui::tree_node_id(nkx::ui::id{0}, "a"));
+        static_assert(!names_parent<const char*>);
+        static_assert(!expands_by<const char*>);
+        static_assert(!asks_by<std::string>);
+        static_assert(expands_by<nkx::ui::id>); // a name as one: id{"Project"}
+        static_assert(names_parent<nkx::ui::id>);
+        menu_frames f;
+        nkx::ui::tree_state state;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_tree(ui, "keyed", state, {.height = 200, .row_height = 20}) {
+                    nkx_ui_tree_node(ui, nkx::ui::id{0}, "zero", {.initially_expanded = true}) {
+                        nkx_ui_tree_node(ui, "a", {.leaf = true}) {}
+                    }
+                    nkx_ui_tree_node(ui, "a", {.leaf = true}) {}
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto rows = state.rows;
+        REQUIRE(rows.size() == 3);
+        CHECK(rows[1].id != rows[2].id); // the inner "a" and the top one are two
+        CHECK(rows[2].id == nkx::ui::tree_node_id({}, "a").value);
     }
 }

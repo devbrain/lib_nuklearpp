@@ -55,7 +55,7 @@ namespace nkx::sdlpp {
      * @code
      * auto title = nkx::sdlpp::font::load(*ui, "fonts/serif.ttf", 20);   // expected<unique_ptr<font>, string>
      * nkx_font_scope(ctx, **title) { nkx::label(ctx, "Title"); }
-     * ui->set_font(**title);                                         // or as the context's font
+     * nkx::set_font(ctx, **title);                                   // or as the context's font
      * @endcode
      *
      * - A font converts to `const nk_user_font&`, so the core's nkx::set_font / nkx::font_scope take it.

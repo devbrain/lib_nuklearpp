@@ -718,3 +718,147 @@ TEST_SUITE("ui::edit_combo with Nuklear's keys") {
         CHECK(saved);
     }
 }
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("a focused text field keeps the keys it edits from the application's shortcuts (§28.10)") {
+        ui_test::menu_frames f;
+        std::string text;
+        bool focus = true, del = false, ctrl_s = false, plus = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    if (focus) {
+                        nkx::ui::set_focus(ui, "t");
+                    }
+                    (void)nkx::ui::edit(ui, "t", text);
+                }
+                nkx_row(ui, 28, 1) {
+                    (void)nkx::ui::button(ui, "Go");
+                }
+                del = nkx::ui::shortcut(ui, "Del") || del;
+                ctrl_s = nkx::ui::shortcut(ui, "Ctrl+S") || ctrl_s;
+                plus = nkx::ui::take_char(ui, '+') || plus;
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Del");
+        f.ui->key_event("Ctrl+S");
+        f.ui->key_event(nkx::ui::key::character, true, {}, U'+');
+        f.ui->key_event(nkx::ui::key::character, false, {}, U'+');
+        f.run(ui_test::move(0, 0), body);
+        CHECK_FALSE(del);  // the field's
+        CHECK_FALSE(plus); // the field's
+        CHECK(ctrl_s);     // not a key a field edits
+        focus = false;
+        f.ui->key_event("Tab"); // to the button: no text field has the focus
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Del");
+        f.run(ui_test::move(0, 0), body);
+        CHECK(del);
+    }
+}
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("a tab's & letter selects it and focuses the bar (§28.11)") {
+        ui_test::menu_frames f;
+        int current = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                (void)nkx::ui::tab_bar(ui, "tabs", current, {"&One", "&Two", "Th&ree"});
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Alt+R");
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(current == 2);
+        f.ui->key_event("Left"); // the bar has the focus: Left goes to the tab before
+        f.run(ui_test::move(0, 0), body);
+        CHECK(current == 1);
+    }
+}
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("the text field's keys: Ctrl+C is the field's, Alt+Left the application's; a control taking text reads its own (§28.10 review)") {
+        ui_test::menu_frames f;
+        std::string text;
+        bool focus_t = true, copy = false, line_start = false, select_start = false, space = false, alt_left = false, own_back = false, app_back = false;
+        bool focus_custom = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    if (focus_t) {
+                        nkx::ui::set_focus(ui, "t");
+                        focus_t = false;
+                    }
+                    (void)nkx::ui::edit(ui, "t", text);
+                }
+                nkx_row(ui, 28, 1) {
+                    const struct nk_rect b = nkx::cell(ui).bounds;
+                    if (focus_custom) {
+                        nkx::ui::set_focus(ui, "hotkey");
+                        focus_custom = false;
+                    }
+                    if (nkx::ui::focusable(ui, "hotkey", b, {.takes_text = true}).focused) {
+                        own_back = nkx::ui::take_own_key(ui, nkx::ui::key::backspace) || own_back;
+                    }
+                }
+                copy = nkx::ui::shortcut(ui, "Ctrl+C") || copy;
+                line_start = nkx::ui::shortcut(ui, "Ctrl+B") || line_start;
+                select_start = nkx::ui::shortcut(ui, "Ctrl+Shift+B") || select_start;
+                space = nkx::ui::shortcut(ui, "Space") || space;
+                alt_left = nkx::ui::shortcut(ui, "Alt+Left") || alt_left;
+                app_back = nkx::ui::shortcut(ui, "Backspace") || app_back;
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Ctrl+C");
+        f.ui->key_event("Ctrl+B");
+        f.ui->key_event("Ctrl+Shift+B");
+        f.ui->key_event("Space");
+        f.ui->key_event("Alt+Left");
+        f.run(ui_test::move(0, 0), body);
+        CHECK_FALSE(copy);  // the field's: its copy
+        CHECK_FALSE(line_start); // the backend's line start, the field's too
+        CHECK_FALSE(select_start); // selecting to it: the field's
+        CHECK_FALSE(space);      // typed: a space
+        CHECK(alt_left);    // a field doesn't edit with it
+        focus_custom = true;
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Backspace");
+        f.run(ui_test::move(0, 0), body);
+        CHECK(own_back);    // the control's own
+        CHECK_FALSE(app_back);
+    }
+
+    TEST_CASE("a focused text field that becomes disabled doesn't hold the application's keys back (§28.10 review)") {
+        ui_test::menu_frames f;
+        std::string text;
+        bool focus = true, off = false, del = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    if (focus) {
+                        nkx::ui::set_focus(ui, "t");
+                        focus = false;
+                    }
+                    nkx_disabled(ui.ref(), off) {
+                        (void)nkx::ui::edit(ui, "t", text);
+                    }
+                }
+                del = nkx::ui::shortcut(ui, "Del") || del;
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        off = true;
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Del");
+        f.run(ui_test::move(0, 0), body);
+        CHECK(del);
+    }
+}

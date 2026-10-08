@@ -11,9 +11,9 @@ namespace gallery::overview::layout {
             constexpr std::size_t rows = 100000;
             const nkx::list_view_options options{.row_height = 18, .flags = nkx::group_flags::border};
             nkx_grid(ctx, 25, 3) {
-                if (nkx::button(ctx, "Top")) nkx::scroll_list_view_to(ctx, "rows", 0, options);
-                if (nkx::button(ctx, "Middle")) nkx::scroll_list_view_to(ctx, "rows", rows / 2, options);
-                if (nkx::button(ctx, "End")) nkx::scroll_list_view_to(ctx, "rows", rows, options);
+                if (nkx::button(ctx, "Top")) nkx::scroll_list_view_to(ctx, "rows", 0, options.row_height);
+                if (nkx::button(ctx, "Middle")) nkx::scroll_list_view_to(ctx, "rows", rows / 2, options.row_height);
+                if (nkx::button(ctx, "End")) nkx::scroll_list_view_to(ctx, "rows", rows, options.row_height);
             }
             nkx_row(ctx, 200, 1) {
                 nkx::list_view view(ctx, "rows", rows, options);

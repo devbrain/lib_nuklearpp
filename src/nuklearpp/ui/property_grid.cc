@@ -52,7 +52,7 @@ namespace nkx::ui {
                                                     T& value, number_range<T> range) {
             const std::string field = field_name(grid, name);
             const nkx::rect cell = nkx::next_widget_bounds(ui);
-            const bool focused = focusable(ui, focus_id(ui, field), cell,
+            const bool focused = register_focusable(ui, focus_key(ui, field), cell,
                                            {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
                                             .tab_stop = true, .push_button = false})
                                      .focused;
@@ -89,10 +89,10 @@ namespace nkx::ui {
                     stepped = stepped || next != value;
                     value = next;
                 };
-                if (take_key(ui, key::up) || take_key(ui, key::right)) {
+                if (take_own_key(ui, key::up) || take_own_key(ui, key::right)) {
                     step(range.step);
                 }
-                if (take_key(ui, key::down) || take_key(ui, key::left)) {
+                if (take_own_key(ui, key::down) || take_own_key(ui, key::left)) {
                     step(static_cast<T>(-range.step));
                 }
             }

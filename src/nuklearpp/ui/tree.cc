@@ -19,16 +19,18 @@
 
 namespace nkx::ui {
 
-    void tree_state::expand(std::uint64_t node, bool open) {
+    void tree_state::expand(id node, bool open) {
         if (open) {
-            expanded.insert(node);
+            expanded.insert(node.value);
         } else {
-            expanded.erase(node);
+            expanded.erase(node.value);
         }
     }
 
-    std::uint64_t tree_node_id(std::uint64_t parent, std::string_view label) noexcept {
-        return identity::mix(parent, identity::hash(label));
+    id tree_node_id(id parent, std::string_view label) noexcept {
+        // (the top isn't parent 0: a node keyed 0 has children of its own, §28.13)
+        constexpr std::uint64_t top = identity::hash("##nkx.tree.top");
+        return id{identity::mix(parent.empty() ? top : parent.value, identity::hash(label))};
     }
 
     tree_state& tree_state_of(context& ui, std::string_view name) {
@@ -56,10 +58,10 @@ namespace nkx::ui {
             return;
         }
         m_name = identity::nuklear_name(m_ui, "##nkx.tree", name); // Nuklear's group, its scroll (§19.4)
-        m_state->activated = 0;
+        m_state->activated = {};
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
-        m_id = focus_id(m_ui, name);
+        m_id = focus_key(m_ui, name);
         m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(logical_window(m_ui), m_id);
         if (m_focused) {
             keys(); // on last frame's rows: this frame shows the result
@@ -71,7 +73,7 @@ namespace nkx::ui {
             return;
         }
         const struct nk_rect area = ctx->current->layout->bounds;
-        m_focused = focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
+        m_focused = register_focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
                                                  .tab_stop = true, .push_button = false})
                         .focused;
         nk_uint sx = 0, sy = 0;
@@ -84,7 +86,7 @@ namespace nkx::ui {
 
     void tree_view::built(const tree_state::row& r, struct nk_rect bounds) {
         m_state->building.push_back(r);
-        if (r.id == m_state->selected) {
+        if (m_state->selected == id{r.id}) {
             m_selected_top = bounds.y - m_content_top;
         }
     }
@@ -95,41 +97,42 @@ namespace nkx::ui {
         if (rows.empty()) {
             return;
         }
-        auto at = std::ranges::find_if(rows, [&](const tree_state::row& r) { return r.id == s.selected; });
+        auto at = std::ranges::find_if(rows, [&](const tree_state::row& r) { return s.selected == id{r.id}; });
         const int i = at == rows.end() ? -1 : static_cast<int>(at - rows.begin());
         const int count = static_cast<int>(rows.size());
         const auto select = [&](int k) {
             k = std::max(0, std::min(count - 1, k));
-            s.selected = rows[static_cast<std::size_t>(k)].id;
+            s.selected = id{rows[static_cast<std::size_t>(k)].id};
             s.scroll_to_selected = true;
         };
-        if (take_key(m_ui, key::down)) select(i + 1);
-        if (take_key(m_ui, key::up)) select(i < 0 ? 0 : i - 1);
-        if (take_key(m_ui, key::home)) select(0);
-        if (take_key(m_ui, key::end)) select(count - 1);
+        if (take_own_key(m_ui, key::down)) select(i + 1);
+        if (take_own_key(m_ui, key::up)) select(i < 0 ? 0 : i - 1);
+        if (take_own_key(m_ui, key::home)) select(0);
+        if (take_own_key(m_ui, key::end)) select(count - 1);
         if (i < 0) {
             return;
         }
         const tree_state::row& r = rows[static_cast<std::size_t>(i)];
-        if (take_key(m_ui, key::right) || take_char(m_ui, '+')) {
-            if (r.expandable && !s.is_expanded(r.id)) {
-                s.expand(r.id);
-            } else if (r.expandable && i + 1 < count && rows[static_cast<std::size_t>(i + 1)].parent == r.id) {
+        if (take_own_key(m_ui, key::right) || take_own_char(m_ui, '+')) {
+            if (r.expandable && !s.is_expanded(id{r.id})) {
+                s.expand(id{r.id});
+            } else if (r.expandable && i + 1 < count && !rows[static_cast<std::size_t>(i + 1)].top &&
+                       rows[static_cast<std::size_t>(i + 1)].parent == r.id) {
                 select(i + 1); // to the first child
             }
         }
-        if (take_key(m_ui, key::left) || take_char(m_ui, '-')) {
-            if (r.expandable && s.is_expanded(r.id)) {
-                s.expand(r.id, false);
-            } else if (r.parent != 0) {
+        if (take_own_key(m_ui, key::left) || take_own_char(m_ui, '-')) {
+            if (r.expandable && s.is_expanded(id{r.id})) {
+                s.expand(id{r.id}, false);
+            } else if (!r.top) {
                 const auto parent = std::ranges::find_if(rows, [&](const tree_state::row& p) { return p.id == r.parent; });
                 if (parent != rows.end()) {
                     select(static_cast<int>(parent - rows.begin()));
                 }
             }
         }
-        if (take_key(m_ui, key::enter)) {
-            s.activated = r.id;
+        if (take_own_key(m_ui, key::enter)) {
+            s.activated = id{r.id};
         }
     }
 
@@ -169,16 +172,15 @@ namespace nkx::ui {
         if (tree == nullptr) {
             return;
         }
-        const std::uint64_t parent = tree->parents().empty() ? 0 : tree->parents().back();
-        build(tree_node_id(parent, label), label, options);
+        const id parent = tree->parents().empty() ? id{} : id{tree->parents().back()};
+        build(tree_node_id(parent, label).value, label, options);
     }
 
     void tree_node::start(id ident, std::string_view label, const tree_node_options& options) {
-        DEBUG_ENFORCE(ident.value != 0 && "nkx_ui_tree_node: an identity is not 0 (tree_state's \"none\")");
-        build(ident.value, label, options); // the caller's own: tree_state::selected == key (§24.4)
+        build(ident.value, label, options); // the caller's own: tree_state::selected == key, 0 too (§24.4, §28.13)
     }
 
-    void tree_node::build(std::uint64_t id, std::string_view label, const tree_node_options& options) {
+    void tree_node::build(std::uint64_t node, std::string_view label, const tree_node_options& options) {
         m_tree = m_ui.building().tree;
         DEBUG_ENFORCE(m_tree != nullptr && "nkx_ui_tree_node must be used inside nkx_ui_tree");
         if (m_tree == nullptr) {
@@ -186,12 +188,13 @@ namespace nkx::ui {
         }
         nk_context* ctx = m_ui.native();
         tree_state& s = m_tree->state();
-        m_id = id;
+        m_id = node;
+        const id key{node};
         const int depth = static_cast<int>(m_tree->parents().size());
         const std::uint64_t parent = m_tree->parents().empty() ? 0 : m_tree->parents().back();
         const bool expandable = !options.leaf;
-        if (s.seen.insert(id).second && options.initially_expanded && expandable) {
-            s.expand(id);
+        if (s.seen.insert(node).second && options.initially_expanded && expandable) {
+            s.expand(key);
         }
 
         nk_layout_row_dynamic(ctx, m_tree->row_height(), 1);
@@ -210,30 +213,30 @@ namespace nkx::ui {
             visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && hits(ctx, b, p); // (§17.1)
         if (hovered && in.pressed(nkx::mouse_button::double_click)) {
             if (expandable) {
-                s.expand(id, !s.is_expanded(id));
+                s.expand(key, !s.is_expanded(key));
             }
-            s.selected = id;
-            s.activated = id;
+            s.selected = key;
+            s.activated = key;
         } else if (hovered && in.pressed(nkx::mouse_button::left)) {
             if (expandable && inside(expander, p)) {
-                s.expand(id, !s.is_expanded(id));
+                s.expand(key, !s.is_expanded(key));
             }
-            s.selected = id;
+            s.selected = key;
         }
 
-        const bool expanded = expandable && s.is_expanded(id);
-        m_tree->built({.id = id, .parent = parent, .expandable = expandable}, b);
+        const bool expanded = expandable && s.is_expanded(key);
+        m_tree->built({.id = node, .parent = parent, .top = m_tree->parents().empty(), .expandable = expandable}, b);
         if (visible != NK_WIDGET_INVALID) {
             m_ui.current_widget_painter().tree_row(
                 nkx::canvas(m_ui.ref()),
                 {.bounds = b, .expander = expander, .depth = depth, .indent = indent, .label = label,
-                 .icon = options.icon, .expandable = expandable, .expanded = expanded, .selected = s.selected == id,
-                 .focused = m_tree->focused() && s.selected == id, .hovered = hovered, .font = ctx->style.font},
+                 .icon = options.icon, .expandable = expandable, .expanded = expanded, .selected = s.selected == key,
+                 .focused = m_tree->focused() && s.selected == key, .hovered = hovered, .font = ctx->style.font},
                 m_ui.current_theme());
         }
         m_open = expanded;
         if (m_open) {
-            m_tree->parents().push_back(id);
+            m_tree->parents().push_back(node);
         }
     }
 

@@ -16,6 +16,7 @@
 
 #include <nuklearpp_ui_export.h>
 
+#include <concepts>
 #include <cstdint>
 #include <array>
 #include <list>
@@ -94,11 +95,13 @@ namespace nkx::ui {
             /// one): for an application with its own system menu (window_options::own_system_menu)
             [[nodiscard]] nkx::rect system_box(id child) const noexcept;
 
-            /// Puts `child` on top, active (a child first built is opened so too)
+            /// Puts `child` on top, active, shown (a hidden one, or one minimized to `hide` or `report`, too); a child
+            /// first built is opened so too
             void open(id child);
-            /// `child` leaves the order (its window state stays: opened again, it is where it was)
+            /// `child` leaves the order and isn't built (nkx_ui_child builds nothing for it, it doesn't come back) until
+            /// open(); its window state stays: opened again, it is where it was
             void close(id child);
-            /// `child` leaves the order and its window state is dropped (a document's child that won't come back)
+            /// `child` leaves the order and its window state is dropped (built again, it is a new child)
             void forget(id child);
             /// Makes `child` the active one, on top
             void activate(id child);
@@ -112,11 +115,12 @@ namespace nkx::ui {
             void tile(tile_mode mode = tile_mode::grid);
             /// Every icon to its slot, from the bottom left
             void arrange_icons();
-            /// Minimizes `child` (an icon with on_minimize::icon); it stays the active one
+            /// Minimizes `child` as its window_options::minimize says: an icon or a caption stays shown, and the active
+            /// one; minimized to `hide` or `report`, it isn't shown (the topmost shown child becomes active)
             void minimize(id child);
             /// Maximizes `child`, which becomes the active one
             void maximize(id child);
-            /// Gives `child` its restored bounds back (from an icon or maximized), active
+            /// Gives `child` its restored bounds back (from an icon, maximized or hidden), active
             void restore(id child);
 
         private:
@@ -130,6 +134,7 @@ namespace nkx::ui {
             enum class command : std::uint8_t {
                 open, close, activate, forget, next, previous, cascade, tile_grid, tile_horizontal, tile_vertical,
                 arrange, minimize, maximize, restore,
+                first_built, ///< a child built before it was opened: open() without showing it (a layout restored)
             };
             void request(command c, id child = {});
             /// One command: applied, then the state settled (each command sees the rules the one before left)
@@ -149,6 +154,9 @@ namespace nkx::ui {
                 window_state window;
                 std::string title;
                 nkx::rect system_box{};
+                bool closed{false}; ///< close()d: not built (and not back) until open()
+                /// Its window_options::minimize when last built: minimized to `hide` or `report`, it isn't shown
+                on_minimize minimize{on_minimize::collapse};
             };
             /// Where a child was laid out (relative to the area) and its key in the window tracker
             struct placed {
@@ -194,11 +202,12 @@ namespace nkx::ui {
     /**
      * The scope of declarations made for child `child` outside its body: an application's own system menu for it
      * (window_options::own_system_menu), which must be the child's to be reached on it and opened by Alt+- (§27.5).
-     * In the area's window, after the area (the child laid out at least once).
+     * In the area's window, after the area (the child laid out at least once). Identities in it are the body's:
+     * `tab_state_of(ui, "tabs")`, `set_focus(ui, "search")` and kept states name what they name there (§28.19).
      */
     class NKX_UI_EXPORT [[nodiscard]] child_scope {
         public:
-            child_scope(context& ui, const mdi_state& state, id child);
+            child_scope(context& ui, mdi_state& state, id child);
             ~child_scope();
             child_scope(const child_scope&) = delete;
             child_scope& operator=(const child_scope&) = delete;
@@ -206,11 +215,28 @@ namespace nkx::ui {
         private:
             context& m_ui;
             nk_hash m_outer{0};
+            mdi_state* m_outer_state{nullptr};
+            std::uint64_t m_outer_scoped_child{0};
+            bool m_scoped{false};
     };
 
     /// Starts moving (or sizing) child `child` by the keyboard, as its system menu's Move (Size) does: for an
     /// application with its own system menu (as begin_keyboard_move(ui, name) for a window)
     NKX_UI_EXPORT void begin_keyboard_move(context& ui, const mdi_state& state, id child, bool size = false);
+
+    /**
+     * Nuklear's trees and groups in a child window, raw or the core wrapper's (nkx_tree, a named nkx_group): Nuklear
+     * keeps their state in the Nuklear window, which the area's children share, by their source line (a tree) or
+     * their name (a group), so one helper drawn in two children opens in both. These make them the child's being
+     * built (in a child_scope too; outside a child, they give the seed or the name as is). Trees built in a loop on
+     * one line take a seed each, `raw_seed(ui, i)`:
+     * `nkx_tree(ctx, nkx::tree_kind::tab, {.id = nkx::ui::raw_seed(ui)}, "Items")`,
+     * `nkx_group(ctx, nkx::ui::raw_name(ui, "list"), "List")`,
+     * `nk_tree_push_id(ctx, NK_TREE_TAB, "Items", NK_MINIMIZED, nkx::ui::raw_seed(ui))`,
+     * `nk_group_begin_titled(ctx, nkx::ui::raw_name(ui, "list").c_str(), "List", flags)`.
+     */
+    [[nodiscard]] NKX_UI_EXPORT int raw_seed(const context& ui, int seed = 0);
+    [[nodiscard]] NKX_UI_EXPORT std::string raw_name(const context& ui, std::string_view name);
 
     /// `options` (the application's menu bar's) with the indent a maximized child's system box takes in it (§27.6)
     [[nodiscard]] NKX_UI_EXPORT menubar_options mdi_menubar(const mdi_state& state, menubar_options options);
@@ -264,6 +290,13 @@ namespace nkx::ui {
     class NKX_UI_EXPORT [[nodiscard]] child_window {
         public:
             child_window(context& ui, id child, const window_options& options = {});
+            /// A child named by a string: its identity is the name's, and it is titled by it unless `options.title`
+            /// says otherwise, as a window is by its name (§28.21)
+            template<typename S>
+                requires std::convertible_to<const S&, std::string_view> && (!std::same_as<S, id>)
+            child_window(context& ui, const S& name, const window_options& options = {})
+                : child_window(ui, id(std::string_view(name)), titled(options, std::string_view(name))) {
+            }
             ~child_window();
             child_window(const child_window&) = delete;
             child_window& operator=(const child_window&) = delete;
@@ -274,6 +307,13 @@ namespace nkx::ui {
             explicit operator bool() const & noexcept { return m_shown; }
 
         private:
+            [[nodiscard]] static window_options titled(window_options options, std::string_view name) {
+                if (options.title.empty()) {
+                    options.title = name;
+                }
+                return options;
+            }
+
             /// The mouse as it was before the area hid it from this child (§27.3)
             struct saved_mouse {
                 struct nk_vec2 pos{}, prev{}, delta{}, scroll{};
@@ -287,7 +327,7 @@ namespace nkx::ui {
             bool m_hidden{false};     ///< the mouse is hidden from it
             bool m_padded{false};     ///< the group padding was set for it
             bool m_numbered{false};   ///< its Nuklear fields are numbered from its own base
-            std::optional<id_scope> m_scope; ///< its identities are its own: two children's kept states are two
+            bool m_scoped{false};     ///< its identity scope is pushed: two children's kept states are two
             nk_hash m_outer_child{0};
             unsigned m_outer_edit_seq{0};     ///< the window's Nuklear field and property numbers before it
             unsigned m_outer_property_seq{0};

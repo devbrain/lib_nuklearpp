@@ -14,19 +14,6 @@
 
 namespace nkx {
     /**
-     * @brief Makes `font` the context's font for everything that follows (Nuklear's nk_style_set_font).
-     *
-     * Fonts are plain nk_user_font, from any backend (the sdlpp backend's nkx::sdlpp::font, Nuklear's font baker,
-     * or your own). Nuklear keeps a pointer: the font must stay alive, and in place, while the context uses it.
-     * Inside an nkx::font_scope, the scope's end restores the font it replaced, so set the default font outside
-     * scopes.
-     */
-    inline void set_font(context_ref ctx, const struct nk_user_font& font) {
-        DEBUG_ENFORCE(font.width != nullptr && "nkx::set_font: the font has no width callback");
-        nk_style_set_font(ctx.native(), &font);
-    }
-
-    /**
      * @brief A font as the wrapper takes one (docs/design/toolkit.md §26.2): Nuklear's font by reference, a pointer
      * that may be null (the style's), or anything that converts to Nuklear's font (the SDL backend's font). It converts
      * to Nuklear's pointer, so code reading it reads a `const nk_user_font*`. It refers to a font that lives on (a
@@ -61,18 +48,27 @@ namespace nkx {
             const struct nk_user_font* m_font{nullptr};
     };
 
-    /// `text`'s width in `font`, as Nuklear measures it (0 for an empty text)
-    [[nodiscard]] inline float text_width(const struct nk_user_font& font, std::string_view text) {
-        DEBUG_ENFORCE(font.width != nullptr && "nkx::text_width: the font has no width callback");
-        if (text.empty() || font.width == nullptr) {
-            return 0;
+    /**
+     * @brief Makes `font` the context's font for everything that follows (Nuklear's nk_style_set_font).
+     *
+     * Fonts are plain nk_user_font, from any backend (the sdlpp backend's nkx::sdlpp::font, Nuklear's font baker,
+     * or your own). Nuklear keeps a pointer: the font must stay alive, and in place, while the context uses it (a
+     * temporary doesn't compile: font_ref). Inside an nkx::font_scope, the scope's end restores the font it
+     * replaced, so set the default font outside scopes.
+     */
+    inline void set_font(context_ref ctx, font_ref font) {
+        DEBUG_ENFORCE(font != nullptr && font->width != nullptr && "nkx::set_font: no font, or one without a width callback");
+        if (font != nullptr) {
+            nk_style_set_font(ctx.native(), font);
         }
-        return font.width(font.userdata, font.height, text.data(), static_cast<int>(text.size()));
     }
 
-    /// `text`'s width in a font that may be missing (null: 0), as Nuklear's style holds one
-    [[nodiscard]] inline float text_width(const struct nk_user_font* font, std::string_view text) {
-        return font != nullptr ? text_width(*font, text) : 0;
+    /// `text`'s width in `font`, as Nuklear measures it (0 for an empty text, or no font: the style may hold none)
+    [[nodiscard]] inline float text_width(font_ref font, std::string_view text) {
+        if (text.empty() || font == nullptr || font->width == nullptr) {
+            return 0;
+        }
+        return font->width(font->userdata, font->height, text.data(), static_cast<int>(text.size()));
     }
 
     /// `text`'s width in the current font (the style's), as font_height gives its height (§25.10)
@@ -96,14 +92,15 @@ namespace nkx {
      * - The previous font (and minimum row height) come back when the scope ends, on every path.
      * - Scopes nest up to Nuklear's NK_FONT_STACK_SIZE (8); past that the font isn't changed (a debug check
      *   reports it).
-     * - As for nkx::set_font, the font must outlive its use.
+     * - As for nkx::set_font, the font must outlive its use (a temporary doesn't compile: font_ref).
      */
     class [[nodiscard]] font_scope {
         public:
-            font_scope(context_ref ctx, const struct nk_user_font& font)
+            font_scope(context_ref ctx, font_ref font)
                 : m_ctx(ctx) {
-                DEBUG_ENFORCE(font.width != nullptr && "nkx::font_scope: the font has no width callback");
-                m_pushed = nk_style_push_font(ctx.native(), &font) != 0;
+                DEBUG_ENFORCE(font != nullptr && font->width != nullptr &&
+                              "nkx::font_scope: no font, or one without a width callback");
+                m_pushed = font != nullptr && nk_style_push_font(ctx.native(), font) != 0;
                 DEBUG_ENFORCE(m_pushed && "nkx::font_scope: too many nested font scopes (Nuklear's NK_FONT_STACK_SIZE)");
                 nk_context* native = ctx.native();
                 if (m_pushed && native->current != nullptr && native->current->layout != nullptr) {

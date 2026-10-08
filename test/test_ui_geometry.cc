@@ -120,7 +120,7 @@ TEST_SUITE("ui::geometry") {
                 }
                 nkx::ui::scrollbar(ui, bar, {380, 0, 16, 200});
                 (void)nkx::ui::icon_view(ui, "icons", icons, {}, {0, 100, 300, 100});
-                (void)nkx::ui::focusable(ui, nkx::ui::focus_id(ui, "custom"), {x, 220, w, h});
+                (void)nkx::ui::focusable(ui, "custom", {x, 220, w, h});
             }
             nkx_ui_bar(ui, "Strip", {0, 300, 400, 20}, {.on_top = true, .activates = false, .input = true}) {}
             nkx_ui_bar(ui, "Plain", {0, 330, 400, 20}) {}

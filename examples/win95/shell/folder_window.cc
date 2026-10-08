@@ -116,7 +116,7 @@ namespace win95::shell {
         // The view is the window's only control: it has the keyboard while the window is active
         const std::string name = m_name + ".icons";
         if (nkx::ui::is_window_active(ui, m_name)) {
-            nkx::ui::set_focus(ui, nkx::ui::focus_id(ui, name));
+            nkx::ui::set_focus(ui, name);
         }
         const int fh = static_cast<int>(t.font().height());
         const nkx::ui::icon_view_events ev = nkx::ui::icon_view(

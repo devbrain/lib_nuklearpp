@@ -63,19 +63,17 @@ namespace nkx::ui {
     };
 
     /**
-     * Registers the widget `id` (unique in its window) at `bounds` (screen) as focusable, in Tab order, and tells
-     * whether it has the focus. A click in `bounds` focuses it, unless `options.focus_on_click` is false (a label). For custom
-     * widgets; the toolkit's controls call it.
+     * Registers the widget `ident` (a name or a key, unique in its window within the identity scopes open:
+     * nkx_ui_id_scope, toolkit.md §19.4) at `bounds` (screen) as focusable, in Tab order, and tells whether it has the
+     * focus. A click in `bounds` focuses it, unless `options.focus_on_click` is false (a label). For custom widgets.
      */
-    NKX_UI_EXPORT focus_result focusable(context& ui, std::uint64_t id, nkx::rect bounds,
-                                         const focus_options& options = {});
+    NKX_UI_EXPORT focus_result focusable(context& ui, id ident, nkx::rect bounds, const focus_options& options = {});
 
-    /// The ID focusable() wants for a name, within the identity scopes open (nkx_ui_id_scope: toolkit.md §19.4)
-    [[nodiscard]] NKX_UI_EXPORT std::uint64_t focus_id(const context& ui, std::string_view name) noexcept;
-
-    /// Gives `id` in the current window the focus (from the next frame on); the window gets the keyboard, so Tab
-    /// moves on within it, as after a click on the widget
-    NKX_UI_EXPORT void set_focus(context& ui, std::uint64_t id);
+    /// Gives the control `ident` in the current window the focus (from the next frame on): its name or key as it was
+    /// given (a control's default identity is its label as written, `&` marks included: `set_focus(ui, "&OK")`; a
+    /// row's `.identity = row`: `set_focus(ui, row)`). The window gets the keyboard, so Tab moves on within it, as
+    /// after a click on the control
+    NKX_UI_EXPORT void set_focus(context& ui, id ident);
 
     /// The letter a `&` marks in `text` (UTF-8): its code point, upper case; or 0
     [[nodiscard]] NKX_UI_EXPORT char32_t mnemonic_of(std::string_view text) noexcept;
@@ -271,13 +269,25 @@ namespace nkx::ui {
     /// above it), and no menu is open (§26.4). A guard for keys a window takes for itself
     [[nodiscard]] NKX_UI_EXPORT bool has_keyboard(context& ui);
 
+    // The application's keys and a focused text field (§28.10): while a field taking text has the focus (a toolkit
+    // edit, a focusable with `.takes_text`), the keys it edits with are its own: shortcut, take_key, next_key and
+    // take_char don't take them. Those are typed characters and Space, Backspace, Del, the arrows, Home and End, and
+    // the backend's Ctrl+letter text shortcuts (nkx::text_shortcut: A, B, C, E, R, V, X, Z; with Shift too), none
+    // with Alt (nkx::text_edit_mods: the backend gives a field no keys with Alt either). A multiline field's Enter, Tab and Page keys, and core edits (not focusable), aren't
+    // known to the rule. A control taking text reads its own keys with take_own_key and take_own_char.
+
     /// True in the frame `keys` is pressed (then it is used up). Modifiers must match exactly.
     [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, const keys& keys);
 
-    /// True in the frame `k` is pressed with exactly `mods` (then it is used up); for widgets with keys of their own.
-    /// For key::character, `ch` is the letter (either case, any script: the layout's, or the key's Latin letter),
-    /// digit or symbol.
+    /// True in the frame `k` is pressed with exactly `mods` (then it is used up): for the application and for
+    /// widgets with keys of their own (not those a focused text field edits with: above). For key::character, `ch`
+    /// is the letter (either case, any script: the layout's, or the key's Latin letter), digit or symbol.
     [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {}, char32_t ch = 0);
+
+    /// take_key and take_char for the focused control itself, a text field's keys included: a control taking text
+    /// (`.takes_text`) reads its editing keys so (a modal's rule stays: §21.5)
+    [[nodiscard]] NKX_UI_EXPORT bool take_own_key(context& ui, key k, modifiers mods = {}, char32_t ch = 0);
+    [[nodiscard]] NKX_UI_EXPORT bool take_own_char(context& ui, char32_t ch);
 
     /// A key press of this frame
     struct key_press {
@@ -287,8 +297,8 @@ namespace nkx::ui {
         char32_t latin{0}; ///< on a layout of another script, the key's Latin letter (upper case), else 0
     };
 
-    /// The next key press of this frame not used yet, in the order pressed (then used up): for widgets that take
-    /// all typing, like a calculator's keypad
+    /// The next key press of this frame not used yet, in the order pressed (then used up; a focused text field's
+    /// editing keys skipped: above): for widgets that take all typing, like a calculator's keypad
     [[nodiscard]] NKX_UI_EXPORT std::optional<key_press> next_key(context& ui);
 
     /// True in the frame the character `ch` is typed (Shift as it takes; not with Ctrl or Alt), then used up: a

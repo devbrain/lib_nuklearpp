@@ -1214,3 +1214,16 @@ TEST_SUITE("nuklearpp_layout") {
         CHECK(content_top - group_top == doctest::Approx(nkx::group_header_height(t.ref())));
     }
 }
+
+TEST_SUITE("nuklearpp_layout") {
+    TEST_CASE("a floating-point number isn't a column count (§28.7)") {
+        static_assert(!std::is_constructible_v<nkx::row, nkx::context_ref, double>);
+        static_assert(!std::is_constructible_v<nkx::row, nkx::context_ref, float>);
+        static_assert(std::is_constructible_v<nkx::row, nkx::context_ref, int>);
+        static_assert(std::is_constructible_v<nkx::row, nkx::context_ref, std::size_t>);
+        static_assert(std::is_constructible_v<nkx::row, nkx::context_ref, float, int>);
+        static_assert(!std::is_constructible_v<nkx::grid, nkx::context_ref, double>);
+        static_assert(std::is_constructible_v<nkx::grid, nkx::context_ref, int>);
+        CHECK(true);
+    }
+}

@@ -187,7 +187,8 @@ namespace nkx::ui {
         for (const std::string_view label : labels) {
             nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
             // focusable: Space or Enter presses the focused one, its mnemonic too
-            if (button(ui, label, {.disabled = disabled_at(i)})) {
+            // (the default one drawn so: §28.12)
+            if (button(ui, label, {.is_default = i == options.default_index, .disabled = disabled_at(i)})) {
                 result = i;
             }
             ++i;

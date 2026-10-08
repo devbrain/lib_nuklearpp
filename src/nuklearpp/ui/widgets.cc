@@ -14,6 +14,7 @@
 
 #include "common.hh"
 #include "identity.hh"
+#include "mnemonic.hh"
 #include "keyboard_state.hh"
 #include "window_tracker.hh"
 
@@ -312,12 +313,12 @@ namespace nkx::ui {
         const int from = std::clamp(selected, 0, count - 1);
         std::optional<int> wanted;
         // (none selected: from just before the first row)
-        if (take_key(ui, key::down)) wanted = selected < 0 ? 0 : from + 1;
-        else if (take_key(ui, key::up)) wanted = selected < 0 ? 0 : from - 1;
-        else if (take_key(ui, key::page_down)) wanted = (selected < 0 ? -1 : from) + page;
-        else if (take_key(ui, key::page_up)) wanted = selected < 0 ? 0 : from - page;
-        else if (take_key(ui, key::home)) wanted = 0;
-        else if (take_key(ui, key::end)) wanted = count - 1;
+        if (take_own_key(ui, key::down)) wanted = selected < 0 ? 0 : from + 1;
+        else if (take_own_key(ui, key::up)) wanted = selected < 0 ? 0 : from - 1;
+        else if (take_own_key(ui, key::page_down)) wanted = (selected < 0 ? -1 : from) + page;
+        else if (take_own_key(ui, key::page_up)) wanted = selected < 0 ? 0 : from - page;
+        else if (take_own_key(ui, key::home)) wanted = 0;
+        else if (take_own_key(ui, key::end)) wanted = count - 1;
         if (!wanted) {
             return false;
         }
@@ -399,11 +400,11 @@ namespace nkx::ui {
     }
 
     int tab_bar(context& ui, std::string_view name, string_list labels) {
-        return tab_bar_with(ui, focus_id(ui, name), labels, identity::kept_state<int>(ui, "##nkx.tabs", name));
+        return tab_bar_with(ui, focus_key(ui, name), labels, identity::kept_state<int>(ui, "##nkx.tabs", name));
     }
 
     int tab_bar(context& ui, std::string_view name, int& current, string_list labels) {
-        return tab_bar_with(ui, focus_id(ui, name), labels, current);
+        return tab_bar_with(ui, focus_key(ui, name), labels, current);
     }
 
     int tab_bar(context& ui, string_list labels, int& current) {
@@ -412,7 +413,7 @@ namespace nkx::ui {
             all += l;
             all += '\n';
         }
-        return tab_bar_with(ui, focus_id(ui, all), labels, current);
+        return tab_bar_with(ui, focus_key(ui, all), labels, current);
     }
 
     namespace {
@@ -429,12 +430,12 @@ namespace nkx::ui {
         const bool off = effectively_disabled(ctx);
         const bool focused = !off && ui.keys().focused(window, id);
         if (focused) {
-            if (take_key(ui, key::left)) current = std::max(0, current - 1);
-            if (take_key(ui, key::right)) current = std::min(n - 1, current + 1);
+            if (take_own_key(ui, key::left)) current = std::max(0, current - 1);
+            if (take_own_key(ui, key::right)) current = std::min(n - 1, current + 1);
         }
         if (!off && ui.keys().scope(ui) == window && !ui.keys().held(window)) {
-            if (take_key(ui, key::tab, {.shift = false, .ctrl = true, .alt = false})) current = (current + 1) % n;
-            if (take_key(ui, key::tab, {.shift = true, .ctrl = true, .alt = false})) current = (current + n - 1) % n;
+            if (take_own_key(ui, key::tab, {.shift = false, .ctrl = true, .alt = false})) current = (current + 1) % n;
+            if (take_own_key(ui, key::tab, {.shift = true, .ctrl = true, .alt = false})) current = (current + n - 1) % n;
         }
         const struct nk_user_font* font = ctx->style.font;
         const struct nk_vec2 pad = ctx->style.button.padding;
@@ -465,8 +466,25 @@ namespace nkx::ui {
         nk_layout_space_end(ctx);
         const widget_painter& painter = ui.current_widget_painter();
         painter.tab_bar(nkx::canvas(ui.ref()), {.bounds = bar, .tabs = views, .font = font}, ui.current_theme());
-        const focus_result f = focusable(ui, id, bar, {.mnemonic = 0, .action = mnemonic_action::focus,
+        const focus_result f = register_focusable(ui, id, bar, {.mnemonic = 0, .action = mnemonic_action::focus,
                                                        .takes_text = false, .tab_stop = true});
+        // Each tab's & letter: Alt+letter (a plain one in a modal) selects it and focuses the bar (§28.11)
+        if (!off) {
+            for (std::size_t k = 0; k < views.size(); ++k) {
+                const char32_t letter = mnemonic_letter(views[k].label);
+                if (letter == 0) {
+                    continue;
+                }
+                const focus_result t = ui.keys().add(window, identity::mix(id, k + 1), views[k].bounds,
+                                                     {.mnemonic = letter, .action = mnemonic_action::press,
+                                                      .takes_text = false, .tab_stop = false, .focus_on_click = false},
+                                                     false);
+                if (t.mnemonic) {
+                    current = static_cast<int>(k);
+                    ui.keys().focus(ui, window, id);
+                }
+            }
+        }
         if (f.focused || focused) {
             const struct nk_rect t = views[static_cast<std::size_t>(current)].bounds;
             painter.focus_ring(nkx::canvas(ui.ref()), nk_rect(t.x + 3, t.y + 3, t.w - 6, t.h - 6), ui.current_theme());
@@ -574,7 +592,7 @@ namespace nkx::ui {
         if (has_header) {
             header(options, outer_w);
         }
-        m_id = focus_id(m_ui, name);
+        m_id = focus_key(m_ui, name);
         m_multi = options.multi;
         if (!m_multi && m_state->selection.size() > 1) {
             // (a selection made elsewhere: the focus row's, else the first)
@@ -592,7 +610,7 @@ namespace nkx::ui {
             m_outer = m_ui.building().rows;
             m_ui.building().rows = this;
             const struct nk_rect area = ctx->current->layout->bounds;
-            m_focused = focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus,
+            m_focused = register_focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus,
                                                      .takes_text = false, .tab_stop = true}).focused;
             if (m_scroll_to_focus && m_view.scroll_pointer != nullptr && m_state->focus_row >= 0) {
                 // Keep the focus row in view (from the next frame)
@@ -688,12 +706,12 @@ namespace nkx::ui {
             for (const bool ctrl : {false, true}) {
                 const modifiers mods{.shift = shift, .ctrl = ctrl, .alt = false};
                 std::optional<int> wanted;
-                if (take_key(m_ui, key::down, mods)) wanted = s.focus_row < 0 ? 0 : from + 1;
-                else if (take_key(m_ui, key::up, mods)) wanted = s.focus_row < 0 ? 0 : from - 1;
-                else if (take_key(m_ui, key::page_down, mods)) wanted = from + page;
-                else if (take_key(m_ui, key::page_up, mods)) wanted = from - page;
-                else if (take_key(m_ui, key::home, mods)) wanted = 0;
-                else if (take_key(m_ui, key::end, mods)) wanted = row_count - 1;
+                if (take_own_key(m_ui, key::down, mods)) wanted = s.focus_row < 0 ? 0 : from + 1;
+                else if (take_own_key(m_ui, key::up, mods)) wanted = s.focus_row < 0 ? 0 : from - 1;
+                else if (take_own_key(m_ui, key::page_down, mods)) wanted = from + page;
+                else if (take_own_key(m_ui, key::page_up, mods)) wanted = from - page;
+                else if (take_own_key(m_ui, key::home, mods)) wanted = 0;
+                else if (take_own_key(m_ui, key::end, mods)) wanted = row_count - 1;
                 if (!wanted) {
                     continue;
                 }
@@ -714,7 +732,7 @@ namespace nkx::ui {
             }
         }
         if (s.focus_row >= 0) {
-            if (take_key(m_ui, key::space) || take_key(m_ui, key::space, {.ctrl = true})) {
+            if (take_own_key(m_ui, key::space) || take_own_key(m_ui, key::space, {.ctrl = true})) {
                 if (multi) {
                     const auto it = std::ranges::lower_bound(s.selection, s.focus_row);
                     if (it != s.selection.end() && *it == s.focus_row) {

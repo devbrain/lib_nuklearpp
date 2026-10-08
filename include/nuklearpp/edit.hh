@@ -136,7 +136,9 @@ namespace nkx {
                 editing([&] {
                     nk_textedit_select_all(&m_edit);
                     nk_textedit_delete_selection(&m_edit);
-                    nk_textedit_paste(&m_edit, text.data(), static_cast <int>(text.size()));
+                    if (!text.empty()) { // (Nuklear asserts on no text: an empty one is nothing to paste)
+                        nk_textedit_paste(&m_edit, text.data(), static_cast <int>(text.size()));
+                    }
                     return true;
                 });
             }
@@ -147,6 +149,9 @@ namespace nkx {
             bool cut() { return editing([&] { return nk_textedit_cut(&m_edit) != 0; }); }
             /// Inserts at the cursor, replacing the selection
             bool paste(std::string_view text) {
+                if (text.empty()) {
+                    return false; // (nothing to insert; Nuklear asserts on no text)
+                }
                 return editing([&] { return nk_textedit_paste(&m_edit, text.data(), static_cast <int>(text.size())) != 0; });
             }
             void undo() { nk_textedit_undo(&m_edit); }

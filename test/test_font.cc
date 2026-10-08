@@ -169,3 +169,13 @@ TEST_SUITE("nuklearpp_font") {
         CHECK(options.font.native() == &backend.font);
     }
 }
+
+TEST_SUITE("nuklearpp_font") {
+    TEST_CASE("set_font and font_scope refuse a temporary font: Nuklear keeps a pointer (§28.6)") {
+        static_assert(!std::is_invocable_v<decltype(nkx::set_font), nkx::context_ref, struct nk_user_font>);
+        static_assert(std::is_invocable_v<decltype(nkx::set_font), nkx::context_ref, struct nk_user_font&>);
+        static_assert(!std::is_constructible_v<nkx::font_scope, nkx::context_ref, struct nk_user_font>);
+        static_assert(std::is_constructible_v<nkx::font_scope, nkx::context_ref, const struct nk_user_font&>);
+        CHECK(nkx::text_width(nkx::font_ref{}, "abc") == 0); // (no font: nothing measured)
+    }
+}

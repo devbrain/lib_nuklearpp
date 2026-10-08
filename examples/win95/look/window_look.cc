@@ -16,6 +16,26 @@ namespace win95::look {
         constexpr int button_w = 16;
         constexpr int button_h = 14;
         constexpr int icon_size = 16;
+        constexpr int minimized_w = 160; // SM_CXMINIMIZED
+        constexpr int minimized_h = 24;  // SM_CYMINIMIZED: the caption in a fixed frame
+
+        /// The caption buttons from `right` leftwards, `by` from the top, close 2 apart from the others; where the
+        /// title may end (the leftmost button, or 2 left of close alone)
+        int place_buttons(nkx::ui::window_layout& l, nkx::ui::caption_buttons buttons, int right, int by) {
+            if (has(buttons, nkx::ui::caption_buttons::close)) {
+                l.close = nkx::rect(right - button_w, by, button_w, button_h);
+                right -= button_w + 2;
+            }
+            if (has(buttons, nkx::ui::caption_buttons::maximize)) {
+                l.maximize = nkx::rect(right - button_w, by, button_w, button_h);
+                right -= button_w;
+            }
+            if (has(buttons, nkx::ui::caption_buttons::minimize)) {
+                l.minimize = nkx::rect(right - button_w, by, button_w, button_h);
+                right -= button_w;
+            }
+            return right;
+        }
     }
 
     int window_look::frame_width(const nkx::ui::window_view& v) noexcept {
@@ -31,24 +51,37 @@ namespace win95::look {
             l.client = v.bounds;
             return l;
         }
+        if (v.maximized && v.bar) {
+            // A maximized child: no frame; its icon at the menu bar's left, its buttons at its right
+            const irect bar = irect::of(*v.bar);
+            l.client = v.bounds;
+            if (v.system_box) {
+                l.system_box = nkx::rect(bar.x + 2, bar.y + (bar.h - icon_size) / 2, icon_size, icon_size);
+            }
+            (void)place_buttons(l, v.buttons, bar.right() - 2, bar.y + (bar.h - button_h) / 2);
+            return l;
+        }
+        if (v.iconic) {
+            // A minimized child's bar: the mouse takes it all but its buttons (a click: the system menu, a drag
+            // moves it)
+            const int ch = minimized_h - 2 * f;
+            const irect caption{b.x + f, b.y + f, b.w - 2 * f, ch};
+            l.caption = caption;
+            const int right = place_buttons(l, v.buttons, caption.right() - 2, caption.y + 2);
+            const int left = l.minimize.w > 0 ? static_cast<int>(l.minimize.x)
+                             : l.maximize.w > 0 ? static_cast<int>(l.maximize.x)
+                             : l.close.w > 0    ? static_cast<int>(l.close.x)
+                                                : b.right();
+            l.system_box = nkx::rect(b.x, b.y, std::max(0, left - b.x), b.h);
+            const int title_x = caption.x + 2 + icon_size + 2;
+            l.title = nkx::rect(title_x, caption.y, std::max(0, right - 2 - title_x), ch);
+            return l;
+        }
         const int ch = v.kind == nkx::ui::frame_kind::tool ? m_theme->appearance().small_caption_height
                                                            : m_theme->appearance().caption_height;
         const irect caption{b.x + f, b.y + f, b.w - 2 * f, ch};
         l.caption = caption;
-        int right = caption.right() - 2;
-        const int by = caption.y + 2;
-        if (has(v.buttons, nkx::ui::caption_buttons::close)) {
-            l.close = nk_rect(static_cast<float>(right - button_w), static_cast<float>(by), button_w, button_h);
-            right -= button_w + 2;
-        }
-        if (has(v.buttons, nkx::ui::caption_buttons::maximize)) {
-            l.maximize = nk_rect(static_cast<float>(right - button_w), static_cast<float>(by), button_w, button_h);
-            right -= button_w;
-        }
-        if (has(v.buttons, nkx::ui::caption_buttons::minimize)) {
-            l.minimize = nk_rect(static_cast<float>(right - button_w), static_cast<float>(by), button_w, button_h);
-            right -= button_w;
-        }
+        const int right = place_buttons(l, v.buttons, caption.right() - 2, caption.y + 2);
         int title_x = caption.x + 2;
         if (v.system_box) {
             l.system_box = nk_rect(static_cast<float>(caption.x + 2), static_cast<float>(caption.y + 1), icon_size,
@@ -75,6 +108,21 @@ namespace win95::look {
             return;
         }
         const theme& th = *m_theme;
+        const auto button = [&](struct nk_rect r, nkx::ui::frame_part part, char g) {
+            if (r.w > 0) {
+                caption_button(c, th, irect::of(r), g, v.pressed == part);
+            }
+        };
+        if (v.maximized && v.bar) {
+            // In the menu bar: the icon, minimize, restore, close
+            if (l.system_box.w > 0 && v.icon != nullptr) {
+                c.image(l.system_box, *v.icon);
+            }
+            button(l.minimize, nkx::ui::frame_part::minimize, '0');
+            button(l.maximize, nkx::ui::frame_part::maximize, '2');
+            button(l.close, nkx::ui::frame_part::close, 'r');
+            return;
+        }
         const irect b = irect::of(v.bounds);
         // The frame: the border color, inside the raised edge
         fill(c, b, th.color(v.active ? sys_color::active_border : sys_color::inactive_border));
@@ -87,7 +135,9 @@ namespace win95::look {
         // The caption
         const irect caption = irect::of(l.caption);
         fill(c, caption, th.color(v.active ? sys_color::active_caption : sys_color::inactive_caption));
-        if (v.system_box && v.icon != nullptr) {
+        if (v.iconic && v.icon != nullptr) {
+            c.image(nkx::rect(caption.x + 2, caption.y + 1, icon_size, icon_size), *v.icon);
+        } else if (v.system_box && v.icon != nullptr) {
             c.image(l.system_box, *v.icon);
         }
         const nkx::sdlpp::font& bold = th.bold_font();
@@ -99,12 +149,7 @@ namespace win95::look {
                        title.w + 1, fh),
                th.color(v.active ? sys_color::caption_text : sys_color::inactive_caption_text), text);
 
-        const auto button = [&](struct nk_rect r, nkx::ui::frame_part part, char g) {
-            if (r.w > 0) {
-                caption_button(c, th, irect::of(r), g, v.pressed == part);
-            }
-        };
-        button(l.minimize, nkx::ui::frame_part::minimize, '0');
+        button(l.minimize, nkx::ui::frame_part::minimize, v.iconic ? '2' : '0'); // minimized: restore
         button(l.maximize, nkx::ui::frame_part::maximize, v.maximized ? '2' : '1');
         button(l.close, nkx::ui::frame_part::close, 'r');
 
@@ -112,6 +157,10 @@ namespace win95::look {
         if (l.client.h > 0) {
             fill(c, irect::of(l.client), th.color(sys_color::button_face));
         }
+    }
+
+    nkx::ui::icon_metrics window_look::icons(const nkx::ui::resolved_theme&) const {
+        return {.cell = nkx::size(minimized_w, minimized_h), .icon = nkx::size(minimized_w, minimized_h)};
     }
 
     void window_look::outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const {

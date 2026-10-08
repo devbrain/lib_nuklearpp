@@ -271,6 +271,10 @@ namespace nkx {
      */
     class [[nodiscard]] row : public detail::scope_guard <detail::end_rule::always, detail::end_row> {
         public:
+            /// A floating-point number isn't a column count: a height is said with the columns, `row(ctx, h, n)`
+            template<std::floating_point F>
+            row(context_ref ctx, F not_columns) = delete;
+
             row(context_ref ctx, int num_columns)
                 : scope_guard(ctx,
                               init_nk_dynamic(ctx, 0, num_columns)
@@ -463,6 +467,10 @@ namespace nkx {
      */
     class [[nodiscard]] grid : public detail::scope_guard <detail::end_rule::always, detail::end_grid> {
         public:
+            /// A floating-point number isn't a column count: a height is said with the columns, `grid(ctx, h, n)`
+            template<std::floating_point F>
+            grid(context_ref ctx, F not_columns) = delete;
+
             grid(context_ref ctx, int num_columns)
                 : grid(ctx, 0.0f, num_columns) {
             }
@@ -1054,10 +1062,12 @@ namespace nkx {
             bool m_open = false;
     };
 
-    /// Scrolls the list view `name` (in the current window) so that row `index` is the first one shown
+    /// Scrolls the list view `name` (in the current window) so that row `index` is the first one shown; `row_height`:
+    /// the view's (list_view_options::row_height)
     template<detail::text_like Name>
-    void scroll_list_view_to(context_ref ctx, const Name& name, std::size_t index, const list_view_options& options) {
-        const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), options));
+    void scroll_list_view_to(context_ref ctx, const Name& name, std::size_t index, float row_height) {
+        DEBUG_ENFORCE(row_height > 0 && "nkx::scroll_list_view_to: the view's row height is required");
+        const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), {.row_height = row_height}));
         set_group_scroll(ctx, name, nk_scroll{0, static_cast <nk_uint>(index * stride)});
     }
 }
