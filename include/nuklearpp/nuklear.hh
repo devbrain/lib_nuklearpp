@@ -122,6 +122,19 @@
 #define NK_BUTTON_TRIGGER_ON_RELEASE
 #endif
 
+/**
+ * @def NK_API
+ * @brief Nuklear's functions are nuklearpp's: exported from it as a shared library (nuklear_impl.c compiles them in
+ *        it, with hidden visibility), imported by its users. The wrapper's inline functions call them directly.
+ *
+ * A configuration macro, not a change to Nuklear: Nuklear writes `NK_API` on its declarations and definitions alike.
+ * In a static build the export macro is empty and this is Nuklear's own `extern`.
+ */
+#include <nuklearpp_export.h>
+#ifndef NK_API
+#define NK_API extern NUKLEARPP_EXPORT
+#endif
+
 #include <nuklear.h>
 
 #if defined(NUKLEARPP_COMPILER_MSVC)
