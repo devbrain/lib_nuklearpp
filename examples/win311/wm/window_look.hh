@@ -23,6 +23,8 @@ namespace win311::wm {
             void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
                        const nkx::ui::resolved_theme& t) const override;
             void outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const override;
+            /// Icon slots: IconSpacing by IconVerticalSpacing, the icon 32 pixels (2 in from its place)
+            [[nodiscard]] nkx::ui::icon_metrics icons(const nkx::ui::resolved_theme& t) const override;
 
             /// The frame style and metrics a view has (a fixed frame is one pixel)
             [[nodiscard]] frame_style style_of(const nkx::ui::window_view& v) const;

@@ -60,7 +60,7 @@ namespace nkx::ui {
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
         m_id = focus_id(m_ui, name);
-        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(root_window(ctx), m_id);
+        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(logical_window(m_ui), m_id);
         if (m_focused) {
             keys(); // on last frame's rows: this frame shows the result
         }

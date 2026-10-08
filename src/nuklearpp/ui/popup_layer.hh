@@ -41,9 +41,10 @@ namespace nkx::ui {
             /// Records a title for next frame's tracking
             void add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below, float above_y,
                            bool opens_on_press = true, std::string_view text = {}, nk_hash window = 0,
-                           bool system = false, bool in_popup = false);
-            /// `in_popup`: declared in the window's open Nuklear popup
-            void add_trigger(std::uint64_t id, struct nk_rect trigger, nk_hash window, bool in_popup);
+                           bool system = false, bool in_popup = false, nk_hash logical = 0);
+            /// `in_popup`: declared in the window's open Nuklear popup; `logical`: the logical window (0: `window`)
+            void add_trigger(std::uint64_t id, struct nk_rect trigger, nk_hash window, bool in_popup,
+                             nk_hash logical = 0);
 
             /// Begins building menu `path` at chain level `depth` if it is open (or closing); false if not. `style`:
             /// its popup's
@@ -247,6 +248,7 @@ namespace nkx::ui {
                 nk_hash window{0};    ///< the window it was declared in (0: none: any window's)
                 bool system{false};   ///< a system menu box (Alt+Space; not Alt's first title)
                 bool in_popup{false}; ///< declared in its window's open Nuklear popup
+                nk_hash logical{0};   ///< the logical window it was declared in (a child's: §27.5), else `window`
             };
 
             struct trigger_rec {
@@ -254,6 +256,7 @@ namespace nkx::ui {
                 struct nk_rect rect{};
                 nk_hash window{0}; ///< the window it was declared in (0: none)
                 bool in_popup{false};
+                nk_hash logical{0}; ///< the logical window it was declared in, else `window`
             };
 
             /// One open popup of the chain: a title's menu, then its open submenus
@@ -292,7 +295,8 @@ namespace nkx::ui {
             void open_title(const title_rec& t, bool held);
             void close() noexcept;
             /// Last frame's title at `p`, its window not covered there (the hit test: docs/design/toolkit.md §17.1)
-            [[nodiscard]] const title_rec* title_at(const nk_context* ctx, struct nk_vec2 p) const;
+            [[nodiscard]] const title_rec* title_at(const nk_context* ctx, const window_tracker& tr,
+                                                    struct nk_vec2 p) const;
             [[nodiscard]] const title_rec* chain_title() const;
             /// The deepest open popup's item under `p`: level and index, or {-1, -1}
             [[nodiscard]] std::pair<int, int> item_at(struct nk_vec2 p) const;

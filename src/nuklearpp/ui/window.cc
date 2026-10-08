@@ -94,8 +94,9 @@ namespace nkx::ui {
         }
 
         /// Snapped to the viewport's and the other framed windows' edges within `o.snap` (a move)
-        [[nodiscard]] struct nk_rect snapped(struct nk_rect r, const window_options& o, const struct nk_rect& vp,
+        [[nodiscard]] struct nk_rect snapped(struct nk_rect r, const window_options& o, const frame_space& space,
                                              const window_tracker& tr, nk_hash self) {
+            const struct nk_rect& vp = space.area;
             if (o.snap <= 0) {
                 return r;
             }
@@ -132,8 +133,9 @@ namespace nkx::ui {
                 against(vp, false);
             }
             for (const window_tracker::record& w : tr.previous()) {
-                if (w.window != self) {
-                    against(w.bounds, true);
+                if (w.window != self && w.owner == space.owner) {
+                    const struct nk_rect b = w.bounds;
+                    against(nk_rect(b.x - space.origin.x, b.y - space.origin.y, b.w, b.h), true);
                 }
             }
             r.x += dx;
@@ -191,6 +193,35 @@ namespace nkx::ui {
             return l;
         }
         const float fh = v.font != nullptr ? v.font->height : 13.0f;
+        if (v.iconic) {
+            // The icon, its title centered under it
+            l.system_box = b;
+            const float tw = std::max(b.w + 32, 64.0f);
+            l.title = nk_rect(b.x + b.w / 2 - tw / 2, b.y + b.h + 2, tw, fh + 2);
+            return l;
+        }
+        if (v.maximized && v.bar) {
+            // No frame: the client fills the bounds; the system box at the bar's left, the buttons at its right
+            l.client = b;
+            const struct nk_rect bar = *v.bar;
+            const float bs = bar.h;
+            l.system_box = v.system_box ? nk_rect(bar.x, bar.y, bs, bs) : nk_rect(0, 0, 0, 0);
+            float right = bar.x + bar.w;
+            auto place = [&](nkx::rect& slot) {
+                right -= bs;
+                slot = nk_rect(right, bar.y, bs, bs);
+            };
+            if (has(v.buttons, caption_buttons::close)) {
+                place(l.close);
+            }
+            if (has(v.buttons, caption_buttons::maximize)) {
+                place(l.maximize);
+            }
+            if (has(v.buttons, caption_buttons::minimize)) {
+                place(l.minimize);
+            }
+            return l;
+        }
         const float border = v.sizable ? 4.0f : 1.0f;
         const float ch = std::round(v.kind == frame_kind::tool ? fh + 4 : fh + 8);
         l.caption = nk_rect(b.x + border, b.y + border, b.w - 2 * border, ch);
@@ -233,13 +264,34 @@ namespace nkx::ui {
         }
         const struct nk_color bar = v.active ? t.caption_active : t.caption_inactive;
         const struct nk_color text = v.active ? t.caption_text : t.caption_text_inactive;
-        if (v.sizable) {
-            // The sizing band in the caption's color, then the frame's line
-            c.fill_rect(v.bounds, bar);
+        if (v.iconic) {
+            // The icon (its image, else a small frame), its title (highlighted while active)
+            if (v.icon != nullptr) {
+                c.image(v.bounds, *v.icon);
+            } else {
+                c.fill_rect(v.bounds, bar);
+                c.stroke_rect(v.bounds, t.frame);
+            }
+            if (v.active) {
+                c.fill_rect(l.title, bar);
+            }
+            const float w = v.font != nullptr ? v.font->width(v.font->userdata, v.font->height, v.title.data(),
+                                                               static_cast<int>(v.title.size()))
+                                              : 0;
+            const float x = std::floor(l.title.x + std::max(0.0f, (l.title.w - w) / 2));
+            draw_text(c, v.font, nk_rect(x, l.title.y, l.title.x + l.title.w - x, l.title.h), v.title,
+                      v.active ? text : t.list_text);
+            return;
         }
-        c.stroke_rect(v.bounds, t.frame);
-        c.fill_rect(l.caption, bar);
-        draw_text(c, v.font, l.title, v.title, text);
+        if (!(v.maximized && v.bar)) {
+            if (v.sizable) {
+                // The sizing band in the caption's color, then the frame's line
+                c.fill_rect(v.bounds, bar);
+            }
+            c.stroke_rect(v.bounds, t.frame);
+            c.fill_rect(l.caption, bar);
+            draw_text(c, v.font, l.title, v.title, text);
+        }
 
         auto button = [&](const struct nk_rect& r, frame_part part) {
             if (r.w <= 0) {
@@ -287,6 +339,10 @@ namespace nkx::ui {
         c.stroke_rect(bounds, t.frame, {.thickness = 2, .rounding = 0});
     }
 
+    icon_metrics window_painter::icons(const resolved_theme&) const {
+        return {};
+    }
+
     const window_painter& default_window_painter() {
         static const window_painter painter;
         return painter;
@@ -295,10 +351,12 @@ namespace nkx::ui {
 
     frame_part hit_test(const window_view& v, const window_layout& l, nkx::point p) {
         const struct nk_rect b = v.bounds;
-        if (!inside(b, p)) {
+        // (a maximized child's box and buttons are in the bar, outside its bounds; an icon is its box)
+        const bool outside_parts = (v.maximized && v.bar) || v.iconic;
+        if (!outside_parts && !inside(b, p)) {
             return frame_part::none;
         }
-        if (v.system_box && inside(l.system_box, p)) {
+        if ((v.system_box || v.iconic) && inside(l.system_box, p)) {
             return frame_part::system_box;
         }
         if (inside(l.close, p)) {
@@ -309,6 +367,9 @@ namespace nkx::ui {
         }
         if (inside(l.minimize, p)) {
             return frame_part::minimize;
+        }
+        if (!inside(b, p) || v.iconic) {
+            return frame_part::none;
         }
         if (v.sizable && !v.maximized && !v.collapsed && l.grip > 0) {
             const float x = p.x - b.x, y = p.y - b.y;
@@ -552,6 +613,27 @@ namespace nkx::ui {
         m_saved_mouse = s;
     }
 
+    void window_tracker::hide_press(nk_context* ctx) {
+        const struct nk_vec2 away = nk_vec2(-1.0e6f, -1.0e6f);
+        struct nk_mouse& m = ctx->input.mouse;
+        if (!m_saved_mouse) {
+            saved_mouse s;
+            s.pos = m.pos;
+            s.prev = m.prev;
+            for (std::size_t b = 0; b < NK_BUTTON_MAX; ++b) {
+                s.clicked[b] = m.buttons[b].clicked_pos;
+            }
+            m_saved_mouse = s;
+        }
+        // (what unmark_covered hid stays saved as it was: the real mouse comes back)
+        m_saved_mouse->pos_hidden = true;
+        m.pos = m.prev = away;
+        for (std::size_t b = 0; b < NK_BUTTON_MAX; ++b) {
+            m_saved_mouse->clicked_hidden[b] = true;
+            m.buttons[b].clicked_pos = away;
+        }
+    }
+
     void window_tracker::unmask_covered(nk_context* ctx) noexcept {
         if (!m_saved_mouse) {
             return;
@@ -599,10 +681,18 @@ namespace nkx::ui {
         m_layered.clear();
         m_cursor = cursor_shape::arrow;
         m_cancelled = false;
+        if (ui.layer().top_modal_window() == 0) {
+            m_active_before_modal = m_active;
+        }
+        m_pressed_parent = m_pressed_child = 0;
+        // (top-level windows: a child's key is never the active window)
         const auto known = [&](nk_hash w) {
+            return std::ranges::any_of(m_prev_frames, [&](const record& r) { return r.window == w && r.parent == 0; });
+        };
+        const auto drawn = [&](nk_hash w) {
             return std::ranges::any_of(m_prev_frames, [&](const record& r) { return r.window == w; });
         };
-        if (m_drag.kind != drag_kind::none && !known(m_drag.window)) {
+        if (m_drag.kind != drag_kind::none && !drawn(m_drag.window)) {
             m_drag = {};
         }
         // Escape ends a keyboard move, unless a modal came up over its window: the modal's then, the move is
@@ -621,8 +711,12 @@ namespace nkx::ui {
         if (left.down == 0) {
             if (!(m_capture_held && left.clicked == 1)) {
                 m_capture = 0;
+                m_frame_press = 0;
+                m_press_eaten = false;
             }
         } else if (left.clicked != 0) {
+            m_frame_press = 0; // (a new press: the frame takes it again or not)
+            m_press_eaten = m_drag.kind == drag_kind::keyboard_move || m_drag.kind == drag_kind::keyboard_size;
             const struct nk_window* at_press = window_at(ctx, ctx->input.mouse.pos);
             m_capture = at_press != nullptr ? at_press->name : 0;
         }
@@ -655,22 +749,389 @@ namespace nkx::ui {
         }
         nk_context* ctx = ui.native();
         const char* name = "##nkx.window.outline";
-        nk_window_set_bounds(ctx, name, m_drag.current);
+        const struct nk_rect r = nk_rect(m_drag.current.x + m_drag.origin.x, m_drag.current.y + m_drag.origin.y,
+                                         m_drag.current.w, m_drag.current.h);
+        nk_window_set_bounds(ctx, name, r);
         nk_window_set_focus(ctx, name);
         // (the style set and restored directly, never on Nuklear's fixed-depth stacks: §19.1)
         nkx::style_scope bare;
         bare.set(ctx->style.window.padding, nk_vec2(0, 0))
             .set(ctx->style.window.border, 0.0f)
             .set(ctx->style.window.fixed_background, nk_style_item_hide());
-        if (nk_begin(ctx, name, m_drag.current, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT) != 0) {
+        if (nk_begin(ctx, name, r, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT) != 0) {
             const nkx::canvas c(ui.ref());
-            const auto clip = c.clip(m_drag.current);
-            ui.current_window_painter().outline(c, m_drag.current, ui.current_theme());
+            const auto clip = c.clip(m_drag.clip ? nkx::rect(r).intersection(*m_drag.clip) : nkx::rect(r));
+            ui.current_window_painter().outline(c, r, ui.current_theme());
         }
         nk_end(ctx);
     }
 
     // -------------------------------------------------------------------------------------------- the frame
+
+    frame_run::frame_run(context& ui, std::string_view name, window_state& state, const window_options& options,
+                         nk_hash key, const frame_space& space)
+        : sys_title(system_title(name)),
+          m_ui(ui),
+          m_ctx(ui.native()),
+          m_state(state),
+          m_options(options),
+          m_key(key),
+          m_space(space) {
+        m_theme = ui.current_theme();
+        state.closed = state.minimize_pressed = state.maximize_pressed = state.activated = state.icon_clicked = false;
+        view.title = options.title.empty() ? name : options.title;
+        view.kind = options.kind;
+        view.buttons = options.buttons;
+        view.system_box = options.system_box;
+        view.font = m_ctx->style.font;
+        view.icon = options.icon ? &*options.icon : nullptr;
+        lay_out();
+        caption_h = insets_of(layout, view.bounds).top;
+    }
+
+    void frame_run::lay_out() {
+        const window_painter& painter = m_ui.current_window_painter();
+        const resolved_theme& theme = m_theme;
+        view.maximized = m_state.show == show_state::maximized;
+        view.iconic = m_state.show == show_state::minimized && m_options.minimize == on_minimize::icon;
+        view.collapsed = m_state.show == show_state::minimized && !view.iconic;
+        view.sizable = m_options.sizable && !view.maximized && m_state.show != show_state::minimized;
+        view.bar = view.maximized ? m_space.bar : nkx::optional<nkx::rect>{};
+        if (view.iconic) {
+            // An icon at its place in the area (§27.6)
+            // (shown in the area: a place read from a saved layout, or a slot of an area too small, stays as it is)
+            const icon_metrics im = painter.icons(theme);
+            const struct nk_rect a = m_space.area;
+            const nkx::point at = m_state.icon_at.value_or(nkx::point(0, 0));
+            const float x = std::clamp(at.x, a.x, std::max(a.x, a.x + a.w - im.icon.w));
+            const float y = std::clamp(at.y, a.y, std::max(a.y, a.y + a.h - im.icon.h));
+            view.bounds = nk_rect(x + m_space.origin.x, y + m_space.origin.y, im.icon.w, im.icon.h);
+            layout = painter.lay_out(view, theme);
+            return;
+        }
+        struct nk_rect b = m_state.bounds;
+        if (view.maximized) {
+            b = m_options.maximize_area ? *m_options.maximize_area
+                : viewport_known(m_space.area) ? nkx::rect(m_space.area)
+                                               : m_state.bounds;
+        }
+        b.x += m_space.origin.x;
+        b.y += m_space.origin.y;
+        view.bounds = b;
+        if (view.collapsed) {
+            // The caption and the bottom border: the insets of the frame laid out whole
+            view.collapsed = false;
+            const window_layout full = painter.lay_out(view, theme);
+            view.collapsed = true;
+            const insets in = insets_of(full, b);
+            view.bounds.h = in.top + in.bottom;
+        }
+        layout = painter.lay_out(view, theme);
+    }
+
+    void frame_run::act(frame_part p) {
+        switch (p) {
+            case frame_part::close: m_state.closed = true; break;
+            case frame_part::minimize:
+                m_state.minimize_pressed = true;
+                if (m_options.minimize == on_minimize::collapse) {
+                    m_state.show = m_state.show == show_state::minimized ? show_state::normal : show_state::minimized;
+                } else if (m_options.minimize == on_minimize::hide) {
+                    m_state.show = show_state::hidden;
+                } else if (m_options.minimize == on_minimize::icon && m_space.owner != 0) {
+                    m_state.show = show_state::minimized; // a child's icon (a window: as `report`)
+                }
+                break;
+            case frame_part::maximize:
+                m_state.maximize_pressed = true;
+                m_state.show = m_state.show == show_state::maximized ? show_state::normal : show_state::maximized;
+                break;
+            default: break;
+        }
+    }
+
+    void frame_run::place(struct nk_rect r, bool move) noexcept {
+        if (view.iconic) {
+            // (an icon moves, in its area; it has no size)
+            const struct nk_rect a = m_space.area;
+            m_state.icon_at = nkx::point(std::clamp(r.x, a.x, std::max(a.x, a.x + a.w - r.w)),
+                                         std::clamp(r.y, a.y, std::max(a.y, a.y + a.h - r.h)));
+            return;
+        }
+        if (move) {
+            m_state.bounds.x = r.x;
+            m_state.bounds.y = r.y;
+        } else {
+            m_state.bounds = r;
+        }
+    }
+
+    struct nk_rect frame_run::local() const noexcept {
+        const struct nk_rect b = view.bounds;
+        return nk_rect(b.x - m_space.origin.x, b.y - m_space.origin.y, b.w, b.h);
+    }
+
+    void frame_run::input(bool over_above, bool blocked, const std::function<bool()>& active,
+                          const std::function<void()>& activate) {
+        nk_context* ctx = m_ctx;
+        window_tracker& tr = m_ui.windows();
+        const window_options& options = m_options;
+        window_state& state = m_state;
+        const window_layout& l = layout;
+        const nk_hash mine = m_key;
+        const struct nk_rect vp = m_space.area;
+        const struct nk_vec2 p = ctx->input.mouse.pos;
+        window_tracker::drag& d = tr.dragging();
+        const frame_part part = over_above ? frame_part::none : hit_test(view, l, p);
+        const bool mine_drag = d.kind != window_tracker::drag_kind::none && d.window == mine;
+        using kind = window_tracker::drag_kind;
+        const bool mouse_drag = d.kind == kind::move || d.kind == kind::size || d.kind == kind::button;
+        if (mine_drag && mouse_drag && blocked) {
+            // A modal came up over it: the drag is cancelled (an outline isn't applied, a live move or size goes
+            // back, a held caption button isn't pressed), as a modal cancels a held press (§17.6, §27.9)
+            if (d.kind != window_tracker::drag_kind::button) {
+                place(d.start, d.kind == window_tracker::drag_kind::move);
+            }
+            d = {};
+        } else if (mine_drag) {
+            d.origin = m_space.origin;
+            d.clip = m_space.clip;
+            const float dx = p.x - d.press.x, dy = p.y - d.press.y;
+            switch (d.kind) {
+                case window_tracker::drag_kind::move:
+                case window_tracker::drag_kind::size: {
+                    struct nk_rect r = d.kind == window_tracker::drag_kind::move
+                                           ? nk_rect(d.start.x + dx, d.start.y + dy, d.start.w, d.start.h)
+                                           : limited(sized(d.start, d.grip, dx, dy), options, d.grip);
+                    if (view.iconic) {
+                        // An icon follows the mouse; let go where it was pressed, it was a click: its system menu
+                        const bool up = ctx->input.mouse.buttons[NK_BUTTON_LEFT].down == 0;
+                        const bool moved = r.x != d.start.x || r.y != d.start.y;
+                        d.current = r;
+                        place(r, true);
+                        if (up) {
+                            d = {};
+                            if (!moved) {
+                                state.icon_clicked = true;
+                                if (!options.own_system_menu) {
+                                    open_menu(m_ui, sys_title, m_menu_group);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    if (d.kind == window_tracker::drag_kind::move) {
+                        r = kept_visible(snapped(r, options, m_space, tr, mine), caption_h, options, vp);
+                    }
+                    d.current = r;
+                    const bool up = ctx->input.mouse.buttons[NK_BUTTON_LEFT].down == 0;
+                    if (!d.outline || up) {
+                        place(r, d.kind == window_tracker::drag_kind::move);
+                    }
+                    if (up) {
+                        d = {};
+                    }
+                    break;
+                }
+                case window_tracker::drag_kind::button:
+                    d.inside = inside(button_rect(l, d.grip), p);
+                    if (ctx->input.mouse.buttons[NK_BUTTON_LEFT].down == 0) {
+                        const frame_part b = d.inside ? d.grip : frame_part::none;
+                        d = {};
+                        act(b);
+                    }
+                    break;
+                case window_tracker::drag_kind::keyboard_move:
+                case window_tracker::drag_kind::keyboard_size: {
+                    const bool moving = d.kind == window_tracker::drag_kind::keyboard_move;
+                    if (blocked) {
+                        // A modal came up over it: the keys are the modal's, the move is cancelled (§21.5)
+                        place(d.start, moving);
+                        d = {};
+                        break;
+                    }
+                    const float step = 8;
+                    float kx = 0, ky = 0;
+                    if (take_key(m_ui, key::left)) kx -= step;
+                    if (take_key(m_ui, key::right)) kx += step;
+                    if (take_key(m_ui, key::up)) ky -= step;
+                    if (take_key(m_ui, key::down)) ky += step;
+                    struct nk_rect r = d.current;
+                    if (d.kind == window_tracker::drag_kind::keyboard_move) {
+                        kx += p.x - d.last_mouse.x;
+                        ky += p.y - d.last_mouse.y;
+                        r.x += kx;
+                        r.y += ky;
+                        r = kept_visible(r, caption_h, options, vp);
+                    } else {
+                        if (d.grip == frame_part::none && (kx != 0 || ky != 0)) {
+                            d.grip = kx < 0 ? frame_part::left : kx > 0 ? frame_part::right
+                                   : ky < 0 ? frame_part::top : frame_part::bottom;
+                        }
+                        r = limited(sized(r, d.grip, kx, ky), options, d.grip);
+                    }
+                    d.last_mouse = p;
+                    d.current = r;
+                    if (!d.outline) {
+                        place(r, moving);
+                    }
+                    if (tr.cancelled()) {
+                        place(d.start, moving);
+                        d = {};
+                    } else if (take_key(m_ui, key::enter) || pressed(ctx, NK_BUTTON_LEFT)) {
+                        place(r, moving);
+                        d = {};
+                    }
+                    break;
+                }
+                default: break;
+            }
+        } else if (d.kind == window_tracker::drag_kind::none && part != frame_part::none &&
+                   (pressed(ctx, NK_BUTTON_LEFT) || pressed(ctx, NK_BUTTON_RIGHT))) {
+            activate();
+            // (on the frame, a left press is the frame's: not its body's, which a maximize may move under the mouse)
+            took_press = part != frame_part::client && pressed(ctx, NK_BUTTON_LEFT);
+            if (pressed(ctx, NK_BUTTON_LEFT) && view.iconic) {
+                // An icon: a double click restores it, a press drags it (a click opens its menu: above)
+                if (part == frame_part::system_box && pressed(ctx, NK_BUTTON_DOUBLE)) {
+                    state.show = show_state::normal;
+                } else if (part == frame_part::system_box) {
+                    d = {.kind = window_tracker::drag_kind::move, .window = mine, .grip = frame_part::system_box,
+                         .start = local(), .press = p, .current = local(), .origin = m_space.origin,
+                         .clip = m_space.clip};
+                }
+            } else if (pressed(ctx, NK_BUTTON_LEFT)) {
+                switch (part) {
+                    case frame_part::close:
+                    case frame_part::minimize:
+                    case frame_part::maximize:
+                        d = {.kind = window_tracker::drag_kind::button, .window = mine, .grip = part,
+                             .start = local(), .press = p, .current = local(), .origin = m_space.origin,
+                             .clip = m_space.clip, .inside = true};
+                        break;
+                    case frame_part::caption:
+                        if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption_buttons::maximize)) {
+                            act(frame_part::maximize);
+                        } else if (pressed(ctx, NK_BUTTON_DOUBLE) && view.collapsed) {
+                            state.show = show_state::normal;
+                        } else if (options.movable && !view.maximized) {
+                            d = {.kind = window_tracker::drag_kind::move, .window = mine, .start = local(),
+                                 .press = p, .current = local(), .origin = m_space.origin, .clip = m_space.clip,
+                                 .outline = options.move == move_mode::outline};
+                        }
+                        break;
+                    case frame_part::client:
+                        if (options.kind == frame_kind::none && options.drag_area && options.movable) {
+                            struct nk_rect a = *options.drag_area;
+                            a.x += view.bounds.x;
+                            a.y += view.bounds.y;
+                            if (inside(a, p)) {
+                                d = {.kind = window_tracker::drag_kind::move, .window = mine, .start = local(),
+                                     .press = p, .current = local(), .origin = m_space.origin, .clip = m_space.clip,
+                                     .outline = options.move == move_mode::outline};
+                            }
+                        }
+                        break;
+                    default:
+                        if (is_sizing(part)) {
+                            d = {.kind = window_tracker::drag_kind::size, .window = mine, .grip = part,
+                                 .start = local(), .press = p, .current = local(), .origin = m_space.origin,
+                                 .clip = m_space.clip,
+                                 .outline = options.move == move_mode::outline};
+                        }
+                        break;
+                }
+            }
+        }
+        // The cursor: the drag's, else the part under the mouse
+        const window_tracker::drag& now = tr.dragging();
+        if (now.kind != window_tracker::drag_kind::none && now.window == mine) {
+            if (now.kind == window_tracker::drag_kind::size || now.kind == window_tracker::drag_kind::keyboard_size) {
+                tr.set_cursor(cursor_for(now.grip));
+            }
+        } else if (part != frame_part::none) {
+            tr.set_cursor(cursor_for(part));
+        }
+        view.hovered = part;
+        view.pressed = now.kind == window_tracker::drag_kind::button && now.window == mine && now.inside
+                           ? now.grip
+                           : frame_part::none;
+
+        // (a click ending a keyboard move or size is the frame's too, as Windows eats it)
+        took_press = took_press || (mine_drag && pressed(ctx, NK_BUTTON_LEFT));
+        // Alt+F4 closes the active window (a child: Ctrl+F4)
+        if (options.close_keys && has(options.buttons, caption_buttons::close) && active() &&
+            shortcut(m_ui, m_close_key)) {
+            state.closed = true;
+        }
+    }
+
+    void frame_run::system_menu(nk_hash window) {
+        context& ui = m_ui;
+        nk_context* ctx = m_ctx;
+        window_tracker& tr = ui.windows();
+        const window_options& options = m_options;
+        window_state& state = m_state;
+        const window_layout& l = layout;
+        if ((!options.system_box && !view.iconic) || options.own_system_menu || l.system_box.w <= 0) {
+            return;
+        }
+        const bool normal = state.show == show_state::normal;
+        // (below the caption; an icon's and a maximized child's, below the box. An icon's opens on a click: input)
+        const float below = l.caption.h > 0 ? l.caption.y + l.caption.h : l.system_box.y + l.system_box.h;
+        nkx_ui_menu_at(ui, sys_title, l.system_box,
+                       {.group = m_menu_group,
+                        .below = nk_vec2(l.system_box.x, below),
+                        .above_y = l.system_box.y,
+                        .opens_on_press = !view.iconic,
+                        .system_box = true}) {
+            // A dialog's has only what applies to it: Move and Close
+            const bool dialog = options.kind == frame_kind::dialog;
+            if (!dialog && menu_item(ui, "&Restore", {.disabled = normal, .checked = false, .radio = false})) {
+                if (state.show == show_state::maximized) {
+                    state.maximize_pressed = true;
+                }
+                state.show = show_state::normal;
+            }
+            if (menu_item(ui, "&Move", {.disabled = !options.movable || !normal, .checked = false, .radio = false})) {
+                tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_move, .window = window,
+                                 .start = local(), .press = ctx->input.mouse.pos, .current = local(),
+                                 .origin = m_space.origin, .clip = m_space.clip,
+                                 .outline = options.move == move_mode::outline,
+                                 .last_mouse = ctx->input.mouse.pos};
+            }
+            if (!dialog && menu_item(ui, "&Size", {.disabled = !options.sizable || !normal, .checked = false, .radio = false})) {
+                tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_size, .window = window,
+                                 .start = local(), .press = ctx->input.mouse.pos, .current = local(),
+                                 .origin = m_space.origin, .clip = m_space.clip,
+                                 .outline = options.move == move_mode::outline,
+                                 .last_mouse = ctx->input.mouse.pos};
+            }
+            if (!dialog && menu_item(ui, "Mi&nimize", {.disabled = !has(options.buttons, caption_buttons::minimize) ||
+                                                      state.show == show_state::minimized,
+                                            .checked = false, .radio = false})) {
+                act(frame_part::minimize);
+            }
+            if (!dialog && menu_item(ui, "Ma&ximize", {.disabled = !has(options.buttons, caption_buttons::maximize) ||
+                                                      state.show == show_state::maximized,
+                                            .checked = false, .radio = false})) {
+                act(frame_part::maximize);
+            }
+            menu_separator(ui);
+            if (menu_item(ui, "&Close\t" + std::string(m_close_label),
+                          {.disabled = !has(options.buttons, caption_buttons::close), .checked = false, .radio = false})) {
+                state.closed = true;
+            }
+        }
+        // A double click on the box closes; on an icon (its menu opened by the first click) it restores
+        if (menu_double_clicked(ui, sys_title, m_menu_group)) {
+            if (view.iconic) {
+                state.show = show_state::normal;
+            } else if (has(options.buttons, caption_buttons::close)) {
+                state.closed = true;
+            }
+        }
+    }
 
     frame_begin begin_window_frame(context& ui, std::string_view name, window_state& state,
                                    const window_options& options) {
@@ -682,7 +1143,7 @@ namespace nkx::ui {
         }
         window_tracker& tr = ui.windows();
         popup_layer& layer = ui.layer();
-        state.closed = state.minimize_pressed = state.maximize_pressed = state.activated = false;
+        state.closed = state.minimize_pressed = state.maximize_pressed = state.activated = false; // (hidden too)
 
         const std::string wname(name);
         struct nk_window* win = nk_window_find(ctx, wname.c_str());
@@ -715,218 +1176,39 @@ namespace nkx::ui {
 
         const nk_hash mine = win != nullptr ? win->name : 0;
         const nk_hash top_modal = layer.top_modal_window();
-        const struct nk_rect vp = ui.viewport();
         const window_painter& painter = ui.current_window_painter();
         const resolved_theme theme = ui.current_theme();
-
-        window_view view{};
-        view.title = options.title.empty() ? name : options.title;
-        view.kind = options.kind;
-        view.buttons = options.buttons;
-        view.system_box = options.system_box;
-        view.font = ctx->style.font;
-        view.icon = options.icon ? &*options.icon : nullptr;
-        const std::string sys_title = system_title(name);
-
-        auto target_bounds = [&]() {
-            view.maximized = state.show == show_state::maximized;
-            view.collapsed = state.show == show_state::minimized;
-            view.sizable = options.sizable && !view.maximized && !view.collapsed;
-            struct nk_rect b = state.bounds;
-            if (view.maximized) {
-                b = options.maximize_area ? *options.maximize_area : viewport_known(vp) ? nkx::rect(vp) : state.bounds;
-            }
-            view.bounds = b;
-            if (view.collapsed) {
-                // The caption and the bottom border: the insets of the frame laid out whole
-                view.collapsed = false;
-                const window_layout full = painter.lay_out(view, theme);
-                view.collapsed = true;
-                const insets in = insets_of(full, b);
-                view.bounds.h = in.top + in.bottom;
-            }
-            return painter.lay_out(view, theme);
-        };
-        window_layout l = target_bounds();
-        const float caption_h = insets_of(l, view.bounds).top;
-
-        auto act = [&](frame_part p) {
-            switch (p) {
-                case frame_part::close: state.closed = true; break;
-                case frame_part::minimize:
-                    state.minimize_pressed = true;
-                    if (options.minimize == on_minimize::collapse) {
-                        state.show = state.show == show_state::minimized ? show_state::normal : show_state::minimized;
-                    } else if (options.minimize == on_minimize::hide) {
-                        state.show = show_state::hidden;
-                    }
-                    break;
-                case frame_part::maximize:
-                    state.maximize_pressed = true;
-                    state.show = state.show == show_state::maximized ? show_state::normal : show_state::maximized;
-                    break;
-                default: break;
-            }
-        };
-        auto take_activation = [&]() {
-            if (mine != 0 && (top_modal == 0 || top_modal == mine) && tr.active() != mine) {
-                tr.set_active(mine);
-                state.activated = true;
-            }
-        };
+        frame_run run(ui, name, state, options, mine, frame_space{.area = ui.viewport()});
 
         // ---- The mouse and keys on the frame (an existing window: a new one has had no input yet)
         if (win != nullptr) {
             const struct nk_vec2 p = ctx->input.mouse.pos;
-            window_tracker::drag& d = tr.dragging();
             // (nothing over it there: a window above, its own open core popup)
             const struct nk_window* own_popup = open_popup_of(win);
             const bool over = covered_above(ctx, win, p) || (own_popup != nullptr && inside(own_popup->bounds, p));
-            const frame_part part = over ? frame_part::none : hit_test(view, l, p);
-            const bool mine_drag = d.kind != window_tracker::drag_kind::none && d.window == mine;
-            if (mine_drag) {
-                const float dx = p.x - d.press.x, dy = p.y - d.press.y;
-                switch (d.kind) {
-                    case window_tracker::drag_kind::move:
-                    case window_tracker::drag_kind::size: {
-                        struct nk_rect r = d.kind == window_tracker::drag_kind::move
-                                               ? nk_rect(d.start.x + dx, d.start.y + dy, d.start.w, d.start.h)
-                                               : limited(sized(d.start, d.grip, dx, dy), options, d.grip);
-                        if (d.kind == window_tracker::drag_kind::move) {
-                            r = kept_visible(snapped(r, options, vp, tr, mine), caption_h, options, vp);
-                        }
-                        d.current = r;
-                        const bool up = ctx->input.mouse.buttons[NK_BUTTON_LEFT].down == 0;
-                        if (!d.outline || up) {
-                            state.bounds = r;
-                        }
-                        if (up) {
-                            d = {};
-                        }
-                        break;
-                    }
-                    case window_tracker::drag_kind::button:
-                        d.inside = inside(button_rect(l, d.grip), p);
-                        if (ctx->input.mouse.buttons[NK_BUTTON_LEFT].down == 0) {
-                            const frame_part b = d.inside ? d.grip : frame_part::none;
-                            d = {};
-                            act(b);
-                        }
-                        break;
-                    case window_tracker::drag_kind::keyboard_move:
-                    case window_tracker::drag_kind::keyboard_size: {
-                        if (top_modal != 0 && top_modal != mine) {
-                            // A modal came up over it: the keys are the modal's, the move is cancelled (§21.5)
-                            state.bounds = d.start;
-                            d = {};
-                            break;
-                        }
-                        const float step = 8;
-                        float kx = 0, ky = 0;
-                        if (take_key(ui, key::left)) kx -= step;
-                        if (take_key(ui, key::right)) kx += step;
-                        if (take_key(ui, key::up)) ky -= step;
-                        if (take_key(ui, key::down)) ky += step;
-                        struct nk_rect r = d.current;
-                        if (d.kind == window_tracker::drag_kind::keyboard_move) {
-                            kx += p.x - d.last_mouse.x;
-                            ky += p.y - d.last_mouse.y;
-                            r.x += kx;
-                            r.y += ky;
-                            r = kept_visible(r, caption_h, options, vp);
-                        } else {
-                            if (d.grip == frame_part::none && (kx != 0 || ky != 0)) {
-                                d.grip = kx < 0 ? frame_part::left : kx > 0 ? frame_part::right
-                                       : ky < 0 ? frame_part::top : frame_part::bottom;
-                            }
-                            r = limited(sized(r, d.grip, kx, ky), options, d.grip);
-                        }
-                        d.last_mouse = p;
-                        d.current = r;
-                        if (!d.outline) {
-                            state.bounds = r;
-                        }
-                        if (tr.cancelled()) {
-                            state.bounds = d.start;
-                            d = {};
-                        } else if (take_key(ui, key::enter) || pressed(ctx, NK_BUTTON_LEFT)) {
-                            state.bounds = r;
-                            d = {};
-                        }
-                        break;
-                    }
-                    default: break;
-                }
-            } else if (d.kind == window_tracker::drag_kind::none && part != frame_part::none &&
-                       (pressed(ctx, NK_BUTTON_LEFT) || pressed(ctx, NK_BUTTON_RIGHT))) {
-                take_activation();
-                if (pressed(ctx, NK_BUTTON_LEFT)) {
-                    switch (part) {
-                        case frame_part::close:
-                        case frame_part::minimize:
-                        case frame_part::maximize:
-                            d = {.kind = window_tracker::drag_kind::button, .window = mine, .grip = part,
-                                 .start = view.bounds, .press = p, .current = view.bounds, .inside = true};
-                            break;
-                        case frame_part::caption:
-                            if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption_buttons::maximize)) {
-                                act(frame_part::maximize);
-                            } else if (pressed(ctx, NK_BUTTON_DOUBLE) && view.collapsed) {
-                                state.show = show_state::normal;
-                            } else if (options.movable && !view.maximized) {
-                                d = {.kind = window_tracker::drag_kind::move, .window = mine, .start = view.bounds,
-                                     .press = p, .current = view.bounds,
-                                     .outline = options.move == move_mode::outline};
-                            }
-                            break;
-                        case frame_part::client:
-                            if (options.kind == frame_kind::none && options.drag_area && options.movable) {
-                                struct nk_rect a = *options.drag_area;
-                                a.x += view.bounds.x;
-                                a.y += view.bounds.y;
-                                if (inside(a, p)) {
-                                    d = {.kind = window_tracker::drag_kind::move, .window = mine, .start = view.bounds,
-                                         .press = p, .current = view.bounds,
-                                         .outline = options.move == move_mode::outline};
-                                }
-                            }
-                            break;
-                        default:
-                            if (is_sizing(part)) {
-                                d = {.kind = window_tracker::drag_kind::size, .window = mine, .grip = part,
-                                     .start = view.bounds, .press = p, .current = view.bounds,
-                                     .outline = options.move == move_mode::outline};
-                            }
-                            break;
-                    }
-                }
-            }
-            // The cursor: the drag's, else the part under the mouse
-            const window_tracker::drag& now = tr.dragging();
-            if (now.kind != window_tracker::drag_kind::none && now.window == mine) {
-                if (now.kind == window_tracker::drag_kind::size || now.kind == window_tracker::drag_kind::keyboard_size) {
-                    tr.set_cursor(cursor_for(now.grip));
-                }
-            } else if (part != frame_part::none) {
-                tr.set_cursor(cursor_for(part));
-            }
-            view.hovered = part;
-            view.pressed = now.kind == window_tracker::drag_kind::button && now.window == mine && now.inside
-                               ? now.grip
-                               : frame_part::none;
-
-            // Alt+F4 closes the active window
-            const nk_hash active = top_modal != 0 ? top_modal : tr.active();
-            if (options.close_keys && has(options.buttons, caption_buttons::close) && active == mine &&
-                shortcut(ui, "Alt+F4")) {
-                state.closed = true;
-            }
+            // (each hook captures one pointer: std::function keeps it without allocating)
+            struct hooks {
+                window_tracker& tr;
+                window_state& state;
+                nk_hash mine, top_modal;
+            } h{tr, state, mine, top_modal};
+            run.input(over || (tr.press_eaten() && tr.dragging().window != mine), top_modal != 0 && top_modal != mine,
+                      [hp = &h]() { return (hp->top_modal != 0 ? hp->top_modal : hp->tr.active()) == hp->mine; },
+                      [hp = &h]() {
+                          if (hp->mine != 0 && (hp->top_modal == 0 || hp->top_modal == hp->mine) &&
+                              hp->tr.active() != hp->mine) {
+                              hp->tr.set_active(hp->mine);
+                              hp->state.activated = true;
+                          }
+                      });
         }
 
         // ---- Where it is now
-        l = target_bounds();
+        run.lay_out();
+        window_view& view = run.view;
+        const window_layout& l = run.layout;
         view.system_open = options.system_box && (options.own_system_menu ? options.system_menu_open
-                                                                          : is_menu_open(ui, sys_title));
+                                                                          : is_menu_open(ui, run.sys_title));
         const insets in = insets_of(l, view.bounds);
         const struct nk_vec2 pad = options.padding.value_or(ctx->style.window.padding);
 
@@ -969,6 +1251,14 @@ namespace nkx::ui {
                 // The active window takes input though bars are above it (not where they cover it)
                 tr.unmark_covered(ctx, w);
             }
+            if (run.took_press) {
+                tr.frame_took_press(w->name);
+            }
+            // (an eaten press: hidden from every body but the one whose move or size it ends, a child's included)
+            const bool eaten_here = tr.press_eaten() && tr.native_of(tr.dragging().window) != w->name;
+            if (tr.frame_holds_press(w->name) || eaten_here) {
+                tr.hide_press(ctx); // the frame's press: not its body's, until it ends
+            }
         }
         if (w != nullptr && w->layout != nullptr) {
             // The client area ends above the bottom border
@@ -987,54 +1277,7 @@ namespace nkx::ui {
                     .outline = options.move == move_mode::outline, .sizable = view.sizable});
 
             // The system menu (unless the application has its own)
-            if (options.system_box && !options.own_system_menu && l.system_box.w > 0) {
-                const bool normal = state.show == show_state::normal;
-                nkx_ui_menu_at(ui, sys_title, l.system_box,
-                               {.group = {},
-                                .below = nk_vec2(l.system_box.x, l.caption.y + l.caption.h),
-                                .above_y = l.system_box.y,
-                                .opens_on_press = true,
-                                .system_box = true}) {
-                    // A dialog's has only what applies to it: Move and Close
-                    const bool dialog = options.kind == frame_kind::dialog;
-                    if (!dialog && menu_item(ui, "&Restore", {.disabled = normal, .checked = false, .radio = false})) {
-                        if (state.show == show_state::maximized) {
-                            state.maximize_pressed = true;
-                        }
-                        state.show = show_state::normal;
-                    }
-                    if (menu_item(ui, "&Move", {.disabled = !options.movable || !normal, .checked = false, .radio = false})) {
-                        tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_move, .window = w->name,
-                                         .start = view.bounds, .press = ctx->input.mouse.pos, .current = view.bounds,
-                                         .outline = options.move == move_mode::outline,
-                                         .last_mouse = ctx->input.mouse.pos};
-                    }
-                    if (!dialog && menu_item(ui, "&Size", {.disabled = !options.sizable || !normal, .checked = false, .radio = false})) {
-                        tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_size, .window = w->name,
-                                         .start = view.bounds, .press = ctx->input.mouse.pos, .current = view.bounds,
-                                         .outline = options.move == move_mode::outline,
-                                         .last_mouse = ctx->input.mouse.pos};
-                    }
-                    if (!dialog && menu_item(ui, "Mi&nimize", {.disabled = !has(options.buttons, caption_buttons::minimize) ||
-                                                              state.show == show_state::minimized,
-                                                    .checked = false, .radio = false})) {
-                        act(frame_part::minimize);
-                    }
-                    if (!dialog && menu_item(ui, "Ma&ximize", {.disabled = !has(options.buttons, caption_buttons::maximize) ||
-                                                              state.show == show_state::maximized,
-                                                    .checked = false, .radio = false})) {
-                        act(frame_part::maximize);
-                    }
-                    menu_separator(ui);
-                    if (menu_item(ui, "&Close\tAlt+F4", {.disabled = !has(options.buttons, caption_buttons::close),
-                                                         .checked = false, .radio = false})) {
-                        state.closed = true;
-                    }
-                }
-                if (menu_double_clicked(ui, sys_title) && has(options.buttons, caption_buttons::close)) {
-                    state.closed = true;
-                }
-            }
+            run.system_menu(w->name);
         }
         out.shown = open && !view.collapsed;
         out.bounds = view.bounds;

@@ -425,7 +425,7 @@ namespace nkx::ui {
         }
         current = std::clamp(current, 0, n - 1);
         // Keys: Left and Right when focused; Ctrl+Tab and Ctrl+Shift+Tab anywhere in the window
-        const nk_hash window = root_window(ctx);
+        const nk_hash window = logical_window(ui);
         const bool off = effectively_disabled(ctx);
         const bool focused = !off && ui.keys().focused(window, id);
         if (focused) {
@@ -581,7 +581,7 @@ namespace nkx::ui {
             const bool keep_focus = std::ranges::binary_search(m_state->selection, m_state->focus_row);
             m_state->select_only(keep_focus ? m_state->focus_row : m_state->selection.front());
         }
-        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(root_window(ctx), m_id);
+        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(logical_window(m_ui), m_id);
         if (m_focused) {
             keys(rows, body_h, options.multi);
         }

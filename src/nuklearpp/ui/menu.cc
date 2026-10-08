@@ -6,6 +6,7 @@
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/popup.hh>
 
+#include "keyboard_state.hh"
 #include "mnemonic.hh"
 #include "common.hh"
 #include "identity.hh"
@@ -321,7 +322,7 @@ namespace nkx::ui {
         const float bottom = bar->placed ? bar->bottom : bounds.y + bar->height + bar->line;
         const std::uint64_t id = identity::mix(bar->group, identity::hash(title));
         layer.add_title(id, bar->group, hot, nk_vec2(bounds.x, bottom), bounds.y, true, title, root_window(ctx),
-                        false, in_nuklear_popup(ctx));
+                        false, in_nuklear_popup(ctx), logical_window(ui));
         if (state != NK_WIDGET_INVALID) {
             ui.current_menu_painter().bar_title(nkx::canvas(ui.ref()),
                                                 {.bounds = bounds,
@@ -343,7 +344,7 @@ namespace nkx::ui {
         const std::uint64_t group = options.group.empty() ? 0 : identity::hash(options.group);
         layer.add_title(id, group, hot, options.below.value_or(nk_vec2(hot.x, hot.y + hot.h)),
                         options.above_y.value_or(hot.y), options.opens_on_press, title, root_window(ui.native()),
-                        options.system_box, in_nuklear_popup(ui.native()));
+                        options.system_box, in_nuklear_popup(ui.native()), logical_window(ui));
         m_open = layer.push_menu(id, 0, options.popup);
     }
 
@@ -363,7 +364,7 @@ namespace nkx::ui {
         /// A context menu's identity: the window's, within the identity scopes (§24.1): two windows' menus of one
         /// name are two menus
         [[nodiscard]] std::uint64_t context_menu_id(const context& ui, std::string_view name) {
-            return identity::mix(identity::mix(identity::hash("##nkx.context"), root_window(ui.native())),
+            return identity::mix(identity::mix(identity::hash("##nkx.context"), logical_window(ui)),
                                  ui.scoped(identity::hash(name)));
         }
     }
@@ -388,7 +389,7 @@ namespace nkx::ui {
             const float x1 = std::min(r.x + r.w, clip.x + clip.w), y1 = std::min(r.y + r.h, clip.y + clip.h);
             r = nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
         }
-        layer.add_trigger(id, r, root_window(ctx), in_nuklear_popup(ctx));
+        layer.add_trigger(id, r, root_window(ctx), in_nuklear_popup(ctx), logical_window(ui));
         m_open = layer.push_menu(id, 0);
     }
 

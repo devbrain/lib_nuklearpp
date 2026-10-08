@@ -82,24 +82,6 @@ TEST_SUITE("win311 wm") {
         CHECK(d.title.right() == d.caption.right()); // no buttons: the title reaches the right edge
     }
 
-    TEST_CASE("drags: moving follows the mouse; sizing keeps the minimum and the opposite edges") {
-        drag d;
-        d.start = outer;
-        d.press = at(300, 60);
-        d.what = drag::kind::move;
-        CHECK(dragged_rect(d, at(310, 50), 100, 50) == irect{74, 38, 512, 336});
-
-        d.what = drag::kind::size;
-        d.grip = part::left;
-        CHECK(dragged_rect(d, at(320, 60), 100, 50) == irect{84, 48, 492, 336});
-        CHECK(dragged_rect(d, at(900, 60), 100, 50) == irect{476, 48, 100, 336}); // the right edge stays
-        d.grip = part::bottom_right;
-        CHECK(dragged_rect(d, at(290, 40), 100, 50) == irect{64, 48, 502, 316});
-        CHECK(dragged_rect(d, at(-500, -500), 100, 50) == irect{64, 48, 100, 50});
-        d.grip = part::top;
-        CHECK(dragged_rect(d, at(300, 80), 100, 50) == irect{64, 68, 512, 316});
-    }
-
     TEST_CASE("scroll bar thumb: it overlaps the arrows' black edges at both ends; a drag to the end scrolls there") {
         // As in a Windows 3.1 screenshot: a 106-pixel vertical bar, its thumb at rows 16-32 at the top
         nkx::ui::scrollbar_state bar(nkx::ui::scroll_axis::vertical);

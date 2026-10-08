@@ -171,9 +171,15 @@ namespace nkx::ui {
     namespace {
         /// A press at `p` reaches what window `window` declared there: no other window covers it, nor the window's
         /// own open Nuklear popup, unless it was declared in that popup (0: declared outside windows)
-        [[nodiscard]] bool reaches(const nk_context* ctx, nk_hash window, bool in_popup, struct nk_vec2 p) {
+        [[nodiscard]] bool reaches(const nk_context* ctx, const window_tracker& tr, nk_hash window, nk_hash logical,
+                                   bool in_popup, struct nk_vec2 p) {
             if (window == 0) {
                 return true;
+            }
+            // In a window with child windows, the child at the point is the one that declared it, or none for the
+            // window's own (§27.5)
+            if (tr.child_at(window, p) != (tr.find_child(logical) != nullptr ? logical : 0)) {
+                return false;
             }
             const struct nk_window* top = window_at(ctx, p);
             if (top == nullptr || top->name != window) {
@@ -186,10 +192,11 @@ namespace nkx::ui {
         }
     }
 
-    const popup_layer::title_rec* popup_layer::title_at(const nk_context* ctx, struct nk_vec2 p) const {
+    const popup_layer::title_rec* popup_layer::title_at(const nk_context* ctx, const window_tracker& tr,
+                                                        struct nk_vec2 p) const {
         // Last frame's titles; while a menu is open, only its group's (or its own title)
         for (const title_rec& t : m_prev_titles) {
-            if (!inside(t.hot, p) || !reaches(ctx, t.window, t.in_popup, p)) {
+            if (!inside(t.hot, p) || !reaches(ctx, tr, t.window, t.logical, t.in_popup, p)) {
                 continue;
             }
             if (m_chain.empty() ? t.opens_on_press
@@ -266,15 +273,19 @@ namespace nkx::ui {
         }
         if (m_chain.empty()) {
             if (pressed(ctx, NK_BUTTON_LEFT)) {
-                if (const title_rec* t = title_at(ctx, p)) {
+                if (const title_rec* t = title_at(ctx, ui.windows(), p)) {
                     open_title(*t, true);
                     m_pending = true;
+                    if (ui.windows().find_child(t->logical) != nullptr) {
+                        hand_keyboard(ui, t->window, t->logical); // (a child's system box: it activates)
+                        ui.windows().press_child(t->window, t->logical);
+                    }
                 }
             }
             if (m_chain.empty() && released(ctx, NK_BUTTON_RIGHT)) {
                 // A context menu opens where the right button comes up, in the last trigger declared there
                 for (auto it = m_prev_triggers.rbegin(); it != m_prev_triggers.rend(); ++it) {
-                    if (inside(it->rect, p) && reaches(ctx, it->window, it->in_popup, p)) {
+                    if (inside(it->rect, p) && reaches(ctx, ui.windows(), it->window, it->logical, it->in_popup, p)) {
                         m_chain.assign(1, level{it->id, -1});
                         m_context = true;
                         m_context_at = p;
@@ -300,7 +311,7 @@ namespace nkx::ui {
             }
             if (press && !m_held) {
                 m_pending = true;
-                const title_rec* t = title_at(ctx, p);
+                const title_rec* t = title_at(ctx, ui.windows(), p);
                 if (t != nullptr && t->id == m_chain.front().path) {
                     close(); // a click on the open menu's title closes it
                     return;
@@ -319,7 +330,7 @@ namespace nkx::ui {
         // Follow the mouse (when it moves: a still mouse leaves the keyboard's highlight alone): along the group's
         // titles, over the open popups' items
         const bool moved = ctx->input.mouse.delta.x != 0 || ctx->input.mouse.delta.y != 0 || press || release;
-        if (const title_rec* t = title_at(ctx, p); moved && t != nullptr && t->id != m_chain.front().path) {
+        if (const title_rec* t = title_at(ctx, ui.windows(), p); moved && t != nullptr && t->id != m_chain.front().path) {
             open_title(*t, m_held);
         }
         const auto [k, i] = item_at(p);
@@ -395,8 +406,12 @@ namespace nkx::ui {
         keyboard& kb = ui.keys();
         const nk_hash scope = kb.scope(ui);
         // A title declared outside any window is any window's, but not a modal's: a dialog's Alt+letter is its own
-        const bool modal = scope != 0 && scope == top_modal_window();
-        const auto in_scope = [&](const title_rec& t) { return (t.window == 0 && !modal) || t.window == scope; };
+        const bool modal = scope != 0 && ui.windows().native_of(scope) == top_modal_window(); // (a modal's child's too)
+        // (a title of the scope's Nuklear window: its own, or the active child's: §27.5)
+        const nk_hash native = ui.windows().native_of(scope);
+        const auto in_scope = [&](const title_rec& t) {
+            return (t.window == 0 && !modal) || (t.window == native && (t.logical == t.window || t.logical == scope));
+        };
 
         // The deepest popup laid out: its first item highlighted when the keyboard opened it
         if (m_kbd_first && !m_chain.empty()) {
@@ -435,10 +450,18 @@ namespace nkx::ui {
                     }
                 }
             }
-            // Alt+Space: the system menu
+            // Alt+Space: the window's system menu; Alt+-: its active child's (MDI's)
             if (kb.take(key::space, {.shift = false, .ctrl = false, .alt = true})) {
                 for (const title_rec& t : m_prev_titles) {
-                    if (t.system && in_scope(t)) {
+                    if (t.system && in_scope(t) && t.logical == t.window) {
+                        open_by_keyboard(t);
+                        return;
+                    }
+                }
+            }
+            if (scope != native && kb.take(key::character, {.shift = false, .ctrl = false, .alt = true}, U'-')) {
+                for (const title_rec& t : m_prev_titles) {
+                    if (t.system && t.logical == scope) {
                         open_by_keyboard(t);
                         return;
                     }
@@ -579,12 +602,14 @@ namespace nkx::ui {
 
     void popup_layer::add_title(std::uint64_t id, std::uint64_t group, struct nk_rect hot, struct nk_vec2 below,
                                 float above_y, bool opens_on_press, std::string_view text, nk_hash window, bool system,
-                                bool in_popup) {
-        m_titles.push_back({id, group, hot, below, above_y, opens_on_press, std::string(text), window, system, in_popup});
+                                bool in_popup, nk_hash logical) {
+        m_titles.push_back({id, group, hot, below, above_y, opens_on_press, std::string(text), window, system, in_popup,
+                            logical != 0 ? logical : window});
     }
 
-    void popup_layer::add_trigger(std::uint64_t id, struct nk_rect trigger, nk_hash window, bool in_popup) {
-        m_triggers.push_back({id, trigger, window, in_popup});
+    void popup_layer::add_trigger(std::uint64_t id, struct nk_rect trigger, nk_hash window, bool in_popup,
+                                  nk_hash logical) {
+        m_triggers.push_back({id, trigger, window, in_popup, logical != 0 ? logical : window});
     }
 
     bool popup_layer::push_menu(std::uint64_t path, std::size_t depth, const popup_style& style) {

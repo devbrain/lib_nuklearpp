@@ -239,7 +239,7 @@ namespace nkx::ui {
         const auto r = nkx::button(ui, custom ? std::string_view(" ") : std::string_view(text));
         ctx->style.button = saved;
 
-        const nk_hash window = root_window(ctx);
+        const nk_hash window = logical_window(ui);
         const focus_result f = focusable(ui, options.identity.empty() ? focus_id(ui, label) : ui.scoped(options.identity.value), r.bounds,
                                          {.mnemonic = marks.letter, .action = mnemonic_action::press,
                                           .takes_text = false, .tab_stop = options.tab_stop, .push_button = true,
@@ -365,7 +365,7 @@ namespace nkx::ui {
                                     const nkx::edit_options& options, bool tab_stop) {
             nk_context* ctx = ui.native();
             const control_painter& painter = ui.current_control_painter();
-            const nk_hash window = root_window(ctx);
+            const nk_hash window = logical_window(ui);
             const std::uint64_t id = focus_id(ui, name);
             bool& was_active = edit_was_active(ui, id);
             nkx::edit_options o = options;
@@ -509,7 +509,7 @@ namespace nkx::ui {
         const nkx::disabled scope(ui, options.disabled); // (core's scope, which nests: §15.3)
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
-        const nk_hash window = root_window(ctx);
+        const nk_hash window = logical_window(ui);
         const std::uint64_t id = focus_id(ui, name);
         popup_layer& layer = ui.layer();
         const std::uint64_t list = identity::mix(window, id);
@@ -577,7 +577,7 @@ namespace nkx::ui {
         const nkx::disabled scope(ui, options.disabled); // (core's scope, which nests: §15.3)
         nk_context* ctx = ui.native();
         const control_painter& painter = ui.current_control_painter();
-        const nk_hash window = root_window(ctx);
+        const nk_hash window = logical_window(ui);
         const std::uint64_t id = focus_id(ui, name);
         popup_layer& layer = ui.layer();
         const std::uint64_t list = identity::mix(window, id);

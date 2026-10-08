@@ -84,11 +84,16 @@ namespace nkx::ui {
     }
 
     bool has_keyboard(context& ui) {
-        const nk_hash me = root_window(ui.native());
+        const nk_hash me = logical_window(ui);
         return me != 0 && ui.keys().scope(ui) == me && !any_menu_open(ui);
     }
 
     nk_hash keyboard::scope(context& ui) const {
+        // The Nuklear window's active child, when it has an MDI area (§27.5)
+        return ui.windows().logical_of(native_scope(ui));
+    }
+
+    nk_hash keyboard::native_scope(context& ui) const {
         // An open application popup (the innermost) opened over the top modal or with none, as Windows gives a
         // drop-down panel the keyboard; the window with the keyboard stays its owner, which gets it back when the
         // popup closes
@@ -116,13 +121,16 @@ namespace nkx::ui {
         // bar isn't opened from the keyboard and Escape doesn't cancel it. Nothing is used up: an open menu, the
         // application's shortcuts and keys take theirs. The focus stays where it is (docs/design/toolkit.md §17.8)
         const nk_hash k = scope(ui);
-        const struct nk_window* w = shown_window(ui.native(), k);
+        const struct nk_window* w = shown_window(ui.native(), ui.windows().native_of(k));
         m_held_window = w != nullptr && open_popup_of(w) != nullptr ? k : 0;
     }
 
     void keyboard::navigate(context& ui) {
         // A window Nuklear has freed (a closed dialog) loses its focus: opened again, it starts afresh
-        const auto alive = [&](nk_hash w) {
+        // (a child window is alive and shown as its parent is: §27.4)
+        window_tracker& tr = ui.windows();
+        const auto alive = [&](nk_hash logical) {
+            const nk_hash w = tr.native_of(logical);
             for (const struct nk_window* it = ui->begin; it != nullptr; it = it->next) {
                 if (it->name == w) {
                     return true;
@@ -133,7 +141,7 @@ namespace nkx::ui {
         std::erase_if(m_remembered, [&](const auto& kv) { return !alive(kv.first); });
         if (m_focus.window != 0 && !alive(m_focus.window)) {
             m_focus = {};
-        } else if (m_focus.window != 0 && shown_window(ui.native(), m_focus.window) == nullptr) {
+        } else if (m_focus.window != 0 && shown_window(ui.native(), tr.native_of(m_focus.window)) == nullptr) {
             m_focus = {}; // a hidden window has no focus: shown again, it gets back the one it remembers
         }
         // A widget of `window` that could hold the focus last frame: a Tab stop or one a click focuses, not disabled
@@ -151,22 +159,33 @@ namespace nkx::ui {
         // input, the desktop (a background window: the framed window stays active, so it keeps the keyboard). A left
         // or a right press counts, as in Windows; a click on a focusable widget focuses it when it registers
         // (docs/design/toolkit.md §16.1)
-        nk_hash now = 0;
+        nk_hash now = 0;            // the Nuklear window pressed or activated
+        nk_hash now_logical = 0;    // and the logical window that gets the keyboard there (§27.5)
         bool press_on_stop = false; // a left press on a widget a click focuses: it takes the focus itself
         {
             const struct nk_mouse_button& left = ui->input.mouse.buttons[NK_BUTTON_LEFT];
             const struct nk_mouse_button& right = ui->input.mouse.buttons[NK_BUTTON_RIGHT];
             const bool left_press = left.clicked != 0 && left.down;
-            if (left_press || (right.clicked != 0 && right.down)) {
+            if ((left_press || (right.clicked != 0 && right.down)) && !ui.windows().press_eaten()) {
                 const struct nk_vec2 p = ui->input.mouse.pos;
                 const struct nk_window* top = window_at(ui.native(), p);
                 if (top != nullptr &&
                     (top->flags & (static_cast<nk_flags>(NK_WINDOW_NO_INPUT) | NK_WINDOW_BACKGROUND)) == 0 &&
                     ui.windows().activates(top->name) && !ui.layer().popup_window(top->name)) {
                     now = top->name;
+                    // A press on a child makes it the window's active one at once: the area applies it when it ends
+                    // (not on the window's own open popup over it, nor under a modal: the area doesn't either)
+                    const struct nk_window* own_popup = open_popup_of(top);
+                    const bool on_popup = own_popup != nullptr && inside(own_popup->bounds, p);
+                    if (const nk_hash child = tr.child_at(now, p);
+                        child != 0 && !on_popup && !under_modal(ui, top)) {
+                        hand_keyboard(ui, now, child);
+                    }
+                    now_logical = tr.logical_of(now);
                     press_on_stop = left_press && std::ranges::any_of(m_prev_order, [&](const entry& e) {
                         const struct nk_rect& b = e.bounds;
-                        return e.who.window == now && (e.options.tab_stop || e.options.focus_on_click) && p.x >= b.x &&
+                        return e.who.window == now_logical && (e.options.tab_stop || e.options.focus_on_click) &&
+                               p.x >= b.x &&
                                p.y >= b.y &&
                                p.x < b.x + b.w && p.y < b.y + b.h;
                     });
@@ -196,7 +215,10 @@ namespace nkx::ui {
             }
             if (now != 0) {
                 m_key_window = now;
-                if (m_focus.window != 0 && m_focus.window != now) {
+                if (now_logical == 0) {
+                    now_logical = tr.logical_of(now);
+                }
+                if (m_focus.window != 0 && m_focus.window != now_logical) {
                     m_remembered[m_focus.window] = m_focus.id;
                     m_focus = {};
                 }
@@ -208,8 +230,16 @@ namespace nkx::ui {
         // the press lands on a Tab stop, which takes it
         {
             const nk_hash k = scope(ui);
-            if (k != m_last_scope && k == ui.layer().keyboard_popup() && m_focus.window != 0 && m_focus.window != k) {
+            if (k != m_last_scope && tr.native_of(k) == ui.layer().keyboard_popup() && m_focus.window != 0 &&
+                m_focus.window != k) {
                 // An application popup took the keyboard: the focus left behind is parked (a modal takes it below)
+                m_remembered[m_focus.window] = m_focus.id;
+                m_focus = {};
+            }
+            if (k != m_last_scope && m_focus.window != 0 && m_focus.window != k &&
+                tr.native_of(m_focus.window) == tr.native_of(k)) {
+                // Another child of the same window became the active one (Ctrl+F6, a command): the focus left in
+                // the last one is parked (it remembers it), the new one gets its own back
                 m_remembered[m_focus.window] = m_focus.id;
                 m_focus = {};
             }
@@ -222,7 +252,8 @@ namespace nkx::ui {
             }
         }
         const nk_hash window = scope(ui);
-        const bool modal = window != 0 && window == ui.layer().top_modal_window();
+        // (a modal's child has the modal's keys: its native window is the modal)
+        const bool modal = window != 0 && tr.native_of(window) == ui.layer().top_modal_window();
         std::vector<const entry*> stops; // the scope's Tab stops, in order
         for (const entry& e : m_prev_order) {
             if (e.who.window == window && e.options.tab_stop) {
@@ -239,7 +270,7 @@ namespace nkx::ui {
         }
 
         // Held as of the scope now settled (a press or an activation this frame may have moved it)
-        const struct nk_window* scope_window = shown_window(ui.native(), window);
+        const struct nk_window* scope_window = shown_window(ui.native(), tr.native_of(window)); // (as hold() asks)
         m_held_window = scope_window != nullptr && open_popup_of(scope_window) != nullptr ? window : 0;
         if (held(window)) {
             return; // held: neither Tab nor mnemonics (§17.8)
@@ -326,10 +357,18 @@ namespace nkx::ui {
             return;
         }
         popup_layer& layer = ui.layer();
+        // `window` is a logical window (a child's key, §27.4); what is Nuklear's or the tracker's is its native one
+        const nk_hash native = ui.windows().native_of(window);
         // While a modal or an application popup has the keyboard, another window's widget only becomes the one its
         // window returns to
-        if (const nk_hash k = scope(ui);
-            k != 0 && k != window && (k == layer.top_modal_window() || k == layer.keyboard_popup())) {
+        // (the scope's Nuklear window: a modal's or a popup's child has the keyboard as its window has)
+        if (const nk_hash k = ui.windows().native_of(scope(ui));
+            k != 0 && k != native && (k == layer.top_modal_window() || k == layer.keyboard_popup())) {
+            m_remembered[window] = id;
+            return;
+        }
+        if (window == native && ui.windows().active_child(native) != 0) {
+            // The window's own control while a child of it has the keyboard: only what it returns to (§27.5)
             m_remembered[window] = id;
             return;
         }
@@ -337,16 +376,21 @@ namespace nkx::ui {
             m_remembered[m_focus.window] = m_focus.id;
         }
         m_focus = {window, id};
+        if (native != window && ui.windows().active_child(native) != window) {
+            // A widget of an inactive child: the child becomes the active one (§27.5)
+            hand_keyboard(ui, native, window);
+            activate_building_child(ui, window);
+        }
         // (Nuklear's active window too, when another came up over this one since (§17.5): a window above that
         // overlaps it and would take a press. Not one Nuklear made active on mere hover, which never overlaps, nor
         // the popup layer's menus and lists, nor bars kept on top)
         nk_context* ctx = ui.native();
         const struct nk_window* active = top_level(ctx->active);
         bool nuklear_elsewhere = false;
-        if (active != nullptr && active->name != window) {
+        if (active != nullptr && active->name != native) {
             const struct nk_window* mine = nullptr;
             for (const struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
-                if (w->name == window) {
+                if (w->name == native) {
                     mine = w;
                 } else if (mine != nullptr && (w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) |
                                                            NK_WINDOW_NO_INPUT)) == 0 &&
@@ -357,16 +401,16 @@ namespace nkx::ui {
                 }
             }
         }
-        if ((m_key_window != window || nuklear_elsewhere) && !layer.modal_window(window) &&
-            !layer.popup_window(window) && ui.windows().activates(window)) {
+        if ((m_key_window != native || nuklear_elsewhere) && !layer.modal_window(native) &&
+            !layer.popup_window(native) && ui.windows().activates(native)) {
             // The window gets the keyboard and is activated, as a click on the widget does: the active framed
             // window, Nuklear's top window (which takes typing)
-            m_key_window = window;
-            if (ui.windows().find(window) != nullptr) {
-                ui.windows().set_active(window);
+            m_key_window = native;
+            if (ui.windows().find(native) != nullptr) {
+                ui.windows().set_active(native);
             }
             for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
-                if (w->name == window && (w->flags & NK_WINDOW_HIDDEN) == 0) {
+                if (w->name == native && (w->flags & NK_WINDOW_HIDDEN) == 0) {
                     raise_window(ctx, w);
                     ctx->active = w;
                     // Its panels being built lose Nuklear's read-only mark too (nk_end copies the panel's flags back),
@@ -440,7 +484,13 @@ namespace nkx::ui {
         // Disabled: registered in order, but no Tab stop, mnemonic, click focus or default button; focus left on it
         // isn't reported (docs/design/toolkit.md §15.3)
         const bool off = effectively_disabled(ui.native());
-        return ui.keys().add(root_window(ui.native()), id, bounds, options, !off && pressed_in(ui, bounds), off);
+        // While a child of its window has the keyboard, the window's own controls (a toolbar beside its MDI area)
+        // take no focus from a click, as an MDI frame's don't (§27.5)
+        const nk_hash me = logical_window(ui);
+        const nk_hash scope = ui.keys().scope(ui);
+        const window_tracker& tr = ui.windows();
+        const bool child_has_it = scope != me && tr.find_child(scope) != nullptr && tr.native_of(scope) == me;
+        return ui.keys().add(me, id, bounds, options, !off && !child_has_it && pressed_in(ui, bounds), off);
     }
 
     std::uint64_t focus_id(const context& ui, std::string_view name) noexcept {
@@ -454,7 +504,7 @@ namespace nkx::ui {
 
     void set_focus(context& ui, std::uint64_t id) {
         DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::set_focus must be used inside a window");
-        ui.keys().focus(ui, root_window(ui.native()), id);
+        ui.keys().focus(ui, logical_window(ui), id);
     }
 
     namespace {

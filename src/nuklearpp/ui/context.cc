@@ -43,6 +43,7 @@ namespace nkx::ui {
         m_keys->begin_frame();
         m_layer->refresh_modals();     // this frame's modals, for the tracker and the keyboard
         m_windows->begin_frame(*this); // a keyboard move or size takes its keys (Escape) before the popup layer
+        sync_mdi_activations(*this);   // a child activated from code has the keyboard before it is dispatched
         m_keys->hold(*this);           // an open core popup's keys: neither the menus' nor the controls'
         m_layer->begin_frame(*this);
         m_keys->navigate(*this);

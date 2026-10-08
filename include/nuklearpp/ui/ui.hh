@@ -10,6 +10,7 @@
 #include <nuklearpp/ui/file_selector.hh>
 #include <nuklearpp/ui/icon_view.hh>
 #include <nuklearpp/ui/keyboard.hh>
+#include <nuklearpp/ui/mdi.hh>
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/popup.hh>
 #include <nuklearpp/ui/property_grid.hh>

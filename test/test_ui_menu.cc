@@ -568,4 +568,26 @@ TEST_SUITE("ui::menu") {
         f.run(ui_test::move(0, 0), body);
         CHECK(renamed);
     }
+
+    TEST_CASE("the logical window: two child windows' context menus of one name, in one window, are two (§27.4)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                // (as an MDI area builds its children: each a logical window of its own, §27.4)
+                ui.building().child_window = 101;
+                nkx_ui_context_menu(ui, "row", nkx::rect(0, 0, 200, 300)) { (void)nkx::ui::menu_item(ui, "Left-item"); }
+                ui.building().child_window = 202;
+                nkx_ui_context_menu(ui, "row", nkx::rect(200, 0, 200, 300)) { (void)nkx::ui::menu_item(ui, "Right-item"); }
+                ui.building().child_window = 0;
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(250, 50), body);
+        f.run(ui_test::button(NK_BUTTON_RIGHT, 250, 50, true), body);
+        f.run(ui_test::button(NK_BUTTON_RIGHT, 250, 50, false), body);
+        f.run(ui_test::move(250, 50), body);
+        CHECK(f.where("Right-item").has_value());
+        CHECK_FALSE(f.where("Left-item").has_value());
+    }
 }

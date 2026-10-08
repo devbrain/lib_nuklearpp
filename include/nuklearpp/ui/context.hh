@@ -42,6 +42,7 @@ namespace nkx::ui {
     class list;
     class tree_view;
     class property_grid;
+    class mdi_area;
     struct tree_row_view;
 
     /// The containers being built, innermost (internal: their parts find them here)
@@ -52,6 +53,10 @@ namespace nkx::ui {
         list* rows{nullptr};
         tree_view* tree{nullptr};
         property_grid* grid{nullptr};
+        mdi_area* mdi{nullptr};
+        /// The child window being built (an MDI area's, docs/design/toolkit.md §27.4): the keyboard's window
+        /// there, where Nuklear's is its top-level window; 0 outside one
+        nk_hash child_window{0};
     };
 
     /// The keys the toolkit understands (Nuklear's own key list has no Alt, Space, letters or function keys)
@@ -122,6 +127,8 @@ namespace nkx::ui {
         id(std::nullptr_t) = delete; ///< not a name
 
         [[nodiscard]] constexpr bool empty() const noexcept { return !given; }
+
+        friend constexpr bool operator==(const id&, const id&) noexcept = default;
     };
 
     /**

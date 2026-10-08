@@ -10,6 +10,8 @@
 
 #include <nuklearpp/layout.hh>
 
+#include "common.hh"
+
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -20,6 +22,27 @@ namespace nkx::ui {
     [[nodiscard]] inline bool effectively_disabled(const nk_context* ctx) noexcept {
         return nkx::detail::is_disabled(ctx); // core's nkx::is_disabled (§22.1)
     }
+
+    /// The window the keyboard and the focus belong to (docs/design/toolkit.md §27.4): the innermost child window
+    /// being built, else the top-level one (root_window). Focus, Tab, has_keyboard, a context menu's identity ask it;
+    /// what is Nuklear's (a window's lookup, its order, a press's reach) asks root_window
+    [[nodiscard]] inline nk_hash logical_window(const context& ui) noexcept {
+        const nk_hash child = ui.building().child_window;
+        return child != 0 ? child : root_window(ui.native());
+    }
+
+    /// At the frame's start, before the keyboard dispatches: a child an application activated since (activate, next,
+    /// ... on an mdi_state outside its area) gets the keyboard, whichever area of its window had it (§27.5)
+    void sync_mdi_activations(context& ui);
+
+    /// The keyboard's child in Nuklear window `parent` becomes `child` (0: none): the one handoff every path takes
+    /// (a press, a widget taking the focus, a child's menu title pressed, the frame's start, an area's end). A raw
+    /// Nuklear field or property the child before left active lets go before it takes another's typing (§27.5)
+    void hand_keyboard(context& ui, nk_hash parent, nk_hash child);
+
+    /// Child window `child` is being built and isn't its area's active one: the area activates it when it ends
+    /// (a widget of it took the focus: docs/design/toolkit.md §27.5)
+    void activate_building_child(context& ui, nk_hash child);
 
     /// A modal is open and `root` (a window being built) is neither it nor an application popup above it: the popup
     /// layer hides the mouse from it (docs/design/toolkit.md §17.6)
@@ -97,6 +120,8 @@ namespace nkx::ui {
             /// The window keys go to (docs/design/toolkit.md §16.1): the top modal, else an open application popup,
             /// else the window last pressed or activated, else (before any) Nuklear's active window
             [[nodiscard]] nk_hash scope(context& ui) const;
+            /// The Nuklear window keys go to (scope's, before its active child is asked)
+            [[nodiscard]] nk_hash native_scope(context& ui) const;
 
         private:
             std::vector<press> m_queue;

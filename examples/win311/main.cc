@@ -135,7 +135,7 @@ class win311_app : public examples::app {
             // The menus: the toolkit draws them above every window, with Windows 3.1's painter
             m_progman->declare_menus(toolkit());
             m_progman->dialogs(toolkit());
-            // The cursor: a framed window's sizing border (the toolkit's), else Program Manager's group windows
+            // The cursor: a framed window's or a group window's sizing border (the toolkit's), else the arrow
             if (m_cursors) {
                 using shape = win311::look::cursor_shape;
                 switch (nkx::ui::cursor_hint(toolkit())) {
@@ -143,7 +143,7 @@ class win311_app : public examples::app {
                     case nkx::ui::cursor_shape::size_ns: m_cursors->show(shape::size_ns); break;
                     case nkx::ui::cursor_shape::size_nwse: m_cursors->show(shape::size_nwse); break;
                     case nkx::ui::cursor_shape::size_nesw: m_cursors->show(shape::size_nesw); break;
-                    default: m_cursors->show(m_progman->cursor_at(nkx::input(ctx).mouse_position())); break;
+                    default: m_cursors->show(shape::arrow); break;
                 }
             }
             if (m_progman->quit_requested()) {

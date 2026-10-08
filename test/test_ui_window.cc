@@ -313,6 +313,111 @@ TEST_SUITE("ui::window") {
         CHECK(w.state.closed);
     }
 
+    TEST_CASE("Alt+F4 in the frame a press activates a window closes that window (§27 step 1 review)") {
+        menu_frames f;
+        nkx::ui::window_state a, b;
+        b.bounds = nk_rect(0, 0, 200, 150);
+        a.bounds = nk_rect(300, 0, 200, 150);
+        auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "B", b) {} // built before the active one
+            nkx_ui_window(ui, "A", a) {}
+        };
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_window_active(*f.ui, "A"));
+        const struct nk_vec2 caption = center(layout_of(f, b.bounds).title);
+        f.run(at(caption), body);
+        f.ui->key_event(nkx::ui::key::f4, true, {.alt = true});
+        f.ui->key_event(nkx::ui::key::f4, false, {.alt = true});
+        f.run(press_at(caption), body);
+        CHECK(b.closed);
+        CHECK_FALSE(a.closed);
+    }
+
+    TEST_CASE("a modal during a caption drag cancels it: the window goes back (§27.9)") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(100, 100, 200, 150);
+        bool open = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            w(ui);
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {}
+        };
+        f.run(move(0, 0), body);
+        const struct nk_vec2 grab = center(layout_of(f, w.state.bounds, w.options).title);
+        f.run(at(grab), body);
+        f.run(press_at(grab), body);
+        f.run(at(nk_vec2(grab.x + 30, grab.y)), body);
+        REQUIRE(w.state.bounds.x == doctest::Approx(130));
+        open = true;
+        f.run(at(nk_vec2(grab.x + 40, grab.y)), body);
+        f.run(at(nk_vec2(grab.x + 50, grab.y)), body);
+        CHECK(w.state.bounds.x == doctest::Approx(100));
+    }
+
+    TEST_CASE("moving a collapsed window keeps its height for when it is restored") {
+        menu_frames f;
+        one_window w;
+        w.state.bounds = nk_rect(100, 100, 200, 150);
+        w.state.show = show_state::minimized; // collapsed to its caption
+        f.run(move(0, 0), std::ref(w));
+        const struct nk_vec2 grab = center(layout_of(f, w.state.bounds, w.options).title);
+        drag(f, grab, nk_vec2(grab.x + 30, grab.y + 20), w);
+        CHECK(w.state.bounds.x == doctest::Approx(130));
+        CHECK(w.state.bounds.h == doctest::Approx(150));
+    }
+
+    TEST_CASE("a double click on the caption maximizes; the body moved under the mouse doesn't take that press") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state state;
+        state.bounds = nk_rect(100, 150, 200, 150);
+        bool clicked = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "W", state, {.buttons = caption_buttons::maximize}) {
+                nkx_row(ui, 400, 1) {
+                    clicked = nk_button_label(ui.native(), "Big") != 0 || clicked;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        const struct nk_vec2 cap = center(layout_of(f, state.bounds, {.buttons = caption_buttons::maximize}).title);
+        f.run(at(cap), body);
+        f.run(press_at(cap), body);
+        f.run(release_at(cap), body);
+        const auto double_press = [&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(cap.x), static_cast<int>(cap.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(cap.x), static_cast<int>(cap.y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(cap.x), static_cast<int>(cap.y), nk_true);
+        };
+        f.run(double_press, body);
+        f.run(release_at(cap), body);
+        f.run(at(cap), body);
+        CHECK(state.show == show_state::maximized);
+        CHECK_FALSE(clicked);
+    }
+
+    TEST_CASE("a top-level frame takes no press outside its bounds, wherever its painter puts a button") {
+        menu_frames f;
+        struct outside final : nkx::ui::window_painter {
+            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+                                                         const nkx::ui::resolved_theme& t) const override {
+                nkx::ui::window_layout l = nkx::ui::window_painter::lay_out(v, t);
+                l.close = nkx::rect(v.bounds.x + v.bounds.w + 2, v.bounds.y, 16, 16); // (beside it)
+                return l;
+            }
+        } painter;
+        f.ui->set_window_painter(&painter);
+        one_window w;
+        w.state.bounds = nk_rect(50, 50, 200, 150);
+        f.run(move(0, 0), std::ref(w));
+        const struct nk_vec2 p = nk_vec2(50 + 200 + 8, 58);
+        f.run(at(p), std::ref(w));
+        f.run(press_at(p), std::ref(w));
+        f.run(release_at(p), std::ref(w));
+        CHECK_FALSE(w.state.closed);
+        f.ui->set_window_painter(nullptr);
+    }
+
     TEST_CASE("outer_size is the painter's frame around a client size") {
         menu_frames f;
         f.run(move(0, 0), [](nkx::ui::context&) {});

@@ -175,6 +175,7 @@ if (NUKLEARPP_BUILD_UI)
             ${PROJECT_ROOT}/include/nuklearpp/ui/file_selector.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/scrollbar.hh
             ${PROJECT_ROOT}/include/nuklearpp/ui/icon_view.hh
+            ${PROJECT_ROOT}/include/nuklearpp/ui/mdi.hh
         PRIVATE
             ui/keyboard.cc
             ui/controls.cc
@@ -190,6 +191,7 @@ if (NUKLEARPP_BUILD_UI)
             ui/window_tracker.hh
             ui/window_frame.hh
             ui/window.cc
+            ui/mdi.cc
             ui/tree.cc
             ui/property_grid.cc
             ui/file_selector.cc

@@ -3,7 +3,8 @@
 /**
  * @file program_manager.hh
  * @brief Program Manager: its window (a toolkit framed window: the toolkit runs its frame, the engine's window look
- * paints it), its menu bar, and the group windows in its client area (MDI), with Windows 3.1's mouse behavior
+ * paints it), its menu bar, and the group windows in its client area: the toolkit's MDI area, its child windows
+ * framed by the same look (docs/design/toolkit.md §27)
  */
 
 #include "engine/engine.hh"
@@ -19,6 +20,7 @@
 
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/mdi.hh>
 
 #include <functional>
 #include <map>
@@ -36,7 +38,7 @@ namespace win311::progman {
             [[nodiscard]] static nkx::expected<std::unique_ptr<program_manager>, std::string>
             create(const res::installation& inst, const engine& e, ::sdlpp::renderer& renderer);
 
-            /// Reads the mouse and acts on it (once a frame, in the toolkit's frame, before painting)
+            /// What the last frame left to do (a confirmed deletion), once a frame before the windows
             void update(nkx::ui::context& ui);
 
             /// Declares the menus (the toolkit draws and tracks them) and carries out the chosen commands. At the
@@ -53,25 +55,15 @@ namespace win311::progman {
             [[nodiscard]] bool quit_requested() const noexcept { return m_quit; }
 
 
-            /// Builds its window: a toolkit framed window (wm::window_look paints the frame), its content painted by
-            /// paint(). At the frame's top level, after the desktop.
+            /// Builds its window: a toolkit framed window (wm::window_look paints the frame), its menu bar, and its
+            /// groups in an MDI area. At the frame's top level, after the desktop.
             void build_window(nkx::ui::context& ui);
-
-            /// Paints Program Manager's menu bar and client area (build_window does, in its framed window)
-            void paint(nkx::context_ref ctx) const;
 
             /// Its icon on the desktop while it is minimized (each frame, before the desktop's update)
             void add_icon(wm::desktop& d) const;
             /// What the mouse did to its icon (after the desktop's update): restore, or its system menu
             void icon_events(const wm::desktop& d);
 
-            /// The cursor for the mouse at `mouse`: a sizing arrow over a sizing border or while sizing, else the arrow
-            [[nodiscard]] look::cursor_shape cursor_at(struct nk_vec2 mouse) const;
-
-            // Window menu commands
-            void cascade();
-            void tile();
-            void arrange_icons();
 
             /// Carries out a menu command: a system command (SC_*) for `owner` (-1: Program Manager, else a group's
             /// index), or one of Program Manager's menu items
@@ -120,34 +112,29 @@ namespace win311::progman {
             void browse(browse_for what);
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
             [[nodiscard]] wm::frame_layout layout() const;
-            /// "Program Manager", with a maximized group's name
-            [[nodiscard]] std::string title() const;
             [[nodiscard]] irect client() const;
             [[nodiscard]] irect outer() const;
-            [[nodiscard]] wm::frame_layout child_layout(const group_window& g) const;
-            [[nodiscard]] irect child_icon(const group_window& g) const;
-            /// A maximized group's restore button, at the menu bar's right end
-            [[nodiscard]] irect menu_restore_button() const;
             [[nodiscard]] int maximized_child() const;
-            [[nodiscard]] int top_child_at(struct nk_vec2 p) const;
+            /// A group's identity in the MDI area (its number: groups are numbered once, in creation order)
+            [[nodiscard]] static nkx::ui::id id_of(const group_window& g) { return nkx::ui::id(g.number()); }
+            [[nodiscard]] int index_of(nkx::ui::id child) const;
+            /// A group's placement (its .INI's) into the area's state, and the area's back into the groups (their
+            /// places, and their order: back to front, the last one active)
+            void sync_in(const group_window& g);
+            void sync_out();
             void activate(int index);
-            void handle_mouse(nkx::context_ref ctx);
-            void wheel(struct nk_vec2 mouse, struct nk_vec2 delta, bool shift);
-            void press(nkx::context_ref ctx, struct nk_vec2 mouse, bool double_click);
-            void finish_drag(struct nk_vec2 mouse);
-            void place_icon(group_window& g);
-            /// Lays every group's client area out (scroll bars) for its current place
-            void layout_groups();
             void minimize_child(int index);
             void maximize_child(int index);
             void restore_child(int index);
+            /// The groups: the toolkit's MDI area at the client area, each group a child window
+            void build_groups(nkx::ui::context& ui);
+            /// A group's client area: its items (a press selects, a double click starts), its scroll bars, the wheel
+            void group_client(nkx::ui::context& ui, int index);
 
             const engine* m_engine{nullptr};
             const look::theme* m_theme{nullptr};
             wm::metrics m_metrics;
             wm::frame_style m_style{.sizable = true, .minimize_box = true, .maximize_box = true, .menu_bar = true};
-            wm::frame_style m_child_style{.sizable = true, .minimize_box = true, .maximize_box = true,
-                                          .mdi_child = true};
             wm::placement m_place;              ///< on the screen
             nkx::ui::window_state m_window;     ///< m_place, as the toolkit's framed window has it
             std::vector<res::menu_item> m_menu;
@@ -202,10 +189,11 @@ namespace win311::progman {
             bool m_minimize_on_use{false};
             bool m_save_settings{true};
             irect m_desktop_icon;                   ///< where the desktop put its icon (this frame)
-            std::vector<group_window> m_groups; ///< back to front; the last one is active
+            std::vector<group_window> m_groups; ///< back to front; the last one is active (the area's order)
+            nkx::ui::mdi_state m_mdi;           ///< the groups as the toolkit's MDI area has them
+            int m_scroll_group{0};              ///< the group whose scroll bar a press holds (its number), or 0
+            int m_next_number{1};               ///< the next new group's number (MDI never reuses one)
             nkx::sdlpp::texture m_group_icon;
             nkx::sdlpp::texture m_app_icon;
-            wm::drag m_drag;
-            bool m_drag_is_child{false};
     };
 }
