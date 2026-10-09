@@ -18,13 +18,13 @@ namespace win95::look {
                                const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const bool vertical = v.axis == nkx::ui::scroll_axis::vertical;
-        const irect r = irect::of(v.bounds);
+        const irect r = v.bounds.to<irect>();
         // The track: the face dithered with white
         fill(c, r, t.color(sys_color::button_face));
         c.image(r, t.halftone().sub_image(r), t.color(sys_color::button_highlight));
         // The arrows: raised, pressed flat with the glyph a pixel down and right; grayed with nothing to scroll
         const auto arrow = [&](struct nk_rect area, char g, bool down) {
-            const irect b = irect::of(area);
+            const irect b = nkx::rect(area).to<irect>();
             fill(c, b, t.color(sys_color::button_face));
             if (down) {
                 frame(c, b, t.color(sys_color::button_shadow), t.color(sys_color::button_shadow));
@@ -43,7 +43,7 @@ namespace win95::look {
         arrow(v.back, vertical ? '5' : '3', v.pressed == nkx::ui::scroll_part::back);
         arrow(v.forward, vertical ? '6' : '4', v.pressed == nkx::ui::scroll_part::forward);
         if (v.thumb.w > 0 && v.thumb.h > 0) {
-            const irect thumb = irect::of(v.thumb);
+            const irect thumb = v.thumb.to<irect>();
             fill(c, thumb, t.color(sys_color::button_face));
             draw_edge(c, t, thumb, edge::button);
         }

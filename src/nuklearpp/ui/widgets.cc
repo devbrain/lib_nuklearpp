@@ -12,6 +12,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 
+#include "internals.hh"
 #include "common.hh"
 #include "identity.hh"
 #include "mnemonic.hh"
@@ -39,7 +40,7 @@ namespace nkx::ui {
     // Splitter
     // =========================================================================================================
 
-    splitter::splitter(context& ui, std::string_view name, const splitter_options& options)
+    splitter::splitter(context& ui, id name, const splitter_options& options)
         : m_ui(ui),
           m_state(&identity::kept_state<splitter_state>(ui, "##nkx.splitter", name)),
           m_name(name),
@@ -47,7 +48,7 @@ namespace nkx::ui {
         start();
     }
 
-    splitter::splitter(context& ui, std::string_view name, splitter_state& state, const splitter_options& options)
+    splitter::splitter(context& ui, id name, splitter_state& state, const splitter_options& options)
         : m_ui(ui),
           m_state(&state),
           m_name(name),
@@ -58,8 +59,8 @@ namespace nkx::ui {
     void splitter::start() {
         nk_context* ctx = m_ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_splitter must be used inside a window or group");
-        m_outer = m_ui.building().split;
-        m_ui.building().split = this;
+        m_outer = internal::building(m_ui).split;
+        internal::building(m_ui).split = this;
         // The panes' Nuklear groups, named once within the scopes open here (§19.4)
         m_pane_names[0] = identity::nuklear_name(m_ui, "##nkx.splitter.1", m_name);
         m_pane_names[1] = identity::nuklear_name(m_ui, "##nkx.splitter.2", m_name);
@@ -95,14 +96,14 @@ namespace nkx::ui {
             const auto in = nkx::input(m_ui);
             const bool off = effectively_disabled(ctx);
             const bool over = !off && hits(ctx, gap, in.mouse_position()); // (the hit test: §17.1)
-            if (in.pressed(nkx::mouse_button::left) && over) {
+            if (in.mouse_pressed(nkx::mouse_button::left) && over) {
                 m_state->dragging = true;
             }
             if (off) {
                 m_state->dragging = false; // disabled mid-drag: the drag ends
             }
             if (m_state->dragging) {
-                if (in.down(nkx::mouse_button::left)) {
+                if (in.mouse_down(nkx::mouse_button::left)) {
                     const float total = m_first + m_second;
                     const float delta = across ? in.mouse_delta().x : in.mouse_delta().y;
                     if (total > 0) {
@@ -114,8 +115,10 @@ namespace nkx::ui {
                     m_state->dragging = false;
                 }
             }
-            m_ui.current_widget_painter().splitter_gap(nkx::canvas(m_ui.ref()), gap, m_options.direction,
-                                                       m_state->dragging || over, m_ui.current_theme());
+            m_ui.current_widget_painter().splitter_gap(nkx::canvas(m_ui.ref()),
+                                                       {.bounds = gap, .direction = m_options.direction,
+                                                        .active = m_state->dragging || over},
+                                                       m_ui.current_theme());
         }
         const float size = m_pane == 0 ? m_first : m_second;
         if (across) {
@@ -141,11 +144,11 @@ namespace nkx::ui {
         if (m_options.direction == split::horizontal) {
             nk_layout_row_end(m_ui.native());
         }
-        m_ui.building().split = m_outer;
+        internal::building(m_ui).split = m_outer;
     }
 
     pane::pane(context& ui)
-        : m_splitter(ui.building().split) {
+        : m_splitter(internal::building(ui).split) {
         DEBUG_ENFORCE(m_splitter != nullptr && "nkx_ui_pane must be used inside nkx_ui_splitter");
         if (m_splitter != nullptr) {
             m_open = m_splitter->begin_pane();
@@ -181,8 +184,8 @@ namespace nkx::ui {
             struct nk_rect unused{};
             (void)nk_widget(&unused, ctx);
         }
-        m_outer = ui.building().status;
-        ui.building().status = this;
+        m_outer = internal::building(ui).status;
+        internal::building(ui).status = this;
     }
 
     void status_bar::add(std::string_view text, float width) {
@@ -191,7 +194,7 @@ namespace nkx::ui {
 
     status_bar::~status_bar() {
         nk_context* ctx = m_ui.native();
-        m_ui.building().status = m_outer;
+        internal::building(m_ui).status = m_outer;
         nk_layout_row_dynamic(ctx, m_height, 1);
         struct nk_rect bar{};
         if (nk_widget(&bar, ctx) == NK_WIDGET_INVALID) {
@@ -222,7 +225,7 @@ namespace nkx::ui {
     }
 
     void status_section(context& ui, std::string_view text, float width) {
-        status_bar* bar = ui.building().status;
+        status_bar* bar = internal::building(ui).status;
         DEBUG_ENFORCE(bar != nullptr && "nkx::ui::status_section must be used inside nkx_ui_status_bar");
         if (bar != nullptr) {
             bar->add(text, width);
@@ -239,8 +242,8 @@ namespace nkx::ui {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_toolbar must be used inside a window");
         nk_layout_space_begin(ctx, NK_STATIC, m_height, INT_MAX);
-        m_outer = ui.building().tools;
-        ui.building().tools = this;
+        m_outer = internal::building(ui).tools;
+        internal::building(ui).tools = this;
     }
 
     nkx::rect toolbar::next(float width) {
@@ -251,14 +254,14 @@ namespace nkx::ui {
     }
 
     toolbar::~toolbar() {
-        m_ui.building().tools = m_outer;
+        internal::building(m_ui).tools = m_outer;
         nk_layout_space_end(m_ui.native());
     }
 
     namespace {
         template<typename Draw>
         nkx::button_result tool(context& ui, float width, const tool_button_options& options, Draw&& draw) {
-            toolbar* bar = ui.building().tools;
+            toolbar* bar = internal::building(ui).tools;
             DEBUG_ENFORCE(bar != nullptr && "nkx::ui::tool_button must be used inside nkx_ui_toolbar");
             if (bar == nullptr) {
                 return {};
@@ -300,7 +303,7 @@ namespace nkx::ui {
     }
 
     nkx::button_result tool_button(context& ui, const struct nk_image& image, const tool_button_options& options) {
-        toolbar* bar = ui.building().tools;
+        toolbar* bar = internal::building(ui).tools;
         const float w = options.width > 0 ? options.width : (bar != nullptr ? bar->height() : 28);
         return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
     }
@@ -340,8 +343,8 @@ namespace nkx::ui {
         if (!hits(ctx, area, e.at)) {
             return e;
         }
-        e.pressed = in.pressed(nkx::mouse_button::left);
-        e.double_clicked = in.pressed(nkx::mouse_button::double_click);
+        e.pressed = in.mouse_pressed(nkx::mouse_button::left);
+        e.double_clicked = in.mouse_pressed(nkx::mouse_button::double_click);
         return e;
     }
 
@@ -361,7 +364,7 @@ namespace nkx::ui {
         const struct nk_vec2 p = in.mouse_position();
         const bool now = !off && hits(ctx, r.bounds, p); // (the hit test: §16.1)
         const bool before = !off && hits(ctx, r.bounds, ctx->input.mouse.prev);
-        if (now && in.pressed(nkx::mouse_button::left)) {
+        if (now && in.mouse_pressed(nkx::mouse_button::left)) {
             state.m_held = true;
         }
         // Held, the press has the mouse: over it is where the region is, whatever is above
@@ -370,7 +373,7 @@ namespace nkx::ui {
         r.active = over;
         r.entered = now && !before;
         r.exited = before && !now;
-        if (state.m_held && !in.down(nkx::mouse_button::left)) {
+        if (state.m_held && !in.mouse_down(nkx::mouse_button::left)) {
             r.clicked = over;
             r.active = false;
             state.m_held = false;
@@ -379,7 +382,7 @@ namespace nkx::ui {
     }
 
     void tool_separator(context& ui) {
-        toolbar* bar = ui.building().tools;
+        toolbar* bar = internal::building(ui).tools;
         DEBUG_ENFORCE(bar != nullptr && "nkx::ui::tool_separator must be used inside nkx_ui_toolbar");
         if (bar == nullptr) {
             return;
@@ -396,28 +399,43 @@ namespace nkx::ui {
     // =========================================================================================================
 
     namespace {
-        int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current);
+        /// The bar; `bar_out`: where it was laid out (empty without tabs)
+        int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current,
+                         struct nk_rect* bar_out = nullptr);
+
+        /// A caller-state bar's result: the bar's geometry and the mouse on it, as the controls' (§29.4)
+        [[nodiscard]] nkx::widget_result tab_bar_result(const context& ui, struct nk_rect bar, bool changed) {
+            nkx::widget_result r = observed(ui, bar, effectively_disabled(ui.native()));
+            r.changed = changed;
+            return r;
+        }
     }
 
-    int tab_bar(context& ui, std::string_view name, string_list labels) {
+    int tab_bar(context& ui, id name, string_list labels) {
         return tab_bar_with(ui, focus_key(ui, name), labels, identity::kept_state<int>(ui, "##nkx.tabs", name));
     }
 
-    int tab_bar(context& ui, std::string_view name, int& current, string_list labels) {
-        return tab_bar_with(ui, focus_key(ui, name), labels, current);
+    nkx::widget_result tab_bar(context& ui, id name, int& current, string_list labels) {
+        const int before = current;
+        struct nk_rect bar{};
+        (void)tab_bar_with(ui, focus_key(ui, name), labels, current, &bar);
+        return tab_bar_result(ui, bar, current != before);
     }
 
-    int tab_bar(context& ui, string_list labels, int& current) {
+    nkx::widget_result tab_bar(context& ui, string_list labels, int& current) {
         std::string all;
         for (const std::string_view l : labels) {
             all += l;
             all += '\n';
         }
-        return tab_bar_with(ui, focus_key(ui, all), labels, current);
+        const int before = current;
+        struct nk_rect bar{};
+        (void)tab_bar_with(ui, focus_key(ui, all), labels, current, &bar);
+        return tab_bar_result(ui, bar, current != before);
     }
 
     namespace {
-    int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current) {
+    int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current, struct nk_rect* bar_out) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::tab_bar must be used inside a window");
         const int n = static_cast<int>(labels.size());
@@ -428,14 +446,14 @@ namespace nkx::ui {
         // Keys: Left and Right when focused; Ctrl+Tab and Ctrl+Shift+Tab anywhere in the window
         const nk_hash window = logical_window(ui);
         const bool off = effectively_disabled(ctx);
-        const bool focused = !off && ui.keys().focused(window, id);
+        const bool focused = !off && internal::keyboard_of(ui).focused(window, id);
         if (focused) {
             if (take_own_key(ui, key::left)) current = std::max(0, current - 1);
             if (take_own_key(ui, key::right)) current = std::min(n - 1, current + 1);
         }
-        if (!off && ui.keys().scope(ui) == window && !ui.keys().held(window)) {
-            if (take_own_key(ui, key::tab, {.shift = false, .ctrl = true, .alt = false})) current = (current + 1) % n;
-            if (take_own_key(ui, key::tab, {.shift = true, .ctrl = true, .alt = false})) current = (current + n - 1) % n;
+        if (!off && internal::keyboard_of(ui).scope(ui) == window && !internal::keyboard_of(ui).held(window)) {
+            if (take_own_key(ui, {key::tab, {.ctrl = true}})) current = (current + 1) % n;
+            if (take_own_key(ui, {key::tab, {.shift = true, .ctrl = true}})) current = (current + n - 1) % n;
         }
         const struct nk_user_font* font = ctx->style.font;
         const struct nk_vec2 pad = ctx->style.button.padding;
@@ -452,7 +470,7 @@ namespace nkx::ui {
             struct nk_rect r{};
             (void)nk_widget(&r, ctx);
             const bool over = !off && hits(ctx, r, in.mouse_position()); // (the hit test: §17.1)
-            if (over && in.pressed(nkx::mouse_button::left)) {
+            if (over && in.mouse_pressed(nkx::mouse_button::left)) {
                 current = i;
             }
             views.push_back({label, r, false, over});
@@ -462,8 +480,14 @@ namespace nkx::ui {
         for (std::size_t k = 0; k < views.size(); ++k) {
             views[k].current = static_cast<int>(k) == current;
         }
-        const struct nk_rect bar = nk_layout_space_bounds(ctx);
+        // The row (Nuklear's space bounds give the panel's top, not the row's: the tabs' is the row's)
+        struct nk_rect bar = nk_layout_space_bounds(ctx);
+        bar.y = views.front().bounds.y;
+        bar.h = h;
         nk_layout_space_end(ctx);
+        if (bar_out != nullptr) {
+            *bar_out = bar;
+        }
         const widget_painter& painter = ui.current_widget_painter();
         painter.tab_bar(nkx::canvas(ui.ref()), {.bounds = bar, .tabs = views, .font = font}, ui.current_theme());
         const focus_result f = register_focusable(ui, id, bar, {.mnemonic = 0, .action = mnemonic_action::focus,
@@ -475,13 +499,13 @@ namespace nkx::ui {
                 if (letter == 0) {
                     continue;
                 }
-                const focus_result t = ui.keys().add(window, identity::mix(id, k + 1), views[k].bounds,
+                const focus_result t = internal::keyboard_of(ui).add(window, identity::mix(id, k + 1), views[k].bounds,
                                                      {.mnemonic = letter, .action = mnemonic_action::press,
                                                       .takes_text = false, .tab_stop = false, .focus_on_click = false},
                                                      false);
                 if (t.mnemonic) {
                     current = static_cast<int>(k);
-                    ui.keys().focus(ui, window, id);
+                    internal::keyboard_of(ui).focus(ui, window, id);
                 }
             }
         }
@@ -493,7 +517,7 @@ namespace nkx::ui {
     }
     }
 
-    tab_page::tab_page(context& ui, std::string_view name, const tab_page_options& options)
+    tab_page::tab_page(context& ui, id name, const tab_page_options& options)
         : m_ui(ui) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_tab_page must be used inside a window");
@@ -522,25 +546,25 @@ namespace nkx::ui {
         anchor = row;
     }
 
-    list::list(context& ui, std::string_view name, int row_count, const list_options& options)
+    list::list(context& ui, id name, int row_count, const list_options& options)
         : m_ui(ui),
           m_state(&identity::kept_state<list_state>(ui, "##nkx.list", name)) {
         start(name, row_count, options);
     }
 
-    list::list(context& ui, std::string_view name, list_state& state, int row_count, const list_options& options)
+    list::list(context& ui, id name, list_state& state, int row_count, const list_options& options)
         : m_ui(ui),
           m_state(&state) {
         start(name, row_count, options);
     }
 
-    void list::start(std::string_view name, int row_count, const list_options& options) {
+    void list::start(id name, int row_count, const list_options& options) {
         nk_context* ctx = m_ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_list must be used inside a window");
         if (ctx->current == nullptr) {
             return;
         }
-        m_state->activated = -1;
+        m_state->activated.reset();
         m_row_height = options.row_height > 0 ? options.row_height : font_height(ctx) + 4;
         const float total_h = options.height > 0 ? options.height : remaining_height(m_ui);
         const float outer_w = content_width(ctx);
@@ -599,7 +623,7 @@ namespace nkx::ui {
             const bool keep_focus = std::ranges::binary_search(m_state->selection, m_state->focus_row);
             m_state->select_only(keep_focus ? m_state->focus_row : m_state->selection.front());
         }
-        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(logical_window(m_ui), m_id);
+        m_focused = !effectively_disabled(ctx) && internal::keyboard_of(m_ui).focused(logical_window(m_ui), m_id);
         if (m_focused) {
             keys(rows, body_h, options.multi);
         }
@@ -607,8 +631,8 @@ namespace nkx::ui {
         const std::string id = identity::nuklear_name(m_ui, "##nkx.list", name); // (its scroll: §19.4)
         m_open = nk_list_view_begin(ctx, &m_view, id.c_str(), NK_WINDOW_BORDER, row_height, rows) != 0;
         if (m_open) {
-            m_outer = m_ui.building().rows;
-            m_ui.building().rows = this;
+            m_outer = internal::building(m_ui).rows;
+            internal::building(m_ui).rows = this;
             const struct nk_rect area = ctx->current->layout->bounds;
             m_focused = register_focusable(m_ui, m_id, area, {.mnemonic = 0, .action = mnemonic_action::focus,
                                                      .takes_text = false, .tab_stop = true}).focused;
@@ -652,7 +676,7 @@ namespace nkx::ui {
         }
 
         // A divider's grip: 3 pixels either side of a cell's right edge; dragged, it resizes the column
-        if (!effectively_disabled(ctx) && in.pressed(nkx::mouse_button::left) && hits(ctx, bar, mouse)) {
+        if (!effectively_disabled(ctx) && in.mouse_pressed(nkx::mouse_button::left) && hits(ctx, bar, mouse)) {
             for (std::size_t i = 0; i + 1 < cells.size(); ++i) {
                 const float edge = cells[i].bounds.x + cells[i].bounds.w;
                 if (std::abs(mouse.x - edge) <= 3 && mouse.y >= bar.y && mouse.y < bar.y + bar.h) {
@@ -677,7 +701,7 @@ namespace nkx::ui {
             m_state->dragging_divider = -1; // disabled mid-drag: the drag ends
         }
         if (m_state->dragging_divider >= 0) {
-            if (in.down(nkx::mouse_button::left)) {
+            if (in.mouse_down(nkx::mouse_button::left)) {
                 const std::size_t i = static_cast<std::size_t>(m_state->dragging_divider);
                 const float dx = in.mouse_delta().x;
                 if (m_state->widths[i] > 0) {
@@ -706,12 +730,12 @@ namespace nkx::ui {
             for (const bool ctrl : {false, true}) {
                 const modifiers mods{.shift = shift, .ctrl = ctrl, .alt = false};
                 std::optional<int> wanted;
-                if (take_own_key(m_ui, key::down, mods)) wanted = s.focus_row < 0 ? 0 : from + 1;
-                else if (take_own_key(m_ui, key::up, mods)) wanted = s.focus_row < 0 ? 0 : from - 1;
-                else if (take_own_key(m_ui, key::page_down, mods)) wanted = from + page;
-                else if (take_own_key(m_ui, key::page_up, mods)) wanted = from - page;
-                else if (take_own_key(m_ui, key::home, mods)) wanted = 0;
-                else if (take_own_key(m_ui, key::end, mods)) wanted = row_count - 1;
+                if (take_own_key(m_ui, {key::down, mods})) wanted = s.focus_row < 0 ? 0 : from + 1;
+                else if (take_own_key(m_ui, {key::up, mods})) wanted = s.focus_row < 0 ? 0 : from - 1;
+                else if (take_own_key(m_ui, {key::page_down, mods})) wanted = from + page;
+                else if (take_own_key(m_ui, {key::page_up, mods})) wanted = from - page;
+                else if (take_own_key(m_ui, {key::home, mods})) wanted = 0;
+                else if (take_own_key(m_ui, {key::end, mods})) wanted = row_count - 1;
                 if (!wanted) {
                     continue;
                 }
@@ -732,7 +756,7 @@ namespace nkx::ui {
             }
         }
         if (s.focus_row >= 0) {
-            if (take_own_key(m_ui, key::space) || take_own_key(m_ui, key::space, {.ctrl = true})) {
+            if (take_own_key(m_ui, key::space) || take_own_key(m_ui, {key::space, {.ctrl = true}})) {
                 if (multi) {
                     const auto it = std::ranges::lower_bound(s.selection, s.focus_row);
                     if (it != s.selection.end() && *it == s.focus_row) {
@@ -753,13 +777,13 @@ namespace nkx::ui {
 
     list::~list() {
         if (m_open) {
-            m_ui.building().rows = m_outer;
+            internal::building(m_ui).rows = m_outer;
             nk_list_view_end(&m_view);
         }
     }
 
     std::ranges::iota_view<int, int> visible_rows(const context& ui) {
-        const list* l = ui.building().rows;
+        const list* l = internal::building(ui).rows;
         DEBUG_ENFORCE(l != nullptr && "nkx::ui::visible_rows must be used inside nkx_ui_list");
         if (l == nullptr) {
             return std::views::iota(0, 0);
@@ -769,14 +793,14 @@ namespace nkx::ui {
 
     list_row_result list_row(context& ui, int row, string_list cells,
                              const list_row_options& options) {
-        list* l = ui.building().rows;
+        list* l = internal::building(ui).rows;
         DEBUG_ENFORCE(l != nullptr && "nkx::ui::list_row must be used inside nkx_ui_list");
         if (l == nullptr) {
             return {};
         }
         nk_context* ctx = ui.native();
-        const std::span<const float> widths = l->widths();
-        nk_layout_row_begin(ctx, NK_STATIC, l->row_height(), static_cast<int>(widths.size()));
+        const std::span<const float> widths = internal_access::widths(*l);
+        nk_layout_row_begin(ctx, NK_STATIC, internal_access::row_height(*l), static_cast<int>(widths.size()));
         std::vector<nkx::rect> rects;
         for (const float w : widths) {
             nk_layout_row_push(ctx, w);
@@ -793,13 +817,13 @@ namespace nkx::ui {
         const auto in = nkx::input(ui);
         result.hovered = !effectively_disabled(ctx) && hits(ctx, result.bounds, in.mouse_position()); // (§17.1)
 
-        list_state& s = l->state();
-        if (result.hovered && in.pressed(nkx::mouse_button::left)) {
+        list_state& s = internal_access::state(*l);
+        if (result.hovered && in.mouse_pressed(nkx::mouse_button::left)) {
             result.clicked = true;
             s.focus_row = row;
             // Ctrl and Shift only in a list that selects several rows (§17.4)
-            const bool ctrl = l->multi() && nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
-            const bool shift = l->multi() && nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
+            const bool ctrl = internal_access::multi(*l) && nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
+            const bool shift = internal_access::multi(*l) && nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
             if (shift && s.anchor >= 0) {
                 s.selection.clear();
                 for (int r = std::min(s.anchor, row); r <= std::max(s.anchor, row); ++r) {
@@ -817,7 +841,7 @@ namespace nkx::ui {
                 s.select_only(row);
             }
         }
-        if (result.hovered && in.pressed(nkx::mouse_button::double_click)) {
+        if (result.hovered && in.mouse_pressed(nkx::mouse_button::double_click)) {
             result.activated = true;
             s.activated = row;
         }
@@ -828,22 +852,23 @@ namespace nkx::ui {
         texts.resize(rects.size());
         ui.current_widget_painter().list_row(nkx::canvas(ui.ref()),
                                              {.bounds = result.bounds, .cells = rects, .texts = texts,
-                                              .icon = options.icon, .selected = result.selected,
-                                              .focused = l->focused() && s.focus_row == row,
+                                              .icon = options.icon ? &*options.icon : nullptr,
+                                              .selected = result.selected,
+                                              .focused = internal_access::focused(*l) && s.focus_row == row,
                                               .hovered = result.hovered, .font = ctx->style.font},
                                              ui.current_theme());
         return result;
     }
 
-    splitter_state& splitter_state_of(context& ui, std::string_view name) {
+    splitter_state& splitter_state_of(context& ui, id name) {
         return identity::kept_state<splitter_state>(ui, "##nkx.splitter", name);
     }
 
-    int& tab_state_of(context& ui, std::string_view name) {
+    int& tab_state_of(context& ui, id name) {
         return identity::kept_state<int>(ui, "##nkx.tabs", name);
     }
 
-    list_state& list_state_of(context& ui, std::string_view name) {
+    list_state& list_state_of(context& ui, id name) {
         return identity::kept_state<list_state>(ui, "##nkx.list", name);
     }
 
@@ -882,8 +907,10 @@ namespace nkx::ui {
         c.line(nk_vec2(x, base), nk_vec2(bar.x + bar.w, base), t.divider);
     }
 
-    void widget_painter::splitter_gap(const nkx::canvas& c, struct nk_rect gap, split direction, bool active,
-                                      const resolved_theme& t) const {
+    void widget_painter::splitter_gap(const nkx::canvas& c, const splitter_gap_view& v, const resolved_theme& t) const {
+        const struct nk_rect gap = v.bounds;
+        const split direction = v.direction;
+        const bool active = v.active;
         if (active) {
             c.fill_rect(gap, t.divider);
             return;
@@ -935,8 +962,8 @@ namespace nkx::ui {
         return {.font = font, .title_pad_x = 3, .title_pad_y = 0};
     }
 
-    std::vector<std::string> widget_painter::icon_title_lines(const struct nk_user_font* font, std::string_view title,
-                                                              float width, bool wrap) const {
+    std::vector<std::string> widget_painter::icon_title_lines(std::string_view title, float width, bool wrap,
+                                                              const struct nk_user_font* font) const {
         const auto measure = [&](std::string_view s) { return text_width(font, s); };
         std::vector<std::string> out;
         if (!wrap) {
@@ -1034,7 +1061,7 @@ namespace nkx::ui {
     }
 
     void widget_painter::focus_ring(const nkx::canvas& c, struct nk_rect r, const resolved_theme& t) const {
-        c.stroke_rect(r, t.focus, {.thickness = 1, .rounding = 0});
+        c.stroke_rect(r, t.focus_ring, {.thickness = 1, .rounding = 0});
     }
 
     const widget_painter& default_widget_painter() {

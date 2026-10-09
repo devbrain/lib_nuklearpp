@@ -223,12 +223,20 @@ namespace nkx::ui {
     }
 
     /**
-     * Keys for shortcut(): "Ctrl+O", "Shift+F5", "Alt+Enter", "Del", "F1", "Ctrl+Shift+Z", "Ctrl+Space" (or
-     * "Ctrl+ "), u8"Ctrl+Ж". A string literal is checked when compiled: a misspelt key or modifier doesn't compile.
-     * A string known at run time goes through keys::parse (docs/design/toolkit.md §19.5).
+     * Keys for take_key(): "Ctrl+O", "Shift+F5", "Alt+Enter", "Del", "F1", "Ctrl+Shift+Z", "Ctrl+Space" (or
+     * "Ctrl+ "), u8"Ctrl+Ж", or a key and its modifiers (`key::enter`, `{key::tab, {.ctrl = true}}`). A string
+     * literal is checked when compiled: a misspelt key or modifier doesn't compile. A string known at run time goes
+     * through keys::parse (docs/design/toolkit.md §19.5, §29.3).
      */
     class keys {
         public:
+            /// A key with exactly these modifiers; for key::character, `ch` is the letter (either case, any script),
+            /// digit or symbol
+            constexpr keys(key k_, modifiers mods_ = {}, char32_t ch_ = 0) noexcept // NOLINT(google-explicit-constructor)
+                : k(k_),
+                  mods(mods_),
+                  ch(ch_) {
+            }
             consteval keys(const char* text) // NOLINT(google-explicit-constructor)
                 : keys(checked(detail::parse_keys(std::string_view(text)))) {
             }
@@ -270,23 +278,21 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT bool has_keyboard(context& ui);
 
     // The application's keys and a focused text field (§28.10): while a field taking text has the focus (a toolkit
-    // edit, a focusable with `.takes_text`), the keys it edits with are its own: shortcut, take_key, next_key and
-    // take_char don't take them. Those are typed characters and Space, Backspace, Del, the arrows, Home and End, and
-    // the backend's Ctrl+letter text shortcuts (nkx::text_shortcut: A, B, C, E, R, V, X, Z; with Shift too), none
-    // with Alt (nkx::text_edit_mods: the backend gives a field no keys with Alt either). A multiline field's Enter, Tab and Page keys, and core edits (not focusable), aren't
-    // known to the rule. A control taking text reads its own keys with take_own_key and take_own_char.
+    // edit, a focusable with `.takes_text`), the keys it edits with are its own: take_key, next_key and take_char
+    // don't take them. Those are typed characters and Space, Backspace, Del, the arrows, Home and End, and the
+    // backend's Ctrl+letter text shortcuts (nkx::text_shortcut: A, B, C, E, R, V, X, Z; with Shift too), none with
+    // Alt (nkx::text_edit_mods: the backend gives a field no keys with Alt either). A multiline field's Enter, Tab and
+    // Page keys, and core edits (not focusable), aren't known to the rule. A control taking text reads its own keys
+    // with take_own_key and take_own_char.
 
-    /// True in the frame `keys` is pressed (then it is used up). Modifiers must match exactly.
-    [[nodiscard]] NKX_UI_EXPORT bool shortcut(context& ui, const keys& keys);
-
-    /// True in the frame `k` is pressed with exactly `mods` (then it is used up): for the application and for
-    /// widgets with keys of their own (not those a focused text field edits with: above). For key::character, `ch`
-    /// is the letter (either case, any script: the layout's, or the key's Latin letter), digit or symbol.
-    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, key k, modifiers mods = {}, char32_t ch = 0);
+    /// True in the frame `keys` is pressed, with exactly its modifiers (then it is used up): a shortcut
+    /// (`take_key(ui, "Ctrl+S")`), or a widget's own key (`take_key(ui, key::enter)`), not one a focused text field
+    /// edits with (above). A character matches either case, any script: the layout's, or the key's Latin letter
+    [[nodiscard]] NKX_UI_EXPORT bool take_key(context& ui, const keys& keys);
 
     /// take_key and take_char for the focused control itself, a text field's keys included: a control taking text
     /// (`.takes_text`) reads its editing keys so (a modal's rule stays: §21.5)
-    [[nodiscard]] NKX_UI_EXPORT bool take_own_key(context& ui, key k, modifiers mods = {}, char32_t ch = 0);
+    [[nodiscard]] NKX_UI_EXPORT bool take_own_key(context& ui, const keys& keys);
     [[nodiscard]] NKX_UI_EXPORT bool take_own_char(context& ui, char32_t ch);
 
     /// A key press of this frame
@@ -295,6 +301,9 @@ namespace nkx::ui {
         modifiers mods{};
         char32_t ch{0};    ///< key::character's: the layout's character (a letter upper case)
         char32_t latin{0}; ///< on a layout of another script, the key's Latin letter (upper case), else 0
+
+        /// This press is `keys`, as take_key matches it (`if (p->matches("Ctrl+S"))`)
+        [[nodiscard]] NKX_UI_EXPORT bool matches(const keys& keys) const noexcept;
     };
 
     /// The next key press of this frame not used yet, in the order pressed (then used up; a focused text field's
@@ -401,34 +410,9 @@ namespace nkx::ui {
         return button(ui, detail::text_of(a, rest...), options);
     }
 
-    /**
-     * @brief A label's alignment: Nuklear's `NK_TEXT_*` values (kept as given), or core's `nkx::align` flags (an
-     * axis left out is filled in: left, middle). Painters read it as `nk_flags`
-     * (`options.align & NK_TEXT_ALIGN_RIGHT`).
-     */
-    struct text_align {
-        nk_flags value{NK_TEXT_LEFT};
-
-        constexpr text_align() noexcept = default;
-        constexpr text_align(nk_flags f) noexcept // NOLINT(google-explicit-constructor)
-            : value(f) {
-        }
-        constexpr text_align(nkx::align a) noexcept // NOLINT(google-explicit-constructor)
-            : value(nkx::detail::resolve_align(a)) {
-        }
-        constexpr text_align(nkx::flags<nkx::align> a) noexcept // NOLINT(google-explicit-constructor)
-            : value(nkx::detail::resolve_align(a)) {
-        }
-        constexpr operator nk_flags() const noexcept { return value; } // NOLINT(google-explicit-constructor)
-        /// As core's alignment flags (for nkx::label)
-        [[nodiscard]] constexpr nkx::flags<nkx::align> as_align() const noexcept {
-            return nkx::flags<nkx::align>(value & (nkx::detail::horizontal_align_mask | nkx::detail::vertical_align_mask));
-        }
-    };
-
     struct label_options {
         bool wrap{false};   ///< word-wrap within the cell (else one line)
-        text_align align{}; ///< NK_TEXT_LEFT, NK_TEXT_CENTERED, NK_TEXT_RIGHT, or nkx::align::right and the like
+        nkx::flags<nkx::align> align{}; ///< as core's (an axis left out: left, middle): `.align = nkx::align::right`
     };
 
     /// A check box: true when it changed
@@ -463,12 +447,11 @@ namespace nkx::ui {
         nkx::flags<edit_flags> flags = edit_field;
         nk_plugin_filter filter = nullptr;        ///< default: any character
         std::optional<std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited
-        bool focus = false;                       ///< give this field the keyboard now
         bool password = false;                    ///< show one '*' per character (single line)
     };
 
     /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
-    NKX_UI_EXPORT nkx::edit_result edit(context& ui, std::string_view name, std::string& text,
+    NKX_UI_EXPORT nkx::edit_result edit(context& ui, id name, std::string& text,
                                         const edit_options& options = {});
 
     /// A label whose `&` letter focuses the next focusable widget (`&Name:` before its text field)
@@ -505,7 +488,7 @@ namespace nkx::ui {
      * too. True when `selected` changed. The box is as tall as the painter says; the cell can be taller (a dialog
      * template's combo box counts its list).
      */
-    NKX_UI_EXPORT nkx::widget_result combo_box(context& ui, std::string_view name, int& selected, string_list items,
+    NKX_UI_EXPORT nkx::widget_result combo_box(context& ui, id name, int& selected, string_list items,
                                                const combo_options& options = {});
 
     /**
@@ -514,7 +497,7 @@ namespace nkx::ui {
      * the text matches highlighted); Up and Down step through the items into the text. True when `text` changed
      * (typed or chosen). The box is as tall as the painter's combo_height; the cell can be taller.
      */
-    NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, std::string_view name, std::string& text,
+    NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, id name, std::string& text,
                                                 string_list items, const combo_options& options = {});
 
     // ===========================================================================================================
@@ -534,17 +517,21 @@ namespace nkx::ui {
         bool is_default{false}; ///< a button drawn as the default one
         bool checked{false};    ///< a check box or radio button that is on
         const struct nk_user_font* font{nullptr}; ///< the font in effect (the style's)
+        nkx::flags<nkx::align> align{}; ///< a label's (both axes said)
+        bool wrap{false};               ///< a label's: word-wrapped within its bounds
+        const struct nk_style* style{nullptr}; ///< the style in effect (a combo box's: its combo colors)
     };
 
     /// What a control painter is told to draw a drop-down list
     struct drop_list_view {
         nkx::rect bounds{};              ///< the list, its border included
-        std::span<const std::string> items;
+        string_list items;
         int first{0};                          ///< the first item shown
         int rows{0};                           ///< how many show
         int highlighted{-1};
         float row_height{0};
         const struct nk_user_font* font{nullptr};
+        const struct nk_style* style{nullptr}; ///< the style in effect (the default draws with its menu colors)
     };
 
     /**
@@ -560,7 +547,8 @@ namespace nkx::ui {
             virtual void button(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             virtual void checkbox(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             virtual void radio(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
-            virtual void label(const nkx::canvas& c, const control_view& v, const label_options& options, const resolved_theme& theme) const;
+            /// A label (v.align, v.wrap: how it is set)
+            virtual void label(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// The style text fields get (Nuklear draws them: their text, cursor and selection)
             virtual void edit_style(struct nk_style_edit& style) const;
             /// Drawn over a text field, after it (a frame, a focus mark)
@@ -568,17 +556,17 @@ namespace nkx::ui {
             /// A combo box's height for its font, and its rows' in the list
             [[nodiscard]] virtual float combo_height(font_ref font) const;
             [[nodiscard]] virtual float drop_row_height(font_ref font) const;
-            /// A drop-down list's box (v.text: the chosen item; v.pressed: its list is down); `style`: the style in
-            /// effect (the default draws with its combo and selectable colors)
-            virtual void combo_box(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme& theme) const;
+            /// A drop-down list's box (v.text: the chosen item; v.pressed: its list is down; the default draws with
+            /// v.style's combo and selectable colors)
+            virtual void combo_box(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// Its list
-            virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const struct nk_style& style, const resolved_theme& theme) const;
+            virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const resolved_theme& theme) const;
             /// Where an editable combo box's text field goes in its `box` (the default: all but a square button at
             /// the right)
             [[nodiscard]] virtual struct nk_rect edit_combo_field(struct nk_rect box) const;
             /// An editable combo box, drawn over its text field (v.bounds: the box; v.pressed: its list is down): the
             /// default draws a frame and the button's arrow
-            virtual void edit_combo(const nkx::canvas& c, const control_view& v, const struct nk_style& style, const resolved_theme& theme) const;
+            virtual void edit_combo(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const control_painter& default_control_painter();

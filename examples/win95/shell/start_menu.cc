@@ -197,18 +197,15 @@ namespace win95::shell {
                 icon = m_theme->icon(*i.icon, icon_size).image();
             }
             if (i.submenu) {
-                nkx_ui_submenu(ui, i.text, {.disabled = false, .checked = false, .radio = false, .icon = icon,
-                                            .popup = menu_look::submenu_style()}) {
+                nkx_ui_submenu(ui, i.text, {.disabled = false, .icon = icon, .popup = menu_look::submenu_style()}) {
                     build_items(ui, i.children, 16, choice);
                 }
                 continue;
             }
             // A file's item is known by its file: "README.TXT" and "README.LNK" are both "README"
-            const nkx::ui::menu_item_options options{.disabled = i.grayed, .checked = false, .radio = false, .icon = icon,
-                                                     .popup = {}};
-            const bool chosen = i.entry ? nkx::ui::menu_item(ui, nkx::ui::id{i.entry->file.string()},
-                                                             i.text, options)
-                                        : nkx::ui::menu_item(ui, i.text, options);
+            const bool chosen = nkx::ui::menu_item(
+                ui, i.text, {.disabled = i.grayed, .checked = false, .radio = false, .icon = icon,
+                             .identity = i.entry ? nkx::id{i.entry->file.string()} : nkx::id{}});
             if (chosen) {
                 choice.command = static_cast<start_command>(i.command);
                 choice.entry = i.entry;

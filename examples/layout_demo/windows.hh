@@ -53,7 +53,7 @@ namespace layout_demo {
     struct space_window {
         struct node {
             const char* name;
-            struct nk_rect bounds; ///< in layout space coordinates
+            nkx::rect bounds; ///< in layout space coordinates
         };
 
         struct link {
@@ -67,7 +67,7 @@ namespace layout_demo {
             {"Output", {245, 235, 130, 90}},
         }};
         std::array<link, 2> links{{{0, 1}, {1, 2}}};
-        struct nk_vec2 mouse_in_space{0, 0};
+        nkx::point mouse_in_space{0, 0};
 
         void draw(nkx::context_ref ctx, struct nk_color accent);
     };

@@ -9,29 +9,29 @@
 
 namespace layout_demo {
     void space_window::draw(nkx::context_ref ctx, struct nk_color accent) {
-        nkx_window(ctx, "Layout space", nk_rect(860, 10, 410, 470), window_style) {
+        nkx_window(ctx, "Layout space", nkx::rect(860, 10, 410, 470), window_style) {
             heading(ctx, accent, "Drag the nodes by their title bar");
             {
                 nkx::space space(ctx, 340);
-                const struct nk_rect area = space.bounds();
+                const nkx::rect area = space.bounds();
                 const nkx::canvas canvas(ctx, area); // space coordinates, as the node bounds
                 const float header = nkx::group_header_height(ctx); // a group's title bar
                 mouse_in_space = space.to_local(nkx::input(ctx).mouse_position());
 
                 // Background grid and links, drawn before the nodes so the nodes cover them
-                canvas.fill_rect(nk_rect(0, 0, area.w, area.h), nk_rgb(30, 34, 40));
+                canvas.fill_rect(nkx::rect(0, 0, area.w, area.h), nk_rgb(30, 34, 40));
                 for (float x = 0; x < area.w; x += 32.0f) {
-                    canvas.line(nk_vec2(x, 0), nk_vec2(x, area.h), nk_rgb(45, 50, 58));
+                    canvas.line(nkx::point(x, 0), nkx::point(x, area.h), nk_rgb(45, 50, 58));
                 }
                 for (float y = 0; y < area.h; y += 32.0f) {
-                    canvas.line(nk_vec2(0, y), nk_vec2(area.w, y), nk_rgb(45, 50, 58));
+                    canvas.line(nkx::point(0, y), nkx::point(area.w, y), nk_rgb(45, 50, 58));
                 }
                 for (const link& l : links) {
-                    const struct nk_rect& a = nodes[l.from].bounds;
-                    const struct nk_rect& b = nodes[l.to].bounds;
-                    const struct nk_vec2 from = nk_vec2(a.x + a.w, a.y + a.h / 2);
-                    const struct nk_vec2 to = nk_vec2(b.x, b.y + b.h / 2);
-                    canvas.curve(from, nk_vec2(from.x + 60, from.y), nk_vec2(to.x - 60, to.y), to,
+                    const nkx::rect& a = nodes[l.from].bounds;
+                    const nkx::rect& b = nodes[l.to].bounds;
+                    const nkx::point from = nkx::point(a.x + a.w, a.y + a.h / 2);
+                    const nkx::point to = nkx::point(b.x, b.y + b.h / 2);
+                    canvas.curve(from, nkx::point(from.x + 60, from.y), nkx::point(to.x - 60, to.y), to,
                                  nk_rgb(110, 170, 255), {.thickness = 2.0f});
                 }
 
@@ -49,15 +49,15 @@ namespace layout_demo {
                             }
                         }
                     }
-                    nkx_at(ctx, nk_rect(n.bounds.x, n.bounds.y, n.bounds.w, header)) {
+                    nkx_at(ctx, nkx::rect(n.bounds.x, n.bounds.y, n.bounds.w, header)) {
                         const auto handle = nkx::custom_widget(ctx);
                         if (handle.active) {
                             // Kept inside the space: report the clamped move, so the handle keeps hold at the edges
-                            struct nk_rect& b = n.bounds;
-                            const struct nk_vec2 before{b.x, b.y};
+                            nkx::rect& b = n.bounds;
+                            const nkx::point before{b.x, b.y};
                             b.x = std::clamp(b.x + handle.drag.x, 0.0f, area.w - b.w);
                             b.y = std::clamp(b.y + handle.drag.y, 0.0f, area.h - b.h);
-                            handle.moved_by(nk_vec2(b.x - before.x, b.y - before.y));
+                            handle.moved_by(nkx::point(b.x - before.x, b.y - before.y));
                         }
                     }
                 }

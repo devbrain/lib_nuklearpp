@@ -24,7 +24,7 @@ namespace win311::wm {
         }
     }
 
-    frame_style window_look::style_of(const nkx::ui::window_view& v) const {
+    frame_style window_look::style_of(const nkx::ui::frame_view& v) const {
         return {.sizable = v.sizable || (v.maximized && v.kind == nkx::ui::frame_kind::window),
                 .minimize_box = nkx::ui::has(v.buttons, nkx::ui::caption_buttons::minimize),
                 .maximize_box = nkx::ui::has(v.buttons, nkx::ui::caption_buttons::maximize),
@@ -32,7 +32,7 @@ namespace win311::wm {
                 .mdi_child = v.kind == nkx::ui::frame_kind::child}; // (the small system menu box)
     }
 
-    metrics window_look::metrics_of(const nkx::ui::window_view& v) const {
+    metrics window_look::metrics_of(const nkx::ui::frame_view& v) const {
         metrics m = m_metrics;
         if (!style_of(v).sizable) {
             m.frame = 1; // a fixed frame: its outline
@@ -40,27 +40,10 @@ namespace win311::wm {
         return m;
     }
 
-    nkx::ui::window_layout window_look::lay_out(const nkx::ui::window_view& v, const nkx::ui::resolved_theme&) const {
-        nkx::ui::window_layout out{};
+    nkx::ui::frame_layout window_look::lay_out(const nkx::ui::frame_view& v, const nkx::ui::resolved_theme&) const {
+        nkx::ui::frame_layout out{};
         if (v.kind == nkx::ui::frame_kind::none) {
             out.client = v.bounds;
-            return out;
-        }
-        if (v.iconic) {
-            const irect b = to_irect(v.bounds);
-            out.system_box = irect{b.x + icon_inset, b.y + icon_inset, icon_size, icon_size};
-            return out;
-        }
-        if (v.maximized && v.bar) {
-            // A maximized child: no frame; its system menu box at the menu bar's left, its restore button at its
-            // right (Windows 3.1 shows no minimize button there)
-            const irect bar = to_irect(*v.bar);
-            const metrics m = m_metrics;
-            out.client = v.bounds;
-            out.system_box = v.system_box ? nkx::rect(irect{bar.x, bar.y, m.box, m.bar}) : nkx::rect{};
-            if (nkx::ui::has(v.buttons, nkx::ui::caption_buttons::maximize)) {
-                out.maximize = irect{bar.right() - m.button, bar.y, m.button, m.bar};
-            }
             return out;
         }
         if (v.kind == nkx::ui::frame_kind::dialog) {
@@ -87,43 +70,71 @@ namespace win311::wm {
         return out;
     }
 
-    void window_look::frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+    nkx::ui::frame_layout window_look::lay_out_icon(const nkx::ui::frame_view& v, const nkx::ui::resolved_theme&) const {
+        nkx::ui::frame_layout out{};
+        const irect b = to_irect(v.bounds);
+        out.system_box = irect{b.x + icon_inset, b.y + icon_inset, icon_size, icon_size};
+        return out;
+    }
+
+    void window_look::icon(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
+                           const nkx::ui::resolved_theme&) const {
+        const look::theme& t = *m_theme;
+        const irect icon = to_irect(l.system_box);
+        if (v.icon != nullptr) {
+            c.image(icon, *v.icon);
+        }
+        look::icon_title(c, t, v.title, icon.x + title_center, icon.bottom() + title_gap,
+                         t.settings().icon_spacing - 8, t.settings().icon_title_wrap, v.active,
+                         t.color(res::sys_color::window_text));
+    }
+
+    nkx::ui::frame_layout window_look::lay_out_bar_controls(const nkx::ui::frame_view& v,
+                                                            const nkx::ui::resolved_theme&) const {
+        // A maximized child: no frame; its system menu box at the menu bar's left, its restore button at its right
+        // (Windows 3.1 shows no minimize button there)
+        nkx::ui::frame_layout out{};
+        out.client = v.bounds;
+        if (!v.menu_bar) {
+            return out;
+        }
+        const irect bar = to_irect(*v.menu_bar);
+        const metrics m = m_metrics;
+        out.system_box = v.system_box ? nkx::rect(irect{bar.x, bar.y, m.box, m.bar}) : nkx::rect{};
+        if (nkx::ui::has(v.buttons, nkx::ui::caption_buttons::maximize)) {
+            out.maximize = irect{bar.right() - m.button, bar.y, m.button, m.bar};
+        }
+        return out;
+    }
+
+    void window_look::bar_controls(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
+                                   const nkx::ui::resolved_theme&) const {
+        const look::theme& t = *m_theme;
+        const metrics m = m_metrics;
+        if (l.system_box.w > 0) {
+            const irect box = to_irect(l.system_box);
+            look::bitmap_part(c, t, look::obm::sysmenu, {m.box, 0, m.box, m.bar}, box.x, box.y, v.system_menu_open);
+        }
+        if (l.maximize.w > 0) {
+            const irect restore = to_irect(l.maximize);
+            const bool down = v.pressed == nkx::ui::frame_part::maximize;
+            look::bitmap(c, t, down ? look::obm::restore_pressed : look::obm::restore, restore.x, restore.y);
+        }
+    }
+
+    void window_look::frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout&,
                             const nkx::ui::resolved_theme&) const {
         if (v.kind == nkx::ui::frame_kind::none) {
             return;
         }
-        const look::theme& t = *m_theme;
-        if (v.iconic) {
-            const irect icon = to_irect(l.system_box);
-            if (v.icon != nullptr) {
-                c.image(icon, *v.icon);
-            }
-            look::icon_title(c, t, v.title, icon.x + title_center, icon.bottom() + title_gap,
-                             t.settings().icon_spacing - 8, t.settings().icon_title_wrap, v.active,
-                             t.color(res::sys_color::window_text));
-            return;
-        }
-        if (v.maximized && v.bar) {
-            const metrics m = m_metrics;
-            if (l.system_box.w > 0) {
-                const irect box = to_irect(l.system_box);
-                look::bitmap_part(c, t, look::obm::sysmenu, {m.box, 0, m.box, m.bar}, box.x, box.y, v.system_open);
-            }
-            if (l.maximize.w > 0) {
-                const irect restore = to_irect(l.maximize);
-                const bool down = v.pressed == nkx::ui::frame_part::maximize;
-                look::bitmap(c, t, down ? look::obm::restore_pressed : look::obm::restore, restore.x, restore.y);
-            }
-            return;
-        }
         if (v.kind == nkx::ui::frame_kind::dialog) {
-            paint_dialog_frame(c, *m_theme, layout_dialog(dialog_client(v.bounds)), v.title, v.active, v.system_open);
+            paint_dialog_frame(c, *m_theme, layout_dialog(dialog_client(v.bounds)), v.title, v.active, v.system_menu_open);
             return;
         }
         const frame_style style = style_of(v);
         const metrics m = metrics_of(v);
         part pressed = part::none;
-        if (v.system_open) {
+        if (v.system_menu_open) {
             pressed = part::sysmenu;
         } else if (v.pressed == nkx::ui::frame_part::minimize) {
             pressed = part::minimize;
@@ -138,7 +149,7 @@ namespace win311::wm {
         look::halftone_frame(c, *m_theme, to_irect(bounds), m_metrics.frame);
     }
 
-    nkx::ui::icon_metrics window_look::icons(const nkx::ui::resolved_theme&) const {
+    nkx::ui::icon_slot_metrics window_look::icon_slots(const nkx::ui::resolved_theme&) const {
         const res::system_settings& s = m_theme->settings();
         return {.cell = nkx::size(s.icon_spacing, s.icon_vertical_spacing), .icon = nkx::size(icon_size, icon_size)};
     }

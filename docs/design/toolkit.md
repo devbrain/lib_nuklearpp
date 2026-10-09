@@ -2775,3 +2775,156 @@ had no title. A child given a name (a string) is titled by it unless `title` say
 
 (Also from this review, for §29: `tile_mode::horizontal`/`vertical` mean the opposite of `split::horizontal`: they
 become `rows`/`columns`; `mdi_options::height` takes 0 as the rest of the window, as the containers do.)
+
+## 29. Consistency from the third API review
+
+The third review's consistency findings (§28 has its defects). They rename and reshape public API outright, with no
+aliases left behind; callers in the examples, tests and docs move with each change, and pixels don't. Implemented in
+the order 29.2, 29.1, 29.3, 29.7, 29.4, 29.5, 29.6, 29.8 (the identity change touches the most call sites, so it goes
+first), each built and tested on its own; the step is reviewed as a whole.
+
+### 29.1 One meaning per name
+
+The same names meant different things in core and the toolkit, and inside `namespace nkx::ui` (where looks and
+painters are written) the unqualified name switched meaning:
+
+| Was | Becomes | Why |
+|---|---|---|
+| core `nkx::theme` (the demo's presets) | `nkx::theme_preset` | the toolkit's `theme` is the overrides struct |
+| core `nkx::key` (Nuklear's keys) | `nkx::input_key` | the toolkit's `key` is its own key list |
+| core `nkx::tree_state`, `nkx_tree_state` (a section bound to a bool) | `nkx::bool_tree`, `nkx_bool_tree` | the toolkit's `tree_state` is a tree view's kept state |
+| toolkit `window_view`, `window_layout` (the frame painter's) | `frame_view`, `frame_layout` | core's `window_view` queries the window being built |
+| `icon_metrics`, `window_painter::icons()` (an MDI area's icon slots) | `icon_slot_metrics`, `window_painter::icon_slots()` | `widget_painter::icon_metrics()` is the icon view's |
+| `frame_view::bar` (a maximized child's menu bar) | `frame_view::menu_bar` | a bar is `nkx_ui_bar` |
+| `mdi_options::bar_group` | `mdi_options::menu_group` | as above; `menubar_options::group` is the same thing |
+| `frame_view::system_open` | `frame_view::system_menu_open` | `window_options::system_menu_open` is the same flag |
+
+Options structs that share a name across the layers (`button_options`, `edit_options`, `label_options`,
+`tree_options`, ...) are each layer's options for its own widget and keep their names. Alignment is one type:
+`flags<nkx::align>`; the toolkit's `text_align`, which also took raw `NK_TEXT_*`, goes.
+
+### 29.2 One identity type
+
+Core had `menu_id` (a string) and `tree_id` (an integer); the toolkit had `nkx::id` (either, §25.7) but took only
+strings for most names, so the examples built identity strings (`m_name + ".edit." + std::to_string(ctl.id)`).
+
+- **`nkx::id` moves to core** (`nuklearpp/id.hh`) and replaces `menu_id` and `tree_id`: `nkx_tree(ctx, {.id = i},
+  ...)`, `nkx_menu(ctx, {120, 200}, nkx::id{"tools"}, nkx::symbol::plus)`. Nuklear's menus are identified by a
+  string; an id (a name's too: it keeps only its hash) passes as `"##"` and its hex digits. The toolkit uses `nkx::id`; `nkx::id`
+  goes.
+- **Widget names take an `id`:** `edit`, `combo_box`, `edit_combo`, `tab_bar`, `tab_page`, `list`, `tree_view`,
+  `property_grid`, `splitter`, `icon_view`, `nkx_ui_mdi`, `context_menu` and `open_context_menu`, their
+  `*_state_of`, and `ui.keep`/`ui.forget`, as `ui.state<T>(id)` already does: a dialog's controls are `edit(ui,
+  ctl.id, text)`. A name written as a string is the same identity as before (a named id's value is the name's hash).
+  A property grid's fields are named from its id's hex digits, not its name (`"##<hex>/Section/Row"`): the composed
+  name was never documented, and nothing focused it.
+  Names that are application-wide and shown or given to Nuklear stay strings: windows', popups', modals' (the file
+  selector's too) and menus'.
+- **An item's identity is an option**, as a control's is (`.identity`, after the flags): `menu_item_options::identity`,
+  `submenu_options::identity` (29.8's options, made here) and `tree_node_options::identity` (empty: the label). The leading-identity overloads of
+  `menu_item` and `nkx_ui_tree_node` go; a designated field can't turn a label into an identity by accident (§25.7's
+  worry), and an optional identity needs no ternary between two calls. A submenu whose label changes ("Recent (3)")
+  keeps its identity.
+
+### 29.3 One key API
+
+`shortcut(ui, keys)` and `take_key(ui, key, mods, ch)` did the same thing. One `take_key(context&, const keys&)`
+stays; `keys` gets a public `constexpr keys(key k, modifiers mods = {}, char32_t ch = 0)`, so `take_key(ui,
+"Ctrl+S")`, `take_key(ui, key::enter)` and `take_key(ui, {key::tab, {.ctrl = true}})` are the forms. `take_own_key`
+takes `keys` the same way. `key_press::matches(const keys&)` compares a press from `next_key` with a parsed shortcut.
+
+### 29.4 Uniform values
+
+- **Images** are `nkx::optional<nk_image>` in every options struct (`list_row_options::icon`,
+  `tree_node_options::icon`, `menu_item_options::icon`, `tool_button`'s, `window_options::icon`), as `icon_item`'s are
+  (§26.5): `{.icon = icon}`, never a pointer to a local. Painter views keep pointers.
+- **"Which item" results** are `std::optional<int>`: `icon_view_events::{pressed, clicked, activated}`,
+  `list_state::activated`, `dialog_buttons`. The caller-state `tab_bar` returns `nkx::widget_result`, as `combo_box`
+  does: changed, the bar's bounds and the mouse on it; the kept-state form returns the current tab. (The bar's
+  rectangle had the panel's top, not its row's, from Nuklear's space bounds: a bar below the first row was drawn
+  and focused there by a wrong rectangle; it is the tabs' row now.)
+- **Scroll offsets** are `nkx::point`: core `window_view::scroll`/`set_scroll`, `popup::scroll`/`set_scroll`,
+  `group_scroll`/`set_group_scroll`, `icon_view_state::scroll`. Only a scrolled group's caller-owned `nk_scroll&`
+  stays Nuklear's.
+- **Style overrides take geometry and braces:** a float field takes any coordinate, an `nk_vec2` field `nkx::point` or
+  `nkx::size` (`{0, 0}` too), an `nk_rect` field `nkx::rect`; a number into a color is still refused.
+- **Input names pair up:** `input_view`'s mouse queries are `mouse_down`, `mouse_pressed`, `mouse_released` (as
+  `mouse_position`), the keys' `key_down`, `key_pressed`, `key_released`.
+- **A popup's size comes first,** by core's rule (options and geometry first, text last): `nkx_menu(ctx, {120, 200},
+  "File")`, `nkx_context_menu(ctx, {100, 80}, trigger)`, as `dropdown` already is.
+- **The examples use the geometry types** (§22.4, §23.1, §25.2, §26.1 weren't carried through): `nkx::point` and
+  `nkx::rect` for `nk_vec2`/`nk_rect` in the gallery, `r.to<irect>()` for `irect::of(r)` in the playgrounds,
+  `nkx::item(...)` for `nk_style_item_color`; the header docs' `nk_rect(...)` examples become braces.
+
+### 29.5 Window events and options
+
+- **Show-state events say what happened.** `minimize_pressed` and `maximize_pressed` were also set by the system
+  menu, a caption double click and keys, `maximize_pressed` meant restore too, and restores from an icon or a caption
+  set none. They become `minimize_requested` (the application's cue under `report` or `hide`) and `show_changed`
+  (the toolkit changed `show`, for any reason). A window's is set by its frame; an MDI child's when its area ends, as
+  its `activated` is, so the area's rules (maximization moving to the child activated) and commands count too.
+- **No boolean trap:** `begin_keyboard_move(ui, name)` and `begin_keyboard_size(ui, name)`, and the same pair for a
+  child (`ui, state, child`).
+- **An MDI area's coordinates are known.** `mdi_state::bounds()` is the area on the screen as last laid out (a child's
+  `bounds` and `icon_at` are relative to it, `system_box` is on the screen); `window_options::drag_area`'s doc says
+  "relative to the window's top-left".
+- **`mdi_state::window(id)` doesn't make children** (moved to §30, with `insert`): it would assert the child is known,
+  but setting a child's state before it is built (a saved layout: Program Manager's `sync_in`, and the tests' bounds
+  set before `open`) has no other way until `insert` exists.
+- **`mdi_options`:** `height` and `bounds` are exclusive (asserted; `bounds` won silently); `height` 0 is the rest of
+  the window, as the containers' is; `tile_mode::horizontal`/`vertical` become `rows`/`columns` (they meant the
+  opposite of `split::horizontal`).
+- **`modal_options::client_size`:** a dialog sized by its client, the painter's frame added (`outer_size`).
+  `closable` stays (a dialog has no other caption buttons). The playgrounds keep their own frame sizes:
+  wincommon's dialogs place themselves (centered on their screen, or at the template's position from the owner)
+  before they open, without a toolkit context, and the calculator is a window sized when it is made.
+
+### 29.6 Painters
+
+- **A frame painter's modes are its own virtuals.** One `lay_out` and one `frame` took four modes, and every look had
+  to branch on `iconic`, `menu_bar`, `collapsed` and `maximized` or break silently (28.15). An icon and a maximized
+  child's menu-bar controls get theirs, with the default look: `lay_out_icon`/`icon` and
+  `lay_out_bar_controls`/`bar_controls`. `lay_out` and `frame` see framed states only (normal, maximized,
+  collapsed).
+- **View arguments have one shape:** `control_view` gains `align` and `wrap` (no `label_options` beside it) and a
+  `const nk_style* style` (no extra parameter to `combo_box`, `drop_list`, `edit_combo`);
+  `widget_painter::splitter_gap` takes a `splitter_gap_view{bounds, direction, active}`; `drop_list_view::items` is a
+  `string_list`; fonts come last (`icon_title_lines(..., font)`).
+- **Theme slots match their use:** `scrollbar_track`, `scrollbar_thumb`, `scrollbar_arrow` (derived from what the
+  default scroll bar painted with, so pixels stay); `focus` becomes `focus_ring`; `info`/`warning`/`error` become
+  `message_info`/`message_warning`/`message_error`; `caption_text` becomes `caption_text_active`, beside
+  `caption_text_inactive`.
+- **A scroll bar's and an icon view's parts take one shape:** `scrollbar_state::paint(ui, c, bounds)` and a painter
+  form `paint(painter, theme, c, bounds, metrics)` (win311 called the painter itself with an empty theme);
+  `icon_view_state::paint(ui, c, options)` instead of two positional bools; `icon_view_options::bars` is a
+  `scrollbar_options`; `scrollbar_metrics_of` becomes `current_scrollbar_metrics` (`_of` is a widget's kept state).
+
+### 29.7 Internals leave the public surface
+
+`context::building()`, `keys()`, `windows()` and `layer()`, the tree view's `parents`/`built`, the property grid's and
+the list's parts, and the kept states' working members (`tree_state::rows`, `building`, `seen`,
+`scroll_to_selected`; `list_state::dragging_divider`; `file_selector_state::entries`, `stale`, `sorted_*`) move
+behind an access the toolkit's sources use (`src/nuklearpp/ui/internals.hh`: `internal::building(ui)`,
+`internal::keyboard_of(ui)`, `internal::windows(ui)`, `internal::layer(ui)`, and `internal_access` for the containers'
+and kept states' parts; white-box tests include it). A member `keys()` no longer hides the type `keys`. The list's and
+the tree view's unused `toolkit()` go.
+
+### 29.8 Leftovers
+
+- One form each: popups take options first (the flags-last overload goes; a plain popup keeps the short form
+  without options); core trees take options first, `kind` after (§25.10's other order is private now: the forms
+  reach it, a caller doesn't, and the docs show one form).
+- `property_row(ui, name, std::string_view)` silently made any const string read-only: it becomes
+  `property_text(ui, name, text)`, returning `nkx::widget_result`.
+- `step_selection` writes the caller's selection, so it isn't `[[nodiscard]]` (§25.6); `dialog_escape` consumes
+  Escape, as `dialog_enter` consumes Enter.
+- Initial focus is one way: `set_focus(ui, id)`; `edit_options::focus` goes.
+- Submenus take `submenu_options{disabled, icon, popup, identity}`; `menu_item_options::popup` goes (`checked` and
+  `radio` meant nothing on a submenu). (Done with 29.2.)
+- `message_box_options::symbol`/`choice` become `icon`/`buttons`.
+- The backend: `sdlpp::context` converts to `context_ref`, as `ui::context` does; `system_cursors::apply()` uses the
+  context it was made with.
+- Dead code goes: `detail`'s duplicate converter aliases (`to_nk_color_i`, `to_nk_color_f`, a color's `to_nk_i`,
+  `to_nk_vec2_i`, `to_nk_rect_i`, `to_nk_size_i`: `to_nk_i` and `to_nk_f` stay), `nkx::pointer` and
+  `nuklear_deleter`, `safe_numeric_cast`, `size_to_int`, `int_to_size`, `expected_implementation`; `version()` comes
+  from CMake. The playgrounds' unused helpers go (win311's `desktop::arrange`, `is_border`).

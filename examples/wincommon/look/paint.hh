@@ -38,10 +38,6 @@ namespace wincommon::look {
         /// Shrunk by `n` on every side
         [[nodiscard]] constexpr irect inset(int n) const noexcept { return {x + n, y + n, w - 2 * n, h - 2 * n}; }
         [[nodiscard]] constexpr irect moved(int dx, int dy) const noexcept { return {x + dx, y + dy, w, h}; }
-        /// A Nuklear rectangle's whole pixels (truncated)
-        [[nodiscard]] static irect of(struct nk_rect r) noexcept {
-            return {static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.w), static_cast<int>(r.h)};
-        }
         [[nodiscard]] static constexpr irect intersection(const irect& a, const irect& b) noexcept {
             const int l = a.x > b.x ? a.x : b.x;
             const int t = a.y > b.y ? a.y : b.y;

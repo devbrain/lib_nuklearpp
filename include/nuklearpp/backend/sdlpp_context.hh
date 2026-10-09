@@ -68,8 +68,9 @@ namespace nkx::sdlpp {
             context(const context&) = delete;
             context& operator=(const context&) = delete;
 
-            /// What all nkx widgets take
+            /// What all nkx widgets take; the context converts to it too (`nkx::label(*ui, ...)`), as the toolkit's does
             [[nodiscard]] context_ref ref() noexcept;
+            operator context_ref() noexcept { return ref(); } // NOLINT(google-explicit-constructor): by design
             [[nodiscard]] struct nk_context* native() noexcept;
             [[nodiscard]] ::sdlpp::renderer& renderer() noexcept;
             [[nodiscard]] const context_options& options() const noexcept;

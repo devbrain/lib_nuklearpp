@@ -14,7 +14,7 @@ namespace gallery::overview {
         void accordion_section(nkx::context_ref ctx, menubar::accordion& current, menubar::accordion section,
                                const char* title, Body&& body) {
             bool open = current == section;
-            nkx_tree_state(ctx, nkx::tree_kind::tab, open, title) {
+            nkx_bool_tree(ctx, nkx::tree_kind::tab, open, title) {
                 current = section;
                 body();
             }
@@ -30,7 +30,7 @@ namespace gallery::overview {
         }
         nkx_menubar(ctx) {
             nkx_row(ctx, 25, nkx::px(45), nkx::px(80), nkx::px(70), nkx::px(70), nkx::px(70)) {
-                nkx_menu(ctx, "MENU", {120, 200}) {
+                nkx_menu(ctx, {120, 200}, "MENU") {
                     nkx_grid(ctx, 25, 1) {
                         if (nkx::menu_item(ctx, "Hide")) {
                             s.show_menu = false;
@@ -44,7 +44,7 @@ namespace gallery::overview {
                     }
                 }
 
-                nkx_menu(ctx, "ADVANCED", {200, 600}) {
+                nkx_menu(ctx, {200, 600}, "ADVANCED") {
                     auto items = [&ctx](std::initializer_list<const char*> names) {
                         nkx_grid(ctx, 0, 1) {
                             for (const char* name : names) {
@@ -78,8 +78,8 @@ namespace gallery::overview {
     }
 
     void about_popup(nkx::context_ref ctx, settings& s) {
-        nkx_popup(ctx, s.show_about, "About", {20, 100, 300, 190},
-                  nkx::popup_flags::title | nkx::popup_flags::closable) {
+        nkx_popup(ctx, {.flags = nkx::popup_flags::title | nkx::popup_flags::closable}, s.show_about, "About",
+                  {20, 100, 300, 190}) {
             nkx_grid(ctx, 20, 1) {
                 nkx::label(ctx, "Nuklear");
                 nkx::label(ctx, "By Micha Mettke");

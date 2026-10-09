@@ -48,7 +48,7 @@ TEST_SUITE("nuklearpp_menu") {
             nkx_menubar(ctx) {
                 nkx_row(ctx, 25, 1) {
                     header_y = nkx::next_widget_bounds(ctx).y;
-                    nkx_menu(ctx, "File", {120, 200}) { content = true; }
+                    nkx_menu(ctx, {120, 200}, "File") { content = true; }
                 }
             }
             nkx_row(ctx, 25, 1) {
@@ -72,7 +72,7 @@ TEST_SUITE("nuklearpp_menu") {
             nkx_menubar(ctx) {
                 nkx_row(ctx, 25, 1) {
                     header = nkx::next_widget_bounds(ctx);
-                    nkx_menu(ctx, "File", {120, 200}) {
+                    nkx_menu(ctx, {120, 200}, "File") {
                         open = true;
                         nkx_row(ctx, 25, 1) {
                             item = nkx::next_widget_bounds(ctx);
@@ -104,7 +104,7 @@ TEST_SUITE("nuklearpp_menu") {
             open = false;
             nkx_row(ctx, 25, 1, 100.0f) { // a menu works outside a menubar too
                 header = nkx::next_widget_bounds(ctx);
-                nkx_menu(ctx, "Tools", {120, 200}) {
+                nkx_menu(ctx, {120, 200}, "Tools") {
                     open = true;
                     nkx_row(ctx, 25, 1) { nkx::label(ctx, "inside"); }
                     if (close_now) {
@@ -125,13 +125,13 @@ TEST_SUITE("nuklearpp_menu") {
         CHECK_FALSE(open);
     }
 
-    TEST_CASE("symbol headers: the symbol's side follows the argument order; menu_id shows no text") {
+    TEST_CASE("symbol headers: the symbol's side follows the argument order; an nkx::id shows no text") {
         // Nuklear draws the plus symbol as a "+" glyph, so its position shows in the text commands
         frames f;
         f.run(no_input, [](nkx::context_ref ctx) {
-            nkx_row(ctx, 25, 1) { nkx_menu(ctx, nkx::symbol::plus, "Left", {120, 200}) {} }
-            nkx_row(ctx, 25, 1) { nkx_menu(ctx, "Right", nkx::symbol::minus, {120, 200}) {} }
-            nkx_row(ctx, 25, 1) { nkx_menu(ctx, nkx::menu_id{"tools"}, nkx::symbol::x, {120, 200}) {} }
+            nkx_row(ctx, 25, 1) { nkx_menu(ctx, {120, 200}, nkx::symbol::plus, "Left") {} }
+            nkx_row(ctx, 25, 1) { nkx_menu(ctx, {120, 200}, "Right", nkx::symbol::minus) {} }
+            nkx_row(ctx, 25, 1) { nkx_menu(ctx, {120, 200}, nkx::id{"tools"}, nkx::symbol::x) {} }
         });
         CHECK(text_x(f, "+") < text_x(f, "Left"));
         CHECK(text_x(f, "-") > text_x(f, "Right"));
@@ -144,7 +144,7 @@ TEST_SUITE("nuklearpp_menu") {
         auto body = [&](nkx::context_ref ctx) {
             nkx_row(ctx, 25, 1, 100.0f) {
                 header = nkx::next_widget_bounds(ctx);
-                nkx_menu(ctx, {.align = nkx::align::center}, "Menu", {150, 200}) {
+                nkx_menu(ctx, {.align = nkx::align::center}, {150, 200}, "Menu") {
                     nkx_grid(ctx, 25, 1) {
                         (void)nkx::menu_item(ctx, nkx::symbol::plus, "New");
                         (void)nkx::menu_item(ctx, "Quit", nkx::symbol::minus);

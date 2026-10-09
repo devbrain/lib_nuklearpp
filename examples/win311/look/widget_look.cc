@@ -14,8 +14,8 @@ namespace win311::look {
         return {.font = m_theme->icon_font(), .title_pad_x = 2, .title_pad_y = 2};
     }
 
-    std::vector<std::string> widget_look::icon_title_lines(const struct nk_user_font*, std::string_view title,
-                                                           float width, bool wrap) const {
+    std::vector<std::string> widget_look::icon_title_lines(std::string_view title, float width, bool wrap,
+                                                           const struct nk_user_font*) const {
         return wrap ? wrap_title(m_theme->icon_font(), title, static_cast<int>(width))
                     : std::vector<std::string>{std::string(title)};
     }

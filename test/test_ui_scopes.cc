@@ -135,3 +135,27 @@ TEST_SUITE("ui::scopes") {
         CHECK(context_built);
     }
 }
+
+TEST_SUITE("ui::scopes") {
+    TEST_CASE("one Escape answers once: dialog_escape uses it up, dialog_buttons' cancel doesn't see it too (§29.8)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool open = true;
+        int escapes = 0, cancels = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, "D", open, {.size = {300, 120}, .title = "D"}) {
+                escapes += nkx::ui::dialog_escape(ui) ? 1 : 0;
+                escapes += nkx::ui::dialog_escape(ui) ? 1 : 0; // used up
+                if (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1}) == 1) {
+                    ++cancels;
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_escape();
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(escapes == 1);
+        CHECK(cancels == 0);
+    }
+}

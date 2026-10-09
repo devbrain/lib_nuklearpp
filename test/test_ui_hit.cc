@@ -497,7 +497,7 @@ TEST_SUITE("ui::hit") {
         const std::vector<std::string> labels{"General", "Display"};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "Below", nk_rect(0, 0, 400, 500), nkx::window_flags::no_scrollbar) {
-                tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
+                (void)nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
@@ -779,7 +779,7 @@ TEST_SUITE("ui::hit") {
                     }
                 }
                 // Under the popup's list (these don't test Nuklear's read-only flag: the hit test is theirs)
-                tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
+                (void)nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_ui_list(ui, "files", 3, {.height = 90, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
@@ -815,7 +815,7 @@ TEST_SUITE("ui::hit") {
         };
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
-        const float thumb = bar.view(nk_rect(300, 80, 16, 150), nkx::ui::scrollbar_metrics_of(*f.ui)).thumb.y;
+        const float thumb = bar.view(nk_rect(300, 80, 16, 150), nkx::ui::current_scrollbar_metrics(*f.ui)).thumb.y;
         const struct nk_vec2 grab = nk_vec2(308, thumb + 3);
         f.run(at(grab), body);
         f.run(press_at(grab), body);
@@ -1285,7 +1285,7 @@ TEST_SUITE("ui::hit") {
             nkx_ui_modal(ui, "Modal", open, {.size = {100, 60}}) {}
         };
         f.run(move(0, 0), body);
-        const float thumb = bar.view(nk_rect(300, 20, 16, 200), nkx::ui::scrollbar_metrics_of(*f.ui)).thumb.y;
+        const float thumb = bar.view(nk_rect(300, 20, 16, 200), nkx::ui::current_scrollbar_metrics(*f.ui)).thumb.y;
         f.run(at(nk_vec2(308, thumb + 3)), body);
         f.run(press_at(nk_vec2(308, thumb + 3)), body);
         f.run(at(nk_vec2(308, thumb + 80)), body);
@@ -1313,7 +1313,7 @@ TEST_SUITE("ui::hit") {
                     }
                 }
                 nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "field", text); }
-                answer = std::max(answer, nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}));
+                answer = std::max(answer, nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}).value_or(-1));
                 if (popup && nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                             nk_rect(0, 0, 100, 60)) != 0) {
                     nk_layout_row_dynamic(ui.native(), 20, 1);
@@ -1462,7 +1462,7 @@ TEST_SUITE("ui::hit") {
                 nkx_ui_menubar(ui) {
                     nkx_ui_menu(ui, "&File") { opened = nkx::ui::menu_item(ui, "&Open") || opened; }
                 }
-                shortcut = nkx::ui::shortcut(ui, "Ctrl+O") || shortcut;
+                shortcut = nkx::ui::take_key(ui, "Ctrl+O") || shortcut;
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(20, 100, 200, 100)) != 0) {
                     nk_layout_row_dynamic(ui.native(), 24, 1);
@@ -1632,7 +1632,7 @@ TEST_SUITE("ui::hit") {
                         nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
-                shortcut = nkx::ui::shortcut(ui, "Ctrl+O") || shortcut;
+                shortcut = nkx::ui::take_key(ui, "Ctrl+O") || shortcut;
                 if (popup && nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
                                             nk_rect(20, 150, 200, 100)) != 0) {
                     nk_layout_row_dynamic(ui.native(), 24, 1);
@@ -1763,7 +1763,7 @@ TEST_SUITE("ui::hit") {
         const std::vector<std::string> labels{"General", "Display"};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_modal(ui, "Dialog", open, {.size = {300, 220}}) {
-                tab = nkx::ui::tab_bar(ui, "tabs", tab, labels);
+                (void)nkx::ui::tab_bar(ui, "tabs", tab, labels);
                 nkx_row(ui, 28, 1) { apply += nkx::ui::button(ui, "&Apply") ? 1 : 0; }
                 if (nk_popup_begin(ui.native(), NK_POPUP_STATIC, "core", NK_WINDOW_NO_SCROLLBAR,
                                    nk_rect(0, 100, 150, 60)) != 0) {
@@ -1791,12 +1791,12 @@ TEST_SUITE("ui::hit") {
         bool open = false, in_window = false, top_level = false, in_modal = false;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                in_window = nkx::ui::shortcut(ui, "Ctrl+S") || in_window; // built before the modal
+                in_window = nkx::ui::take_key(ui, "Ctrl+S") || in_window; // built before the modal
             }
             nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {
-                in_modal = nkx::ui::shortcut(ui, "Ctrl+M") || in_modal;
+                in_modal = nkx::ui::take_key(ui, "Ctrl+M") || in_modal;
             }
-            top_level = nkx::ui::shortcut(ui, "Ctrl+Q") || top_level;
+            top_level = nkx::ui::take_key(ui, "Ctrl+Q") || top_level;
         };
         const auto press_keys = [&](char32_t c) {
             f.ui->key_event(K::character, true, {.shift = false, .ctrl = true, .alt = false}, c, 0);

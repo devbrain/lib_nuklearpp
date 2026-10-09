@@ -137,9 +137,9 @@ TEST_SUITE("nuklearpp_input") {
             pos = in.mouse_position();
             delta = in.mouse_delta();
             wheel = in.wheel();
-            pressed = in.pressed(nkx::mouse_button::right);
-            down = in.down(nkx::mouse_button::right);
-            released = in.released(nkx::mouse_button::right);
+            pressed = in.mouse_pressed(nkx::mouse_button::right);
+            down = in.mouse_down(nkx::mouse_button::right);
+            released = in.mouse_released(nkx::mouse_button::right);
             hovering = in.hovering(nk_rect(0, 0, 50, 50));
             was_hovering = in.was_hovering(nk_rect(0, 0, 20, 30));
         };
@@ -181,9 +181,9 @@ TEST_SUITE("nuklearpp_input") {
         std::string typed;
         const auto body = [&](nkx::context_ref ctx) {
             const auto in = nkx::input(ctx);
-            enter_pressed = in.key_pressed(nkx::key::enter);
-            shift_down = in.key_down(nkx::key::shift);
-            shift_released = in.key_released(nkx::key::shift);
+            enter_pressed = in.key_pressed(nkx::input_key::enter);
+            shift_down = in.key_down(nkx::input_key::shift);
+            shift_released = in.key_released(nkx::input_key::shift);
             typed = std::string(in.text());
         };
         f.run([](nk_context* c) {

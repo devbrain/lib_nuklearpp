@@ -36,14 +36,14 @@ namespace gallery::overview {
             // style.c's themes, for every window (a theme rebuilds the whole style, so no overrides are active here)
             nkx_row(ctx, 25, nkx::px(60), nkx::fill) {
                 nkx::label(ctx, "Theme:");
-                using nkx::theme;
+                using nkx::theme_preset;
                 if (nkx::combo(ctx, {.size = {200, 300}}, s.theme, {
-                        {theme::standard, "Standard"}, {theme::white, "White"}, {theme::red, "Red"},
-                        {theme::blue, "Blue"}, {theme::dark, "Dark"}, {theme::dracula, "Dracula"},
-                        {theme::catppuccin_latte, "Catppuccin Latte"},
-                        {theme::catppuccin_frappe, "Catppuccin Frappe"},
-                        {theme::catppuccin_macchiato, "Catppuccin Macchiato"},
-                        {theme::catppuccin_mocha, "Catppuccin Mocha"},
+                        {theme_preset::standard, "Standard"}, {theme_preset::white, "White"}, {theme_preset::red, "Red"},
+                        {theme_preset::blue, "Blue"}, {theme_preset::dark, "Dark"}, {theme_preset::dracula, "Dracula"},
+                        {theme_preset::catppuccin_latte, "Catppuccin Latte"},
+                        {theme_preset::catppuccin_frappe, "Catppuccin Frappe"},
+                        {theme_preset::catppuccin_macchiato, "Catppuccin Macchiato"},
+                        {theme_preset::catppuccin_mocha, "Catppuccin Mocha"},
                     })) {
                     nkx::set_theme(ctx, s.theme);
                 }

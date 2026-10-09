@@ -38,11 +38,11 @@ TEST_SUITE("nuklearpp_scroll") {
 
     TEST_CASE("group_scroll / set_group_scroll scroll a group opened by name") {
         frames f;
-        nk_scroll seen{};
+        nkx::point seen{};
         bool request = false;
         const auto body = [&](nkx::context_ref ctx) {
             if (request) {
-                nkx::set_group_scroll(ctx, "log", nk_scroll{0, 15}); // before the group: used when it is drawn
+                nkx::set_group_scroll(ctx, "log", {0, 15}); // before the group: used when it is drawn
                 request = false;
             }
             nkx_row(ctx, 200, 1) {
@@ -51,51 +51,51 @@ TEST_SUITE("nuklearpp_scroll") {
             seen = nkx::group_scroll(ctx, "log"); // after the group
         };
         f.run(no_input, body);
-        CHECK(seen.y == 0);
+        CHECK(seen.y == doctest::Approx(0));
         const float top = first_row_y(f);
         REQUIRE(top > 0);
 
         request = true;
         f.run(no_input, body);
-        CHECK(seen.y == 15);
+        CHECK(seen.y == doctest::Approx(15));
         CHECK(first_row_y(f) == doctest::Approx(top - 15)); // the content moved up
 
         f.run(no_input, body);
-        CHECK(seen.y == 15); // kept by Nuklear between frames
+        CHECK(seen.y == doctest::Approx(15)); // kept by Nuklear between frames
     }
 
     TEST_CASE("a popup scrolls from its scope") {
         frames f;
         bool open = true;
-        nk_scroll seen{};
+        nkx::point seen{};
         int frame = 0;
         const auto body = [&](nkx::context_ref ctx) {
             if (auto p = nkx::popup(ctx, open, "list", {10, 10, 200, 150})) {
                 rows(ctx);
                 if (frame == 1) {
-                    p.set_scroll(nk_scroll{0, 60});
+                    p.set_scroll({0, 60});
                 }
                 seen = p.scroll();
             }
             ++frame;
         };
         f.run(no_input, body);
-        CHECK(seen.y == 0);
+        CHECK(seen.y == doctest::Approx(0));
         f.run(no_input, body);
         f.run(no_input, body);
-        CHECK(seen.y == 60);
+        CHECK(seen.y == doctest::Approx(60));
     }
 
     TEST_CASE("a popup scrolls from inside an nkx_popup block") {
         frames f;
         bool open = true;
-        nk_scroll seen{};
+        nkx::point seen{};
         int frame = 0;
         const auto body = [&](nkx::context_ref ctx) {
             nkx_popup(ctx, open, "list", {10, 10, 200, 150}) {
                 rows(ctx);
                 if (frame == 1) {
-                    nkx::current_window(ctx).set_scroll(nk_scroll{0, 80}); // inside a popup, the popup's
+                    nkx::current_window(ctx).set_scroll({0, 80}); // inside a popup, the popup's
                 }
                 seen = nkx::current_window(ctx).scroll();
             }
@@ -104,7 +104,7 @@ TEST_SUITE("nuklearpp_scroll") {
         f.run(no_input, body);
         f.run(no_input, body);
         f.run(no_input, body);
-        CHECK(seen.y == 80);
+        CHECK(seen.y == doctest::Approx(80));
     }
 
     TEST_CASE("list_view builds only the visible rows, of any number") {

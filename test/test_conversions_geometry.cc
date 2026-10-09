@@ -94,7 +94,7 @@ namespace {
     template<typename T>
     concept size_convertible = requires(const T& t) {
         nkx::detail::to_nk_size(t);
-        nkx::detail::to_nk_size_i(t);
+        nkx::detail::to_nk_i(t);
     };
 }
 
@@ -231,12 +231,12 @@ TEST_SUITE("nuklearpp_conversions_geometry") {
         static_assert(std::is_same_v<decltype(to_nk_i(rect_wh{})), struct nk_recti>);
 
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_vec2(vec_int{})), struct nk_vec2>);
-        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_vec2_i(vec_int{})), struct nk_vec2i>);
+        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_i(vec_int{})), struct nk_vec2i>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_rect(rect_wh{})), struct nk_rect>);
-        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_rect_i(rect_wh{})), struct nk_recti>);
+        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_i(rect_wh{})), struct nk_recti>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_size(size_wh{})), struct nk_vec2>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_size(vec_float{})), struct nk_vec2>);
-        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_size_i(size_wh{})), struct nk_vec2i>);
+        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_i(size_wh{})), struct nk_vec2i>);
 
         static_assert(noexcept(to_nk(vec_float{})));
         static_assert(noexcept(to_nk_i(vec_float{})));
@@ -368,7 +368,7 @@ TEST_SUITE("nuklearpp_conversions_geometry") {
         CHECK(a.y == doctest::Approx(b.y));
 
         auto ai = nkx::detail::to_nk_i(v);
-        auto bi = nkx::detail::to_nk_vec2_i(v);
+        auto bi = nkx::detail::to_nk_i(v);
         CHECK(ai.x == bi.x);
         CHECK(ai.y == bi.y);
     }
@@ -451,7 +451,7 @@ TEST_SUITE("nuklearpp_conversions_geometry") {
         }
     }
 
-    TEST_CASE("to_nk_size / to_nk_size_i accept sizes and vectors") {
+    TEST_CASE("to_nk_size / to_nk_i accept sizes and vectors") {
         auto s = nkx::detail::to_nk_size(size_width_height{300, 200});
         CHECK(s.x == doctest::Approx(300.0f));
         CHECK(s.y == doctest::Approx(200.0f));
@@ -465,11 +465,11 @@ TEST_SUITE("nuklearpp_conversions_geometry") {
         CHECK(n.x == doctest::Approx(1.0f));
         CHECK(n.y == doctest::Approx(2.0f));
 
-        auto si = nkx::detail::to_nk_size_i(size_wh{300.5f, 200.5f});
+        auto si = nkx::detail::to_nk_i(size_wh{300.5f, 200.5f});
         CHECK(si.x == 300);
         CHECK(si.y == 200);
 
-        auto vi = nkx::detail::to_nk_size_i(vec_methods_int{-5, 6});
+        auto vi = nkx::detail::to_nk_i(vec_methods_int{-5, 6});
         CHECK(vi.x == -5);
         CHECK(vi.y == 6);
     }
@@ -621,7 +621,7 @@ TEST_SUITE("nuklearpp_conversions_geometry") {
         CHECK(a.h == doctest::Approx(b.h));
 
         auto ai = nkx::detail::to_nk_i(r);
-        auto bi = nkx::detail::to_nk_rect_i(r);
+        auto bi = nkx::detail::to_nk_i(r);
         CHECK(ai.x == bi.x);
         CHECK(ai.y == bi.y);
         CHECK(ai.w == bi.w);

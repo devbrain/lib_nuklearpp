@@ -73,12 +73,12 @@ TEST_SUITE("win95::engine") {
         using nkx::ui::caption_buttons;
         const caption_buttons all = caption_buttons::minimize | caption_buttons::maximize | caption_buttons::close;
 
-        const nkx::ui::icon_metrics im = look.icons(theme);
+        const nkx::ui::icon_slot_metrics im = look.icon_slots(theme);
         CHECK(im.icon.w == 160);
         CHECK(im.icon.h == 24);
-        nkx::ui::window_view icon{.bounds = nkx::rect(0, 376, 160, 24), .title = "Document", .buttons = all,
+        nkx::ui::frame_view icon{.bounds = nkx::rect(0, 376, 160, 24), .title = "Document", .buttons = all,
                                   .system_box = true, .iconic = true};
-        const nkx::ui::window_layout li = look.lay_out(icon, theme);
+        const nkx::ui::frame_layout li = look.lay_out_icon(icon, theme);
         CHECK(li.close == nkx::rect(139, 381, 16, 14)); // 2 from the caption's right, as a frame's
         CHECK(li.maximize == nkx::rect(121, 381, 16, 14));
         CHECK(li.minimize == nkx::rect(105, 381, 16, 14)); // restores it
@@ -88,9 +88,9 @@ TEST_SUITE("win95::engine") {
         CHECK(nkx::ui::hit_test(icon, li, nkx::point(140, 385)) == nkx::ui::frame_part::close);
         CHECK(nkx::ui::hit_test(icon, li, nkx::point(50, 385)) == nkx::ui::frame_part::system_box);
 
-        nkx::ui::window_view max{.bounds = nkx::rect(0, 40, 640, 400), .title = "Document", .buttons = all,
-                                 .system_box = true, .maximized = true, .bar = nkx::rect(0, 20, 640, 18)};
-        const nkx::ui::window_layout lm = look.lay_out(max, theme);
+        nkx::ui::frame_view max{.bounds = nkx::rect(0, 40, 640, 400), .title = "Document", .buttons = all,
+                                 .system_box = true, .maximized = true, .menu_bar = nkx::rect(0, 20, 640, 18)};
+        const nkx::ui::frame_layout lm = look.lay_out_bar_controls(max, theme);
         CHECK(lm.client == nkx::rect(0, 40, 640, 400)); // no frame
         CHECK(lm.system_box == nkx::rect(2, 21, 16, 16));
         CHECK(lm.close == nkx::rect(622, 22, 16, 14));

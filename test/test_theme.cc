@@ -26,19 +26,19 @@ TEST_SUITE("nuklearpp_theme") {
         static_assert(static_cast<std::size_t>(nkx::style_color::text) == NK_COLOR_TEXT);
         static_assert(static_cast<std::size_t>(nkx::style_color::knob_cursor_active) == NK_COLOR_KNOB_CURSOR_ACTIVE);
 
-        constexpr nkx::color_table dracula = nkx::theme_colors(nkx::theme::dracula);
+        constexpr nkx::color_table dracula = nkx::theme_colors(nkx::theme_preset::dracula);
         static_assert(dracula[nkx::style_color::window].r == 40);   // style.c: background (40, 42, 54)
         static_assert(dracula[nkx::style_color::window].b == 54);
         static_assert(dracula[nkx::style_color::button_active].r == 189); // purple
-        static_assert(nkx::theme_colors(nkx::theme::catppuccin_mocha)[nkx::style_color::text].g == 214);
+        static_assert(nkx::theme_colors(nkx::theme_preset::catppuccin_mocha)[nkx::style_color::text].g == 214);
         CHECK(true);
     }
 
-    TEST_CASE("theme::standard is Nuklear's default style") {
+    TEST_CASE("theme_preset::standard is Nuklear's default style") {
         frames f;
         nkx::context_ref ctx(&f.ctx);
-        nkx::set_theme(ctx, nkx::theme::dracula);
-        nkx::set_theme(ctx, nkx::theme::standard);
+        nkx::set_theme(ctx, nkx::theme_preset::dracula);
+        nkx::set_theme(ctx, nkx::theme_preset::standard);
         const struct nk_style themed = nkx::style(ctx);
         nk_style_default(&f.ctx);
         const struct nk_style& standard = nkx::style(ctx);
@@ -50,9 +50,9 @@ TEST_SUITE("nuklearpp_theme") {
     TEST_CASE("set_theme applies the theme's colors to the style") {
         frames f;
         nkx::context_ref ctx(&f.ctx);
-        for (const nkx::theme t : {nkx::theme::white, nkx::theme::red, nkx::theme::blue, nkx::theme::dark, nkx::theme::dracula,
-                                  nkx::theme::catppuccin_latte, nkx::theme::catppuccin_frappe,
-                                  nkx::theme::catppuccin_macchiato, nkx::theme::catppuccin_mocha}) {
+        for (const nkx::theme_preset t : {nkx::theme_preset::white, nkx::theme_preset::red, nkx::theme_preset::blue, nkx::theme_preset::dark, nkx::theme_preset::dracula,
+                                  nkx::theme_preset::catppuccin_latte, nkx::theme_preset::catppuccin_frappe,
+                                  nkx::theme_preset::catppuccin_macchiato, nkx::theme_preset::catppuccin_mocha}) {
             nkx::set_theme(ctx, t);
             const nkx::color_table colors = nkx::theme_colors(t);
             CHECK(same(nkx::style(ctx).text.color, colors[nkx::style_color::text]));
@@ -65,7 +65,7 @@ TEST_SUITE("nuklearpp_theme") {
     TEST_CASE("set_style_colors applies a changed table") {
         frames f;
         nkx::context_ref ctx(&f.ctx);
-        nkx::color_table colors = nkx::theme_colors(nkx::theme::catppuccin_mocha);
+        nkx::color_table colors = nkx::theme_colors(nkx::theme_preset::catppuccin_mocha);
         colors[nkx::style_color::button] = nk_rgb(60, 60, 90);
         nkx::set_style_colors(ctx, colors);
         CHECK(same(nkx::style(ctx).button.normal.data.color, nk_rgb(60, 60, 90)));
@@ -78,7 +78,7 @@ TEST_SUITE("nuklearpp_theme") {
         const float default_rounding = nkx::style(ctx).button.rounding;
         nkx::style(ctx).button.rounding = default_rounding + 7.0f;
         const struct nk_user_font* font = nkx::style(ctx).font;
-        nkx::set_theme(ctx, nkx::theme::dark);
+        nkx::set_theme(ctx, nkx::theme_preset::dark);
         CHECK(nkx::style(ctx).button.rounding == doctest::Approx(default_rounding));
         CHECK(nkx::style(ctx).font == font);
     }

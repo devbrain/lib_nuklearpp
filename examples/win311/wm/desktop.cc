@@ -115,7 +115,7 @@ namespace win311::wm {
 
         // The mouse: a press on a window's part is that window's (it becomes the active one, not an icon)
         const auto in = nkx::input(ui);
-        const bool press = in.pressed(nkx::mouse_button::left) || in.pressed(nkx::mouse_button::double_click);
+        const bool press = in.mouse_pressed(nkx::mouse_button::left) || in.mouse_pressed(nkx::mouse_button::double_click);
         if (press && !m_view.captured() && nkx::ui::covered(ui, window_name, in.mouse_position())) {
             m_selected.clear();
             m_view.selected = -1; // painted unselected this frame
@@ -124,15 +124,15 @@ namespace win311::wm {
         // Built before its window: the toolkit's rules by the window's name (a modal cancels a drag: §22.3)
         const nkx::ui::icon_view_events ev = m_view.update(ui, window_name);
         const auto id_of = [&](int i) { return m_icons[static_cast<std::size_t>(i)].id; };
-        if (ev.pressed >= 0) {
-            m_selected = id_of(ev.pressed);
+        if (ev.pressed) {
+            m_selected = id_of(*ev.pressed);
         }
-        if (ev.activated >= 0) {
-            m_selected = id_of(ev.activated);
-            m_events[id_of(ev.activated)].restore = true;
+        if (ev.activated) {
+            m_selected = id_of(*ev.activated);
+            m_events[id_of(*ev.activated)].restore = true;
         }
-        if (ev.clicked >= 0) {
-            m_events[id_of(ev.clicked)].clicked = true;
+        if (ev.clicked) {
+            m_events[id_of(*ev.clicked)].clicked = true;
         }
         if (ev.moved) {
             ipoint& at = m_at[id_of(ev.moved->first)];
@@ -143,16 +143,8 @@ namespace win311::wm {
         }
     }
 
-    void desktop::arrange() {
-        int n = 0;
-        for (const icon& i : m_icons) {
-            const look::irect r = slot(n++);
-            m_at[i.id] = {r.x, r.y};
-        }
-    }
-
     void desktop::paint(nkx::context_ref ctx) const {
         // The selected icon's title is highlighted whatever window is active
-        m_view.paint(m_look, nkx::ui::default_scrollbar_painter(), {}, nkx::canvas(ctx), true, false);
+        m_view.paint(m_look, nkx::ui::default_scrollbar_painter(), {}, nkx::canvas(ctx), {.active = true, .focused = false});
     }
 }

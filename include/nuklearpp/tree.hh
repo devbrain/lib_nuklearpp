@@ -20,6 +20,7 @@
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/detail/string.hh>
+#include <nuklearpp/id.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 
@@ -51,39 +52,23 @@ namespace nkx {
         }
     };
 
-    /// Tells apart trees written at the same place (in a loop, or several on one line); any integer type
-    class tree_id {
-        public:
-            constexpr tree_id() noexcept = default;
-
-            template<std::integral T>
-                requires (!std::same_as <T, bool>)
-            constexpr tree_id(T value) noexcept // NOLINT(google-explicit-constructor): `.id = i`
-                : m_seed(to_seed(value)) {
+    namespace detail {
+        /// The seed Nuklear's tree functions take, from a tree's identity (an integer as it is, a name's hash folded)
+        [[nodiscard]] constexpr int tree_seed(nkx::id ident) noexcept {
+            const std::uint64_t v = ident.value;
+            const auto as_signed = static_cast<std::int64_t>(v);
+            if (as_signed >= INT32_MIN && as_signed <= INT32_MAX) {
+                return static_cast<int>(as_signed); // an int key, negative too, as it is
             }
-
-            [[nodiscard]] constexpr int seed() const noexcept { return m_seed; }
-
-        private:
-            template<typename T>
-            [[nodiscard]] static constexpr int to_seed(T value) noexcept {
-                if constexpr (std::same_as <T, int>) {
-                    return value;
-                } else if constexpr (sizeof(T) > sizeof(int)) {
-                    return static_cast <int>(value ^ (value >> 32)); // fold the high bits into the seed
-                } else {
-                    return static_cast <int>(value);
-                }
-            }
-
-            int m_seed{0};
-    };
+            return static_cast<int>(static_cast<std::uint32_t>(v ^ (v >> 32))); // the high bits folded in
+        }
+    }
 
     /// Options of nkx::tree and nkx::tree_element: `nkx_tree(ctx, {.open = true, .id = i}, nkx::tree_kind::node, "Item")`
     /// (or after the kind)
     struct tree_options {
         bool open = false; ///< the state the first time this tree is seen; afterwards Nuklear remembers it
-        tree_id id{};      ///< tells apart trees written at the same place
+        nkx::id id{};      ///< tells apart trees written at the same place: an integer or a name (§29.2)
     };
 
     namespace detail {
@@ -171,27 +156,16 @@ namespace nkx {
      */
     class [[nodiscard]] tree : public detail::scope_guard <detail::end_rule::if_open, nk_tree_pop> {
         public:
-            template<typename... Args>
-            tree(context_ref ctx, tree_site site, tree_kind kind, const tree_options& options, const Args&... title)
-                : scope_guard(ctx, begin_tree(ctx, site, kind, options, detail::split_tree_title(title...))) {
-            }
-
             template<typename First, typename... Rest>
                 requires (!std::same_as <std::remove_cvref_t <First>, tree_options>)
             tree(context_ref ctx, tree_site site, tree_kind kind, const First& first, const Rest&... rest)
                 : tree(ctx, site, kind, tree_options{}, first, rest...) {
             }
 
-            /// The options first (the macro's form of it)
+            /// With options: they come first, as every widget's (the macro's form of it, §25.10, §29.8)
             template<typename... Args>
             tree(context_ref ctx, tree_site site, const tree_options& options, tree_kind kind, const Args&... title)
                 : tree(ctx, site, kind, options, title...) {
-            }
-
-            /// Declared without the macro: the identity is where this call is written (plus `options.id`)
-            template<typename... Args>
-            tree(context_ref ctx, located_tree_kind kind, const tree_options& options, const Args&... title)
-                : tree(ctx, detail::locate(kind.where, options.id.seed()), kind.kind, options, title...) {
             }
 
             template<typename First, typename... Rest>
@@ -207,6 +181,18 @@ namespace nkx {
             }
 
         private:
+            // (the order the forms above come to: kind, then options)
+            template<typename... Args>
+            tree(context_ref ctx, tree_site site, tree_kind kind, const tree_options& options, const Args&... title)
+                : scope_guard(ctx, begin_tree(ctx, site, kind, options, detail::split_tree_title(title...))) {
+            }
+
+            /// Declared without the macro: the identity is where this call is written (plus `options.id`)
+            template<typename... Args>
+            tree(context_ref ctx, located_tree_kind kind, const tree_options& options, const Args&... title)
+                : tree(ctx, detail::locate(kind.where, detail::tree_seed(options.id)), kind.kind, options, title...) {
+            }
+
             template<typename... Args>
             tree(context_ref ctx, detail::located_identity id, tree_kind kind, const tree_options& options,
                  const Args&... title)
@@ -221,10 +207,10 @@ namespace nkx {
                 const nk_collapse_states initial = detail::collapse_state(options.open);
                 if (title.image != nullptr) {
                     return nk_tree_image_push_hashed(ctx.native(), type, *title.image, text.c_str(), initial, site.key,
-                                                     detail::site_length(site), options.id.seed()) != 0;
+                                                     detail::site_length(site), detail::tree_seed(options.id)) != 0;
                 }
                 return nk_tree_push_hashed(ctx.native(), type, text.c_str(), initial, site.key,
-                                           detail::site_length(site), options.id.seed()) != 0;
+                                           detail::site_length(site), detail::tree_seed(options.id)) != 0;
             }
     };
 
@@ -233,13 +219,13 @@ namespace nkx {
      * opens or closes the section. No identity is needed.
      *
      * @code
-     * nkx_tree_state(ctx, nkx::tree_kind::tab, app.settings_open, "Settings") { ... }
+     * nkx_bool_tree(ctx, nkx::tree_kind::tab, app.settings_open, "Settings") { ... }
      * @endcode
      */
-    class [[nodiscard]] tree_state : public detail::scope_guard <detail::end_rule::if_open, nk_tree_state_pop> {
+    class [[nodiscard]] bool_tree : public detail::scope_guard <detail::end_rule::if_open, nk_tree_state_pop> {
         public:
             template<typename... Args>
-            tree_state(context_ref ctx, tree_kind kind, bool& open, const Args&... title)
+            bool_tree(context_ref ctx, tree_kind kind, bool& open, const Args&... title)
                 : scope_guard(ctx, begin_tree(ctx, kind, open, detail::split_tree_title(title...))) {
             }
 
@@ -268,12 +254,6 @@ namespace nkx {
     class [[nodiscard]] tree_element : public detail::scope_guard <detail::end_rule::if_open, nk_tree_element_pop> {
         public:
             template<typename... Args>
-            tree_element(context_ref ctx, tree_site site, tree_kind kind, const tree_options& options, bool& selected,
-                         const Args&... title)
-                : scope_guard(ctx, begin_tree(ctx, site, kind, options, selected, detail::split_tree_title(title...))) {
-            }
-
-            template<typename... Args>
             tree_element(context_ref ctx, tree_site site, tree_kind kind, bool& selected, const Args&... title)
                 : tree_element(ctx, site, kind, tree_options{}, selected, title...) {
             }
@@ -292,20 +272,27 @@ namespace nkx {
                 : tree_element(ctx, kind, options, selected, title...) {
             }
 
-            /// Declared without the macro: the identity is where this call is written (plus `options.id`)
-            template<typename... Args>
-            tree_element(context_ref ctx, located_tree_kind kind, const tree_options& options, bool& selected,
-                         const Args&... title)
-                : tree_element(ctx, detail::locate(kind.where, options.id.seed()), kind.kind, options, selected,
-                               title...) {
-            }
-
             template<typename... Args>
             tree_element(context_ref ctx, located_tree_kind kind, bool& selected, const Args&... title)
                 : tree_element(ctx, kind, tree_options{}, selected, title...) {
             }
 
         private:
+            // (the order the forms above come to: kind, then options)
+            template<typename... Args>
+            tree_element(context_ref ctx, tree_site site, tree_kind kind, const tree_options& options, bool& selected,
+                         const Args&... title)
+                : scope_guard(ctx, begin_tree(ctx, site, kind, options, selected, detail::split_tree_title(title...))) {
+            }
+
+            /// Declared without the macro: the identity is where this call is written (plus `options.id`)
+            template<typename... Args>
+            tree_element(context_ref ctx, located_tree_kind kind, const tree_options& options, bool& selected,
+                         const Args&... title)
+                : tree_element(ctx, detail::locate(kind.where, detail::tree_seed(options.id)), kind.kind, options, selected,
+                               title...) {
+            }
+
             template<typename... Args>
             tree_element(context_ref ctx, detail::located_identity id, tree_kind kind, const tree_options& options,
                          bool& selected, const Args&... title)
@@ -322,10 +309,10 @@ namespace nkx {
                 const bool shown = (title.image != nullptr
                                         ? nk_tree_element_image_push_hashed(ctx.native(), type, *title.image, text.c_str(),
                                                                             initial, &is_selected, site.key,
-                                                                            detail::site_length(site), options.id.seed())
+                                                                            detail::site_length(site), detail::tree_seed(options.id))
                                         : nk_tree_element_push_hashed(ctx.native(), type, text.c_str(), initial,
                                                                       &is_selected, site.key, detail::site_length(site),
-                                                                      options.id.seed())) != 0;
+                                                                      detail::tree_seed(options.id))) != 0;
                 selected = is_selected != 0;
                 return shown;
             }
@@ -345,14 +332,14 @@ namespace nkx {
  * Forms (`kind` = nkx::tree_kind::tab (framed header) or nkx::tree_kind::node (triangle and title)):
  * - `nkx_tree(ctx, kind, title...)`            the title's parts are joined as in nkx::label;
  *                                              an image (nk_image) first shows an icon
- * - `nkx_tree(ctx, kind, options, title...)`   nkx::tree_options{.open = true, .id = i}
+ * - `nkx_tree(ctx, options, kind, title...)`   nkx::tree_options{.open = true, .id = i}, first (as every widget's)
  *
  * Trees in a loop (same source line) need `{.id = i}` to tell them apart. `.open` is the state the first time.
  * @code
  * nkx_tree(ctx, nkx::tree_kind::tab, "Settings") { ... }
  * for (int i = 0; i < n; ++i) { nkx_tree(ctx, {.id = i}, nkx::tree_kind::node, "Item ", i) { ... } }
  * @endcode
- * @see nkx::tree, nkx_tree_state (open state in your bool)
+ * @see nkx::tree, nkx_bool_tree (open state in your bool)
  */
 #define nkx_tree(ctx, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::tree, nkx_tree_, (ctx), NKX_TREE_SITE, __VA_ARGS__)
@@ -361,15 +348,15 @@ namespace nkx {
  * @brief A collapsible section whose open state is your bool: clicking the header flips it, setting it opens or
  * closes the section. The body runs only while it is open.
  *
- * Form: `nkx_tree_state(ctx, kind, open, title...)`, `kind` = nkx::tree_kind::tab or ::node, `open` = bool&,
+ * Form: `nkx_bool_tree(ctx, kind, open, title...)`, `kind` = nkx::tree_kind::tab or ::node, `open` = bool&,
  * title parts joined as in nkx::label. No identity is needed.
  * @code
- * nkx_tree_state(ctx, nkx::tree_kind::tab, app.settings_open, "Settings") { ... }
+ * nkx_bool_tree(ctx, nkx::tree_kind::tab, app.settings_open, "Settings") { ... }
  * @endcode
- * @see nkx::tree_state
+ * @see nkx::bool_tree
  */
-#define nkx_tree_state(...) \
-    NKX_SCOPE_IF_OPEN(::nkx::tree_state, nkx_tree_state_, __VA_ARGS__)
+#define nkx_bool_tree(...) \
+    NKX_SCOPE_IF_OPEN(::nkx::bool_tree, nkx_bool_tree_, __VA_ARGS__)
 
 /**
  * @brief A collapsible section with a selectable title, identified by this source line. The body runs only while
@@ -377,7 +364,7 @@ namespace nkx {
  *
  * Forms (`kind` = nkx::tree_kind::tab or ::node; `selected` = bool&, flipped by clicking the title):
  * - `nkx_tree_element(ctx, kind, selected, title...)`
- * - `nkx_tree_element(ctx, kind, options, selected, title...)`   nkx::tree_options{.open = true, .id = i}
+ * - `nkx_tree_element(ctx, options, kind, selected, title...)`   nkx::tree_options{.open = true, .id = i}, first
  * @code
  * nkx_tree_element(ctx, nkx::tree_kind::node, app.root_selected, "Root") { ... }
  * @endcode

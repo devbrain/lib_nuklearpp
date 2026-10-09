@@ -25,7 +25,7 @@ namespace win95::look {
         if (v.overlay != nullptr) {
             c.image(v.icon, *v.overlay);
         }
-        const irect title = irect::of(v.title);
+        const irect title = v.title.to<irect>();
         if (v.selected) {
             fill(c, title, t.color(v.active ? sys_color::highlight : sys_color::button_face));
         }

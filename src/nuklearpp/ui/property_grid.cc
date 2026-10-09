@@ -10,6 +10,7 @@
 #include <nuklearpp/value.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "internals.hh"
 #include "identity.hh"
 #include "keyboard_state.hh"
 #include "window_tracker.hh"
@@ -23,18 +24,18 @@ namespace nkx::ui {
     namespace {
         /// The grid being built, its name cell drawn and the value's cell next in the layout; null outside one
         property_grid* begin_row(context& ui, std::string_view name) {
-            property_grid* grid = ui.building().grid;
+            property_grid* grid = internal::building(ui).grid;
             DEBUG_ENFORCE(grid != nullptr && "nkx::ui::property_row must be used inside nkx_ui_property_grid");
             if (grid == nullptr) {
                 return nullptr;
             }
             nk_context* ctx = ui.native();
-            nk_layout_row(ctx, NK_DYNAMIC, grid->row_height(), 2, grid->ratios());
+            nk_layout_row(ctx, NK_DYNAMIC, internal_access::row_height(*grid), 2, internal_access::ratios(*grid));
             struct nk_rect cell{};
             if (nk_widget(&cell, ctx) != NK_WIDGET_INVALID) {
                 ui.current_widget_painter().property_name(
                     nkx::canvas(ui.ref()),
-                    {.bounds = cell, .name = name, .depth = grid->section().empty() ? 0 : 1, .font = ctx->style.font},
+                    {.bounds = cell, .name = name, .depth = internal_access::section(*grid).empty() ? 0 : 1, .font = ctx->style.font},
                     ui.current_theme());
             }
             return grid;
@@ -42,7 +43,7 @@ namespace nkx::ui {
 
         /// The value's identity in the window: the grid's, the section's and the row's names
         [[nodiscard]] std::string field_name(const property_grid& grid, std::string_view name) {
-            return grid.name() + "/" + grid.section() + "/" + std::string(name);
+            return internal_access::name(grid) + "/" + internal_access::section(grid) + "/" + std::string(name);
         }
 
         /// A number row (§24.3): core's number field, with the focus the other rows have (Tab, a click, the ring);
@@ -110,46 +111,47 @@ namespace nkx::ui {
 
     // ------------------------------------------------------------------------------------------------ the grid
 
-    property_grid_state& property_grid_state_of(context& ui, std::string_view name) {
+    property_grid_state& property_grid_state_of(context& ui, id name) {
         return identity::kept_state<property_grid_state>(ui, "##nkx.grid", name);
     }
 
-    property_grid::property_grid(context& ui, std::string_view name, const property_grid_options& options)
+    property_grid::property_grid(context& ui, id name, const property_grid_options& options)
         : m_ui(ui),
           m_state(&identity::kept_state<property_grid_state>(ui, "##nkx.grid", name)) {
         start(name, options);
     }
 
-    property_grid::property_grid(context& ui, std::string_view name, property_grid_state& state,
+    property_grid::property_grid(context& ui, id name, property_grid_state& state,
                                  const property_grid_options& options)
         : m_ui(ui),
           m_state(&state) {
         start(name, options);
     }
 
-    void property_grid::start(std::string_view name, const property_grid_options& options) {
+    void property_grid::start(id name, const property_grid_options& options) {
         nk_context* ctx = m_ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_property_grid must be used inside a window");
         if (ctx->current == nullptr) {
             return;
         }
-        m_name = std::string(name);
+        m_name = nkx::detail::id_text(name);
+        m_id = name;
         m_ratios[0] = std::clamp(options.name_ratio, 0.1f, 0.9f);
         m_ratios[1] = 1.0f - m_ratios[0];
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : fh + 2 * ctx->style.edit.padding.y + 4;
         const float h = options.height > 0 ? options.height : remaining_height(m_ui);
         nk_layout_row_dynamic(ctx, h, 1);
-        m_open = nk_group_begin(ctx, identity::nuklear_name(m_ui, "##nkx.grid", m_name).c_str(), NK_WINDOW_BORDER) != 0;
+        m_open = nk_group_begin(ctx, identity::nuklear_name(m_ui, "##nkx.grid", m_id).c_str(), NK_WINDOW_BORDER) != 0;
         if (m_open) {
-            m_outer = m_ui.building().grid;
-            m_ui.building().grid = this;
+            m_outer = internal::building(m_ui).grid;
+            internal::building(m_ui).grid = this;
         }
     }
 
     property_grid::~property_grid() {
         if (m_open) {
-            m_ui.building().grid = m_outer;
+            internal::building(m_ui).grid = m_outer;
             nk_group_end(m_ui.native());
         }
     }
@@ -158,7 +160,7 @@ namespace nkx::ui {
 
     property_section::property_section(context& ui, std::string_view title)
         : m_ui(ui),
-          m_grid(ui.building().grid) {
+          m_grid(internal::building(ui).grid) {
         DEBUG_ENFORCE(m_grid != nullptr && "nkx_ui_property_section must be used inside nkx_ui_property_grid");
         if (m_grid == nullptr) {
             return;
@@ -171,7 +173,7 @@ namespace nkx::ui {
         // A click on the header opens or closes it
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        if (visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && in.pressed(nkx::mouse_button::left) &&
+        if (visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && in.mouse_pressed(nkx::mouse_button::left) &&
             hits(ctx, row, p)) { // (the hit test: §17.1)
             auto& closed = m_grid->state().closed;
             if (!closed.erase(id)) {
@@ -247,10 +249,13 @@ namespace nkx::ui {
         return nkx::ui::combo_box(ui, field_name(*grid, name), value, choices);
     }
 
-    void property_row(context& ui, std::string_view name, std::string_view text) {
-        if (begin_row(ui, name) != nullptr) {
-            nkx::label(ui, text);
+    nkx::widget_result property_text(context& ui, std::string_view name, std::string_view text) {
+        if (begin_row(ui, name) == nullptr) {
+            return {};
         }
+        nkx::widget_result r{};
+        r.bounds = nkx::label(ui, text).bounds;
+        return r;
     }
 
     // ---------------------------------------------------------------------------------------------- the painter

@@ -22,7 +22,7 @@ using namespace ui_test;
 namespace {
     using nkx::ui::key;
     using nkx::ui::keys;
-    // Shortcut keys (§19.5): a literal is checked when compiled (`shortcut(ui, "Crtl+O")` doesn't compile); a string
+    // Shortcut keys (§19.5): a literal is checked when compiled (`take_key(ui, "Crtl+O")` doesn't compile); a string
     // known at run time is parsed into an optional
     static_assert(keys::parse("Ctrl+O")->k == key::character && keys::parse("Ctrl+O")->ch == U'O' &&
                   keys::parse("Ctrl+O")->mods.ctrl && !keys::parse("Ctrl+O")->mods.shift);
@@ -128,12 +128,12 @@ TEST_SUITE("ui::identity") {
         };
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
-                nkx_ui_id_scope(ui, nkx::ui::id{1}) {
+                nkx_ui_id_scope(ui, nkx::id{1}) {
                     list(ui);
                     nkx::ui::list_state_of(ui, "files").selection = {1};
                     a = nkx::ui::list_state_of(ui, "files").selection;
                 }
-                nkx_ui_id_scope(ui, nkx::ui::id{2}) {
+                nkx_ui_id_scope(ui, nkx::id{2}) {
                     list(ui);
                     b = nkx::ui::list_state_of(ui, "files").selection;
                     nkx_row(ui, 28, 1) { pressed += nkx::ui::button(ui, "OK") ? 1 : 0; }
@@ -174,11 +174,11 @@ TEST_SUITE("ui::identity") {
         };
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
-                nkx_ui_id_scope(ui, nkx::ui::id{1}) {
+                nkx_ui_id_scope(ui, nkx::id{1}) {
                     area_a = nkx::next_widget_bounds(ui);
                     list(ui, first_a);
                 }
-                nkx_ui_id_scope(ui, nkx::ui::id{2}) { list(ui, first_b); }
+                nkx_ui_id_scope(ui, nkx::id{2}) { list(ui, first_b); }
             }
         };
         f.run(move(0, 0), body);
@@ -248,10 +248,10 @@ TEST_SUITE("ui::identity") {
     }
 
     TEST_CASE("one identity type: a name or a key; a named one is the name's own (§25.7)") {
-        static_assert(nkx::ui::id{"ok"}.value == nkx::ui::id{std::string_view("ok")}.value);
-        static_assert(nkx::ui::id{7}.value == 7);
-        static_assert(!std::is_convertible_v<bool, nkx::ui::id>);
-        static_assert(nkx::ui::id{}.empty());
+        static_assert(nkx::id{"ok"}.value == nkx::id{std::string_view("ok")}.value);
+        static_assert(nkx::id{7}.value == 7);
+        static_assert(!std::is_convertible_v<bool, nkx::id>);
+        static_assert(nkx::id{}.empty());
         menu_frames f;
         bool first = false, second = false, focus_now = false;
         const auto body = [&](nkx::ui::context& ui) {
@@ -265,7 +265,7 @@ TEST_SUITE("ui::identity") {
                     nkx::ui::set_focus(ui, "second"); // the name is the button's identity
                     focus_now = false;
                 }
-                ui.state<int>(nkx::ui::id{"count"}) = 3;
+                ui.state<int>(nkx::id{"count"}) = 3;
                 CHECK(ui.state<int>("count") == 3); // the same state as by its name
             }
         };
@@ -281,9 +281,9 @@ TEST_SUITE("ui::identity") {
     }
 
     TEST_CASE("identity 0 is a key like any other; a character or nullptr isn't an identity (§25 review)") {
-        static_assert(!std::is_convertible_v<char, nkx::ui::id>);
-        static_assert(!std::is_convertible_v<std::nullptr_t, nkx::ui::id>);
-        static_assert(nkx::ui::id{0}.given && !nkx::ui::id{}.given);
+        static_assert(!std::is_convertible_v<char, nkx::id>);
+        static_assert(!std::is_convertible_v<std::nullptr_t, nkx::id>);
+        static_assert(nkx::id{0}.given && !nkx::id{}.given);
         menu_frames f;
         int clicked = -1;
         bool focus_now = false;
@@ -317,7 +317,7 @@ TEST_SUITE("ui::identity") {
         menu_frames f;
         int clicked = -1;
         bool ok = false;
-        nkx::ui::id focus_now{};
+        nkx::id focus_now{};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
                 nkx_ui_id_scope(ui, "rows") {
@@ -375,5 +375,44 @@ TEST_SUITE("ui::identity") {
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
         CHECK(focused);
+    }
+}
+
+TEST_SUITE("ui::identity") {
+    TEST_CASE("widget names are identities: an integer names a field, a string is the name's identity (§29.2)") {
+        menu_frames f;
+        std::vector<std::string> texts{"a", "b"};
+        bool same_list = false, same_kept = false;
+        bool focused[2]{};
+        bool focus_second = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                if (focus_second) {
+                    nkx::ui::set_focus(ui, std::size_t{1});
+                    focus_second = false;
+                }
+                for (std::size_t i = 0; i < texts.size(); ++i) {
+                    nkx_row(ui, 24, 1) {
+                        focused[i] = nkx::ui::edit(ui, i, texts[i]).focused; // a row's key names its field
+                    }
+                }
+                same_list = &nkx::ui::list_state_of(ui, "files") == &nkx::ui::list_state_of(ui, nkx::id{"files"});
+                same_kept = &nkx::ui::list_state_of(ui, 7) != &nkx::ui::list_state_of(ui, 8);
+                ui.keep<int>(nkx::id{3}) = 9;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(same_list);
+        CHECK(same_kept);
+        CHECK(f.ui->keep<int>(3) == 9);
+        f.ui->forget(3);
+        CHECK(f.ui->keep<int>(3) == 0);
+        // The second field, focused by its key
+        focus_second = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(focused[1]);
+        CHECK_FALSE(focused[0]);
     }
 }

@@ -39,6 +39,9 @@ add_executable(nuklearpp_unittest
     test_font.cc
 )
 
+# The version the library was built with, to compare with version()
+target_compile_definitions(nuklearpp_unittest PRIVATE NUKLEARPP_TEST_PROJECT_VERSION="${PROJECT_VERSION}")
+
 target_link_libraries(nuklearpp_unittest
     PRIVATE
         nuklearpp
@@ -48,6 +51,8 @@ target_link_libraries(nuklearpp_unittest
 if (NUKLEARPP_BUILD_UI)
     target_sources(nuklearpp_unittest PRIVATE test_ui_context.cc test_ui_menu.cc test_ui_dialog.cc test_ui_widgets.cc test_ui_keyboard.cc test_ui_window.cc test_ui_mdi.cc test_ui_tree.cc test_ui_property_grid.cc test_ui_file_selector.cc test_ui_scrollbar.cc test_ui_icon_view.cc test_ui_scopes.cc test_ui_string_list.cc test_ui_geometry.cc test_ui_text.cc test_ui_disabled.cc test_ui_results.cc test_ui_adapters.cc test_ui_hit.cc test_ui_identity.cc ui_frames.hh)
     target_link_libraries(nuklearpp_unittest PRIVATE nuklearpp_ui)
+    # White-box tests reach the toolkit's parts (src/nuklearpp/ui/internals.hh, §29.7)
+    target_include_directories(nuklearpp_unittest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 endif ()
 
 if (NUKLEARPP_BUILD_SDLPP_BACKEND)

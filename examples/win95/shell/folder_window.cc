@@ -126,7 +126,7 @@ namespace win95::shell {
              .icon_size = icon_size,
              .title_gap = 4,
              .scroll_line = static_cast<float>(fh + 3)});
-        return ev.activated >= 0 ? std::optional(static_cast<std::size_t>(ev.activated)) : std::nullopt;
+        return ev.activated ? std::optional(static_cast<std::size_t>(*ev.activated)) : std::nullopt;
     }
 
     folder_events folder_window::build(nkx::ui::context& ui, const look::theme& t, const res::installation& inst) {
@@ -149,7 +149,7 @@ namespace win95::shell {
                        .move = nkx::ui::move_mode::outline,
                        .maximize_area = work}) {
             const struct nk_rect region = nkx::content_region(ui);
-            const irect client = irect::of(region);
+            const irect client = nkx::rect(region).to<irect>();
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = t.font();
             const int fh = static_cast<int>(font.height());

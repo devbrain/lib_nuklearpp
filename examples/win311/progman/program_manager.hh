@@ -116,8 +116,8 @@ namespace win311::progman {
             [[nodiscard]] irect outer() const;
             [[nodiscard]] int maximized_child() const;
             /// A group's identity in the MDI area (its number: groups are numbered once, in creation order)
-            [[nodiscard]] static nkx::ui::id id_of(const group_window& g) { return nkx::ui::id(g.number()); }
-            [[nodiscard]] int index_of(nkx::ui::id child) const;
+            [[nodiscard]] static nkx::id id_of(const group_window& g) { return nkx::id(g.number()); }
+            [[nodiscard]] int index_of(nkx::id child) const;
             /// A group's placement (its .INI's) into the area's state, and the area's back into the groups (their
             /// places, and their order: back to front, the last one active)
             void sync_in(const group_window& g);

@@ -158,7 +158,7 @@ TEST_SUITE("ui::scrollbar") {
         CHECK(s.position() == 5);
         CHECK(changes == 1);
         f.run(release(205, 214), body);
-        CHECK(nkx::ui::scrollbar_metrics_of(*f.ui).thickness == doctest::Approx(16));
+        CHECK(nkx::ui::current_scrollbar_metrics(*f.ui).thickness == doctest::Approx(16));
         f.ui->set_scrollbar_painter(nullptr);
     }
 
@@ -174,7 +174,7 @@ TEST_SUITE("ui::scrollbar") {
             }
         };
         f.run(move(0, 0), body);
-        const float top = s.view(nk_rect(200, 20, 16, 200), nkx::ui::scrollbar_metrics_of(*f.ui)).thumb.y;
+        const float top = s.view(nk_rect(200, 20, 16, 200), nkx::ui::current_scrollbar_metrics(*f.ui)).thumb.y;
         f.run(press(205, top + 3), body);
         f.run(move(205, top + 60), body);
         REQUIRE(s.captured());

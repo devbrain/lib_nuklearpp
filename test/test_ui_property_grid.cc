@@ -33,7 +33,7 @@ namespace {
                         changes += nkx::ui::property_row(ui, "Kind", kind, kinds) ? 1 : 0;
                     }
                     nkx_ui_property_section(ui, "About") {
-                        nkx::ui::property_row(ui, "Version", std::string_view("1.0"));
+                        (void)nkx::ui::property_text(ui, "Version", "1.0");
                     }
                 }
             }
@@ -173,5 +173,18 @@ TEST_SUITE("ui::property_grid") {
 
         key(K::up); // Big has the focus now: at its end, it stays
         CHECK(big == std::numeric_limits<int>::max());
+    }
+}
+
+namespace {
+    template<typename V>
+    concept property_row_takes = requires(nkx::ui::context& ui, V value) { nkx::ui::property_row(ui, "x", value); };
+}
+
+TEST_SUITE("ui::property_grid") {
+    TEST_CASE("a const string isn't a read-only row by mistake: property_text is (§29.8)") {
+        static_assert(property_row_takes<std::string&>);
+        static_assert(!property_row_takes<const std::string&>);
+        CHECK(true);
     }
 }

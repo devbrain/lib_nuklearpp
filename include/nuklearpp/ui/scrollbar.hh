@@ -11,7 +11,7 @@
  *
  * Two forms. The widget, inside a window: `nkx::ui::scrollbar(ui, state, bounds)` handles the mouse and paints.
  * The parts, for applications that handle the mouse and paint at different times (a window manager):
- * `state.update(...)`, then `paint_scrollbar(...)`.
+ * `state.update(...)`, then `state.paint(...)`.
  */
 
 #include <nuklearpp/geometry.hh>
@@ -110,6 +110,13 @@ namespace nkx::ui {
             /// The bar's parts at `bounds`, as the painter gets them
             [[nodiscard]] scrollbar_view view(nkx::rect bounds, const scrollbar_metrics& m) const;
 
+            /// Paints the bar at `bounds` with the context's scroll bar painter (in the window being built, or any
+            /// canvas)
+            void paint(const context& ui, const nkx::canvas& c, nkx::rect bounds) const;
+            /// The same with a painter of one's own, its theme and metrics (a look painting outside a frame)
+            void paint(const scrollbar_painter& painter, const resolved_theme& theme, const nkx::canvas& c,
+                       nkx::rect bounds, const scrollbar_metrics& metrics) const;
+
         private:
             [[nodiscard]] float length(struct nk_rect r) const noexcept;
             [[nodiscard]] float along(struct nk_rect r, struct nk_vec2 p) const noexcept;
@@ -136,13 +143,8 @@ namespace nkx::ui {
             bool m_live{true};
     };
 
-    /// Paints `state`'s bar at `bounds` with the context's scroll bar painter (in the window being built, or any
-    /// canvas)
-    NKX_UI_EXPORT void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state,
-                                       nkx::rect bounds);
-
-    /// The context's scroll bar metrics
-    [[nodiscard]] NKX_UI_EXPORT scrollbar_metrics scrollbar_metrics_of(const context& ui);
+    /// The context's scroll bar painter's metrics
+    [[nodiscard]] NKX_UI_EXPORT scrollbar_metrics current_scrollbar_metrics(const context& ui);
 
     /**
      * The widget: a scroll bar at `bounds` (screen coordinates) in the window being built. It takes the mouse

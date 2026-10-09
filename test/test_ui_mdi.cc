@@ -15,10 +15,11 @@
 #include <string>
 #include <vector>
 
+#include "nuklearpp/ui/internals.hh"
 #include "ui_frames.hh"
 
 using namespace ui_test;
-using nkx::ui::id;
+using nkx::id;
 
 namespace {
     constexpr float away = -1.0e5f; // below this, the mouse is hidden
@@ -32,7 +33,7 @@ namespace {
         nkx::ui::window_options options;
         nkx::ui::window_options parent_options{.padding = nkx::size(0, 0)};
         std::function<void(nkx::ui::context&)> inside; ///< run in the area, before the children
-        nkx::optional<float> area_height{};
+        float area_height{0};
         // This frame's
         struct nk_vec2 origin{};
         std::vector<std::string> built;
@@ -55,7 +56,7 @@ namespace {
         void child(nkx::ui::context& ui, const std::string& n) {
             nkx_ui_child(ui, id(n), options) {
                 seen[n] = ui.native()->input.mouse.pos;
-                logical[n] = ui.building().child_window;
+                logical[n] = nkx::ui::internal::building(ui).child_window;
                 nkx_row(ui, 400, 1) {
                     clicked[n] = nk_button_label(ui.native(), n.c_str()) != 0;
                 }
@@ -89,14 +90,14 @@ namespace {
                         }
                     }
                 }
-                logical_after = ui.building().child_window;
+                logical_after = nkx::ui::internal::building(ui).child_window;
             }
         }
 
         /// A child's frame on the screen, as the default painter lays it out
-        [[nodiscard]] nkx::ui::window_layout layout(menu_frames& f, const std::string& n) {
+        [[nodiscard]] nkx::ui::frame_layout layout(menu_frames& f, const std::string& n) {
             const nkx::ui::window_state& s = mdi.window(id(n));
-            nkx::ui::window_view v{};
+            nkx::ui::frame_view v{};
             v.bounds = nk_rect(origin.x + s.bounds.x, origin.y + s.bounds.y, s.bounds.w, s.bounds.h);
             v.kind = nkx::ui::frame_kind::child;
             v.buttons = options.buttons;
@@ -140,7 +141,7 @@ TEST_SUITE("ui::mdi") {
         two_children(f, app);
         REQUIRE(app.built == std::vector<std::string>{"A", "B"});
         CHECK(app.origin.y > 0); // under the parent's caption
-        const nkx::ui::window_layout l = app.layout(f, "A");
+        const nkx::ui::frame_layout l = app.layout(f, "A");
         const struct nk_vec2 inner = center(nk_rect(l.client.x, l.client.y, 40, 20));
         f.run(at(inner), std::ref(app));
         REQUIRE(app.seen.contains("A"));
@@ -155,7 +156,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         two_children(f, app);
-        const nkx::ui::window_layout lb = app.layout(f, "B");
+        const nkx::ui::frame_layout lb = app.layout(f, "B");
         const struct nk_vec2 both = nk_vec2(lb.client.x + 20, lb.client.y + 20); // in A's client and B's
         REQUIRE(contains(app.layout(f, "A").client, both));
         f.run(at(both), std::ref(app));
@@ -245,9 +246,9 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         two_children(f, app);
-        const nkx::ui::window_layout la = app.layout(f, "A");
+        const nkx::ui::frame_layout la = app.layout(f, "A");
         const struct nk_vec2 own = nk_vec2(la.client.x + 10, la.client.y + 10);       // A's, uncovered
-        const nkx::ui::window_layout lb = app.layout(f, "B");
+        const nkx::ui::frame_layout lb = app.layout(f, "B");
         const struct nk_vec2 b_only = nk_vec2(lb.client.x + lb.client.w - 10, lb.client.y + 10); // only B there
         f.run(at(own), std::ref(app));
         f.run(press_at(own), std::ref(app));
@@ -326,7 +327,7 @@ TEST_SUITE("ui::mdi") {
         mdi_app app;
         app.area_height = 200;
         two_children(f, app); // B (built second) runs to 210, below the area
-        const nkx::ui::window_layout lb = app.layout(f, "B");
+        const nkx::ui::frame_layout lb = app.layout(f, "B");
         const struct nk_vec2 below = nk_vec2(lb.client.x + lb.client.w - 10, app.origin.y + 205);
         REQUIRE(contains(lb.client, below));
         f.run(at(below), std::ref(app));
@@ -365,7 +366,7 @@ TEST_SUITE("ui::mdi") {
         f.run(move(590, 410), body);
         f.run(move(590, 410), body);
         // A's right edge to 4 pixels left of Q's left edge (on the screen)
-        const nkx::ui::window_layout l = app.layout(f, "A");
+        const nkx::ui::frame_layout l = app.layout(f, "A");
         const float right = app.origin.x + 10 + 200;
         const float dx = 500 - 4 - right;
         const struct nk_vec2 grab = center(l.title);
@@ -380,8 +381,8 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         struct recorder final : nkx::ui::window_painter {
-            mutable std::vector<nkx::ui::window_view> views;
-            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+            mutable std::vector<nkx::ui::frame_view> views;
+            void frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                        const nkx::ui::resolved_theme& t) const override {
                 views.push_back(v);
                 nkx::ui::default_window_painter().frame(c, v, l, t);
@@ -393,7 +394,7 @@ TEST_SUITE("ui::mdi") {
         painter.views.clear();
         f.run(move(590, 410), std::ref(app));
         std::vector<bool> active;
-        for (const nkx::ui::window_view& v : painter.views) {
+        for (const nkx::ui::frame_view& v : painter.views) {
             if (v.kind == nkx::ui::frame_kind::child) {
                 active.push_back(v.active);
                 CHECK(v.title == "child");
@@ -405,7 +406,7 @@ TEST_SUITE("ui::mdi") {
         painter.views.clear();
         f.run(press_at(own), std::ref(app));
         active.clear();
-        for (const nkx::ui::window_view& v : painter.views) {
+        for (const nkx::ui::frame_view& v : painter.views) {
             if (v.kind == nkx::ui::frame_kind::child) {
                 active.push_back(v.active);
             }
@@ -523,7 +524,7 @@ TEST_SUITE("ui::mdi") {
         app.area_height = 300;
         two_children(f, app);
         const struct nk_vec2 below = nk_vec2(app.origin.x + 100, app.origin.y + 330); // P's, under the area
-        const nkx::ui::window_layout lb = app.layout(f, "B");
+        const nkx::ui::frame_layout lb = app.layout(f, "B");
         const struct nk_vec2 b = nk_vec2(lb.client.x + lb.client.w - 10, lb.client.y + 10);
         f.run(at(below), std::ref(app));
         f.run(press_at(below), std::ref(app));
@@ -876,7 +877,7 @@ TEST_SUITE("ui::mdi") {
         idle(f, app);
         const nkx::ui::window_state& a = app.mdi.window(id("A"));
         REQUIRE(a.icon_at.has_value());
-        const nkx::ui::icon_metrics im = nkx::ui::default_window_painter().icons(f.ui->current_theme());
+        const nkx::ui::icon_slot_metrics im = nkx::ui::default_window_painter().icon_slots(f.ui->current_theme());
         CHECK(a.icon_at->x == doctest::Approx((im.cell.w - im.icon.w) / 2));
         const nkx::rect box = app.mdi.system_box(id("A"));
         REQUIRE(box.w > 0);
@@ -933,12 +934,12 @@ TEST_SUITE("ui::mdi") {
         CHECK(app.mdi.window(id("C")).bounds.y == doctest::Approx(0));
         CHECK(app.mdi.window(id("B")).bounds.x > 0);
         CHECK(app.mdi.window(id("A")).bounds.y > 0);
-        app.mdi.tile(nkx::ui::tile_mode::vertical);
+        app.mdi.tile(nkx::ui::tile_mode::columns);
         idle(f, app, 1);
         CHECK(app.mdi.window(id("A")).bounds.y == doctest::Approx(0));
         CHECK(app.mdi.window(id("A")).bounds.x > app.mdi.window(id("B")).bounds.x);
         // Two icons, B's where the first slot is: arranged in order, A (below) first
-        const nkx::ui::icon_metrics im = nkx::ui::default_window_painter().icons(f.ui->current_theme());
+        const nkx::ui::icon_slot_metrics im = nkx::ui::default_window_painter().icon_slots(f.ui->current_theme());
         const float first = (im.cell.w - im.icon.w) / 2;
         app.mdi.window(id("A")).show = nkx::ui::show_state::minimized;
         app.mdi.window(id("A")).icon_at = nkx::point(300, 20);
@@ -1061,7 +1062,7 @@ TEST_SUITE("ui::mdi") {
             nkx_ui_window(ui, "P", parent, {.padding = nkx::size(0, 0)}) {
                 const nkx::rect region = nkx::content_region(ui);
                 const nkx::rect bar(region.x, region.y + 300, region.w, 18);
-                nkx_ui_mdi(ui, "area", mdi, {.height = 300.0f, .menu_bar = bar, .bar_group = "bar"}) {
+                nkx_ui_mdi(ui, "area", mdi, {.height = 300.0f, .menu_bar = bar, .menu_group = "bar"}) {
                     const struct nk_rect at = nk_layout_space_rect_to_screen(ui.native(), nk_rect(0, 0, 0, 0));
                     origin = nk_vec2(at.x, at.y);
                     nkx_ui_child(ui, id("A"), {.title = "A", .buttons = nkx::ui::caption_buttons::maximize,
@@ -1092,14 +1093,14 @@ TEST_SUITE("ui::mdi") {
         app.options.buttons = nkx::ui::caption_buttons::minimize;
         idle(f, app);
         // A's minimize button: the default painter's, right of its caption
-        nkx::ui::window_view v{};
+        nkx::ui::frame_view v{};
         const nkx::ui::window_state& a = app.mdi.window(id("A"));
         v.bounds = nk_rect(app.origin.x + a.bounds.x, app.origin.y + a.bounds.y, a.bounds.w, a.bounds.h);
         v.kind = nkx::ui::frame_kind::child;
         v.buttons = app.options.buttons;
         v.system_box = true;
         v.font = f.ctx.style.font;
-        const nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, f.ui->current_theme());
+        const nkx::ui::frame_layout l = nkx::ui::default_window_painter().lay_out(v, f.ui->current_theme());
         const struct nk_vec2 min = center(l.minimize);
         f.run(at(min), std::ref(app));
         f.run(press_at(min), std::ref(app));
@@ -1114,13 +1115,11 @@ TEST_SUITE("ui::mdi") {
 
         // An icon with its own minimize button (Windows 95's minimized bar): it restores the child (§28.15)
         struct bar_icons final : nkx::ui::window_painter {
-            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+            [[nodiscard]] nkx::ui::frame_layout lay_out_icon(const nkx::ui::frame_view& v,
                                                          const nkx::ui::resolved_theme& t) const override {
-                nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, t);
-                if (v.iconic) {
-                    l.minimize = nkx::rect(v.bounds.x + v.bounds.w - 10, v.bounds.y, 10, 10);
-                    l.system_box.w -= 10;
-                }
+                nkx::ui::frame_layout l = nkx::ui::default_window_painter().lay_out_icon(v, t);
+                l.minimize = nkx::rect(v.bounds.x + v.bounds.w - 10, v.bounds.y, 10, 10);
+                l.system_box.w -= 10;
                 return l;
             }
         } painter;
@@ -1137,13 +1136,11 @@ TEST_SUITE("ui::mdi") {
 
         // A box a painter insets in the icon (Windows 3.1's, 2 pixels in) takes the mouse all over
         struct inset_icons final : nkx::ui::window_painter {
-            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+            [[nodiscard]] nkx::ui::frame_layout lay_out_icon(const nkx::ui::frame_view& v,
                                                          const nkx::ui::resolved_theme& t) const override {
-                nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, t);
-                if (v.iconic) {
-                    l.system_box.x += 4;
-                    l.system_box.y += 4;
-                }
+                nkx::ui::frame_layout l = nkx::ui::default_window_painter().lay_out_icon(v, t);
+                l.system_box.x += 4;
+                l.system_box.y += 4;
                 return l;
             }
         } inset;
@@ -1328,7 +1325,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         kb_app app;
         idle(f, app);
-        app.mdi.tile(nkx::ui::tile_mode::vertical);
+        app.mdi.tile(nkx::ui::tile_mode::columns);
         idle(f, app, 1);
         const nkx::rect a = app.mdi.window(id("A")).bounds, b = app.mdi.window(id("B")).bounds;
         CHECK(b.x == doctest::Approx(0)); // the active one first
@@ -1512,8 +1509,8 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         struct recorder final : nkx::ui::window_painter {
-            mutable std::vector<nkx::ui::window_view> views;
-            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+            mutable std::vector<nkx::ui::frame_view> views;
+            void frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                        const nkx::ui::resolved_theme& t) const override {
                 views.push_back(v);
                 nkx::ui::default_window_painter().frame(c, v, l, t);
@@ -1533,7 +1530,7 @@ TEST_SUITE("ui::mdi") {
         painter.views.clear();
         f.run(move(590, 410), body);
         bool child_active = false;
-        for (const nkx::ui::window_view& v : painter.views) {
+        for (const nkx::ui::frame_view& v : painter.views) {
             child_active = child_active || (v.kind == nkx::ui::frame_kind::child && v.active);
         }
         CHECK(child_active);
@@ -1625,8 +1622,8 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         struct recorder final : nkx::ui::window_painter {
-            mutable std::vector<nkx::ui::window_view> views;
-            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+            mutable std::vector<nkx::ui::frame_view> views;
+            void frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                        const nkx::ui::resolved_theme& t) const override {
                 views.push_back(v);
                 nkx::ui::default_window_painter().frame(c, v, l, t);
@@ -1649,7 +1646,7 @@ TEST_SUITE("ui::mdi") {
         painter.views.clear();
         f.run(move(590, 410), body);
         bool child_active = false;
-        for (const nkx::ui::window_view& v : painter.views) {
+        for (const nkx::ui::frame_view& v : painter.views) {
             child_active = child_active || (v.kind == nkx::ui::frame_kind::child && v.active);
         }
         CHECK_FALSE(child_active);
@@ -1662,7 +1659,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         two_children(f, app);
-        const nkx::ui::window_layout lb = app.layout(f, "B");
+        const nkx::ui::frame_layout lb = app.layout(f, "B");
         const struct nk_vec2 over_b = nk_vec2(lb.client.x + 20, lb.client.y + 20); // B covers A there
         f.run(at(nk_vec2(over_b.x - 5, over_b.y)), std::ref(app));
         nkx::ui::begin_keyboard_move(*f.ui, app.mdi, id("A")); // (from where the mouse is)
@@ -1674,7 +1671,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         two_children(f, app);
-        const nkx::ui::window_layout lb = app.layout(f, "B");
+        const nkx::ui::frame_layout lb = app.layout(f, "B");
         const struct nk_vec2 in_b = nk_vec2(lb.client.x + lb.client.w - 20, lb.client.y + 20);
         const struct nk_vec2 cap = center(lb.title);
         f.run(at(in_b), std::ref(app));
@@ -2588,7 +2585,7 @@ TEST_SUITE("ui::mdi") {
                             header[n] = nkx::content_region(ui); // (the tree lays out its own first row)
                             open[n] = false;
                             if (core) {
-                                nkx_tree(ui.ref(), nkx::tree_kind::tab, {.id = nkx::ui::raw_seed(ui)}, "Items") {
+                                nkx_tree(ui.ref(), {.id = nkx::ui::raw_seed(ui)}, nkx::tree_kind::tab, "Items") {
                                     open[n] = true;
                                 }
                                 nkx_row(ui, 40, 1) {
@@ -3082,9 +3079,48 @@ TEST_SUITE("ui::mdi") {
         f.run(move(595, 415), body);
         mdi.arrange_icons();
         f.run(move(595, 415), body);
-        const nkx::ui::icon_metrics im = nkx::ui::default_window_painter().icons(f.ui->current_theme());
+        const nkx::ui::icon_slot_metrics im = nkx::ui::default_window_painter().icon_slots(f.ui->current_theme());
         CHECK_FALSE(mdi.window(id("A")).icon_at.has_value());
         REQUIRE(mdi.window(id("B")).icon_at.has_value());
         CHECK(mdi.window(id("B")).icon_at->x == doctest::Approx((im.cell.w - im.icon.w) / 2)); // the first slot
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("the state knows its area on the screen; tile by rows and by columns (§29.5)") {
+        menu_frames f;
+        mdi_app app;
+        two_children(f, app);
+        const nkx::rect area = app.mdi.bounds();
+        CHECK(area.x == doctest::Approx(app.origin.x));
+        CHECK(area.y == doctest::Approx(app.origin.y));
+        CHECK(area.w > 0);
+        app.mdi.tile(nkx::ui::tile_mode::rows); // one above the other
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.window(id("A")).bounds.x == doctest::Approx(app.mdi.window(id("B")).bounds.x));
+        CHECK(app.mdi.window(id("A")).bounds.y != doctest::Approx(app.mdi.window(id("B")).bounds.y));
+        app.mdi.tile(nkx::ui::tile_mode::columns); // side by side
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.window(id("A")).bounds.y == doctest::Approx(app.mdi.window(id("B")).bounds.y));
+        CHECK(app.mdi.window(id("A")).bounds.x != doctest::Approx(app.mdi.window(id("B")).bounds.x));
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("show_changed tells a child its show changed by the area's rules or a command too (§29 review)") {
+        menu_frames f;
+        mdi_app app;
+        two_children(f, app); // A below, B active
+        app.mdi.maximize(id("B"));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.window(id("B")).show_changed); // a command
+        f.run(move(590, 410), std::ref(app));
+        CHECK_FALSE(app.mdi.window(id("B")).show_changed); // until the area next ends
+        app.mdi.activate(id("A")); // maximization moves to A: B restored by the area's rules
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::maximized);
+        CHECK(app.mdi.window(id("A")).show_changed);
+        CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::normal);
+        CHECK(app.mdi.window(id("B")).show_changed);
     }
 }

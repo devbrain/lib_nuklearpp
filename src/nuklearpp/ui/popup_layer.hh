@@ -163,6 +163,14 @@ namespace nkx::ui {
             }
             /// True once, in the frame Escape went to modal `id` (it then closes, or a dialog cancels)
             [[nodiscard]] bool escaped(std::uint64_t id) const noexcept { return id != 0 && m_escaped_modal == id; }
+            /// escaped(id), then used up: one taker answers it (§29.8)
+            [[nodiscard]] bool take_escaped(std::uint64_t id) noexcept {
+                const bool e = escaped(id);
+                if (e) {
+                    m_escaped_modal = 0;
+                }
+                return e;
+            }
 
             void key_escape() noexcept { m_escape_pending = true; }
             /// Something Escape closes is open: a menu, an application popup, a modal

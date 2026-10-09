@@ -106,8 +106,8 @@ namespace nkx::ui {
         return e;
     }
 
-    void context::forget(std::string_view name) {
-        m_states.erase(state_key{pinned_window, hash(name)});
+    void context::forget(id name) {
+        m_states.erase(state_key{pinned_window, name.value});
     }
 
     void context::sweep_windows() {

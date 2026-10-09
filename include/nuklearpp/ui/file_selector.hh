@@ -46,7 +46,10 @@ namespace nkx::ui {
         int filter{0};
         std::string pattern;           ///< typed in the name field ("*.txt"); it replaces the type's until it changes
         list_state list;
-        // The directory as last read (internal)
+
+      private:
+        friend struct internal_access;
+        // The directory as last read (§29.7: the selector's)
         struct entry {
             std::string name;
             bool directory{false};

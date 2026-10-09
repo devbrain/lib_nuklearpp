@@ -59,8 +59,6 @@ namespace win311::wm {
             /// Paints the icons and their titles (in the desktop's window)
             void paint(nkx::context_ref ctx) const;
 
-            /// Arranges the icons in the grid, in the order added
-            void arrange();
             /// The grid's slot `n` (0: bottom left)
             [[nodiscard]] look::irect slot(int n) const;
 

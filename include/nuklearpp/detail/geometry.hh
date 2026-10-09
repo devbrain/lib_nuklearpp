@@ -156,19 +156,9 @@ namespace nkx::detail {
         return to_nk(v);
     }
 
-    template<vector2_like T>
-    [[nodiscard]] constexpr struct nk_vec2i to_nk_vec2_i(const T& v) noexcept {
-        return to_nk_i(v);
-    }
-
     template<rect_like T>
     [[nodiscard]] constexpr struct nk_rect to_nk_rect(const T& r) noexcept {
         return to_nk(r);
-    }
-
-    template<rect_like T>
-    [[nodiscard]] constexpr struct nk_recti to_nk_rect_i(const T& r) noexcept {
-        return to_nk_i(r);
     }
 
     // =========================================================================
@@ -244,10 +234,6 @@ namespace nkx::detail {
     /**
      * @brief Convert any 2D dimension (size_like or vector2_like) to integer struct nk_vec2i
      */
-    template<dimension2_like T>
-    [[nodiscard]] constexpr struct nk_vec2i to_nk_size_i(const T& d) noexcept {
-        return to_nk_i(d);
-    }
 
     /// A coordinate written in place, converted to float: an integral or floating-point type, or an unscoped enum
     /// (its constants); not bool, not a character type

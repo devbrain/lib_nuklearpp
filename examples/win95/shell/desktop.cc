@@ -57,13 +57,13 @@ namespace win95::shell {
         // The mouse, where no window covers the desktop (built before its window: by the window's name, §22.3); a
         // right press selects too
         const nkx::ui::icon_view_events ev = m_view.update(ui, window_name, {.right_press = true});
-        return ev.activated >= 0 ? std::optional(static_cast<std::size_t>(ev.activated)) : std::nullopt;
+        return ev.activated ? std::optional(static_cast<std::size_t>(*ev.activated)) : std::nullopt;
     }
 
     void desktop::paint(const nkx::ui::context& ui) const {
         const look::theme& t = *m_theme;
         const nkx::canvas c(ui.ref());
         look::fill(c, {0, 0, t.screen_width(), t.screen_height()}, t.color(sys_color::background));
-        m_view.paint(ui, c, true, true); // the desktop's selection always shows
+        m_view.paint(ui, c, {.active = true, .focused = true}); // the desktop's selection always shows
     }
 }

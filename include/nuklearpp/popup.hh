@@ -69,11 +69,11 @@ namespace nkx {
                   m_shown(begin_popup(ctx, options, open, detail::to_nk_text(title).view(), bounds)) {
             }
 
-            /// Flags last, as for nkx::window: `nkx_popup(ctx, open, "About", rect, nkx::popup_flags::title)`
+            /// A plain popup (the options' defaults); flags and the rest come first: `nkx_popup(ctx, {.flags =
+            /// nkx::popup_flags::title}, open, "About", rect)` (§29.8: one form)
             template<detail::text_like Title>
-            popup(context_ref ctx, bool& open, const Title& title, nkx::rect bounds,
-                  flags <popup_flags> pflags = {})
-                : popup(ctx, popup_options{.flags = pflags}, open, title, bounds) {
+            popup(context_ref ctx, bool& open, const Title& title, nkx::rect bounds)
+                : popup(ctx, popup_options{}, open, title, bounds) {
             }
 
             ~popup() {
@@ -99,17 +99,18 @@ namespace nkx {
             }
 
             /// The scroll offset of the popup's content (the popup must be shown)
-            [[nodiscard]] nk_scroll scroll() const {
+            [[nodiscard]] nkx::point scroll() const {
                 DEBUG_ENFORCE(m_shown && "nkx::popup::scroll: the popup isn't shown");
                 nk_scroll offset{};
                 nk_popup_get_scroll(m_ctx.native(), &offset.x, &offset.y);
-                return offset;
+                return detail::from_scroll(offset.x, offset.y);
             }
 
             /// Scrolls the popup's content (the popup must be shown)
-            void set_scroll(nk_scroll offset) const {
+            void set_scroll(nkx::point offset) const {
                 DEBUG_ENFORCE(m_shown && "nkx::popup::set_scroll: the popup isn't shown");
-                nk_popup_set_scroll(m_ctx.native(), offset.x, offset.y);
+                const nk_scroll s = detail::to_scroll(offset);
+                nk_popup_set_scroll(m_ctx.native(), s.x, s.y);
             }
 
         private:
@@ -147,7 +148,7 @@ namespace nkx {
      *
      * @code
      * const auto swatch = nkx::color_button(ctx, color);
-     * nkx_context_menu(ctx, swatch.bounds, {150, 100}) {
+     * nkx_context_menu(ctx, {150, 100}, swatch.bounds) {
      *     nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Reset")) color = red; }
      * }
      * @endcode
@@ -157,7 +158,7 @@ namespace nkx {
      */
     class [[nodiscard]] context_menu : public detail::scope_guard <detail::end_rule::if_open, nk_contextual_end> {
         public:
-            context_menu(context_ref ctx, nkx::rect trigger, nkx::size size)
+            context_menu(context_ref ctx, nkx::size size, nkx::rect trigger)
                 : scope_guard(ctx, begin_menu(ctx, trigger, size)) {
             }
 
@@ -262,12 +263,13 @@ namespace nkx {
  * `else` after the block doesn't compile.
  *
  * Forms (`open` = bool& you set to show it; `bounds` = {x, y, w, h} relative to the window's content):
- * - `nkx_popup(ctx, open, title, bounds, [flags])`   `flags` = nkx::popup_flags::title | closable | ...
+ * - `nkx_popup(ctx, open, title, bounds)`            a plain bordered box
  * - `nkx_popup(ctx, options, open, title, bounds)`   nkx::popup_options{.flags = ..., .fit_height = true}
  *
  * Clear `open` to close it (its close button clears it too). A window shows one popup at a time.
  * @code
- * nkx_popup(ctx, app.show_about, "About", {20, 100, 300, 190}, nkx::popup_flags::title | nkx::popup_flags::closable) {
+ * nkx_popup(ctx, {.flags = nkx::popup_flags::title | nkx::popup_flags::closable}, app.show_about, "About",
+ *           {20, 100, 300, 190}) {
  *     nkx_row(ctx, 20, 1) { nkx::label(ctx, "Version 1.0"); }
  * }
  * @endcode
@@ -280,11 +282,11 @@ namespace nkx {
  * @brief A right-click menu, opening on a right-click inside `trigger`. The body runs only while it is open; an
  * `else` after the block doesn't compile.
  *
- * Form: `nkx_context_menu(ctx, trigger, size)`, `trigger` = the area to right-click (any rectangle, often a widget's
+ * Form: `nkx_context_menu(ctx, size, trigger)`, `trigger` = the area to right-click (any rectangle, often a widget's
  * `.bounds`); `size` = {width, max_height} of the menu. Clicking an nkx::menu_item inside closes it.
  * @code
  * const auto swatch = nkx::color_button(ctx, color);
- * nkx_context_menu(ctx, swatch.bounds, {150, 100}) {
+ * nkx_context_menu(ctx, {150, 100}, swatch.bounds) {
  *     nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Reset")) color = red; }
  * }
  * @endcode

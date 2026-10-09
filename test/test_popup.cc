@@ -221,7 +221,7 @@ TEST_SUITE("nuklearpp_popup") {
             nkx_row(ctx, 30, 1, 160.0f) {
                 trigger = nkx::label(ctx, "Right click me").bounds;
             }
-            nkx_context_menu(ctx, trigger, {120, 200}) {
+            nkx_context_menu(ctx, {120, 200}, trigger) {
                 open = true;
                 nkx_row(ctx, 25, 1) {
                     item = nkx::next_widget_bounds(ctx);
@@ -289,21 +289,22 @@ TEST_SUITE("nuklearpp_popup") {
         CHECK(f.drew("inside the tooltip"));
     }
 
-    TEST_CASE("geometry arguments take any rect or size type, or braces; popup flags may come last") {
+    TEST_CASE("geometry arguments take any rect or size type, or braces; popup flags come first, in the options") {
         struct my_rect { int x, y, width, height; };
         struct my_size { int width, height; };
         static_assert(std::is_constructible_v<nkx::popup, nkx::context_ref, bool&, const char*, my_rect>);
-        static_assert(std::is_constructible_v<nkx::popup, nkx::context_ref, bool&, const char*, my_rect,
-                                              nkx::popup_flags>);
-        static_assert(std::is_constructible_v<nkx::context_menu, nkx::context_ref, my_rect, my_size>);
-        static_assert(std::is_constructible_v<nkx::menu, nkx::context_ref, const char*, my_size>);
+        static_assert(!std::is_constructible_v<nkx::popup, nkx::context_ref, bool&, const char*, my_rect,
+                                               nkx::popup_flags>); // one form: options first (§29.8)
+        static_assert(std::is_constructible_v<nkx::context_menu, nkx::context_ref, my_size, my_rect>); // size first (§29.4)
+        static_assert(std::is_constructible_v<nkx::menu, nkx::context_ref, my_size, const char*>);
+        static_assert(!std::is_constructible_v<nkx::menu, nkx::context_ref, const char*, my_size>);
         static_assert(std::is_constructible_v<nkx::dropdown, nkx::context_ref, my_size, const char*>);
-        static_assert(!std::is_constructible_v<nkx::menu, nkx::context_ref, const char*, my_rect>); // a rect isn't a size
+        static_assert(!std::is_constructible_v<nkx::menu, nkx::context_ref, my_rect, const char*>); // a rect isn't a size
 
         frames f;
         bool open = true;
         f.run(no_input, [&](nkx::context_ref ctx) {
-            nkx_popup(ctx, open, "Titled", my_rect{20, 100, 200, 100}, nkx::popup_flags::title) {
+            nkx_popup(ctx, {.flags = nkx::popup_flags::title}, open, "Titled", my_rect{20, 100, 200, 100}) {
                 nkx_row(ctx, 20, 1) { nkx::label(ctx, "inside"); }
             }
         });
@@ -312,10 +313,10 @@ TEST_SUITE("nuklearpp_popup") {
 
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 25, 2) {
-                nkx_menu(ctx, "Menu", my_size{120, 200}) {}
+                nkx_menu(ctx, my_size{120, 200}, "Menu") {}
                 nkx_dropdown(ctx, {120, 200}, "Pick") {}
             }
-            nkx_context_menu(ctx, {0, 0, 100, 100}, my_size{150, 100}) {}
+            nkx_context_menu(ctx, my_size{150, 100}, {0, 0, 100, 100}) {}
         });
         CHECK(f.drew("Menu"));
         CHECK(f.drew("Pick"));

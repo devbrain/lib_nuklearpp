@@ -67,8 +67,8 @@ class gallery_app : public examples::app {
             m_toolkit.top_level(toolkit()); // popups and modals come after every window
         }
 
-        void before_render(nkx::context_ref ctx) override {
-            m_cursors->apply(ctx); // I-beam, move and resize cursors where Nuklear asks for them
+        void before_render(nkx::context_ref) override {
+            m_cursors->apply(); // I-beam, move and resize cursors where Nuklear asks for them
         }
 
         void teardown() noexcept override {

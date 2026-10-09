@@ -111,9 +111,8 @@ TEST_SUITE("ui::dialog") {
                 nkx_row(ui, 20, 1) {
                     nkx::label(ui, "Name");
                 }
-                if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1});
-                    b >= 0) {
-                    pressed = b;
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+                    pressed = *b;
                 }
             }
         };
@@ -143,8 +142,8 @@ TEST_SUITE("ui::dialog") {
         const auto body = [&](nkx::ui::context& ui) {
             if (asking) {
                 if (auto a = nkx::ui::message_box(ui, "q", "Delete the group \"Main\"?",
-                                                  {.title = "Delete", .symbol = nkx::ui::message_icon::warning,
-                                                   .choice = nkx::ui::message_buttons::yes_no})) {
+                                                  {.title = "Delete", .icon = nkx::ui::message_icon::warning,
+                                                   .buttons = nkx::ui::message_buttons::yes_no})) {
                     got = a;
                     asking = false;
                 }
@@ -260,7 +259,7 @@ TEST_SUITE("ui::dialog") {
             menu_frames f;
             f.ui->set_message_box_painter(painter);
             const auto body = [&](nkx::ui::context& ui) {
-                (void)nkx::ui::message_box(ui, "q", "Text", {.title = "T", .symbol = nkx::ui::message_icon::info});
+                (void)nkx::ui::message_box(ui, "q", "Text", {.title = "T", .icon = nkx::ui::message_icon::info});
             };
             f.run(move(0, 0), body);
             f.run(move(0, 0), body);
@@ -285,7 +284,7 @@ TEST_SUITE("ui::dialog") {
             nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
             nkx_ui_modal(ui, "About") { inside = true; }
             nkx_ui_dialog(ui, "Ask", {.size = {240, 120}}) {
-                if (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1}) >= 0) {
+                if (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
                     answered = true;
                     nkx::ui::close_modal(ui, "Ask");
                 }
@@ -333,12 +332,12 @@ TEST_SUITE("ui::dialog") {
         nkx::ui::open_modal(*f.ui, "M");
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
-        nkx::ui::window_view v{};
+        nkx::ui::frame_view v{};
         v.bounds = nkx::ui::modal_state_of(*f.ui, "M").bounds;
         v.kind = nkx::ui::frame_kind::dialog;
         v.buttons = nkx::ui::caption_buttons::close;
         v.font = f.ctx.style.font;
-        const nkx::ui::window_layout l = nkx::ui::default_window_painter().lay_out(v, f.ui->current_theme());
+        const nkx::ui::frame_layout l = nkx::ui::default_window_painter().lay_out(v, f.ui->current_theme());
         const struct nk_vec2 close = nk_vec2(l.close.x + l.close.w / 2, l.close.y + l.close.h / 2);
         f.run(press_at(close), body);
         f.run(release_at(close), body);
@@ -454,5 +453,26 @@ TEST_SUITE("ui::dialog") {
         CHECK_FALSE(painter.defaults[0]);
         CHECK(painter.defaults[1]);
         f.ui->set_control_painter(nullptr);
+    }
+}
+
+TEST_SUITE("ui::dialog") {
+    TEST_CASE("a modal sized by its client: the painter's frame around it (§29.5)") {
+        menu_frames f;
+        bool open = true;
+        nkx::rect client{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_modal(ui, "Sized", open, {.client_size = nkx::size(200, 100)}) {
+                client = nkx::rect(nk_window_get_content_region(ui.native()));
+            }
+        };
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const nkx::size outer = nkx::ui::outer_size(*f.ui, {200, 100}, {.title = "Sized", .kind = nkx::ui::frame_kind::dialog});
+        const nkx::ui::window_state& s = nkx::ui::modal_state_of(*f.ui, "Sized");
+        CHECK(s.bounds.w == doctest::Approx(outer.w));
+        CHECK(s.bounds.h == doctest::Approx(outer.h));
+        CHECK(s.bounds.w > 200); // a frame around the client
     }
 }

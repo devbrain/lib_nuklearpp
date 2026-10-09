@@ -27,15 +27,15 @@ namespace win311::look {
             void checkbox(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             void radio(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             void label(const nkx::canvas& c, const nkx::ui::control_view& v,
-                       const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const override;
+                       const nkx::ui::resolved_theme&) const override;
             void edit_style(struct nk_style_edit& style) const override;
             void edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             [[nodiscard]] float combo_height(nkx::font_ref font) const override;
             [[nodiscard]] float drop_row_height(nkx::font_ref font) const override;
             void combo_box(const nkx::canvas& c, const nkx::ui::control_view& v,
-                           const struct nk_style& style, const nkx::ui::resolved_theme&) const override;
+                           const nkx::ui::resolved_theme&) const override;
             void drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v,
-                           const struct nk_style& style, const nkx::ui::resolved_theme&) const override;
+                           const nkx::ui::resolved_theme&) const override;
 
         private:
             void toggle(const nkx::canvas& c, const nkx::ui::control_view& v, int row) const;

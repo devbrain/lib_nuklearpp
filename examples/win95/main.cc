@@ -166,7 +166,7 @@ class win95_app : public examples::app {
                 m_taskbar->paint(ctx, nkx::ui::is_menu_open(ui, win95::shell::start_menu::title), tasks);
                 const auto in = nkx::input(ctx);
                 const struct nk_vec2 p = in.mouse_position();
-                if (in.pressed(nkx::mouse_button::left) && !nkx::ui::covered(ui, win95::shell::taskbar::window_name, p)) {
+                if (in.mouse_pressed(nkx::mouse_button::left) && !nkx::ui::covered(ui, win95::shell::taskbar::window_name, p)) {
                     if (const auto i = m_taskbar->task_at(p, tasks.size())) {
                         // A click on the active window's button minimizes it; on another's, brings it up
                         auto& w = *m_windows[*i];

@@ -12,8 +12,8 @@ namespace gallery {
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::title |
                                nkx::window_flags::closable | nkx::window_flags::scalable;
         // Shortcuts work while the menus are closed (a closed menu's items aren't built)
-        if (nkx::ui::shortcut(ui, "Ctrl+N")) m_last = "New (Ctrl+N)";
-        if (nkx::ui::shortcut(ui, "Ctrl+O")) m_opening = true;
+        if (nkx::ui::take_key(ui, "Ctrl+N")) m_last = "New (Ctrl+N)";
+        if (nkx::ui::take_key(ui, "Ctrl+O")) m_opening = true;
         nkx_window(ui, open, "Toolkit", nk_rect(660, 440, 560, 440), flags) {
             nkx_ui_menubar(ui) {
                 nkx_ui_menu(ui, "&File") {
@@ -34,8 +34,8 @@ namespace gallery {
                     if (nkx::ui::menu_item(ui, "&Status Bar", {.checked = m_status_bar})) m_status_bar = !m_status_bar;
                     nkx::ui::menu_separator(ui);
                     for (const int z : {50, 100, 200}) {
-                        if (nkx::ui::menu_item(ui, nkx::ui::id{z},
-                                               std::to_string(z) + " %", {.checked = m_zoom == z, .radio = true})) {
+                        if (nkx::ui::menu_item(ui, std::to_string(z) + " %",
+                                               {.checked = m_zoom == z, .radio = true, .identity = z})) {
                             m_zoom = z;
                         }
                     }
@@ -136,11 +136,11 @@ namespace gallery {
         // A tree over a small model: nested node scopes, built only where expanded; the keys work when it has the
         // focus (Tab to it)
         nkx_ui_tree(ui, "toolkit.tree", m_tree) {
-            nkx_ui_tree_node(ui, "Project", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
-                nkx_ui_tree_node(ui, "src", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
+            nkx_ui_tree_node(ui, "Project", {.icon = {}, .leaf = false, .initially_expanded = true}) {
+                nkx_ui_tree_node(ui, "src", {.icon = {}, .leaf = false, .initially_expanded = true}) {
                     // With identities of the model's (its indices, 0 too): the state's selection and activation are them
                     for (std::size_t i = 0; i < m_sources.size(); ++i) {
-                        nkx_ui_tree_node(ui, nkx::ui::id{i}, m_sources[i], {.leaf = true}) {}
+                        nkx_ui_tree_node(ui, m_sources[i], {.leaf = true, .identity = i}) {}
                     }
                 }
                 nkx_ui_tree_node(ui, "assets") {
@@ -175,7 +175,7 @@ namespace gallery {
                 nkx::ui::property_row(ui, "Line spacing", m_spacing, {0.5f, 3.0f, 0.1f});
             }
             nkx_ui_property_section(ui, "About") {
-                nkx::ui::property_row(ui, "Toolkit", std::string_view("nkx::ui"));
+                (void)nkx::ui::property_text(ui, "Toolkit", "nkx::ui");
             }
         }
     }
@@ -204,8 +204,8 @@ namespace gallery {
     void toolkit_window::top_level(nkx::ui::context& ui) {
         if (m_asking) {
             if (const auto a = nkx::ui::message_box(ui, "toolkit.save", "Save the changes to \"" + m_name + "\" before closing?",
-                                                    {.title = "Toolkit", .symbol = nkx::ui::message_icon::question,
-                                                     .choice = nkx::ui::message_buttons::yes_no_cancel})) {
+                                                    {.title = "Toolkit", .icon = nkx::ui::message_icon::question,
+                                                     .buttons = nkx::ui::message_buttons::yes_no_cancel})) {
                 m_last = *a == nkx::ui::message_answer::yes ? "Yes" : *a == nkx::ui::message_answer::no ? "No" : "Cancel";
                 m_asking = false;
             }
@@ -230,7 +230,7 @@ namespace gallery {
             nkx_row(ui, 28, 1) {
                 nkx::ui::combo_box(ui, "kind", m_kind, m_kinds, {.visible_rows = 4});
             }
-            switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+            switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1}).value_or(-1)) {
                 case 0:
                     m_name = m_edited;
                     m_last = "Renamed to " + m_name;

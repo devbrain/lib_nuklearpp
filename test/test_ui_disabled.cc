@@ -225,10 +225,9 @@ TEST_SUITE("ui::disabled") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D"}) {
                 nkx_disabled(ui, !valid) {
-                    if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
-                                                              {.default_index = 0, .cancel_index = 1});
-                        b >= 0) {
-                        answer = b;
+                    if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
+                                                              {.default_index = 0, .cancel_index = 1})) {
+                        answer = *b;
                     }
                 }
             }
@@ -317,10 +316,9 @@ TEST_SUITE("ui::disabled") {
         int answer = -1;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D"}) {
-                if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
-                                                          {.default_index = 0, .cancel_index = 1, .disabled_mask = 1u << 0});
-                    b >= 0) {
-                    answer = b;
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
+                                                          {.default_index = 0, .cancel_index = 1, .disabled_mask = 1u << 0})) {
+                    answer = *b;
                 }
             }
         };
@@ -374,10 +372,9 @@ TEST_SUITE("ui::disabled") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D", .position = nk_vec2(100, 100)}) {
                 area = nkx::next_widget_bounds(ui);
-                if (const int b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
-                                                          {.default_index = 0, .cancel_index = 1, .disabled_mask = 0b11});
-                    b >= 0) {
-                    answer = b;
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
+                                                          {.default_index = 0, .cancel_index = 1, .disabled_mask = 0b11})) {
+                    answer = *b;
                 }
             }
         };

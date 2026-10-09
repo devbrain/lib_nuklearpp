@@ -46,26 +46,22 @@ namespace nkx::ui {
         bool radio{false};
         /// Its icon, drawn in its popup's icon column (the popup's style gives it room). Its texture must outlive
         /// the frame's rendering
-        std::optional<struct nk_image> icon{};
-        popup_style popup{}; ///< a submenu's (nkx_ui_submenu): its popup's style; an item's is unused
+        nkx::optional<struct nk_image> icon{};
+        /// Its identity in its menu, for labels that repeat or change (`.identity = key`); default: the label
+        id identity{};
+    };
+
+    /// A submenu's options (nkx_ui_submenu)
+    struct submenu_options {
+        bool disabled{false};
+        nkx::optional<struct nk_image> icon{}; ///< as an item's
+        popup_style popup{};                   ///< its popup's style
+        /// Its identity in its menu, for a label that changes ("Recent (3)"): its popup stays open; default: the label
+        id identity{};
     };
 
     /// An item of the menu being built: true in the frame it is chosen
     [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, std::string_view text, const menu_item_options& options = {});
-
-    namespace detail {
-        [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, id ident, std::string_view text,
-                                                   const menu_item_options& options);
-    }
-
-    /// The same with an explicit identity, for items whose labels repeat or change: an nkx::ui::id written as one
-    /// (`nkx::ui::id{key}`), so a text never turns into an identity by a conversion
-    template<typename I>
-        requires std::same_as<std::remove_cvref_t<I>, id>
-    [[nodiscard]] bool menu_item(context& ui, const I& ident, std::string_view text,
-                                 const menu_item_options& options = {}) {
-        return detail::menu_item(ui, ident, text, options);
-    }
 
     /// A separator line between items
     NKX_UI_EXPORT void menu_separator(context& ui);
@@ -101,7 +97,7 @@ namespace nkx::ui {
 
     /// Opens context menu `name` at `at` (a screen point) as a right click in its trigger does: from the keyboard
     /// (Shift+F10 on a focused list). In the window, and the identity scopes, that build the menu (§25.10)
-    NKX_UI_EXPORT void open_context_menu(context& ui, std::string_view name, nkx::point at);
+    NKX_UI_EXPORT void open_context_menu(context& ui, id name, nkx::point at);
 
     /// True in the frame a double click landed on title `title` (its menu, opened by the first click, is closed;
     /// for system menu boxes, where a double click is Close)
@@ -274,8 +270,8 @@ namespace nkx::ui {
 
             menu(in_bar_tag, context& ui, std::string_view title);
             menu(at_tag, context& ui, std::string_view title, nkx::rect hot, const title_options& options = {});
-            menu(submenu_tag, context& ui, std::string_view label, const menu_item_options& options = {});
-            menu(context_tag, context& ui, std::string_view name, nkx::rect trigger);
+            menu(submenu_tag, context& ui, std::string_view label, const submenu_options& options = {});
+            menu(context_tag, context& ui, id name, nkx::rect trigger);
             ~menu();
             menu(const menu&) = delete;
             menu& operator=(const menu&) = delete;
@@ -311,7 +307,7 @@ namespace nkx::ui {
     /// nkx_ui_submenu's scope: an item opening another popup at its side
     class [[nodiscard]] submenu : public menu {
         public:
-            submenu(context& ui, std::string_view label, const menu_item_options& options = {})
+            submenu(context& ui, std::string_view label, const submenu_options& options = {})
                 : menu(submenu_tag{}, ui, label, options) {
             }
     };
@@ -319,7 +315,7 @@ namespace nkx::ui {
     /// nkx_ui_context_menu's scope: a right click in `trigger` opens it at the mouse
     class [[nodiscard]] context_menu : public menu {
         public:
-            context_menu(context& ui, std::string_view name, nkx::rect trigger)
+            context_menu(context& ui, id name, nkx::rect trigger)
                 : menu(context_tag{}, ui, name, trigger) {
             }
     };

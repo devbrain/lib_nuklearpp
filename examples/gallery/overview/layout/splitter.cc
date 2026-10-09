@@ -12,7 +12,7 @@ namespace gallery::overview::layout {
         /// True while the left mouse button is held over `bounds` (or was over it last frame, so a fast drag holds)
         bool dragging(nkx::context_ref ctx, struct nk_rect bounds) {
             const auto in = nkx::input(ctx);
-            return (in.hovering(bounds) || in.was_hovering(bounds)) && in.down(nkx::mouse_button::left);
+            return (in.hovering(bounds) || in.was_hovering(bounds)) && in.mouse_down(nkx::mouse_button::left);
         }
 
         /// Moves `delta` from `shrink` to `grow`, keeping both at least 10 pixels

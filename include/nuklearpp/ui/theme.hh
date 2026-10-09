@@ -43,19 +43,23 @@ namespace nkx::ui {
         std::optional<struct nk_color> header_background{}; ///< list headers <- button.normal
         std::optional<struct nk_color> header_text{};       ///< <- button.text_normal
         std::optional<struct nk_color> divider{};           ///< splitter grips, separators, header lines <- window.border_color
-        std::optional<struct nk_color> focus{};             ///< the focus ring <- text.color
+        std::optional<struct nk_color> focus_ring{};        ///< <- text.color
+        // Scroll bars (the toolkit's: nkx::ui::scrollbar_painter)
+        std::optional<struct nk_color> scrollbar_track{};   ///< <- divider
+        std::optional<struct nk_color> scrollbar_thumb{};   ///< the thumb and the arrows' boxes <- header_background
+        std::optional<struct nk_color> scrollbar_arrow{};   ///< the arrows <- header_text
 
         // Framed windows
         std::optional<struct nk_color> caption_active{};        ///< <- window.header.active (a color item, else header.normal)
         std::optional<struct nk_color> caption_inactive{};      ///< <- window.header.normal (a color item, else window.background)
-        std::optional<struct nk_color> caption_text{};          ///< <- window.header.label_active
+        std::optional<struct nk_color> caption_text_active{};   ///< <- window.header.label_active
         std::optional<struct nk_color> caption_text_inactive{}; ///< <- window.header.label_normal
         std::optional<struct nk_color> frame{};                 ///< frame lines and move outlines <- window.border_color
 
         // Message box icons: fixed defaults (nk_style has nothing alike)
-        std::optional<struct nk_color> info{};    ///< blue
-        std::optional<struct nk_color> warning{}; ///< amber
-        std::optional<struct nk_color> error{};   ///< red
+        std::optional<struct nk_color> message_info{};    ///< blue
+        std::optional<struct nk_color> message_warning{}; ///< amber
+        std::optional<struct nk_color> message_error{};   ///< red
 
         // Metrics, in UI units
         std::optional<float> menu_item_height{};   ///< <- font height + contextual_button.padding.y * 2
@@ -85,15 +89,18 @@ namespace nkx::ui {
         struct nk_color header_background;
         struct nk_color header_text;
         struct nk_color divider;
-        struct nk_color focus;
+        struct nk_color focus_ring;
+        struct nk_color scrollbar_track;
+        struct nk_color scrollbar_thumb;
+        struct nk_color scrollbar_arrow;
         struct nk_color caption_active;
         struct nk_color caption_inactive;
-        struct nk_color caption_text;
+        struct nk_color caption_text_active;
         struct nk_color caption_text_inactive;
         struct nk_color frame;
-        struct nk_color info;
-        struct nk_color warning;
-        struct nk_color error;
+        struct nk_color message_info;
+        struct nk_color message_warning;
+        struct nk_color message_error;
         float menu_item_height;
         float menu_item_padding;
         float separator_height;

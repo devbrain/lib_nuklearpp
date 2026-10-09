@@ -34,10 +34,10 @@ namespace {
             }
             widget_painter::tab_bar(c, bar, t);
         }
-        void splitter_gap(const nkx::canvas& c, struct nk_rect g, nkx::ui::split d, bool active,
+        void splitter_gap(const nkx::canvas& c, const nkx::ui::splitter_gap_view& g,
                           const nkx::ui::resolved_theme& t) const override {
-            gap = g;
-            widget_painter::splitter_gap(c, g, d, active, t);
+            gap = g.bounds;
+            widget_painter::splitter_gap(c, g, t);
         }
         void list_header(const nkx::canvas& c, const nkx::ui::list_header_view& header,
                          const nkx::ui::resolved_theme& t) const override {
@@ -403,7 +403,7 @@ TEST_SUITE("ui::widgets") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), flags) {
                 nkx_ui_list(ui, "files", 2, {.height = 200, .columns = {{"Name", 120}, {"Size", 80}, {"Type", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
-                        nkx::ui::list_row(ui, i, {"a", "b"}, {.icon = i == 1 ? &icon : nullptr});
+                        nkx::ui::list_row(ui, i, {"a", "b"}, {.icon = i == 1 ? nkx::optional<struct nk_image>(icon) : std::nullopt});
                     }
                 }
             }
@@ -414,7 +414,7 @@ TEST_SUITE("ui::widgets") {
         CHECK(first.cells == 3);
         CHECK(first.texts == std::vector<std::string>{"a", "b", ""});
         CHECK(first.icon == nullptr);
-        CHECK(paint.row_views[1].icon == &icon);
+        CHECK(paint.row_views[1].icon != nullptr); // (the options' image, given while it paints)
         CHECK(first.font == f.ctx.style.font);
         CHECK_FALSE(first.selected);
         CHECK_FALSE(first.focused);
@@ -522,5 +522,37 @@ TEST_SUITE("ui::widgets") {
         CHECK(nkx::ui::parse_mnemonics("no marks").mark == std::string::npos);
         CHECK(nkx::ui::escape_mnemonics("R&D") == "R&&D");
         CHECK(nkx::ui::parse_mnemonics(nkx::ui::escape_mnemonics("R&D")).plain == "R&D");
+    }
+}
+
+TEST_SUITE("ui::widgets") {
+    TEST_CASE("a caller-state tab bar returns the whole result: its bounds and the mouse on it (§29 review)") {
+        menu_frames f;
+        int current = 0;
+        nkx::widget_result named{}, labelled{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                named = nkx::ui::tab_bar(ui, "tabs", current, {"One", "Two"});
+                int other = 0;
+                labelled = nkx::ui::tab_bar(ui, {"A", "B"}, other);
+            }
+        };
+        f.run(move(390, 290), body);
+        REQUIRE(named.bounds.w > 0);
+        CHECK(labelled.bounds.w > 0);
+        CHECK(labelled.bounds.y > named.bounds.y); // its own row
+        CHECK_FALSE(named.hovered);
+        const auto two = f.where("Two");
+        REQUIRE(two.has_value());
+        f.run(at(*two), body);
+        CHECK(named.hovered);
+        CHECK(named.entered);
+        CHECK_FALSE(named.changed);
+        f.run(press_at(*two), body);
+        CHECK(named.changed);
+        CHECK(named.active);
+        CHECK(current == 1);
+        f.run(release_at(*two), body);
+        CHECK_FALSE(named.changed); // one frame
     }
 }

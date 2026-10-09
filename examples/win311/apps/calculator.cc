@@ -319,7 +319,7 @@ namespace win311::apps {
                 m_open = false;
                 m_key_presses.clear(); // a held key let go
             }
-            if (m_state.minimize_pressed) {
+            if (m_state.minimize_requested) {
                 m_state.show = nkx::ui::show_state::minimized; // an icon on the desktop (desktop_mouse)
             }
         }

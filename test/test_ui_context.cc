@@ -98,13 +98,13 @@ TEST_SUITE("ui::context") {
         ui_frames f;
         f.run([](nkx::ui::context& ui) {
             nkx_window(ui, "A", bounds, flags) {
-                ui.state<int>(nkx::ui::id{42}, nkx::ui::lifetime::frame) = 5;
+                ui.state<int>(nkx::id{42}, nkx::ui::lifetime::frame) = 5;
                 ui.state<int>("kept") = 1;
             }
         });
         int row = 0;
         f.run([&](nkx::ui::context& ui) {
-            nkx_window(ui, "A", bounds, flags) { row = ui.state<int>(nkx::ui::id{42}, nkx::ui::lifetime::frame); }
+            nkx_window(ui, "A", bounds, flags) { row = ui.state<int>(nkx::id{42}, nkx::ui::lifetime::frame); }
         });
         CHECK(row == 5); // asked for every frame: kept
         f.run([](nkx::ui::context& ui) { nkx_window(ui, "A", bounds, flags) {} });
@@ -168,5 +168,40 @@ TEST_SUITE("ui::context") {
             }
             CHECK(nk_color_u32(ui.current_theme().separator) == nk_color_u32(nk_rgb(1, 2, 3)));
         });
+    }
+}
+
+namespace {
+    template<typename C>
+    concept reaches_parts = requires(C& c) { c.building(); } || requires(C& c) { c.keys(); } ||
+                            requires(C& c) { c.windows(); } || requires(C& c) { c.layer(); };
+    template<typename S>
+    concept shows_rows = requires(S& s) { s.rows; };
+}
+
+TEST_SUITE("ui::context") {
+    TEST_CASE("the context's parts and the kept states' working members aren't public (§29.7)") {
+        static_assert(!reaches_parts<nkx::ui::context>);
+        static_assert(!shows_rows<nkx::ui::tree_state>);
+        CHECK(true);
+    }
+}
+
+TEST_SUITE("ui::context") {
+    TEST_CASE("the theme's scroll bar slots come from the ones it used, and override alone (§29.6)") {
+        nk_context ctx{};
+        nk_user_font font = test_support::make_font();
+        nk_init_default(&ctx, &font);
+        const auto same = [](struct nk_color a, struct nk_color b) {
+            return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+        };
+        const nkx::ui::resolved_theme r = nkx::ui::resolve({}, nkx::context_ref(&ctx));
+        CHECK(same(r.scrollbar_track, r.divider));
+        CHECK(same(r.scrollbar_thumb, r.header_background));
+        CHECK(same(r.scrollbar_arrow, r.header_text));
+        const nkx::ui::resolved_theme o = nkx::ui::resolve({.scrollbar_thumb = nk_rgb(1, 2, 3)}, nkx::context_ref(&ctx));
+        CHECK(same(o.scrollbar_thumb, nk_rgb(1, 2, 3)));
+        CHECK(same(o.header_background, r.header_background)); // list headers stay
+        nk_free(&ctx);
     }
 }

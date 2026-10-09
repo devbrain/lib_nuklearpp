@@ -29,7 +29,7 @@ namespace nkx {
     inline constexpr std::size_t mouse_button_count = NK_BUTTON_MAX;
 
     /// Nuklear's keys (nk_keys): physical keys, and the shortcuts a backend maps for text fields and scrolling
-    enum class key {
+    enum class input_key {
         shift = NK_KEY_SHIFT,
         ctrl = NK_KEY_CTRL,
         del = NK_KEY_DEL,
@@ -71,16 +71,16 @@ namespace nkx {
     /// The text fields' Ctrl+letter shortcuts a backend maps (`letter` upper case), with or without Shift: select
     /// all, copy, cut, paste, undo, redo, line start and end (Emacs' Ctrl+B and Ctrl+E). nullopt: none. One table for
     /// the backends and for the toolkit's rule that a focused field keeps its keys (docs/design/toolkit.md §28.10)
-    [[nodiscard]] constexpr std::optional<key> text_shortcut(char32_t letter) noexcept {
+    [[nodiscard]] constexpr std::optional<input_key> text_shortcut(char32_t letter) noexcept {
         switch (letter) {
-            case U'A': return key::text_select_all;
-            case U'C': return key::copy;
-            case U'X': return key::cut;
-            case U'V': return key::paste;
-            case U'Z': return key::text_undo;
-            case U'R': return key::text_redo;
-            case U'B': return key::text_line_start;
-            case U'E': return key::text_line_end;
+            case U'A': return input_key::text_select_all;
+            case U'C': return input_key::copy;
+            case U'X': return input_key::cut;
+            case U'V': return input_key::paste;
+            case U'Z': return input_key::text_undo;
+            case U'R': return input_key::text_redo;
+            case U'B': return input_key::text_line_start;
+            case U'E': return input_key::text_line_end;
             default: return std::nullopt;
         }
     }
@@ -102,17 +102,17 @@ namespace nkx {
             /// The wheel this frame (y: up is positive)
             [[nodiscard]] nkx::point wheel() const noexcept { return m_in->mouse.scroll_delta; }
 
-            [[nodiscard]] bool down(mouse_button button) const noexcept {
+            [[nodiscard]] bool mouse_down(mouse_button button) const noexcept {
                 return nk_input_is_mouse_down(m_in, native(button)) != 0;
             }
             /// The button went down this frame, even if it also came back up (a tap shorter than a frame, which
             /// Nuklear's nk_input_is_mouse_pressed misses)
-            [[nodiscard]] bool pressed(mouse_button button) const noexcept {
+            [[nodiscard]] bool mouse_pressed(mouse_button button) const noexcept {
                 const struct nk_mouse_button& b = m_in->mouse.buttons[native(button)];
                 return b.clicked != 0 && (b.down || b.clicked >= 2);
             }
             /// The button came up this frame, even if it also went back down
-            [[nodiscard]] bool released(mouse_button button) const noexcept {
+            [[nodiscard]] bool mouse_released(mouse_button button) const noexcept {
                 const struct nk_mouse_button& b = m_in->mouse.buttons[native(button)];
                 return b.clicked != 0 && (!b.down || b.clicked >= 2);
             }
@@ -127,13 +127,13 @@ namespace nkx {
                 return nk_input_is_mouse_prev_hovering_rect(m_in, rect) != 0;
             }
 
-            [[nodiscard]] bool key_down(key k) const noexcept {
+            [[nodiscard]] bool key_down(input_key k) const noexcept {
                 return nk_input_is_key_down(m_in, static_cast <nk_keys>(k)) != 0;
             }
-            [[nodiscard]] bool key_pressed(key k) const noexcept {
+            [[nodiscard]] bool key_pressed(input_key k) const noexcept {
                 return nk_input_is_key_pressed(m_in, static_cast <nk_keys>(k)) != 0;
             }
-            [[nodiscard]] bool key_released(key k) const noexcept {
+            [[nodiscard]] bool key_released(input_key k) const noexcept {
                 return nk_input_is_key_released(m_in, static_cast <nk_keys>(k)) != 0;
             }
 

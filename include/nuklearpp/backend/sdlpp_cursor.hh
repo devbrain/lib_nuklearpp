@@ -22,7 +22,7 @@ namespace nkx::sdlpp {
      * @code
      * nkx::sdlpp::system_cursors cursors(ui->ref());   // after the context is made
      * // each frame, after building the UI and before render():
-     * cursors.apply(ui->ref());
+     * cursors.apply();
      * @endcode
      *
      * It loads placeholder cursors into the context so nkx::wanted_cursor can tell the requests apart (Nuklear never
@@ -53,9 +53,9 @@ namespace nkx::sdlpp {
             system_cursors(const system_cursors&) = delete;
             system_cursors& operator=(const system_cursors&) = delete;
 
-            /// Sets the system cursor for nkx::wanted_cursor (only when it changed)
-            void apply(context_ref ctx) {
-                const cursor wanted = wanted_cursor(ctx);
+            /// Sets the system cursor for nkx::wanted_cursor of the context it was made for (only when it changed)
+            void apply() {
+                const cursor wanted = wanted_cursor(m_ctx);
                 if (m_current && *m_current == wanted) {
                     return;
                 }

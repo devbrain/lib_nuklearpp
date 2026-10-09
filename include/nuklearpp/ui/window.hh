@@ -56,7 +56,7 @@ namespace nkx::ui {
     enum class on_minimize : std::uint8_t {
         collapse, ///< the window shrinks to its caption (the button again restores it)
         hide,     ///< the window is hidden (show_state::hidden); the application shows it again
-        report,   ///< only window_state::minimize_pressed is set: the application decides (a dock, a desktop icon)
+        report,   ///< only window_state::minimize_requested is set: the application decides (a dock, a desktop icon)
         icon,     ///< a child window: an icon in its MDI area (docs/design/toolkit.md §27.6); a window: as `report`
     };
 
@@ -76,8 +76,12 @@ namespace nkx::ui {
         nkx::optional<nkx::point> icon_at{};  ///< a child's icon, minimized (§27.6): where (none: the first free slot)
         // Its events (see above)
         bool closed{false};           ///< the close button, the system menu's Close, Alt+F4 (the window stays: hide it)
-        bool minimize_pressed{false};
-        bool maximize_pressed{false}; ///< maximize or restore (the toolkit has changed `show`)
+        /// Minimizing was asked (its button, the system menu, a key): the application's cue under `report` and
+        /// `hide` (the toolkit has changed `show` under `collapse`, `hide` and a child's `icon`)
+        bool minimize_requested{false};
+        /// The toolkit changed `show` (minimize, maximize, restore: a button, the system menu, a double click, a key;
+        /// for an MDI child also its area's rules and commands, set when the area ends); `show` says to what (§29.5)
+        bool show_changed{false};
         bool activated{false};        ///< it became the active window
         /// A child's icon was clicked: its system menu opens (with own_system_menu, the application opens its own)
         bool icon_clicked{false};
@@ -90,7 +94,7 @@ namespace nkx::ui {
         bool system_box{false};        ///< a box at the caption's left opening the system menu
         /// The window's icon, for painters that show it (Windows 95 draws it small in the system box); its texture
         /// must outlive the frame's rendering
-        std::optional<struct nk_image> icon{};
+        nkx::optional<struct nk_image> icon{};
         /// The application declares the system box's menu itself (nkx_ui_menu_at on window_system_box()): the
         /// toolkit lays the box out and paints it, and leaves presses on it alone
         bool own_system_menu{false};
@@ -109,7 +113,8 @@ namespace nkx::ui {
         bool close_keys{true};         ///< Alt+F4 closes it (when it is active and closable); false: it doesn't
         bool scrollbars{false};        ///< the client area scrolls
         nkx::optional<nkx::size> padding{}; ///< inside the client area; default: the style's window padding
-        nkx::optional<nkx::rect> drag_area{}; ///< frame_kind::none: where pressing drags it (window coordinates)
+        /// frame_kind::none: where pressing drags it (relative to the window's top left)
+        nkx::optional<nkx::rect> drag_area{};
     };
 
     // ===========================================================================================================
@@ -125,7 +130,7 @@ namespace nkx::ui {
     [[nodiscard]] constexpr bool is_sizing(frame_part p) noexcept { return p >= frame_part::left; }
 
     /// What a window painter is told
-    struct window_view {
+    struct frame_view {
         nkx::rect bounds{};
         std::string_view title;
         frame_kind kind{frame_kind::window};
@@ -137,25 +142,25 @@ namespace nkx::ui {
         bool collapsed{false};      ///< minimized to its caption
         frame_part hovered{frame_part::none};
         frame_part pressed{frame_part::none}; ///< a caption button held down with the mouse over it
-        bool system_open{false};    ///< its system menu is open
+        bool system_menu_open{false}; ///< its system menu is open
         const struct nk_user_font* font{nullptr};
         const struct nk_image* icon{nullptr}; ///< window_options::icon
         /// A maximized child's: where its system box and caption buttons go (its parent's menu bar: §27.6); it has
         /// no frame then
-        nkx::optional<nkx::rect> bar{};
-        /// A child minimized to an icon (§27.6): `bounds` is the icon (at its place, icon_metrics' size); the
+        nkx::optional<nkx::rect> menu_bar{};
+        /// A child minimized to an icon (§27.6): `bounds` is the icon (at its place, icon_slot_metrics' size); the
         /// layout's `system_box` is what the mouse takes, `title` where its title goes
         bool iconic{false};
     };
 
     /// Where a child's icons go in its MDI area (§27.6): slots of `cell`, the icon `icon` big in each
-    struct icon_metrics {
+    struct icon_slot_metrics {
         nkx::size cell{80, 64};
         nkx::size icon{32, 32};
     };
 
     /// Where a frame's parts are (screen coordinates); empty rectangles for parts it hasn't
-    struct window_layout {
+    struct frame_layout {
         nkx::rect caption{};    ///< the caption bar, buttons included
         nkx::rect title{};      ///< where the title goes
         nkx::rect system_box{};
@@ -174,19 +179,30 @@ namespace nkx::ui {
     class NKX_UI_EXPORT window_painter {
         public:
             virtual ~window_painter();
-            [[nodiscard]] virtual window_layout lay_out(const window_view& v, const resolved_theme& t) const;
-            virtual void frame(const nkx::canvas& c, const window_view& v, const window_layout& l,
+            /// A frame: normal, maximized (in its area) or collapsed to its caption
+            [[nodiscard]] virtual frame_layout lay_out(const frame_view& v, const resolved_theme& t) const;
+            virtual void frame(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
                                const resolved_theme& t) const;
+            /// A child minimized to an icon (`v.iconic`: §27.6): `bounds` is the icon at its place, the layout's
+            /// `system_box` what the mouse takes, `title` where its title goes, any caption buttons it shows
+            [[nodiscard]] virtual frame_layout lay_out_icon(const frame_view& v, const resolved_theme& t) const;
+            virtual void icon(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
+                              const resolved_theme& t) const;
+            /// A maximized child's controls in its parent's menu bar (`v.menu_bar`: §27.6): no frame, the client the
+            /// bounds; the system box and caption buttons in the bar
+            [[nodiscard]] virtual frame_layout lay_out_bar_controls(const frame_view& v, const resolved_theme& t) const;
+            virtual void bar_controls(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
+                                      const resolved_theme& t) const;
             /// A move or size outline (move_mode::outline), drawn above every window
             virtual void outline(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const;
             /// Child windows' icon slots (§27.6)
-            [[nodiscard]] virtual icon_metrics icons(const resolved_theme& t) const;
+            [[nodiscard]] virtual icon_slot_metrics icon_slots(const resolved_theme& t) const;
     };
 
     [[nodiscard]] NKX_UI_EXPORT const window_painter& default_window_painter();
 
     /// The part of a laid-out frame under `p` (the toolkit's hit test, for painters' tests)
-    [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const window_view& v, const window_layout& l, nkx::point p);
+    [[nodiscard]] NKX_UI_EXPORT frame_part hit_test(const frame_view& v, const frame_layout& l, nkx::point p);
 
     /// The outer size a frame needs around a client area of `client` (the painter's insets)
     [[nodiscard]] NKX_UI_EXPORT nkx::size outer_size(const context& ui, nkx::size client,
@@ -201,10 +217,12 @@ namespace nkx::ui {
     /// Makes framed window `name` active and brings it to the front
     NKX_UI_EXPORT void activate_window(context& ui, std::string_view name);
 
-    /// Starts moving (or sizing) framed window `name` by the keyboard, as its system menu's Move (Size) does: the
-    /// arrow keys move it (the first one picks the border to size), the mouse too when moving; Enter or a click ends,
-    /// Escape goes back. For applications with their own system menu.
-    NKX_UI_EXPORT void begin_keyboard_move(context& ui, std::string_view name, bool size = false);
+    /// Starts moving framed window `name` by the keyboard, as its system menu's Move does: the arrow keys move it,
+    /// the mouse too; Enter or a click ends, Escape goes back. For applications with their own system menu. Nothing
+    /// where the menu grays Move (not movable, not normal: §28.3)
+    NKX_UI_EXPORT void begin_keyboard_move(context& ui, std::string_view name);
+    /// The same for its Size: the first arrow key picks the border to size
+    NKX_UI_EXPORT void begin_keyboard_size(context& ui, std::string_view name);
 
     /// Where framed window `name`'s system box was laid out last frame (empty without one)
     [[nodiscard]] NKX_UI_EXPORT nkx::rect window_system_box(const context& ui, std::string_view name);
@@ -303,7 +321,7 @@ namespace nkx::ui {
  * other windows and not taking activation from them: pressing it leaves the active window active. Its body builds
  * its content; Nuklear draws the window's background, the content draws the rest.
  *
- * `nkx_ui_bar(ui, "Taskbar", nk_rect(0, 572, 800, 28)) { ... }`
+ * `nkx_ui_bar(ui, "Taskbar", {0, 572, 800, 28}) { ... }`
  */
 #define nkx_ui_bar(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::bar_window, nkx_ui_bar_, toolkit, __VA_ARGS__)

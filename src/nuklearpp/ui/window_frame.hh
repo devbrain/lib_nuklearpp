@@ -27,7 +27,7 @@ namespace nkx::ui {
         struct nk_vec2 origin{0, 0};               ///< the state coordinates' origin on the screen
         nk_hash owner{0};                          ///< whose frames it snaps to: 0 the top-level ones, else an area's
         nkx::optional<nkx::rect> clip{};           ///< the outline's clip on the screen (default: none)
-        nkx::optional<nkx::rect> bar{};            ///< maximized, its controls go in this bar (a child's: §27.6)
+        nkx::optional<nkx::rect> menu_bar{};       ///< maximized, its controls go in this bar (a child's: §27.6)
     };
 
     /**
@@ -35,12 +35,23 @@ namespace nkx::ui {
      * and size drags and keyboard moves, the cursor, Alt+F4, its system menu. The adapter around it (a top-level
      * window's: nk_begin, the frame's style; a child's: a panel in an area) begins what holds the frame and paints it.
      */
+    /// The painter's layout for the view's mode: an icon's, a maximized child's bar controls', or a frame's (§29.6)
+    [[nodiscard]] frame_layout lay_out_frame(const window_painter& painter, const frame_view& v, const resolved_theme& t);
+    /// The painter's drawing for the view's mode, as lay_out_frame chooses
+    void paint_frame(const window_painter& painter, const nkx::canvas& c, const frame_view& v, const frame_layout& l,
+                     const resolved_theme& t);
+
     class frame_run {
         public:
             /// `key`: the frame's identity in the window tracker (a window's name, a child's key); `space`: where
             /// it is (the state's bounds are in its coordinates). Clears the state's one-frame events
             frame_run(context& ui, std::string_view name, window_state& state, const window_options& options,
                       nk_hash key, const frame_space& space);
+            /// Sets the state's show_changed: `show` isn't what it was when the frame began (unless the frame's owner
+            /// sets it: an MDI area, when it ends)
+            ~frame_run();
+            frame_run(const frame_run&) = delete;
+            frame_run& operator=(const frame_run&) = delete;
 
             /// The frame's layout for its state now (in `view`): maximized, the space (or the options' area);
             /// collapsed, the caption and the bottom border
@@ -69,13 +80,14 @@ namespace nkx::ui {
             /// The frame's bounds now in the state's coordinates
             [[nodiscard]] struct nk_rect local() const noexcept;
 
-            window_view view{};
-            window_layout layout{};
+            frame_view view{};
+            frame_layout layout{};
             float caption_h{0}; ///< the caption's height (a move keeps it reachable)
             bool took_press{false}; ///< a press this frame was the frame's (its body doesn't see it)
             bool child_menu{false}; ///< its system menu is a child's: it has Next (Ctrl+F6)
             bool next_chosen{false}; ///< its system menu's Next was chosen (the adapter acts on it)
             bool next_enabled{true}; ///< there is a next child (two shown at least)
+            bool sets_show_changed{true}; ///< false: the owner sets show_changed (an MDI child's area, §29.5)
             std::string sys_title;
 
         private:
@@ -83,6 +95,7 @@ namespace nkx::ui {
             nk_context* m_ctx;
             resolved_theme m_theme; ///< resolved once for the frame's layouts
             window_state& m_state;
+            show_state m_show_before;
             const window_options& m_options;
             nk_hash m_key;
             frame_space m_space;

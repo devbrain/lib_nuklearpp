@@ -10,6 +10,7 @@
  * anywhere without conversions.
  */
 
+#include <failsafe/enforce.hh>
 #include <nuklearpp/detail/geometry.hh>
 
 #include <algorithm>
@@ -200,6 +201,17 @@ namespace nkx {
 
         friend constexpr bool operator==(const rect&, const rect&) noexcept = default;
     };
+
+    namespace detail {
+        /// A scroll offset as Nuklear keeps it (unsigned pixels) and as nkx gives it (a point, §29.4)
+        [[nodiscard]] constexpr point from_scroll(nk_uint x, nk_uint y) noexcept {
+            return {static_cast<float>(x), static_cast<float>(y)};
+        }
+        [[nodiscard]] inline nk_scroll to_scroll(point offset) {
+            DEBUG_ENFORCE(offset.x >= 0 && offset.y >= 0 && "nkx: a scroll offset isn't negative");
+            return {static_cast<nk_uint>(std::max(0.0f, offset.x)), static_cast<nk_uint>(std::max(0.0f, offset.y))};
+        }
+    }
 
     /**
      * @brief An optional value that takes braces: `{.offset = {0, -15}}` (std::optional's converting constructor is a

@@ -92,7 +92,7 @@ namespace layout_demo {
                 accent = nk_rgb(0x00, 0x00, 0x80);
                 break;
             case skin::standard:
-                nkx::set_theme(ctx, nkx::theme::standard);
+                nkx::set_theme(ctx, nkx::theme_preset::standard);
                 accent = nk_rgb(255, 200, 90);
                 break;
             case skin::none:

@@ -10,6 +10,8 @@
 #include <nuklearpp/ui/dialog.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "internals.hh"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -75,7 +77,7 @@ namespace nkx::ui {
         }
 
         void read(file_selector_state& s, const file_selector_options& o) {
-            s.entries.clear();
+            internal_access::entries(s).clear();
             const std::string patterns = !s.pattern.empty() ? s.pattern
                                          : o.filters.empty() ? std::string("*")
                                                           : o.filters[static_cast<std::size_t>(
@@ -91,11 +93,11 @@ namespace nkx::ui {
                     continue;
                 }
                 const auto [modified, time] = time_of(e);
-                s.entries.push_back({.name = name, .directory = dir,
+                internal_access::entries(s).push_back({.name = name, .directory = dir,
                                      .size = dir ? 0 : e.file_size(ignored), .modified = modified, .time = time});
             }
-            s.sorted_column = -2; // sort them again
-            s.stale = false;
+            internal_access::sorted_column(s) = -2; // sort them again
+            internal_access::stale(s) = false;
             s.list.selection.clear();
             s.list.focus_row = -1;
         }
@@ -103,7 +105,7 @@ namespace nkx::ui {
         void sort(file_selector_state& s) {
             const int column = std::max(0, s.list.sort_column);
             const bool up = s.list.sort_ascending;
-            std::ranges::stable_sort(s.entries, [&](const file_selector_state::entry& a, const file_selector_state::entry& b) {
+            std::ranges::stable_sort(internal_access::entries(s), [&](const internal_access::file_entry& a, const internal_access::file_entry& b) {
                 if (a.directory != b.directory) {
                     return a.directory; // directories first, whatever the order
                 }
@@ -119,13 +121,13 @@ namespace nkx::ui {
                     }
                 }
             });
-            s.sorted_column = s.list.sort_column;
-            s.sorted_ascending = s.list.sort_ascending;
+            internal_access::sorted_column(s) = s.list.sort_column;
+            internal_access::sorted_ascending(s) = s.list.sort_ascending;
         }
 
         void enter(file_selector_state& s, const std::filesystem::path& dir) {
             s.directory = dir.lexically_normal();
-            s.stale = true;
+            internal_access::stale(s) = true;
         }
     }
 
@@ -169,10 +171,10 @@ namespace nkx::ui {
         if (!within(s.directory, o.root)) {
             enter(s, *o.root);
         }
-        if (s.stale) {
+        if (internal_access::stale(s)) {
             read(s, o);
         }
-        if (s.sorted_column != s.list.sort_column || s.sorted_ascending != s.list.sort_ascending) {
+        if (internal_access::sorted_column(s) != s.list.sort_column || internal_access::sorted_ascending(s) != s.list.sort_ascending) {
             sort(s);
         }
 
@@ -198,11 +200,11 @@ namespace nkx::ui {
 
             // The directory: a sortable list, directories first
             const float below = 3 * (28 + ctx->style.window.spacing.y) + ctx->style.window.padding.y;
-            nkx_ui_list(ui, window + ".list", s.list, static_cast<int>(s.entries.size()),
+            nkx_ui_list(ui, window + ".list", s.list, static_cast<int>(internal_access::entries(s).size()),
                         {.height = std::max(60.0f, remaining_height(ui) - below), .row_height = 0,
                          .columns = {{"Name", 0}, {"Size", 80}, {"Modified", 130}}, .multi = false}) {
                 for (const int i : visible_rows(ui)) {
-                    const auto& e = s.entries[static_cast<std::size_t>(i)];
+                    const auto& e = internal_access::entries(s)[static_cast<std::size_t>(i)];
                     const std::string label = e.directory ? "[" + e.name + "]" : e.name;
                     const std::string size = e.directory ? std::string() : size_text(e.size);
                     const list_row_result r = list_row(ui, i, {label, size, e.modified});
@@ -211,8 +213,8 @@ namespace nkx::ui {
                     }
                 }
             }
-            if (s.list.activated >= 0 && s.list.activated < static_cast<int>(s.entries.size())) {
-                const auto& e = s.entries[static_cast<std::size_t>(s.list.activated)];
+            if (s.list.activated && *s.list.activated < static_cast<int>(internal_access::entries(s).size())) {
+                const auto& e = internal_access::entries(s)[static_cast<std::size_t>(*s.list.activated)];
                 if (e.directory) {
                     enter(s, s.directory / e.name);
                 } else {
@@ -234,18 +236,18 @@ namespace nkx::ui {
                 label(ui, "&Type:");
                 if (combo_box(ui, window + ".type", s.filter, labels)) {
                     s.pattern.clear();
-                    s.stale = true;
+                    internal_access::stale(s) = true;
                 }
             }
 
-            switch (dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+            switch (dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1}).value_or(-1)) {
                 case 0: {
                     const std::string typed = s.name;
                     if (typed.find_first_of("*?") != std::string::npos) {
                         // A pattern: the files it matches, until another type is chosen
                         s.pattern = typed;
                         s.name.clear();
-                        s.stale = true;
+                        internal_access::stale(s) = true;
                         break;
                     }
                     const std::filesystem::path target = typed.empty() ? s.directory : s.directory / typed;

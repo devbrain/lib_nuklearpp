@@ -208,11 +208,11 @@ namespace win311::progman {
 
 
     int program_manager::maximized_child() const {
-        const nkx::ui::id max = m_mdi.maximized();
+        const nkx::id max = m_mdi.maximized();
         return max.empty() ? -1 : index_of(max);
     }
 
-    int program_manager::index_of(nkx::ui::id child) const {
+    int program_manager::index_of(nkx::id child) const {
         for (std::size_t i = 0; i < m_groups.size(); ++i) {
             if (id_of(m_groups[i]) == child) {
                 return static_cast<int>(i);
@@ -818,13 +818,13 @@ namespace win311::progman {
     void program_manager::dialogs(nkx::ui::context& ui) {
         // File's keys (not while a dialog is open): Del, Enter, Alt+Enter
         if (!any_dialog_open()) {
-            if (nkx::ui::shortcut(ui, "Del")) {
+            if (nkx::ui::take_key(ui, "Del")) {
                 confirm_delete();
-            } else if (nkx::ui::shortcut(ui, "F7")) {
+            } else if (nkx::ui::take_key(ui, "F7")) {
                 move_or_copy(false);
-            } else if (nkx::ui::shortcut(ui, "F8")) {
+            } else if (nkx::ui::take_key(ui, "F8")) {
                 move_or_copy(true);
-            } else if (nkx::ui::shortcut(ui, "Alt+Enter")) {
+            } else if (nkx::ui::take_key(ui, "Alt+Enter")) {
                 properties();
             } else if (nkx::ui::take_key(ui, nkx::ui::key::enter)) {
                 open_selected();
@@ -988,10 +988,10 @@ namespace win311::progman {
             // A maximized group's system menu: its box in the bar (the area lays it out), the bar's group
             const int max = maximized_child();
             if (max >= 0) {
-                const nkx::ui::id gid = id_of(m_groups[static_cast<std::size_t>(max)]);
+                const nkx::id gid = id_of(m_groups[static_cast<std::size_t>(max)]);
                 if (const nkx::rect box = m_mdi.system_box(gid); box.w > 0) {
                     const nkx::ui::child_scope scope(ui, m_mdi, gid);
-                    bar_title(box_title(max), irect::of(box), static_cast<float>(l.menu_bar.bottom()), true,
+                    bar_title(box_title(max), box.to<irect>(), static_cast<float>(l.menu_bar.bottom()), true,
                               [&] { items(system_menu(max), max); });
                 }
             }
@@ -1010,7 +1010,7 @@ namespace win311::progman {
             // its menu; an icon's opens on a click (the area reports it), a double click restores it
             for (std::size_t i = 0; i < m_groups.size(); ++i) {
                 const group_window& g = m_groups[i];
-                const nkx::ui::id gid = id_of(g);
+                const nkx::id gid = id_of(g);
                 const nkx::rect box = m_mdi.system_box(gid);
                 if (box.w <= 0) {
                     continue; // (not laid out yet)
@@ -1025,7 +1025,7 @@ namespace win311::progman {
                         items(system_menu(owner), owner);
                     }
                 } else if (g.place().state == wm::show::minimized) {
-                    icon_menu(owner, irect::of(box));
+                    icon_menu(owner, box.to<irect>());
                     if (m_mdi.window(gid).icon_clicked) {
                         nkx::ui::open_menu(ui, icon_title(owner));
                     }
@@ -1082,10 +1082,18 @@ namespace win311::progman {
             case sc::move:
             case sc::size:
                 if (own && m_ui != nullptr) {
-                    nkx::ui::begin_keyboard_move(*m_ui, window_name, id == sc::size);
+                    if (id == sc::size) {
+                        nkx::ui::begin_keyboard_size(*m_ui, window_name);
+                    } else {
+                        nkx::ui::begin_keyboard_move(*m_ui, window_name);
+                    }
                 } else if (m_ui != nullptr) {
-                    nkx::ui::begin_keyboard_move(*m_ui, m_mdi, id_of(m_groups[static_cast<std::size_t>(owner)]),
-                                                 id == sc::size);
+                    const nkx::id child = id_of(m_groups[static_cast<std::size_t>(owner)]);
+                    if (id == sc::size) {
+                        nkx::ui::begin_keyboard_size(*m_ui, m_mdi, child);
+                    } else {
+                        nkx::ui::begin_keyboard_move(*m_ui, m_mdi, child);
+                    }
                 }
                 return;
             case sc::next_window: next_child(); return;
@@ -1167,7 +1175,7 @@ namespace win311::progman {
         group_window& g = m_groups[static_cast<std::size_t>(index)];
         const look::theme& t = *m_theme;
         const nkx::ui::widget_painter& painter = m_engine->widget_painter();
-        const irect client = irect::of(nkx::content_region(ui));
+        const irect client = nkx::content_region(ui).to<irect>();
         g.layout(t, painter, client);
         const auto in = nkx::input(ui);
         const struct nk_vec2 mouse = in.mouse_position();
@@ -1176,20 +1184,20 @@ namespace win311::progman {
             if (nkx::ui::blocked_by_modal(ui, window_name)) {
                 g.cancel_scroll();
                 m_scroll_group = 0;
-            } else if (!g.scroll(mouse, false, in.down(nkx::mouse_button::left))) {
+            } else if (!g.scroll(mouse, false, in.mouse_down(nkx::mouse_button::left))) {
                 m_scroll_group = 0;
             }
         } else if (client.contains(mouse) && !nkx::ui::covered(ui, window_name, mouse)) {
             if (const struct nk_vec2 w = in.wheel(); w.x != 0 || w.y != 0) {
                 if (w.y != 0) {
-                    g.wheel(w.y, in.key_down(nkx::key::shift));
+                    g.wheel(w.y, in.key_down(nkx::input_key::shift));
                 }
                 if (w.x != 0) {
                     g.wheel(-w.x, true); // right is positive: scroll toward the end
                 }
             }
-            const bool double_click = in.pressed(nkx::mouse_button::double_click);
-            if (double_click || in.pressed(nkx::mouse_button::left)) {
+            const bool double_click = in.mouse_pressed(nkx::mouse_button::double_click);
+            if (double_click || in.mouse_pressed(nkx::mouse_button::left)) {
                 if (g.on_scrollbar(mouse)) {
                     g.scroll(mouse, true, true);
                     m_scroll_group = g.number();
@@ -1215,9 +1223,9 @@ namespace win311::progman {
                    {.bounds = nkx::rect(l.client.x, l.client.y, l.client.w, l.client.h),
                     .background = t.color(sys_color::app_workspace),
                     .menu_bar = nkx::rect(l.menu_bar.x, l.menu_bar.y, l.menu_bar.w, l.menu_bar.h),
-                    .bar_group = "progman"}) {
-            const std::vector<nkx::ui::id> order(m_mdi.order().begin(), m_mdi.order().end());
-            for (const nkx::ui::id child : order) {
+                    .menu_group = "progman"}) {
+            const std::vector<nkx::id> order(m_mdi.order().begin(), m_mdi.order().end());
+            for (const nkx::id child : order) {
                 const int index = index_of(child);
                 if (index < 0) {
                     continue;
@@ -1287,7 +1295,7 @@ namespace win311::progman {
             build_groups(ui);
         }
         take_place();
-        if (m_window.minimize_pressed) {
+        if (m_window.minimize_requested) {
             m_place.state = wm::show::minimized;
         }
         if (m_window.closed && m_exit) {

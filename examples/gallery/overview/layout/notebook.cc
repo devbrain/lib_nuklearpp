@@ -18,7 +18,7 @@ namespace gallery::overview::layout {
             const struct nk_vec2 spacing = style.window.spacing;
 
             // Tabs touch each other and the page below them; the page itself keeps the normal spacing
-            nkx::style_override no_spacing(style.window.spacing, nk_vec2(0, 0));
+            nkx::style_override no_spacing(style.window.spacing, {0, 0});
 
             // Header: square buttons that fit their text, the current one drawn as pressed
             {

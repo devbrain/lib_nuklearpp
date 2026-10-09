@@ -257,22 +257,7 @@ namespace nkx::detail {
     }
 
     template<color_like T>
-    [[nodiscard]] constexpr struct nk_color to_nk_i(const T& c) noexcept {
-        return to_nk(c);
-    }
-
-    template<color_like T>
-    [[nodiscard]] constexpr struct nk_color to_nk_color_i(const T& c) noexcept {
-        return to_nk(c);
-    }
-
-    template<color_like T>
     [[nodiscard]] constexpr struct nk_colorf to_nk_colorf(const T& c) noexcept {
-        return to_nk_f(c);
-    }
-
-    template<color_like T>
-    [[nodiscard]] constexpr struct nk_colorf to_nk_color_f(const T& c) noexcept {
         return to_nk_f(c);
     }
 

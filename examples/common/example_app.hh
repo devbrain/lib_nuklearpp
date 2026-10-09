@@ -106,7 +106,7 @@ namespace examples {
                     return;
                 }
                 m_ui = std::move(*made);
-                m_toolkit = std::make_unique<nkx::ui::context>(m_ui->ref());
+                m_toolkit = std::make_unique<nkx::ui::context>(*m_ui);
                 setup(*m_ui);
                 m_ui->begin_input();
             }
@@ -164,7 +164,7 @@ namespace examples {
                                                     static_cast<float>(h) / m_config.scale));
                 }
                 nkx_ui_frame(*m_toolkit) {
-                    build(m_ui->ref());
+                    build(*m_ui);
                 }
             }
 
@@ -175,7 +175,7 @@ namespace examples {
                 const struct nk_colorf& bg = m_config.background;
                 SDL_SetRenderDrawColorFloat(r.get(), bg.r, bg.g, bg.b, bg.a);
                 SDL_RenderClear(r.get());
-                before_render(m_ui->ref());
+                before_render(*m_ui);
                 if (auto drawn = m_ui->render(); !drawn) {
                     SDL_Log("%s", drawn.error().c_str());
                 }

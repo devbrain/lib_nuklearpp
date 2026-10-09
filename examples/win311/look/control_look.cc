@@ -85,21 +85,21 @@ namespace win311::look {
     }
 
     void control_look::label(const nkx::canvas& c, const nkx::ui::control_view& v,
-                             const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const {
+                             const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         const nkx::sdlpp::font& font = font_of(v);
         const irect r = v.bounds.to<irect>();
         const int fh = static_cast<int>(font.height());
         const struct nk_color ink = t.color(v.disabled ? sys_color::gray_text : sys_color::window_text);
         // Static text: word-wrapped (DT_WORDBREAK) unless asked not to, each line aligned in the control
-        const std::vector<std::string_view> lines = options.wrap ? nkx::ui::wrap_text(font, v.text,
+        const std::vector<std::string_view> lines = v.wrap ? nkx::ui::wrap_text(font, v.text,
                                                                                         static_cast<float>(r.w))
                                                                  : std::vector<std::string_view>{v.text};
         int y = r.y;
         for (const std::string_view line : lines) {
             const int w = text_width(font, line);
-            const int x = (options.align & NK_TEXT_ALIGN_RIGHT) != 0    ? r.right() - w
-                          : (options.align & NK_TEXT_ALIGN_CENTERED) != 0 ? r.x + (r.w - w) / 2
+            const int x = v.align.has(nkx::align::right)    ? r.right() - w
+                          : v.align.has(nkx::align::center) ? r.x + (r.w - w) / 2
                                                                          : r.x;
             text(c, font, line, x, y, ink);
             y += fh;
@@ -110,7 +110,7 @@ namespace win311::look {
         const theme& t = *m_theme;
         // White, the text three pixels in; the black border is edit_frame's (Nuklear's stroke falls outside the
         // field on its right and bottom at whole pixels)
-        s.normal = s.hover = s.active = nk_style_item_color(t.color(sys_color::window));
+        s.normal = s.hover = s.active = nkx::item(t.color(sys_color::window));
         s.border_color = t.color(sys_color::window_frame);
         s.border = 0;
         s.rounding = 0;
@@ -138,7 +138,7 @@ namespace win311::look {
         return font != nullptr ? font->height : 13.0f;
     }
 
-    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
+    void control_look::combo_box(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
         // Measured at VGA (COMMDLG's List Files of Type): a black outline; the button behind a black line, 15 pixels
         // inside: white on its top and left, a staggered 2-pixel shadow on its right and bottom, OBM_COMBO centered
         const theme& t = *m_theme;
@@ -173,7 +173,7 @@ namespace win311::look {
              t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
     }
 
-    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const struct nk_style&, const nkx::ui::resolved_theme&) const {
+    void control_look::drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v, const nkx::ui::resolved_theme&) const {
         // A black outline round white rows; the highlighted one in the highlight colors (not measured)
         const theme& t = *m_theme;
         const irect r = v.bounds.to<irect>();

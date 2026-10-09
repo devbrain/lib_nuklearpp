@@ -222,7 +222,7 @@ namespace wincommon::ui {
                                 }
                             } else if (type >= 0x10 && type <= 0x12) { // SS_ETCHEDHORZ, VERT, FRAME
                                 b = nkx::cell(ui).bounds;
-                                irect e = irect::of(b);
+                                irect e = nkx::rect(b).to<irect>();
                                 if (type == 0x10) {
                                     e.h = 2;
                                 } else if (type == 0x11) {
@@ -233,12 +233,14 @@ namespace wincommon::ui {
                                 b = nkx::cell(ui).bounds;
                                 const struct nk_color color = look.static_color(static_cast<int>((type - 4) % 3));
                                 if (type <= 6) {
-                                    look::fill(c, irect::of(b), color);
+                                    look::fill(c, nkx::rect(b).to<irect>(), color);
                                 } else {
-                                    look::outline(c, irect::of(b), color);
+                                    look::outline(c, nkx::rect(b).to<irect>(), color);
                                 }
                             } else {
-                                const nk_flags align = type == 1 ? NK_TEXT_CENTERED : type == 2 ? NK_TEXT_RIGHT : NK_TEXT_LEFT;
+                                const nkx::align align = type == 1   ? nkx::align::center
+                                                         : type == 2 ? nkx::align::right
+                                                                     : nkx::align::left;
                                 const bool wrap = type != 0x0B && type != 0x0C; // SS_SIMPLE, SS_LEFTNOWORDWRAP
                                 nkx::ui::label(ui, (ctl.style & ss_noprefix) != 0 ? nkx::ui::escape_mnemonics(text) /* SS_NOPREFIX */ : text,
                                                {.wrap = wrap, .align = align});
@@ -262,12 +264,12 @@ namespace wincommon::ui {
                                 b = nkx::cell(ui).bounds;
                             } else { // a group box
                                 b = nkx::cell(ui).bounds;
-                                look.group_box(c, irect::of(b), text, font, m_base_x);
+                                look.group_box(c, nkx::rect(b).to<irect>(), text, font, m_base_x);
                             }
                             break;
                         }
                         case control_kind::edit:
-                            nkx::ui::edit(ui, m_name + ".edit." + std::to_string(ctl.id), text);
+                            nkx::ui::edit(ui, ctl.id, text); // (the control's id: unique in its dialog's window)
                             break;
                         case control_kind::combo_box: {
                             // The template's height counts the drop-down list: the rows below the box
@@ -275,7 +277,7 @@ namespace wincommon::ui {
                             const float row = painter.drop_row_height(font);
                             const int rows = static_cast<int>((static_cast<float>(r.h) -
                                                                painter.combo_height(font)) / row);
-                            const std::string combo = m_name + ".combo." + std::to_string(ctl.id);
+                            const nkx::id combo = ctl.id;
                             if ((ctl.style & 3) == 2) { // CBS_DROPDOWN: a text field with the list (its history)
                                 nkx::ui::edit_combo(ui, combo, text, state.items,
                                                           {.tab_stop = tab_stop, .visible_rows = std::max(1, rows)});
@@ -287,7 +289,7 @@ namespace wincommon::ui {
                         }
                         default: // list boxes, custom controls the look hasn't: placeholders
                             b = nkx::cell(ui).bounds;
-                            look.placeholder(c, irect::of(b));
+                            look.placeholder(c, nkx::rect(b).to<irect>());
                             break;
                     }
                 }

@@ -42,8 +42,8 @@ namespace nkx::ui {
     /// nkx_ui_property_grid's scope
     class NKX_UI_EXPORT [[nodiscard]] property_grid {
         public:
-            property_grid(context& ui, std::string_view name, const property_grid_options& options = {});
-            property_grid(context& ui, std::string_view name, property_grid_state& state,
+            property_grid(context& ui, id name, const property_grid_options& options = {});
+            property_grid(context& ui, id name, property_grid_state& state,
                           const property_grid_options& options = {});
             ~property_grid();
             property_grid(const property_grid&) = delete;
@@ -53,7 +53,10 @@ namespace nkx::ui {
             explicit operator bool() const&& noexcept = delete;
             explicit operator bool() const & noexcept { return m_open; }
 
-            // For the rows (internal)
+        private:
+            friend struct internal_access; // the rows reach the grid's parts (§29.7)
+            friend class property_section;
+
             [[nodiscard]] property_grid_state& state() noexcept { return *m_state; }
             [[nodiscard]] float row_height() const noexcept { return m_row_height; }
             [[nodiscard]] float name_ratio() const noexcept { return m_ratios[0]; }
@@ -63,12 +66,12 @@ namespace nkx::ui {
             std::string& section() noexcept { return m_section; }
             [[nodiscard]] const std::string& section() const noexcept { return m_section; }
 
-        private:
-            void start(std::string_view name, const property_grid_options& options);
+            void start(id name, const property_grid_options& options);
 
             context& m_ui;
             property_grid_state* m_state;
-            std::string m_name;
+            std::string m_name; ///< its identity as a string (its values' Nuklear names start with it)
+            id m_id;
             std::string m_section;  ///< the section being built ("" outside one)
             float m_row_height{0};
             std::array<float, 2> m_ratios{0.4f, 0.6f};
@@ -159,11 +162,12 @@ namespace nkx::ui {
             return r;
         }
     }
-    /// Read-only text
-    NKX_UI_EXPORT void property_row(context& ui, std::string_view name, std::string_view text);
+    /// A read-only text row: its own name, so a const string given to property_row doesn't become read-only by
+    /// mistake (it doesn't compile there: §29.8)
+    NKX_UI_EXPORT nkx::widget_result property_text(context& ui, std::string_view name, std::string_view text);
 
     /// A named property grid's state (outside its scope; inside the window, within the same identity scope)
-    [[nodiscard]] NKX_UI_EXPORT property_grid_state& property_grid_state_of(context& ui, std::string_view name);
+    [[nodiscard]] NKX_UI_EXPORT property_grid_state& property_grid_state_of(context& ui, id name);
 }
 
 /**

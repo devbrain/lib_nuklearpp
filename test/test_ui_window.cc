@@ -18,9 +18,9 @@ using nkx::ui::show_state;
 
 namespace {
     /// Where the default painter puts a frame's parts
-    nkx::ui::window_layout layout_of(menu_frames& f, struct nk_rect bounds, const nkx::ui::window_options& o = {},
+    nkx::ui::frame_layout layout_of(menu_frames& f, struct nk_rect bounds, const nkx::ui::window_options& o = {},
                                      bool maximized = false) {
-        nkx::ui::window_view v{};
+        nkx::ui::frame_view v{};
         v.bounds = bounds;
         v.kind = o.kind;
         v.buttons = o.buttons;
@@ -70,8 +70,8 @@ namespace {
     /// The default painter, recording the views it frames
     class view_recorder final : public nkx::ui::window_painter {
         public:
-            mutable std::vector<nkx::ui::window_view> views;
-            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+            mutable std::vector<nkx::ui::frame_view> views;
+            void frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                        const nkx::ui::resolved_theme& t) const override {
                 views.push_back(v);
                 nkx::ui::default_window_painter().frame(c, v, l, t);
@@ -105,7 +105,7 @@ TEST_SUITE("ui::window") {
         w.state.bounds = nk_rect(100, 100, 200, 150);
         f.run(move(0, 0), std::ref(w));
         CHECK(w.built);
-        const nkx::ui::window_layout l = layout_of(f, w.state.bounds, w.options);
+        const nkx::ui::frame_layout l = layout_of(f, w.state.bounds, w.options);
         CHECK(w.button_bounds.y >= l.client.y);
         CHECK(w.button_bounds.x >= l.client.x);
 
@@ -180,13 +180,17 @@ TEST_SUITE("ui::window") {
         const struct nk_vec2 min = center(layout_of(f, w.state.bounds, w.options).minimize);
         f.run(press_at(min), std::ref(w));
         f.run(release_at(min), std::ref(w));
-        CHECK(w.state.minimize_pressed);
+        CHECK(w.state.minimize_requested);
+        CHECK(w.state.show_changed); // (§29.5)
         CHECK(w.state.show == show_state::minimized);
         f.run(move(0, 0), std::ref(w));
+        CHECK_FALSE(w.state.show_changed); // one frame
         CHECK_FALSE(w.built);
         CHECK(nk_window_find(&f.ctx, "W")->bounds.h < 40);
         f.run(press_at(min), std::ref(w));
         f.run(release_at(min), std::ref(w));
+        CHECK(w.state.show_changed);
+        CHECK_FALSE(w.state.minimize_requested); // the button restored it
         f.run(move(0, 0), std::ref(w));
         CHECK(w.state.show == show_state::normal);
         CHECK(w.built);
@@ -209,7 +213,8 @@ TEST_SUITE("ui::window") {
         const struct nk_vec2 min = center(layout_of(f, state.bounds, {.buttons = caption_buttons::minimize}).minimize);
         f.run(press_at(min), body);
         f.run(release_at(min), body);
-        CHECK(state.minimize_pressed);
+        CHECK(state.minimize_requested);
+        CHECK_FALSE(state.show_changed); // the application's to do
         CHECK(state.show == show_state::normal);
         state.show = show_state::minimized; // the application shows an icon instead
         for (int i = 0; i < 3; ++i) {
@@ -400,9 +405,9 @@ TEST_SUITE("ui::window") {
     TEST_CASE("a top-level frame takes no press outside its bounds, wherever its painter puts a button") {
         menu_frames f;
         struct outside final : nkx::ui::window_painter {
-            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+            [[nodiscard]] nkx::ui::frame_layout lay_out(const nkx::ui::frame_view& v,
                                                          const nkx::ui::resolved_theme& t) const override {
-                nkx::ui::window_layout l = nkx::ui::window_painter::lay_out(v, t);
+                nkx::ui::frame_layout l = nkx::ui::window_painter::lay_out(v, t);
                 l.close = nkx::rect(v.bounds.x + v.bounds.w + 2, v.bounds.y, 16, 16); // (beside it)
                 return l;
             }
@@ -424,7 +429,7 @@ TEST_SUITE("ui::window") {
         f.run(move(0, 0), [](nkx::ui::context&) {});
         const nkx::ui::window_options o{.buttons = caption_buttons::close};
         const struct nk_vec2 outer = nkx::ui::outer_size(*f.ui, nk_vec2(100, 60), o);
-        const nkx::ui::window_layout l = layout_of(f, nk_rect(0, 0, outer.x, outer.y), o);
+        const nkx::ui::frame_layout l = layout_of(f, nk_rect(0, 0, outer.x, outer.y), o);
         CHECK(l.client.w == doctest::Approx(100));
         CHECK(l.client.h == doctest::Approx(60));
     }
@@ -919,5 +924,25 @@ TEST_SUITE("ui::window") {
         nkx::ui::activate_window(*f.ui, "W"); // (not a press: the tracker's report)
         f.run(move(0, 0), body);
         CHECK(w.state.activated);
+    }
+}
+
+TEST_SUITE("ui::window") {
+    TEST_CASE("begin_keyboard_size sizes, begin_keyboard_move moves: no boolean between them (§29.5)") {
+        menu_frames f;
+        one_window w;
+        w.options.sizable = true;
+        w.state.bounds = nk_rect(100, 100, 200, 150);
+        f.run(move(0, 0), std::ref(w));
+        nkx::ui::begin_keyboard_size(*f.ui, "W");
+        for (int i = 0; i < 2; ++i) { // the first picks the right border, the second widens
+            f.ui->key_event(nkx::ui::key::right, true);
+            f.ui->key_event(nkx::ui::key::right, false);
+            f.run(move(0, 0), std::ref(w));
+        }
+        f.ui->key_event("Enter");
+        f.run(move(0, 0), std::ref(w));
+        CHECK(w.state.bounds.x == doctest::Approx(100)); // not moved
+        CHECK(w.state.bounds.w > 200);                   // sized
     }
 }

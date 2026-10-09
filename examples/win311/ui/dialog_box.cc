@@ -22,11 +22,11 @@ namespace win311::ui {
 
         /// Program Manager's shortcut key field: a text field's look; focused, Ctrl+Alt+key (or Ctrl+Shift+key)
         /// sets it, Backspace clears it ("None")
-        void hotkey(nkx::ui::context& ui, const look::theme& t, const std::string& name, std::uint16_t id,
+        void hotkey(nkx::ui::context& ui, const look::theme& t, std::uint16_t id,
                     std::string& text) {
             const struct nk_rect b = nkx::cell(ui).bounds;
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, name + ".hotkey." + std::to_string(id), b,
+                nkx::ui::focusable(ui, id, b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = true,
                                     .tab_stop = true, .push_button = false});
             if (f.focused) {
@@ -37,7 +37,7 @@ namespace win311::ui {
                 for (const nkx::ui::modifiers mods : {nkx::ui::modifiers{.shift = false, .ctrl = true, .alt = true},
                                                       nkx::ui::modifiers{.shift = true, .ctrl = true, .alt = false}}) {
                     for (char ch = '0'; ch <= 'Z'; ++ch) {
-                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_own_key(ui, key::character, mods, static_cast<char32_t>(ch))) {
+                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_own_key(ui, {key::character, mods, static_cast<char32_t>(ch)})) {
                             continue;
                         }
                         text = std::string(mods.alt ? "Ctrl + Alt + " : "Ctrl + Shift + ") + ch;
@@ -56,13 +56,13 @@ namespace win311::ui {
 
         /// A list box: rows (an icon, an indent), the vertical scroll bar; true on a double click or Enter.
         /// `integral`: shrunk to whole rows (no LBS_NOINTEGRALHEIGHT), as Windows does
-        bool list_box(nkx::ui::context& ui, const look::theme& t, const std::string& name, std::uint16_t id,
+        bool list_box(nkx::ui::context& ui, const look::theme& t, std::uint16_t id,
                       control_state& state, bool integral) {
             const nkx::cell_result slot = nkx::cell(ui);
             const struct nk_rect b = slot.bounds;
-            irect r = irect::of(b);
+            irect r = nkx::rect(b).to<irect>();
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, name + ".list." + std::to_string(id), b,
+                nkx::ui::focusable(ui, id, b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
                                     .tab_stop = true, .push_button = false});
             const nkx::sdlpp::font& font = t.dialog_font();
@@ -139,13 +139,13 @@ namespace win311::ui {
         }
 
         /// A multicolumn owner-drawn list box of icons, one row, a horizontal scroll bar; true on a double click
-        bool icon_list(nkx::ui::context& ui, const look::theme& t, const std::string& name, std::uint16_t id,
+        bool icon_list(nkx::ui::context& ui, const look::theme& t, std::uint16_t id,
                        control_state& state) {
             const nkx::cell_result slot = nkx::cell(ui);
             const struct nk_rect b = slot.bounds;
-            const irect r = irect::of(b);
+            const irect r = nkx::rect(b).to<irect>();
             const nkx::ui::focus_result f =
-                nkx::ui::focusable(ui, name + ".icons." + std::to_string(id), b,
+                nkx::ui::focusable(ui, id, b,
                                    {.mnemonic = 0, .action = nkx::ui::mnemonic_action::focus, .takes_text = false,
                                     .tab_stop = true, .push_button = false});
             const int count = static_cast<int>(state.icons.size());
@@ -252,7 +252,7 @@ namespace win311::ui {
         look::outline(c, r, m_theme->color(sys_color::window_frame));
     }
 
-    control_outcome dialog_look::control(nkx::ui::context& ui, std::string_view name, const res::dialog_control& ctl,
+    control_outcome dialog_look::control(nkx::ui::context& ui, std::string_view /*name*/, const res::dialog_control& ctl,
                                          control_state& state, irect r) const {
         const bool list = ctl.kind == res::control_kind::list_box;
         const bool hotkey_field = ctl.kind == res::control_kind::custom && ctl.class_name == "pmhotkey";
@@ -260,15 +260,14 @@ namespace win311::ui {
             return {};
         }
         nkx::place(ui, r);
-        const std::string dialog(name);
         control_outcome out{.handled = true};
         if (hotkey_field) {
-            hotkey(ui, *m_theme, dialog, ctl.id, state.text);
+            hotkey(ui, *m_theme, ctl.id, state.text);
         } else if ((ctl.style & lbs_multicolumn) != 0) {
-            if (icon_list(ui, *m_theme, dialog, ctl.id, state)) {
+            if (icon_list(ui, *m_theme, ctl.id, state)) {
                 out.result = id_ok; // a double click chooses
             }
-        } else if (list_box(ui, *m_theme, dialog, ctl.id, state, (ctl.style & lbs_nointegralheight) == 0)) {
+        } else if (list_box(ui, *m_theme, ctl.id, state, (ctl.style & lbs_nointegralheight) == 0)) {
             out.result = ctl.id; // a double click, or Enter: the list box's
         }
         return out;

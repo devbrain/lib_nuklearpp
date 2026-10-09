@@ -21,9 +21,8 @@ namespace win311::look {
 
             [[nodiscard]] nkx::ui::icon_view_metrics icon_metrics(const nkx::ui::resolved_theme& theme,
                                                                const struct nk_user_font* font) const override;
-            [[nodiscard]] std::vector<std::string> icon_title_lines(const struct nk_user_font* font,
-                                                                    std::string_view title, float width,
-                                                                    bool wrap) const override;
+            [[nodiscard]] std::vector<std::string> icon_title_lines(std::string_view title, float width, bool wrap,
+                                                                    const struct nk_user_font* font) const override;
             void icon_item(const nkx::canvas& c, const nkx::ui::icon_item_view& item,
                            const nkx::ui::resolved_theme& theme) const override;
 

@@ -191,14 +191,14 @@ namespace nkx::ui {
 
     void scrollbar_painter::paint(const nkx::canvas& c, const scrollbar_view& v, const resolved_theme& t) const {
         // The default: a flat track, the arrows and the thumb as header-colored boxes, the arrows' triangles
-        c.fill_rect(v.bounds, t.divider);
+        c.fill_rect(v.bounds, t.scrollbar_track);
         const auto box = [&](struct nk_rect r, bool down) {
-            c.fill_rect(r, down ? t.selection : t.header_background);
+            c.fill_rect(r, down ? t.selection : t.scrollbar_thumb);
             c.stroke_rect(r, t.frame);
         };
         box(v.back, v.pressed == scroll_part::back);
         box(v.forward, v.pressed == scroll_part::forward);
-        const struct nk_color ink = v.enabled ? t.header_text : t.disabled_text;
+        const struct nk_color ink = v.enabled ? t.scrollbar_arrow : t.disabled_text;
         const auto arrow = [&](struct nk_rect r, bool back) {
             const float s = std::floor(std::min(r.w, r.h) / 4);
             const float cx = r.x + r.w / 2, cy = r.y + r.h / 2;
@@ -218,7 +218,7 @@ namespace nkx::ui {
     }
 
     void scrollbar_painter::corner(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const {
-        c.fill_rect(bounds, t.header_background);
+        c.fill_rect(bounds, t.scrollbar_thumb);
     }
 
     const scrollbar_painter& default_scrollbar_painter() {
@@ -229,19 +229,23 @@ namespace nkx::ui {
 
     // -------------------------------------------------------------------------------------------- the widget
 
-    scrollbar_metrics scrollbar_metrics_of(const context& ui) {
+    scrollbar_metrics current_scrollbar_metrics(const context& ui) {
         return ui.current_scrollbar_painter().metrics(ui.current_theme());
     }
 
-    void paint_scrollbar(const context& ui, const nkx::canvas& c, const scrollbar_state& state, nkx::rect bounds_arg) {
-        const struct nk_rect bounds = bounds_arg;
+    void scrollbar_state::paint(const context& ui, const nkx::canvas& c, nkx::rect bounds) const {
         const scrollbar_painter& painter = ui.current_scrollbar_painter();
         const resolved_theme theme = ui.current_theme();
-        painter.paint(c, state.view(bounds, painter.metrics(theme)), theme);
+        paint(painter, theme, c, bounds, painter.metrics(theme));
+    }
+
+    void scrollbar_state::paint(const scrollbar_painter& painter, const resolved_theme& theme, const nkx::canvas& c,
+                                nkx::rect bounds, const scrollbar_metrics& metrics) const {
+        painter.paint(c, view(bounds, metrics), theme);
     }
 
     bool scrollbar_state::update(context& ui, nkx::rect bounds, const scrollbar_options& options) {
-        return update(ui, bounds, scrollbar_metrics_of(ui), options);
+        return update(ui, bounds, current_scrollbar_metrics(ui), options);
     }
 
     bool scrollbar_state::update(context& ui, nkx::rect bounds_arg, const scrollbar_metrics& m,
@@ -261,8 +265,8 @@ namespace nkx::ui {
         }
         const bool takes = !off && (ctx->current->layout->flags & NK_WINDOW_ROM) == 0 &&
                            hits(ctx, ctx->current->layout->clip, p); // (the hit test: §17.1)
-        return update(bounds_arg, m, p, takes && in.pressed(nkx::mouse_button::left),
-                      in.down(nkx::mouse_button::left), options);
+        return update(bounds_arg, m, p, takes && in.mouse_pressed(nkx::mouse_button::left),
+                      in.mouse_down(nkx::mouse_button::left), options);
     }
 
     bool scrollbar_state::wheel(context& ui, nkx::rect area, int lines) {
@@ -289,7 +293,7 @@ namespace nkx::ui {
             return false;
         }
         const bool changed = state.update(ui, bounds, options);
-        paint_scrollbar(ui, nkx::canvas(ui.ref()), state, bounds);
+        state.paint(ui, nkx::canvas(ui.ref()), bounds);
         return changed;
     }
 }

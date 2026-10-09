@@ -25,7 +25,7 @@ namespace gallery::overview {
                                                      nkx::window_flags::minimizable |
                                                      nkx::window_flags::scroll_auto_hide;
         bool disable_widgets{false}; ///< every tab below the Window tab
-        nkx::theme theme{nkx::theme::standard};
+        nkx::theme_preset theme{nkx::theme_preset::standard};
     };
 
     /// The menubar: MENU, an ADVANCED menu with an accordion, and widgets in the bar itself

@@ -113,7 +113,7 @@ namespace win311::progman {
                         .wrap = s.icon_title_wrap,
                         .movable = false,
                         .bar_overlap = 1,
-                        .live_thumb = false,
+                        .bars = {.live_thumb = false},
                         .text = t.color(res::sys_color::window_text)},
                        wm::scroll_metrics);
     }
@@ -153,6 +153,6 @@ namespace win311::progman {
         look::fill(c, irect{static_cast<int>(m_view.view().x), static_cast<int>(m_view.view().y),
                             static_cast<int>(m_view.view().w), static_cast<int>(m_view.view().h)},
                    t.color(res::sys_color::window));
-        m_view.paint(painter, bars, {}, c, active, false);
+        m_view.paint(painter, bars, {}, c, {.active = active, .focused = false});
     }
 }

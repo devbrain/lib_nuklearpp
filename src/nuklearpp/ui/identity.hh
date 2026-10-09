@@ -15,7 +15,7 @@
 namespace nkx::ui::identity {
     /// FNV-1a of `text`
     [[nodiscard]] constexpr std::uint64_t hash(std::string_view text) noexcept {
-        return nkx::ui::detail::name_hash(text); // the public one: a named nkx::ui::id is the same (§25.7)
+        return nkx::detail::name_hash(text); // the public one: a named nkx::id is the same (§25.7)
     }
 
     /// A number spread over all bits (splitmix64's finalizer)
@@ -32,14 +32,14 @@ namespace nkx::ui::identity {
 
     /// The key of a widget kind's state kept under `name` (§19.3): kinds never share a key, nor an application's
     /// `ui.state(name)`. Use as `ui.state<T>(id{kept(kind, name)})`
-    [[nodiscard]] constexpr std::uint64_t kept(std::string_view kind, std::string_view name) noexcept {
-        return mix(hash(kind), hash(name));
+    [[nodiscard]] constexpr std::uint64_t kept(std::string_view kind, id name) noexcept {
+        return mix(hash(kind), name.value); // (a name's value is its hash: the same key as the name gave)
     }
 
     /// A widget kind's state kept under `name` in the window being built (§19.3, §21.2): asked outside any window, it
     /// would be another, empty state, so a debug check catches it
     template<typename T>
-    [[nodiscard]] T& kept_state(context& ui, std::string_view kind, std::string_view name) {
+    [[nodiscard]] T& kept_state(context& ui, std::string_view kind, id name) {
         DEBUG_ENFORCE(ui.native()->current != nullptr &&
                       "nkx::ui: a widget's kept state (list_state_of and the like) belongs inside its window");
         return ui.state<T>(id{kept(kind, name)});
@@ -48,7 +48,7 @@ namespace nkx::ui::identity {
     /// The name Nuklear knows a toolkit widget's group or list view by (its scroll position is kept under it): the
     /// kind's kept key within the identity scopes open, so equal names of other kinds or in other scopes are other
     /// groups (§19.4)
-    [[nodiscard]] inline std::string nuklear_name(const context& ui, std::string_view kind, std::string_view name) {
+    [[nodiscard]] inline std::string nuklear_name(const context& ui, std::string_view kind, id name) {
         std::uint64_t k = ui.scoped(kept(kind, name));
         std::string out = "##nkx.0000000000000000";
         for (std::size_t i = out.size(); i > out.size() - 16; --i) {

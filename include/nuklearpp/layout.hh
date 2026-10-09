@@ -657,7 +657,7 @@ namespace nkx {
      *
      * @code
      * nkx_space(ctx, 200) {
-     *     nkx_at(ctx, nk_rect(10, 10, 100, 30)) nk_button_label(ctx, "A");
+     *     nkx_at(ctx, {10, 10, 100, 30}) nk_button_label(ctx, "A");
      *     nkx_at(ctx, node.bounds) { nkx_group(ctx, node.name, nkx::group_flags::border) { ... } }
      * }
      * @endcode
@@ -955,18 +955,19 @@ namespace nkx {
      * nk_scroll of yours). Works before, inside or after the group, as long as its parent window is current.
      */
     template<detail::text_like Name>
-    [[nodiscard]] nk_scroll group_scroll(context_ref ctx, const Name& name) {
+    [[nodiscard]] nkx::point group_scroll(context_ref ctx, const Name& name) {
         DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::group_scroll must be used inside the group's window");
         nk_scroll offset{};
         nk_group_get_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), &offset.x, &offset.y);
-        return offset;
+        return detail::from_scroll(offset.x, offset.y);
     }
 
     /// Scrolls the group named `name` in the current window (see nkx::group_scroll); takes effect when it is drawn
     template<detail::text_like Name>
-    void set_group_scroll(context_ref ctx, const Name& name, nk_scroll offset) {
+    void set_group_scroll(context_ref ctx, const Name& name, nkx::point offset) {
         DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::set_group_scroll must be used inside the group's window");
-        nk_group_set_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), offset.x, offset.y);
+        const nk_scroll s = detail::to_scroll(offset);
+        nk_group_set_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), s.x, s.y);
     }
 
     // =========================================================================
@@ -1068,7 +1069,7 @@ namespace nkx {
     void scroll_list_view_to(context_ref ctx, const Name& name, std::size_t index, float row_height) {
         DEBUG_ENFORCE(row_height > 0 && "nkx::scroll_list_view_to: the view's row height is required");
         const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), {.row_height = row_height}));
-        set_group_scroll(ctx, name, nk_scroll{0, static_cast <nk_uint>(index * stride)});
+        set_group_scroll(ctx, name, {0, static_cast <float>(index * stride)});
     }
 }
 
@@ -1149,8 +1150,8 @@ namespace nkx {
  * Coordinates inside are relative to the space's top-left corner.
  * @code
  * nkx_space(ctx, 200) {
- *     nkx_at(ctx, nk_rect(10, 10, 100, 30)) (void)nkx::button(ctx, "Here");
- *     nkx_at(ctx, nk_rect(60, 80, 120, 30)) (void)nkx::button(ctx, "There");
+ *     nkx_at(ctx, {10, 10, 100, 30}) (void)nkx::button(ctx, "Here");
+ *     nkx_at(ctx, {60, 80, 120, 30}) (void)nkx::button(ctx, "There");
  * }
  * @endcode
  * @see nkx::space (as an object, it also converts coordinates: to_local, bounds)
@@ -1164,7 +1165,7 @@ namespace nkx {
  * Form: `nkx_at(ctx, rect)`, `rect` = nk_rect or {x, y, w, h} in the space's coordinates.
  * Works with a block or a single statement; put exactly one widget in it.
  * @code
- * nkx_at(ctx, nk_rect(0, 0, 150, 30)) (void)nkx::button(ctx, "button");
+ * nkx_at(ctx, {0, 0, 150, 30}) (void)nkx::button(ctx, "button");
  * nkx_at(ctx, node.bounds) { nkx_group(ctx, "node") { ... } }
  * @endcode
  * @see nkx::at

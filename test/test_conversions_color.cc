@@ -204,11 +204,8 @@ TEST_SUITE("nuklearpp_conversions_color") {
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk(rgba_float{})), struct nk_color>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_f(rgba_u8{})), struct nk_colorf>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_f(rgba_float{})), struct nk_colorf>);
-        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_i(rgba_float{})), struct nk_color>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_color(rgba_float{})), struct nk_color>);
-        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_color_i(rgba_float{})), struct nk_color>);
         static_assert(std::is_same_v<decltype(nkx::detail::to_nk_colorf(rgba_u8{})), struct nk_colorf>);
-        static_assert(std::is_same_v<decltype(nkx::detail::to_nk_color_f(rgba_u8{})), struct nk_colorf>);
 
         static_assert(noexcept(nkx::detail::to_nk(rgba_u8{})));
         static_assert(noexcept(nkx::detail::to_nk(rgba_float{})));
@@ -555,7 +552,7 @@ TEST_SUITE("nuklearpp_conversions_color") {
     TEST_CASE("named aliases match to_nk / to_nk_f") {
         const rgba_float f{0.3f, 0.6f, 0.9f, 0.5f};
         const auto base = nkx::detail::to_nk(f);
-        for (const auto& c : {nkx::detail::to_nk_color(f), nkx::detail::to_nk_i(f), nkx::detail::to_nk_color_i(f)}) {
+        for (const auto& c : {nkx::detail::to_nk_color(f), nkx::detail::to_nk(f)}) {
             CHECK(c.r == base.r);
             CHECK(c.g == base.g);
             CHECK(c.b == base.b);
@@ -564,7 +561,7 @@ TEST_SUITE("nuklearpp_conversions_color") {
 
         const rgba_u8 b{10, 20, 30, 40};
         const auto base_f = nkx::detail::to_nk_f(b);
-        for (const auto& c : {nkx::detail::to_nk_colorf(b), nkx::detail::to_nk_color_f(b)}) {
+        for (const auto& c : {nkx::detail::to_nk_colorf(b), nkx::detail::to_nk_f(b)}) {
             CHECK(c.r == doctest::Approx(base_f.r));
             CHECK(c.g == doctest::Approx(base_f.g));
             CHECK(c.b == doctest::Approx(base_f.b));

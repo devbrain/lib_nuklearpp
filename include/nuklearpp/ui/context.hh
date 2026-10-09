@@ -11,6 +11,7 @@
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/ui/theme.hh>
 
+#include <nuklearpp/id.hh>
 #include <nuklearpp_ui_export.h>
 
 #include <failsafe/enforce.hh>
@@ -44,6 +45,7 @@ namespace nkx::ui {
     class property_grid;
     class mdi_area;
     class mdi_state;
+    struct internal_access;
     struct tree_row_view;
 
     /// The containers being built, innermost (internal: their parts find them here)
@@ -84,55 +86,6 @@ namespace nkx::ui {
     enum class lifetime : std::uint8_t {
         window, ///< as long as the window it was created in (a hidden tab's or a collapsed section's state stays)
         frame,  ///< dropped at the first frame it isn't used (per-row state of long, changing lists)
-    };
-
-    namespace detail {
-        /// A name's identity: FNV-1a over its bytes (the toolkit's identities are built on it)
-        [[nodiscard]] constexpr std::uint64_t name_hash(std::string_view text) noexcept {
-            std::uint64_t h = 0xCBF29CE484222325ull;
-            for (const char c : text) {
-                h ^= static_cast<unsigned char>(c);
-                h *= 0x100000001B3ull;
-            }
-            return h;
-        }
-    }
-
-    /**
-     * An explicit identity, where labels repeat or change (rows of a table, a control's `.identity`, a menu item, a
-     * tree node): an integer of the application's (`nkx::ui::id{row.key}`, kept as it is: a tree's selection is it)
-     * or a name (`.identity = "ok"`: the same as the name would be). Within the identity scopes open, as names are
-     * (nkx_ui_id_scope). 0: none (docs/design/toolkit.md §25.7)
-     */
-    struct id {
-        std::uint64_t value{0};
-        bool given{false}; ///< built from a key or a name (a key may be 0: a table's first row)
-
-        constexpr id() noexcept = default;
-
-        /// An application's key: an integer, not a character or bool (`'a'` would be 97, not the name "a")
-        template<std::integral I>
-            requires (!std::same_as<I, bool> && !std::same_as<I, char> && !std::same_as<I, wchar_t> &&
-                      !std::same_as<I, char8_t> && !std::same_as<I, char16_t> && !std::same_as<I, char32_t>)
-        constexpr id(I key) noexcept // NOLINT(google-explicit-constructor)
-            : value(static_cast<std::uint64_t>(key)),
-              given(true) {
-        }
-
-        /// A name: the same identity as the name gives where a name is taken
-        template<typename S>
-            requires std::convertible_to<const S&, std::string_view> && (!std::integral<S>) &&
-                     (!std::same_as<S, std::nullptr_t>)
-        constexpr id(const S& name) noexcept // NOLINT(google-explicit-constructor)
-            : value(detail::name_hash(std::string_view(name))),
-              given(true) {
-        }
-
-        id(std::nullptr_t) = delete; ///< not a name
-
-        [[nodiscard]] constexpr bool empty() const noexcept { return !given; }
-
-        friend constexpr bool operator==(const id&, const id&) noexcept = default;
     };
 
     /**
@@ -178,7 +131,7 @@ namespace nkx::ui {
             // -------------------------------------------------------------------------------------------- state
 
             /**
-             * The state `T` named `ident` (a name, or an application's key: nkx::ui::id) in the current window
+             * The state `T` named `ident` (a name, or an application's key: nkx::id) in the current window
              * (value-initialized when new). Kept for `life`; the reference stays valid while the entry lives. The same
              * identity with another type is a mistake (asserted in debug builds; the entry is replaced otherwise).
              */
@@ -200,12 +153,12 @@ namespace nkx::ui {
             /// Pinned state: kept, whatever window asks, until forget(name); for what outlives a window (a file
             /// selector's last directory, a dialog's last values)
             template<typename T>
-            [[nodiscard]] T& keep(std::string_view name) {
-                return slot<T>(pinned_window, hash(name), lifetime::window);
+            [[nodiscard]] T& keep(id name) {
+                return slot<T>(pinned_window, name.value, lifetime::window);
             }
 
             /// Drops pinned state
-            void forget(std::string_view name);
+            void forget(id name);
 
             /// How many states are kept (for tests and diagnostics)
             [[nodiscard]] std::size_t state_count() const noexcept { return m_states.size(); }
@@ -256,9 +209,6 @@ namespace nkx::ui {
             void set_scrollbar_painter(const scrollbar_painter* painter) noexcept { m_scrollbar_painter = painter; }
             [[nodiscard]] const scrollbar_painter& current_scrollbar_painter() const noexcept;
 
-            /// The containers being built (internal)
-            [[nodiscard]] building_scopes& building() noexcept { return m_building; }
-            [[nodiscard]] const building_scopes& building() const noexcept { return m_building; }
 
             // ---------------------------------------------------------------------------------------------- keys
 
@@ -281,21 +231,23 @@ namespace nkx::ui {
             /// scripted input and tests (§26.4)
             void key_event(const nkx::ui::keys& combination);
 
-            /// The keyboard (internal: the toolkit's widgets use it)
-            [[nodiscard]] keyboard& keys() noexcept { return *m_keys; }
-            [[nodiscard]] const keyboard& keys() const noexcept { return *m_keys; }
             /// Something Escape would close is open (an application that quits on Escape asks first)
             [[nodiscard]] bool wants_escape() const noexcept;
 
-            /// The framed windows' tracker (internal)
+        private:
+            friend struct internal_access; // the toolkit's sources reach its parts (internals.hh, §29.7)
+
+            // Its parts (internal: the containers being built, the keyboard, the framed windows' tracker, the popup
+            // layer)
+            [[nodiscard]] building_scopes& building() noexcept { return m_building; }
+            [[nodiscard]] const building_scopes& building() const noexcept { return m_building; }
+            [[nodiscard]] keyboard& keys() noexcept { return *m_keys; }
+            [[nodiscard]] const keyboard& keys() const noexcept { return *m_keys; }
             [[nodiscard]] window_tracker& windows() noexcept { return *m_windows; }
             [[nodiscard]] const window_tracker& windows() const noexcept { return *m_windows; }
-
-            /// The popup layer (internal: the toolkit's widgets use it)
             [[nodiscard]] popup_layer& layer() noexcept { return *m_layer; }
             [[nodiscard]] const popup_layer& layer() const noexcept { return *m_layer; }
 
-        private:
             /// Pinned entries' window: no Nuklear window hashes to it in practice, and the sweep skips it
             static constexpr nk_hash pinned_window = 0xFFFFFFFFu;
             /// State created outside any window
@@ -390,7 +342,7 @@ namespace nkx::ui {
      */
     class [[nodiscard]] id_scope {
         public:
-            /// `part`: a name, or an application's key (nkx::ui::id)
+            /// `part`: a name, or an application's key (nkx::id)
             id_scope(context& ui, id part)
                 : m_ui(ui) {
                 m_ui.push_id_scope(part.value);
@@ -441,7 +393,7 @@ namespace nkx::ui {
  * Nuklear groups behind lists, trees, panes and grids). Identities are made where they are used: reach a scoped
  * control's focus or state from inside the same scope (docs/design/toolkit.md §19.4).
  *
- * Form: `nkx_ui_id_scope(ui, "font") { nkx::ui::checkbox(ui, "&Bold", bold); }` (or an `nkx::ui::id`)
+ * Form: `nkx_ui_id_scope(ui, "font") { nkx::ui::checkbox(ui, "&Bold", bold); }` (or an `nkx::id`)
  */
 #define nkx_ui_id_scope(toolkit, ...) \
     NKX_SCOPE_ALWAYS(::nkx::ui::id_scope, nkx_ui_id_scope_, toolkit, __VA_ARGS__)

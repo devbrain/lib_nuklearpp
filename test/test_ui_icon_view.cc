@@ -133,7 +133,7 @@ TEST_SUITE("ui::icon_view") {
         CHECK(ev.moved->first == 0);
         CHECK(ev.moved->second.x == doctest::Approx(40));
         CHECK(ev.moved->second.y == doctest::Approx(25));
-        CHECK(ev.clicked == -1); // a drag isn't a click
+        CHECK_FALSE(ev.clicked.has_value()); // a drag isn't a click
     }
 
     TEST_CASE("the keyboard: arrows along the grid, Home and End; the selection scrolls into view") {
@@ -182,7 +182,7 @@ TEST_SUITE("ui::icon_view") {
         lay_out(s, items, nk_rect(0, 0, 200, 100), o);
         CHECK_FALSE(s.captured());
         auto ev = s.update(nk_vec2(b.x + 5, b.y + 5), false, false, false);
-        CHECK(ev.clicked == -1);
+        CHECK_FALSE(ev.clicked.has_value());
 
         // The release missed: the next press (a double click) is still seen
         const struct nk_rect a = s.icon_rect(0);
@@ -218,7 +218,7 @@ TEST_SUITE("ui::icon_view") {
             painter.icons.clear();
             f.run(move(0, 0), [&](nkx::ui::context& ui) {
                 nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
-                    s.paint(painter, nkx::ui::default_scrollbar_painter(), {}, nkx::canvas(ui.ref()), true, false);
+                    s.paint(painter, nkx::ui::default_scrollbar_painter(), {}, nkx::canvas(ui.ref()), {.active = true, .focused = false});
                 }
             });
             REQUIRE(painter.icons.size() == 1);
@@ -312,12 +312,12 @@ TEST_SUITE("ui::icon_view") {
         CHECK_FALSE(s.captured());
         const auto ev = s.update(nk_vec2(60, 45), false, false, false);
         CHECK_FALSE(ev.moved.has_value());
-        CHECK(ev.clicked == -1);
+        CHECK_FALSE(ev.clicked.has_value());
 
         // A thumb dragged with live_thumb off: the position it had
         icon_view_state t;
         std::vector<icon_item> many = items_titled(std::vector<std::string>(40, "x"));
-        const icon_view_options o{.cell = {80, 70}, .live_thumb = false};
+        const icon_view_options o{.cell = {80, 70}, .bars = {.live_thumb = false}};
         lay_out(t, many, nk_rect(0, 0, 200, 150), o);
         REQUIRE(t.vertical().enabled());
         const struct nk_rect bar = nk_rect(184, 0, 16, 150);
@@ -369,7 +369,7 @@ TEST_SUITE("ui::icon_view") {
         f.run(release(80, 60), body);
         f.run(move(80, 60), body);
         CHECK_FALSE(moved);
-        CHECK(got.clicked == -1);
+        CHECK_FALSE(got.clicked.has_value());
     }
 
     TEST_CASE("update(ui, window) outside the window: a press where a window above covers the view is ignored; a "
@@ -396,7 +396,7 @@ TEST_SUITE("ui::icon_view") {
         CHECK(s.selected == 0);
         f.run(release(a.x + 5, a.y + 5), body);
         f.run(press(c.x + 5, c.y + 5), body); // under "Over"
-        CHECK(ev.pressed == -1);
+        CHECK_FALSE(ev.pressed.has_value());
         CHECK(s.selected == 0);
         f.run(release(c.x + 5, c.y + 5), body);
 
@@ -424,7 +424,7 @@ TEST_SUITE("ui::icon_view") {
             lay_out(s, items, nk_rect(0, 0, 400, 100), o);
             ev = s.update(ui, "Desk", {.right_press = right});
             if (ev.moved) moved = ev.moved;
-            if (ev.clicked >= 0) clicked = ev.clicked;
+            if (ev.clicked) clicked = *ev.clicked;
             nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
                        nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
             nkx_ui_modal(ui, "M", open, {.size = {200, 150}, .position = nk_vec2(0, 0)}) {} // over the items

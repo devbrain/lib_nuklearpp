@@ -9,6 +9,7 @@
 
 #include <nuklearpp/input.hh>
 
+#include "internals.hh"
 #include "common.hh"
 #include "identity.hh"
 #include "keyboard_state.hh"
@@ -85,22 +86,22 @@ namespace nkx::ui {
 
     bool has_keyboard(context& ui) {
         const nk_hash me = logical_window(ui);
-        return me != 0 && ui.keys().scope(ui) == me && !any_menu_open(ui);
+        return me != 0 && internal::keyboard_of(ui).scope(ui) == me && !any_menu_open(ui);
     }
 
     nk_hash keyboard::scope(context& ui) const {
         // The Nuklear window's active child, when it has an MDI area (§27.5)
-        return ui.windows().logical_of(native_scope(ui));
+        return internal::windows(ui).logical_of(native_scope(ui));
     }
 
     nk_hash keyboard::native_scope(context& ui) const {
         // An open application popup (the innermost) opened over the top modal or with none, as Windows gives a
         // drop-down panel the keyboard; the window with the keyboard stays its owner, which gets it back when the
         // popup closes
-        if (const nk_hash popup = ui.layer().keyboard_popup(); popup != 0 && shown_window(ui.native(), popup) != nullptr) {
+        if (const nk_hash popup = internal::layer(ui).keyboard_popup(); popup != 0 && shown_window(ui.native(), popup) != nullptr) {
             return popup;
         }
-        if (const nk_hash modal = ui.layer().top_modal_window(); modal != 0) {
+        if (const nk_hash modal = internal::layer(ui).top_modal_window(); modal != 0) {
             return modal;
         }
         if (m_key_window != 0) {
@@ -108,7 +109,7 @@ namespace nkx::ui {
                 return m_key_window;
             }
             // Gone or hidden, until navigate picks the next: the active framed window, never the hovered one
-            const nk_hash active = ui.windows().active();
+            const nk_hash active = internal::windows(ui).active();
             return active != 0 && shown_window(ui.native(), active) != nullptr ? active : 0;
         }
         const struct nk_window* w = top_level(ui->active);
@@ -121,14 +122,14 @@ namespace nkx::ui {
         // bar isn't opened from the keyboard and Escape doesn't cancel it. Nothing is used up: an open menu, the
         // application's shortcuts and keys take theirs. The focus stays where it is (docs/design/toolkit.md §17.8)
         const nk_hash k = scope(ui);
-        const struct nk_window* w = shown_window(ui.native(), ui.windows().native_of(k));
+        const struct nk_window* w = shown_window(ui.native(), internal::windows(ui).native_of(k));
         m_held_window = w != nullptr && open_popup_of(w) != nullptr ? k : 0;
     }
 
     void keyboard::navigate(context& ui) {
         // A window Nuklear has freed (a closed dialog) loses its focus: opened again, it starts afresh
         // (a child window is alive and shown as its parent is: §27.4)
-        window_tracker& tr = ui.windows();
+        window_tracker& tr = internal::windows(ui);
         const auto alive = [&](nk_hash logical) {
             const nk_hash w = tr.native_of(logical);
             for (const struct nk_window* it = ui->begin; it != nullptr; it = it->next) {
@@ -166,12 +167,12 @@ namespace nkx::ui {
             const struct nk_mouse_button& left = ui->input.mouse.buttons[NK_BUTTON_LEFT];
             const struct nk_mouse_button& right = ui->input.mouse.buttons[NK_BUTTON_RIGHT];
             const bool left_press = left.clicked != 0 && left.down;
-            if ((left_press || (right.clicked != 0 && right.down)) && !ui.windows().press_eaten()) {
+            if ((left_press || (right.clicked != 0 && right.down)) && !internal::windows(ui).press_eaten()) {
                 const struct nk_vec2 p = ui->input.mouse.pos;
                 const struct nk_window* top = window_at(ui.native(), p);
                 if (top != nullptr &&
                     (top->flags & (static_cast<nk_flags>(NK_WINDOW_NO_INPUT) | NK_WINDOW_BACKGROUND)) == 0 &&
-                    ui.windows().activates(top->name) && !ui.layer().popup_window(top->name)) {
+                    internal::windows(ui).activates(top->name) && !internal::layer(ui).popup_window(top->name)) {
                     now = top->name;
                     // A press on a child makes it the window's active one at once: the area applies it when it ends
                     // (not on the window's own open popup over it, nor under a modal: the area doesn't either)
@@ -191,7 +192,7 @@ namespace nkx::ui {
                     });
                 }
             }
-            if (const nk_hash active = ui.windows().active(); active != m_seen_active) {
+            if (const nk_hash active = internal::windows(ui).active(); active != m_seen_active) {
                 m_seen_active = active;
                 if (now == 0 && active != 0) {
                     now = active;
@@ -200,13 +201,13 @@ namespace nkx::ui {
             if (now == 0 && m_key_window != 0 && shown_window(ui.native(), m_key_window) == nullptr) {
                 // The window with the keyboard is gone or hidden: the active framed window, else the topmost that
                 // would take a press (not the one under the mouse: Nuklear's active window follows hover)
-                now = ui.windows().active();
+                now = internal::windows(ui).active();
                 if (now == 0 || shown_window(ui.native(), now) == nullptr) {
                     now = 0;
                     for (const struct nk_window* w = ui->begin; w != nullptr; w = w->next) {
                         if ((w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) | NK_WINDOW_NO_INPUT |
                                          NK_WINDOW_BACKGROUND)) == 0 &&
-                            ui.windows().activates(w->name) && !ui.layer().popup_window(w->name)) {
+                            internal::windows(ui).activates(w->name) && !internal::layer(ui).popup_window(w->name)) {
                             now = w->name;
                         }
                     }
@@ -230,7 +231,7 @@ namespace nkx::ui {
         // the press lands on a Tab stop, which takes it
         {
             const nk_hash k = scope(ui);
-            if (k != m_last_scope && tr.native_of(k) == ui.layer().keyboard_popup() && m_focus.window != 0 &&
+            if (k != m_last_scope && tr.native_of(k) == internal::layer(ui).keyboard_popup() && m_focus.window != 0 &&
                 m_focus.window != k) {
                 // An application popup took the keyboard: the focus left behind is parked (a modal takes it below)
                 m_remembered[m_focus.window] = m_focus.id;
@@ -268,7 +269,7 @@ namespace nkx::ui {
         }
         const nk_hash window = scope(ui);
         // (a modal's child has the modal's keys: its native window is the modal)
-        const bool modal = window != 0 && tr.native_of(window) == ui.layer().top_modal_window();
+        const bool modal = window != 0 && tr.native_of(window) == internal::layer(ui).top_modal_window();
         std::vector<const entry*> stops; // the scope's Tab stops, in order
         for (const entry& e : m_prev_order) {
             if (e.who.window == window && e.options.tab_stop) {
@@ -371,18 +372,18 @@ namespace nkx::ui {
         if (window == 0) {
             return;
         }
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         // `window` is a logical window (a child's key, §27.4); what is Nuklear's or the tracker's is its native one
-        const nk_hash native = ui.windows().native_of(window);
+        const nk_hash native = internal::windows(ui).native_of(window);
         // While a modal or an application popup has the keyboard, another window's widget only becomes the one its
         // window returns to
         // (the scope's Nuklear window: a modal's or a popup's child has the keyboard as its window has)
-        if (const nk_hash k = ui.windows().native_of(scope(ui));
+        if (const nk_hash k = internal::windows(ui).native_of(scope(ui));
             k != 0 && k != native && (k == layer.top_modal_window() || k == layer.keyboard_popup())) {
             m_remembered[window] = id;
             return;
         }
-        if (window == native && ui.windows().active_child(native) != 0) {
+        if (window == native && internal::windows(ui).active_child(native) != 0) {
             // The window's own control while a child of it has the keyboard: only what it returns to (§27.5)
             m_remembered[window] = id;
             return;
@@ -391,7 +392,7 @@ namespace nkx::ui {
             m_remembered[m_focus.window] = m_focus.id;
         }
         m_focus = {window, id};
-        if (native != window && ui.windows().active_child(native) != window) {
+        if (native != window && internal::windows(ui).active_child(native) != window) {
             // A widget of an inactive child: the child becomes the active one (§27.5)
             hand_keyboard(ui, native, window);
             activate_building_child(ui, window);
@@ -409,7 +410,7 @@ namespace nkx::ui {
                     mine = w;
                 } else if (mine != nullptr && (w->flags & (static_cast<nk_flags>(NK_WINDOW_HIDDEN) |
                                                            NK_WINDOW_NO_INPUT)) == 0 &&
-                           ui.windows().activates(w->name) && !ui.windows().on_top(w->name) &&
+                           internal::windows(ui).activates(w->name) && !internal::windows(ui).on_top(w->name) &&
                            NK_INTERSECT(mine->bounds.x, mine->bounds.y, mine->bounds.w, mine->bounds.h, w->bounds.x,
                                         w->bounds.y, w->bounds.w, w->bounds.h)) {
                     nuklear_elsewhere = true;
@@ -417,12 +418,12 @@ namespace nkx::ui {
             }
         }
         if ((m_key_window != native || nuklear_elsewhere) && !layer.modal_window(native) &&
-            !layer.popup_window(native) && ui.windows().activates(native)) {
+            !layer.popup_window(native) && internal::windows(ui).activates(native)) {
             // The window gets the keyboard and is activated, as a click on the widget does: the active framed
             // window, Nuklear's top window (which takes typing)
             m_key_window = native;
-            if (ui.windows().find(native) != nullptr) {
-                ui.windows().set_active(native);
+            if (internal::windows(ui).find(native) != nullptr) {
+                internal::windows(ui).set_active(native);
             }
             for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
                 if (w->name == native && (w->flags & NK_WINDOW_HIDDEN) == 0) {
@@ -477,7 +478,7 @@ namespace nkx::ui {
         /// A press on `r` this frame, by the toolkit's hit test (visible, not covered: §16.1)
         [[nodiscard]] bool pressed_in(context& ui, struct nk_rect r) {
             const auto in = nkx::input(ui);
-            return in.pressed(nkx::mouse_button::left) && hits(ui.native(), r, in.mouse_position());
+            return in.mouse_pressed(nkx::mouse_button::left) && hits(ui.native(), r, in.mouse_position());
         }
     }
 
@@ -489,8 +490,8 @@ namespace nkx::ui {
         if (popup != nullptr && ctx->current != popup) {
             return false;
         }
-        if (ui.keys().fed()) {
-            return ui.keys().take(key::enter);
+        if (internal::keyboard_of(ui).fed()) {
+            return internal::keyboard_of(ui).take(key::enter);
         }
         return nk_input_is_key_pressed(&ui->input, NK_KEY_ENTER) != 0;
     }
@@ -511,20 +512,20 @@ namespace nkx::ui {
         // While a child of its window has the keyboard, the window's own controls (a toolbar beside its MDI area)
         // take no focus from a click, as an MDI frame's don't (§27.5)
         const nk_hash me = logical_window(ui);
-        const nk_hash scope = ui.keys().scope(ui);
-        const window_tracker& tr = ui.windows();
+        const nk_hash scope = internal::keyboard_of(ui).scope(ui);
+        const window_tracker& tr = internal::windows(ui);
         const bool child_has_it = scope != me && tr.find_child(scope) != nullptr && tr.native_of(scope) == me;
-        return ui.keys().add(me, id, bounds, options, !off && !child_has_it && pressed_in(ui, bounds), off);
+        return internal::keyboard_of(ui).add(me, id, bounds, options, !off && !child_has_it && pressed_in(ui, bounds), off);
     }
 
     bool under_modal(const context& ui, const struct nk_window* root) noexcept {
-        const nk_hash modal = ui.layer().top_modal_window();
-        return modal != 0 && root != nullptr && root->name != modal && !ui.layer().popup_window(root->name);
+        const nk_hash modal = internal::layer(ui).top_modal_window();
+        return modal != 0 && root != nullptr && root->name != modal && !internal::layer(ui).popup_window(root->name);
     }
 
     void set_focus(context& ui, id ident) {
         DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::set_focus must be used inside a window");
-        ui.keys().focus(ui, logical_window(ui), focus_key(ui, ident));
+        internal::keyboard_of(ui).focus(ui, logical_window(ui), focus_key(ui, ident));
     }
 
     namespace {
@@ -532,9 +533,9 @@ namespace nkx::ui {
         /// At the frame's top level, outside every window, keys stay global. An application popup opened before
         /// the modal is under it too (the mouse's rule admits every popup: §17.1)
         [[nodiscard]] bool keys_blocked(const context& ui) noexcept {
-            const nk_hash modal = ui.layer().top_modal_window();
+            const nk_hash modal = internal::layer(ui).top_modal_window();
             const struct nk_window* root = building_window(ui.native());
-            return modal != 0 && root != nullptr && root->name != modal && !ui.layer().popup_over_top_modal(root->name);
+            return modal != 0 && root != nullptr && root->name != modal && !internal::layer(ui).popup_over_top_modal(root->name);
         }
     }
 
@@ -573,8 +574,13 @@ namespace nkx::ui {
         return std::ranges::any_of(m_prev_order, [&](const entry& e) { return e.who == m_focus && e.options.takes_text; });
     }
 
-    bool take_own_key(context& ui, key k, modifiers mods, char32_t ch) {
-        return !keys_blocked(ui) && ui.keys().take(k, mods, ch);
+    bool take_own_key(context& ui, const keys& keys) {
+        return !keys_blocked(ui) && internal::keyboard_of(ui).take(keys.k, keys.mods, keys.ch);
+    }
+
+    bool key_press::matches(const keys& keys) const noexcept {
+        const char32_t c = upper_case(keys.ch);
+        return k == keys.k && mods == keys.mods && (k != key::character || ch == c || (latin != 0 && latin == c));
     }
 
     bool take_own_char(context& ui, char32_t ch) {
@@ -582,7 +588,7 @@ namespace nkx::ui {
             return false;
         }
         ch = upper_case(ch);
-        for (keyboard::press& p : ui.keys().presses()) {
+        for (keyboard::press& p : internal::keyboard_of(ui).presses()) {
             if (!p.used && p.k == key::character && p.ch == ch && !p.mods.ctrl && !p.mods.alt) {
                 p.used = true;
                 return true;
@@ -593,23 +599,19 @@ namespace nkx::ui {
 
     // (the application's: a focused text field keeps the keys it edits, §28.10)
 
-    bool shortcut(context& ui, const keys& keys) {
-        return take_key(ui, keys.k, keys.mods, keys.ch);
-    }
-
-    bool take_key(context& ui, key k, modifiers mods, char32_t ch) {
-        if (edits_text(k, mods, ch) && ui.keys().text_has_focus(ui)) {
+    bool take_key(context& ui, const keys& keys) {
+        if (edits_text(keys.k, keys.mods, keys.ch) && internal::keyboard_of(ui).text_has_focus(ui)) {
             return false;
         }
-        return take_own_key(ui, k, mods, ch);
+        return take_own_key(ui, keys);
     }
 
     std::optional<key_press> next_key(context& ui) {
         if (keys_blocked(ui)) {
             return std::nullopt;
         }
-        const bool text = ui.keys().text_has_focus(ui);
-        for (keyboard::press& p : ui.keys().presses()) {
+        const bool text = internal::keyboard_of(ui).text_has_focus(ui);
+        for (keyboard::press& p : internal::keyboard_of(ui).presses()) {
             if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt && !(text && edits_text(p.k, p.mods, p.latin != 0 ? p.latin : p.ch))) {
                 p.used = true;
                 return key_press{p.k, p.mods, p.ch, p.latin};
@@ -619,11 +621,11 @@ namespace nkx::ui {
     }
 
     bool take_char(context& ui, char32_t ch) {
-        if (keys_blocked(ui) || ui.keys().text_has_focus(ui)) {
+        if (keys_blocked(ui) || internal::keyboard_of(ui).text_has_focus(ui)) {
             return false;
         }
         ch = upper_case(ch);
-        for (keyboard::press& p : ui.keys().presses()) {
+        for (keyboard::press& p : internal::keyboard_of(ui).presses()) {
             if (!p.used && p.k == key::character && p.ch == ch && !p.mods.ctrl && !p.mods.alt) {
                 p.used = true;
                 return true;

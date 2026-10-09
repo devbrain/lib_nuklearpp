@@ -7,6 +7,8 @@
  */
 
 #include <doctest/doctest.h>
+
+#include <type_traits>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
@@ -16,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "nuklearpp/ui/internals.hh"
 #include "ui_frames.hh"
 
 namespace {
@@ -23,11 +26,10 @@ namespace {
 
     class align_recorder final : public nkx::ui::control_painter {
         public:
-            mutable nk_flags align = 0;
+            mutable nkx::flags<nkx::align> align{};
             [[nodiscard]] bool draws_controls() const override { return true; }
-            void label(const nkx::canvas&, const nkx::ui::control_view&,
-                       const nkx::ui::label_options& options, const nkx::ui::resolved_theme&) const override {
-                align = options.align;
+            void label(const nkx::canvas&, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override {
+                align = v.align;
             }
     };
 }
@@ -43,17 +45,16 @@ TEST_SUITE("ui::adapters") {
             }
         };
         f.run(ui_test::move(0, 0), body);
-        CHECK((painter.align & NK_TEXT_ALIGN_RIGHT) != 0);
-        CHECK((painter.align & NK_TEXT_ALIGN_MIDDLE) != 0);
-        nkx::ui::label_options legacy{.wrap = false, .align = NK_TEXT_CENTERED};
-        CHECK(static_cast<nk_flags>(legacy.align) == static_cast<nk_flags>(NK_TEXT_CENTERED));
+        CHECK(painter.align.has(nkx::align::right));
+        CHECK(painter.align.has(nkx::align::middle)); // both axes said
+        static_assert(!std::is_convertible_v<nk_flags, nkx::flags<nkx::align>>); // one alignment type (§29.1)
         f.ui->set_control_painter(nullptr);
     }
 
     TEST_CASE("the default painter aligns a label, and its mnemonic's underline with it (§16.3)") {
         ui_test::menu_frames f;
         f.ctx.style.text.padding = nk_vec2(3, 0); // Nuklear's padding arithmetic, mirrored
-        nkx::ui::text_align align = nkx::align::right;
+        nkx::flags<nkx::align> align = nkx::align::right;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { nkx::ui::label(ui, "&Name", {.wrap = false, .align = align}); }
@@ -74,8 +75,6 @@ TEST_SUITE("ui::adapters") {
         check("right");
         align = nkx::align::center;
         check("centred");
-        align = NK_TEXT_RIGHT;
-        check("Nuklear's right");
     }
 
     TEST_CASE("a wrapped label's mnemonic is underlined on the line it wraps to") {
@@ -198,7 +197,7 @@ TEST_SUITE("ui::adapters") {
                     nkx_ui_pane(ui) {}
                 }
                 nkx::ui::property_grid grid(ui, "props", props, {.height = 100});
-                same_state = &grid.state() == &props;
+                same_state = &nkx::ui::internal_access::state(grid) == &props;
             }
         };
         f.run(ui_test::move(0, 0), body);

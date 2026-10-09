@@ -18,11 +18,11 @@ namespace gallery::overview {
                 for (std::size_t i = 0; i < button_names.size(); ++i) {
                     const auto button = static_cast<nkx::mouse_button>(i);
                     nkx::label(ctx, button_names[i]);
-                    if (in.pressed(button)) {
+                    if (in.mouse_pressed(button)) {
                         nkx::label(ctx, "Pressed");
-                    } else if (in.down(button)) {
+                    } else if (in.mouse_down(button)) {
                         nkx::label(ctx, "Down");
-                    } else if (in.released(button)) {
+                    } else if (in.mouse_released(button)) {
                         nkx::label(ctx, "Released");
                     } else {
                         nkx::label(ctx, "Up");

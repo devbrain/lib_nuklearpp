@@ -8,6 +8,7 @@
 #include <nuklearpp/input.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
+#include "internals.hh"
 #include "common.hh"
 #include "identity.hh"
 #include "keyboard_state.hh"
@@ -33,25 +34,25 @@ namespace nkx::ui {
         return id{identity::mix(parent.empty() ? top : parent.value, identity::hash(label))};
     }
 
-    tree_state& tree_state_of(context& ui, std::string_view name) {
+    tree_state& tree_state_of(context& ui, id name) {
         return identity::kept_state<tree_state>(ui, "##nkx.tree", name);
     }
 
     // ------------------------------------------------------------------------------------------------ the view
 
-    tree_view::tree_view(context& ui, std::string_view name, const tree_options& options)
+    tree_view::tree_view(context& ui, id name, const tree_options& options)
         : m_ui(ui),
           m_state(&identity::kept_state<tree_state>(ui, "##nkx.tree", name)) {
         start(name, options);
     }
 
-    tree_view::tree_view(context& ui, std::string_view name, tree_state& state, const tree_options& options)
+    tree_view::tree_view(context& ui, id name, tree_state& state, const tree_options& options)
         : m_ui(ui),
           m_state(&state) {
         start(name, options);
     }
 
-    void tree_view::start(std::string_view name, const tree_options& options) {
+    void tree_view::start(id name, const tree_options& options) {
         nk_context* ctx = m_ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_tree must be used inside a window");
         if (ctx->current == nullptr) {
@@ -62,7 +63,7 @@ namespace nkx::ui {
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
         m_id = focus_key(m_ui, name);
-        m_focused = !effectively_disabled(ctx) && m_ui.keys().focused(logical_window(m_ui), m_id);
+        m_focused = !effectively_disabled(ctx) && internal::keyboard_of(m_ui).focused(logical_window(m_ui), m_id);
         if (m_focused) {
             keys(); // on last frame's rows: this frame shows the result
         }
@@ -80,8 +81,8 @@ namespace nkx::ui {
         nk_group_get_scroll(ctx, m_name.c_str(), &sx, &sy);
         m_content_top = ctx->current->layout->at_y - static_cast<float>(sy); // rows are drawn scrolled up by it
         m_state->building.clear();
-        m_outer = m_ui.building().tree;
-        m_ui.building().tree = this;
+        m_outer = internal::building(m_ui).tree;
+        internal::building(m_ui).tree = this;
     }
 
     void tree_view::built(const tree_state::row& r, struct nk_rect bounds) {
@@ -141,7 +142,7 @@ namespace nkx::ui {
             return;
         }
         nk_context* ctx = m_ui.native();
-        m_ui.building().tree = m_outer;
+        internal::building(m_ui).tree = m_outer;
         tree_state& s = *m_state;
         s.rows.swap(s.building);
         s.building.clear();
@@ -167,21 +168,21 @@ namespace nkx::ui {
 
     tree_node::tree_node(context& ui, std::string_view label, const tree_node_options& options)
         : m_ui(ui) {
-        tree_view* tree = ui.building().tree;
+        tree_view* tree = internal::building(ui).tree;
         DEBUG_ENFORCE(tree != nullptr && "nkx_ui_tree_node must be used inside nkx_ui_tree");
         if (tree == nullptr) {
+            return;
+        }
+        if (!options.identity.empty()) {
+            build(options.identity.value, label, options); // the caller's own: selected == key, 0 too (§24.4, §28.13)
             return;
         }
         const id parent = tree->parents().empty() ? id{} : id{tree->parents().back()};
         build(tree_node_id(parent, label).value, label, options);
     }
 
-    void tree_node::start(id ident, std::string_view label, const tree_node_options& options) {
-        build(ident.value, label, options); // the caller's own: tree_state::selected == key, 0 too (§24.4, §28.13)
-    }
-
     void tree_node::build(std::uint64_t node, std::string_view label, const tree_node_options& options) {
-        m_tree = m_ui.building().tree;
+        m_tree = internal::building(m_ui).tree;
         DEBUG_ENFORCE(m_tree != nullptr && "nkx_ui_tree_node must be used inside nkx_ui_tree");
         if (m_tree == nullptr) {
             return;
@@ -211,13 +212,13 @@ namespace nkx::ui {
         const struct nk_vec2 p = in.mouse_position();
         const bool hovered =
             visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && hits(ctx, b, p); // (§17.1)
-        if (hovered && in.pressed(nkx::mouse_button::double_click)) {
+        if (hovered && in.mouse_pressed(nkx::mouse_button::double_click)) {
             if (expandable) {
                 s.expand(key, !s.is_expanded(key));
             }
             s.selected = key;
             s.activated = key;
-        } else if (hovered && in.pressed(nkx::mouse_button::left)) {
+        } else if (hovered && in.mouse_pressed(nkx::mouse_button::left)) {
             if (expandable && inside(expander, p)) {
                 s.expand(key, !s.is_expanded(key));
             }
@@ -230,7 +231,7 @@ namespace nkx::ui {
             m_ui.current_widget_painter().tree_row(
                 nkx::canvas(m_ui.ref()),
                 {.bounds = b, .expander = expander, .depth = depth, .indent = indent, .label = label,
-                 .icon = options.icon, .expandable = expandable, .expanded = expanded, .selected = s.selected == key,
+                 .icon = options.icon ? &*options.icon : nullptr, .expandable = expandable, .expanded = expanded, .selected = s.selected == key,
                  .focused = m_tree->focused() && s.selected == key, .hovered = hovered, .font = ctx->style.font},
                 m_ui.current_theme());
         }

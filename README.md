@@ -7,7 +7,7 @@ v4.13.3), with an optional [lib_sdlpp](https://github.com/devbrain/lib_sdlpp) ba
 #include <nuklearpp/nuklearpp.hh>
 
 void draw(nkx::context_ref ctx, App& app) {
-    nkx_window(ctx, "Settings", nk_rect(50, 50, 360, 300),
+    nkx_window(ctx, "Settings", {50, 50, 360, 300},
                nkx::window_flags::title | nkx::window_flags::border | nkx::window_flags::movable) {
         nkx_row(ctx, 25, nkx::px(80), nkx::fill, nkx::px(50)) {           // label | slider fills | value
             nkx::label(ctx, "Volume");
@@ -74,7 +74,7 @@ void draw(nkx::context_ref ctx, App& app) {
 | `value.hh` | `nkx::slider`, `nkx::knob`, `nkx::property` (any number type), `nkx::progress` |
 | `edit.hh` | `nkx::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nkx::text_editor` (undo/redo); flags, filters, password fields |
 | `combo.hh` | `nkx::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum), `nkx_dropdown` (any content) |
-| `tree.hh` | `nkx_tree`, `nkx_tree_state` (your `bool`), `nkx_tree_element` (selectable title), also declared without the macro (`if (auto t = nkx::tree(ctx, kind, "Title"))`); an image may precede the title |
+| `tree.hh` | `nkx_tree`, `nkx_bool_tree` (your `bool`), `nkx_tree_element` (selectable title), also declared without the macro (`if (auto t = nkx::tree(ctx, kind, "Title"))`); an image may precede the title |
 | `menu.hh` | `nkx_menubar`, `nkx_menu`, `nkx::menu_item`, `nkx::close_menu` |
 | `popup.hh` | `nkx_popup` (driven by your `bool`, scrollable from code), `nkx_context_menu`, `nkx::tooltip`, `nkx_tooltip_panel` |
 | `chart.hh` | `nkx::chart` with `nkx::lines` / `nkx::columns` from data or a function; reports the hovered and clicked point |

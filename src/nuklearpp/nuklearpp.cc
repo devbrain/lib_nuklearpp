@@ -7,6 +7,6 @@
 
 namespace nkx {
     std::string_view version() noexcept {
-        return "0.1.0";
+        return NUKLEARPP_VERSION; // (CMake's PROJECT_VERSION)
     }
 } // namespace nuklearpp

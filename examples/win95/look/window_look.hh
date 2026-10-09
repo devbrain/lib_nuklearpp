@@ -26,16 +26,24 @@ namespace win95::look {
                 : m_theme(&t) {
             }
 
-            [[nodiscard]] nkx::ui::window_layout lay_out(const nkx::ui::window_view& v,
+            [[nodiscard]] nkx::ui::frame_layout lay_out(const nkx::ui::frame_view& v,
                                                          const nkx::ui::resolved_theme& t) const override;
-            void frame(const nkx::canvas& c, const nkx::ui::window_view& v, const nkx::ui::window_layout& l,
+            void frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                        const nkx::ui::resolved_theme& t) const override;
+            [[nodiscard]] nkx::ui::frame_layout lay_out_icon(const nkx::ui::frame_view& v,
+                                                             const nkx::ui::resolved_theme& t) const override;
+            void icon(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
+                      const nkx::ui::resolved_theme& t) const override;
+            [[nodiscard]] nkx::ui::frame_layout lay_out_bar_controls(const nkx::ui::frame_view& v,
+                                                                     const nkx::ui::resolved_theme& t) const override;
+            void bar_controls(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
+                              const nkx::ui::resolved_theme& t) const override;
             void outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const override;
             /// A minimized child's bar: 160 x 24, side by side
-            [[nodiscard]] nkx::ui::icon_metrics icons(const nkx::ui::resolved_theme& t) const override;
+            [[nodiscard]] nkx::ui::icon_slot_metrics icon_slots(const nkx::ui::resolved_theme& t) const override;
 
             /// The frame's thickness for a view: 4 sizable, 3 fixed
-            [[nodiscard]] static int frame_width(const nkx::ui::window_view& v) noexcept;
+            [[nodiscard]] static int frame_width(const nkx::ui::frame_view& v) noexcept;
 
         private:
             const theme* m_theme;

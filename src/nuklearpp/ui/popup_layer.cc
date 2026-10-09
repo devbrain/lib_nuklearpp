@@ -4,6 +4,7 @@
  * record, layout and drawing of open menus, application popups, and consumed input
  */
 
+#include "internals.hh"
 #include "mnemonic.hh"
 #include "common.hh"
 #include "identity.hh"
@@ -85,10 +86,10 @@ namespace nkx::ui {
         track_dropdown(ctx);
         // Escape is the layer's when something it closes is open; else it stays a key (an application's). Not a
         // modal held under its open core popup: the dialog isn't cancelled behind the list (§17.8)
-        const bool held = ui.keys().held(ui.keys().scope(ui));
+        const bool held = internal::keyboard_of(ui).held(internal::keyboard_of(ui).scope(ui));
         const bool closes = held ? !m_chain.empty() || m_drop.has_value() // (only what is open on top)
                                  : !m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty() || m_drop.has_value();
-        if (closes && ui.keys().take(key::escape)) {
+        if (closes && internal::keyboard_of(ui).take(key::escape)) {
             m_escape_pending = true;
         }
         take_escape();
@@ -98,7 +99,7 @@ namespace nkx::ui {
         const bool was_active = !m_chain.empty();
         // Under a modal, the mouse reaches only the top modal and the popups above it (a framed window's drag,
         // the modal's own, follows it anywhere)
-        const bool frame_drag = ui.windows().dragging().kind != window_tracker::drag_kind::none;
+        const bool frame_drag = internal::windows(ui).dragging().kind != window_tracker::drag_kind::none;
         const bool blocked = !frame_drag && !allowed(ctx->input.mouse.pos);
         if (blocked) {
             if (pressed(ctx, NK_BUTTON_LEFT) || pressed(ctx, NK_BUTTON_RIGHT) || pressed(ctx, NK_BUTTON_MIDDLE)) {
@@ -273,19 +274,19 @@ namespace nkx::ui {
         }
         if (m_chain.empty()) {
             if (pressed(ctx, NK_BUTTON_LEFT)) {
-                if (const title_rec* t = title_at(ctx, ui.windows(), p)) {
+                if (const title_rec* t = title_at(ctx, internal::windows(ui), p)) {
                     open_title(*t, true);
                     m_pending = true;
-                    if (ui.windows().find_child(t->logical) != nullptr) {
+                    if (internal::windows(ui).find_child(t->logical) != nullptr) {
                         hand_keyboard(ui, t->window, t->logical); // (a child's system box: it activates)
-                        ui.windows().press_child(t->window, t->logical);
+                        internal::windows(ui).press_child(t->window, t->logical);
                     }
                 }
             }
             if (m_chain.empty() && released(ctx, NK_BUTTON_RIGHT)) {
                 // A context menu opens where the right button comes up, in the last trigger declared there
                 for (auto it = m_prev_triggers.rbegin(); it != m_prev_triggers.rend(); ++it) {
-                    if (inside(it->rect, p) && reaches(ctx, ui.windows(), it->window, it->logical, it->in_popup, p)) {
+                    if (inside(it->rect, p) && reaches(ctx, internal::windows(ui), it->window, it->logical, it->in_popup, p)) {
                         m_chain.assign(1, level{it->id, -1});
                         m_context = true;
                         m_context_at = p;
@@ -311,7 +312,7 @@ namespace nkx::ui {
             }
             if (press && !m_held) {
                 m_pending = true;
-                const title_rec* t = title_at(ctx, ui.windows(), p);
+                const title_rec* t = title_at(ctx, internal::windows(ui), p);
                 if (t != nullptr && t->id == m_chain.front().path) {
                     close(); // a click on the open menu's title closes it
                     return;
@@ -330,7 +331,7 @@ namespace nkx::ui {
         // Follow the mouse (when it moves: a still mouse leaves the keyboard's highlight alone): along the group's
         // titles, over the open popups' items
         const bool moved = ctx->input.mouse.delta.x != 0 || ctx->input.mouse.delta.y != 0 || press || release;
-        if (const title_rec* t = title_at(ctx, ui.windows(), p); moved && t != nullptr && t->id != m_chain.front().path) {
+        if (const title_rec* t = title_at(ctx, internal::windows(ui), p); moved && t != nullptr && t->id != m_chain.front().path) {
             open_title(*t, m_held);
         }
         const auto [k, i] = item_at(p);
@@ -403,12 +404,12 @@ namespace nkx::ui {
     }
 
     void popup_layer::menu_keys(context& ui) {
-        keyboard& kb = ui.keys();
+        keyboard& kb = internal::keyboard_of(ui);
         const nk_hash scope = kb.scope(ui);
         // A title declared outside any window is any window's, but not a modal's: a dialog's Alt+letter is its own
-        const bool modal = scope != 0 && ui.windows().native_of(scope) == top_modal_window(); // (a modal's child's too)
+        const bool modal = scope != 0 && internal::windows(ui).native_of(scope) == top_modal_window(); // (a modal's child's too)
         // (a title of the scope's Nuklear window: its own, or the active child's: §27.5)
-        const nk_hash native = ui.windows().native_of(scope);
+        const nk_hash native = internal::windows(ui).native_of(scope);
         const auto in_scope = [&](const title_rec& t) {
             return (t.window == 0 && !modal) || (t.window == native && (t.logical == t.window || t.logical == scope));
         };
@@ -1022,8 +1023,9 @@ namespace nkx::ui {
             ui.current_control_painter().drop_list(nkx::canvas(context_ref(ctx)),
                                                    {.bounds = l.bounds, .items = l.items, .first = l.first,
                                                     .rows = l.rows, .highlighted = l.highlighted,
-                                                    .row_height = l.row_height, .font = l.font},
-                                                   ctx->style, ui.current_theme());
+                                                    .row_height = l.row_height, .font = l.font,
+                                                    .style = &ctx->style},
+                                                   ui.current_theme());
         }
         nk_end(ctx);
     }

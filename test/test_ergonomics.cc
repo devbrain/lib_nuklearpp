@@ -111,7 +111,7 @@ TEST_SUITE("nuklearpp_ergonomics") {
         bool first_open = false;
         bool second_open = false;
         const auto body = [&](nkx::context_ref ctx) {
-            if (auto t = nkx::tree(ctx, nkx::tree_kind::tab, {.open = true}, "First")) { first_open = true; }
+            if (auto t = nkx::tree(ctx, {.open = true}, nkx::tree_kind::tab, "First")) { first_open = true; }
             if (auto t = nkx::tree(ctx, nkx::tree_kind::tab, "Second")) { second_open = true; }
             bool selected = false;
             if (auto e = nkx::tree_element(ctx, nkx::tree_kind::node, selected, "Element")) {}
@@ -124,7 +124,7 @@ TEST_SUITE("nuklearpp_ergonomics") {
         // Two declared trees on one line are told apart by their column
         bool a = false, b = false;
         f.run(no_input, [&](nkx::context_ref ctx) {
-            if (auto x = nkx::tree(ctx, nkx::tree_kind::node, {.open = true}, "A")) { a = true; } if (auto y = nkx::tree(ctx, nkx::tree_kind::node, "B")) { b = true; }
+            if (auto x = nkx::tree(ctx, {.open = true}, nkx::tree_kind::node, "A")) { a = true; } if (auto y = nkx::tree(ctx, nkx::tree_kind::node, "B")) { b = true; }
         });
         CHECK(a);
         CHECK_FALSE(b);

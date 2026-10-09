@@ -25,7 +25,7 @@ namespace gallery::overview {
             nkx_row(ctx, 30, 1, 200.0f) {
                 trigger = nkx::label(ctx, "Right click me for menu").bounds;
             }
-            nkx_context_menu(ctx, trigger, {100, 300}) {
+            nkx_context_menu(ctx, {100, 300}, trigger) {
                 nkx_grid(ctx, 25, 1) {
                     nkx::checkbox(ctx, s.show_menu, "Menu");
                     nkx::progress(ctx, {.editable = true}, context_progress, 100);
@@ -44,7 +44,7 @@ namespace gallery::overview {
                 nkx::label(ctx, "Right Click here:");
                 trigger = nkx::color_button(ctx, color).bounds;
             }
-            nkx_context_menu(ctx, trigger, {350, 60}) {
+            nkx_context_menu(ctx, {350, 60}, trigger) {
                 nkx_grid(ctx, 30, 4) {
                     color_channel(ctx, "#r", color.r);
                     color_channel(ctx, "#g", color.g);
@@ -80,11 +80,11 @@ namespace gallery::overview {
                     nkx::tooltip(ctx, "This is a default tooltip");
                 }
                 if (nkx::label(ctx, "Hover for Gnome-like tooltip").hovered) {
-                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::bottom_center, .offset = nk_vec2(0, -15)},
+                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::bottom_center, .offset = {0, -15}},
                                 "Gnome bottom centers plus a -y offset");
                 }
                 if (nkx::label(ctx, "Hover for a bottom left tooltip").hovered) {
-                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::bottom_left, .offset = nk_vec2(0, 0)},
+                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::bottom_left, .offset = {0, 0}},
                                 "Bottom left positioning");
                 }
                 if (nkx::label(ctx, "Hover for MAGIC!").hovered) {
@@ -92,7 +92,7 @@ namespace gallery::overview {
                     constexpr double radius = 50.0;
                     const auto x = static_cast<float>(radius * std::cos(magic_time * speed));
                     const auto y = static_cast<float>(radius * std::sin(magic_time * speed));
-                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::middle_center, .offset = nk_vec2(x, y)}, "WOW!");
+                    nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::middle_center, .offset = {x, y}}, "WOW!");
                     magic_time += static_cast<double>(ctx.native()->delta_time_seconds);
                 }
                 if (nkx::label(ctx, "Hover for custom tooltip (you can customize it below)").hovered) {

@@ -10,6 +10,7 @@
 
 #include <vector>
 
+#include "nuklearpp/ui/internals.hh"
 #include "ui_frames.hh"
 
 using namespace ui_test;
@@ -29,7 +30,7 @@ namespace {
             textures_built = false;
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_tree(ui, "assets", state, {.height = 250, .row_height = 20}) {
-                    nkx_ui_tree_node(ui, "Textures", {.icon = nullptr, .leaf = false, .initially_expanded = true}) {
+                    nkx_ui_tree_node(ui, "Textures", {.icon = {}, .leaf = false, .initially_expanded = true}) {
                         textures_built = true;
                         nkx_ui_tree_node(ui, "stone", {.leaf = true}) {}
                         nkx_ui_tree_node(ui, "wood", {.leaf = true}) {}
@@ -43,10 +44,10 @@ namespace {
         }
     };
 
-    const nkx::ui::id textures = nkx::ui::tree_node_id({}, "Textures");
-    const nkx::ui::id sounds = nkx::ui::tree_node_id({}, "Sounds");
-    const nkx::ui::id stone = nkx::ui::tree_node_id(textures, "stone");
-    const nkx::ui::id rain = nkx::ui::tree_node_id(sounds, "rain");
+    const nkx::id textures = nkx::ui::tree_node_id({}, "Textures");
+    const nkx::id sounds = nkx::ui::tree_node_id({}, "Sounds");
+    const nkx::id stone = nkx::ui::tree_node_id(textures, "stone");
+    const nkx::id rain = nkx::ui::tree_node_id(sounds, "rain");
 }
 
 TEST_SUITE("ui::tree") {
@@ -151,7 +152,7 @@ TEST_SUITE("ui::tree") {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_tree(ui, "files", state, {.height = 200, .row_height = 20}) {
                     for (std::size_t i = 0; i < files.size(); ++i) {
-                        nkx_ui_tree_node(ui, nkx::ui::id{100 + i}, files[i], {.leaf = true}) {}
+                        nkx_ui_tree_node(ui, files[i], {.leaf = true, .identity = 100 + i}) {}
                     }
                 }
             }
@@ -181,10 +182,10 @@ TEST_SUITE("ui::tree") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_tree(ui, "keyed", state, {.height = 200, .row_height = 20}) {
-                    nkx_ui_tree_node(ui, nkx::ui::id{0}, "zero", {.initially_expanded = true}) {
-                        nkx_ui_tree_node(ui, nkx::ui::id{5}, "child", {.leaf = true}) {}
+                    nkx_ui_tree_node(ui, "zero", {.initially_expanded = true, .identity = 0}) {
+                        nkx_ui_tree_node(ui, "child", {.leaf = true, .identity = 5}) {}
                     }
-                    nkx_ui_tree_node(ui, nkx::ui::id{1}, "one", {.leaf = true}) {}
+                    nkx_ui_tree_node(ui, "one", {.leaf = true, .identity = 1}) {}
                 }
             }
         };
@@ -195,23 +196,23 @@ TEST_SUITE("ui::tree") {
         REQUIRE(child.has_value());
         f.run(press_at(*child), body);
         f.run(release_at(*child), body);
-        REQUIRE(state.selected == nkx::ui::id{5});
+        REQUIRE(state.selected == nkx::id{5});
         hit(*f.ui, K::left); // to its parent, the node keyed 0
         f.run(move(0, 0), body);
-        CHECK(state.selected == nkx::ui::id{0});
+        CHECK(state.selected == nkx::id{0});
         CHECK_FALSE(state.selected.empty());
         hit(*f.ui, K::left); // collapses it
         f.run(move(0, 0), body);
         hit(*f.ui, K::left); // at the top: stays
         f.run(move(0, 0), body);
-        CHECK(state.selected == nkx::ui::id{0});
+        CHECK(state.selected == nkx::id{0});
         const auto one = f.where("one");
         REQUIRE(one.has_value());
         f.run(press_at(*one), body);
         f.run(release_at(*one), body);
         hit(*f.ui, K::left); // at the top too: not to the node keyed 0
         f.run(move(0, 0), body);
-        CHECK(state.selected == nkx::ui::id{1});
+        CHECK(state.selected == nkx::id{1});
     }
 }
 
@@ -242,18 +243,18 @@ namespace {
 
 TEST_SUITE("ui::tree") {
     TEST_CASE("a child of the node keyed 0 isn't a top-level node of its label; a label isn't an identity (§28 review)") {
-        CHECK(nkx::ui::tree_node_id({}, "a") != nkx::ui::tree_node_id(nkx::ui::id{0}, "a"));
+        CHECK(nkx::ui::tree_node_id({}, "a") != nkx::ui::tree_node_id(nkx::id{0}, "a"));
         static_assert(!names_parent<const char*>);
         static_assert(!expands_by<const char*>);
         static_assert(!asks_by<std::string>);
-        static_assert(expands_by<nkx::ui::id>); // a name as one: id{"Project"}
-        static_assert(names_parent<nkx::ui::id>);
+        static_assert(expands_by<nkx::id>); // a name as one: id{"Project"}
+        static_assert(names_parent<nkx::id>);
         menu_frames f;
         nkx::ui::tree_state state;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
                 nkx_ui_tree(ui, "keyed", state, {.height = 200, .row_height = 20}) {
-                    nkx_ui_tree_node(ui, nkx::ui::id{0}, "zero", {.initially_expanded = true}) {
+                    nkx_ui_tree_node(ui, "zero", {.initially_expanded = true, .identity = 0}) {
                         nkx_ui_tree_node(ui, "a", {.leaf = true}) {}
                     }
                     nkx_ui_tree_node(ui, "a", {.leaf = true}) {}
@@ -262,7 +263,7 @@ TEST_SUITE("ui::tree") {
         };
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
-        const auto rows = state.rows;
+        const auto rows = nkx::ui::internal_access::rows(state);
         REQUIRE(rows.size() == 3);
         CHECK(rows[1].id != rows[2].id); // the inner "a" and the top one are two
         CHECK(rows[2].id == nkx::ui::tree_node_id({}, "a").value);

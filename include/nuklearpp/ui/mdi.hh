@@ -30,23 +30,23 @@
 
 namespace nkx::ui {
     struct mdi_options {
-        nkx::optional<float> height{};                ///< default: the rest of the window's height
+        float height{0};                              ///< 0: the rest of the window's height (as the containers')
         /// The area's rectangle (screen coordinates, in the window being built): for a window that lays out its own
-        /// frame (Program Manager's, under its menu bar). Default: the rest of the window, from the next row
+        /// frame (Program Manager's, under its menu bar); not with `height`. Default: from the next row
         nkx::optional<nkx::rect> bounds{};
         nkx::optional<struct nk_color> background{};  ///< the workspace's color (default: none, the window's shows)
         /// The window's menu bar (screen coordinates): a maximized child's system box and caption buttons go there
         /// (§27.6). Without one, a maximized child keeps them in its own frame
         nkx::optional<nkx::rect> menu_bar{};
-        std::string_view bar_group{};                 ///< the menu bar's group: a maximized child's system menu joins it
+        std::string_view menu_group{};                 ///< the menu bar's group: a maximized child's system menu joins it
         bool ctrl_tab{false};                         ///< Ctrl+Tab does Ctrl+F6's work (a tab bar takes it otherwise)
     };
 
     /// How tile() lays the children out
     enum class tile_mode : std::uint8_t {
         grid,       ///< ceil(sqrt(n)) columns (Windows 3.1's Tile)
-        horizontal, ///< one above the other
-        vertical,   ///< side by side
+        rows,       ///< one above the other (each a row)
+        columns,    ///< side by side (each a column)
     };
 
     namespace detail {
@@ -85,6 +85,9 @@ namespace nkx::ui {
             [[nodiscard]] id active() const noexcept { return m_active; }
             /// The maximized child (empty: none)
             [[nodiscard]] id maximized() const noexcept;
+            /// The area on the screen, as last laid out (a child's `bounds` and `icon_at` are relative to its top left;
+            /// system_box() is on the screen)
+            [[nodiscard]] nkx::rect bounds() const noexcept { return {m_origin.x, m_origin.y, m_size.w, m_size.h}; }
             /// `child`'s window state (made on first use; the reference stays valid)
             [[nodiscard]] window_state& window(id child);
             /// `child`'s window state, or null if it has none
@@ -129,10 +132,10 @@ namespace nkx::ui {
             friend menubar_options mdi_menubar(const mdi_state& state, menubar_options options);
             friend void sync_mdi_activations(context& ui);
             friend class child_scope;
-            friend void begin_keyboard_move(context& ui, const mdi_state& state, id child, bool size);
+            friend void begin_keyboard_child(context& ui, const mdi_state& state, id child, bool size);
 
             enum class command : std::uint8_t {
-                open, close, activate, forget, next, previous, cascade, tile_grid, tile_horizontal, tile_vertical,
+                open, close, activate, forget, next, previous, cascade, tile_grid, tile_rows, tile_columns,
                 arrange, minimize, maximize, restore,
                 first_built, ///< a child built before it was opened: open() without showing it (a layout restored)
             };
@@ -157,6 +160,8 @@ namespace nkx::ui {
                 bool closed{false}; ///< close()d: not built (and not back) until open()
                 /// Its window_options::minimize when last built: minimized to `hide` or `report`, it isn't shown
                 on_minimize minimize{on_minimize::collapse};
+                /// Its `show` when the area last ended (none: not yet): show_changed is the difference (§29.5)
+                std::optional<show_state> shown_as{};
             };
             /// Where a child was laid out (relative to the area) and its key in the window tracker
             struct placed {
@@ -176,7 +181,7 @@ namespace nkx::ui {
             // The area as last laid out (the layout commands)
             nkx::size m_size{0, 0};
             float m_step{0};                  ///< a child frame's top inset: cascade's step
-            icon_metrics m_icons{};
+            icon_slot_metrics m_icons{};
             float m_bar_indent{0};            ///< a maximized child's controls before the menu bar's titles
             std::uint64_t m_area_key{0};      ///< the area's identity (its children's keys come from it)
             nk_hash m_parent{0};              ///< the Nuklear window it was built in
@@ -220,9 +225,11 @@ namespace nkx::ui {
             bool m_scoped{false};
     };
 
-    /// Starts moving (or sizing) child `child` by the keyboard, as its system menu's Move (Size) does: for an
-    /// application with its own system menu (as begin_keyboard_move(ui, name) for a window)
-    NKX_UI_EXPORT void begin_keyboard_move(context& ui, const mdi_state& state, id child, bool size = false);
+    /// Starts moving child `child` by the keyboard, as its system menu's Move does: for an application with its own
+    /// system menu (as begin_keyboard_move(ui, name) for a window)
+    NKX_UI_EXPORT void begin_keyboard_move(context& ui, const mdi_state& state, id child);
+    /// The same for its Size
+    NKX_UI_EXPORT void begin_keyboard_size(context& ui, const mdi_state& state, id child);
 
     /**
      * Nuklear's trees and groups in a child window, raw or the core wrapper's (nkx_tree, a named nkx_group): Nuklear
@@ -230,7 +237,7 @@ namespace nkx::ui {
      * their name (a group), so one helper drawn in two children opens in both. These make them the child's being
      * built (in a child_scope too; outside a child, they give the seed or the name as is). Trees built in a loop on
      * one line take a seed each, `raw_seed(ui, i)`:
-     * `nkx_tree(ctx, nkx::tree_kind::tab, {.id = nkx::ui::raw_seed(ui)}, "Items")`,
+     * `nkx_tree(ctx, {.id = nkx::ui::raw_seed(ui)}, nkx::tree_kind::tab, "Items")`,
      * `nkx_group(ctx, nkx::ui::raw_name(ui, "list"), "List")`,
      * `nk_tree_push_id(ctx, NK_TREE_TAB, "Items", NK_MINIMIZED, nkx::ui::raw_seed(ui))`,
      * `nk_group_begin_titled(ctx, nkx::ui::raw_name(ui, "list").c_str(), "List", flags)`.
@@ -244,14 +251,14 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT std::string mdi_title(const mdi_state& state, std::string_view title);
 
     /// The state of an area that keeps its own (nkx_ui_mdi without a state), in the window being built
-    [[nodiscard]] NKX_UI_EXPORT mdi_state& mdi_state_of(context& ui, std::string_view name);
+    [[nodiscard]] NKX_UI_EXPORT mdi_state& mdi_state_of(context& ui, id name);
 
     /// nkx_ui_mdi's scope: open while the children are built
     class NKX_UI_EXPORT [[nodiscard]] mdi_area {
         public:
-            mdi_area(context& ui, std::string_view name, mdi_state& state, const mdi_options& options = {});
+            mdi_area(context& ui, id name, mdi_state& state, const mdi_options& options = {});
             /// The state kept by the toolkit (under the name, in the window being built)
-            mdi_area(context& ui, std::string_view name, const mdi_options& options = {});
+            mdi_area(context& ui, id name, const mdi_options& options = {});
             ~mdi_area();
             mdi_area(const mdi_area&) = delete;
             mdi_area& operator=(const mdi_area&) = delete;
@@ -264,7 +271,7 @@ namespace nkx::ui {
         private:
             friend class child_window;
             friend void activate_building_child(context& ui, nk_hash child);
-            void begin(std::string_view name, mdi_state& state, const mdi_options& options);
+            void begin(id name, mdi_state& state, const mdi_options& options);
             /// A child's key in the window tracker and the keyboard
             [[nodiscard]] nk_hash key_of(id child) const noexcept;
 
@@ -344,7 +351,7 @@ namespace nkx::ui {
  *
  * @code
  * nkx_ui_mdi(ui, "groups", m_mdi) {
- *     for (const nkx::ui::id child : m_mdi.order()) {
+ *     for (const nkx::id child : m_mdi.order()) {
  *         nkx_ui_child(ui, child, {.title = name_of(child), .sizable = true}) { ...its content... }
  *     }
  * }

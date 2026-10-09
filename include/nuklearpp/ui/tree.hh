@@ -39,7 +39,12 @@ namespace nkx::ui {
             requires std::convertible_to<const S&, std::string_view>
         void expand(const S&, bool = true) = delete;
 
-        // The rows as built last frame, for the keyboard (internal)
+      private:
+        friend class tree_view;
+        friend class tree_node;
+        friend struct internal_access;
+
+        // The rows as built last frame, for the keyboard (§29.7: the toolkit's)
         struct row {
             std::uint64_t id{0};
             std::uint64_t parent{0};
@@ -58,9 +63,12 @@ namespace nkx::ui {
     };
 
     struct tree_node_options {
-        const struct nk_image* icon{nullptr};
+        nkx::optional<struct nk_image> icon{};
         bool leaf{false};              ///< no children: no expander, never expanded
         bool initially_expanded{false};
+        /// Its identity (`.identity = key`, 0 too): tree_state::selected and activated are it (§24.4, §28.13);
+        /// default: its parent's and its label's (tree_node_id)
+        id identity{};
     };
 
     /// What a widget painter is told to draw a tree's row
@@ -82,8 +90,8 @@ namespace nkx::ui {
     /// nkx_ui_tree's scope: the panel the nodes go in
     class NKX_UI_EXPORT [[nodiscard]] tree_view {
         public:
-            tree_view(context& ui, std::string_view name, const tree_options& options = {});
-            tree_view(context& ui, std::string_view name, tree_state& state, const tree_options& options = {});
+            tree_view(context& ui, id name, const tree_options& options = {});
+            tree_view(context& ui, id name, tree_state& state, const tree_options& options = {});
             ~tree_view();
             tree_view(const tree_view&) = delete;
             tree_view& operator=(const tree_view&) = delete;
@@ -92,17 +100,17 @@ namespace nkx::ui {
             explicit operator bool() const&& noexcept = delete;
             explicit operator bool() const & noexcept { return m_open; }
 
-            // For the nodes (internal)
+        private:
+            friend class tree_node; // the nodes reach the view's parts (§29.7)
+
             [[nodiscard]] tree_state& state() noexcept { return *m_state; }
-            [[nodiscard]] context& toolkit() noexcept { return m_ui; }
             [[nodiscard]] float row_height() const noexcept { return m_row_height; }
             [[nodiscard]] bool focused() const noexcept { return m_focused; }
             std::vector<std::uint64_t>& parents() noexcept { return m_parents; }
             /// Records a built row; true if the selection is to be scrolled into view at it
             void built(const tree_state::row& r, struct nk_rect bounds);
 
-        private:
-            void start(std::string_view name, const tree_options& options);
+            void start(id name, const tree_options& options);
             void keys();
 
             context& m_ui;
@@ -121,16 +129,8 @@ namespace nkx::ui {
     /// nkx_ui_tree_node's scope: a row; its body (the children) runs while it is expanded
     class NKX_UI_EXPORT [[nodiscard]] tree_node {
         public:
-            /// A node whose ID is its parent's and its label's
+            /// A node: its ID is `options.identity`, or its parent's and its label's
             tree_node(context& ui, std::string_view label, const tree_node_options& options = {});
-            /// A node whose ID is `ident` itself (0 too): tree_state::selected and activated are it (§24.4, §28.13). An
-            /// nkx::ui::id written as one, so a label never turns into an identity by a conversion
-            template<typename I>
-                requires std::same_as<std::remove_cvref_t<I>, id>
-            tree_node(context& ui, const I& ident, std::string_view label, const tree_node_options& options = {})
-                : m_ui(ui) {
-                start(ident, label, options);
-            }
             ~tree_node();
             tree_node(const tree_node&) = delete;
             tree_node& operator=(const tree_node&) = delete;
@@ -142,7 +142,6 @@ namespace nkx::ui {
             [[nodiscard]] id node_id() const noexcept { return id{m_id}; }
 
         private:
-            void start(id ident, std::string_view label, const tree_node_options& options);
             void build(std::uint64_t id, std::string_view label, const tree_node_options& options);
 
             context& m_ui;
@@ -160,7 +159,7 @@ namespace nkx::ui {
     id tree_node_id(const S&, std::string_view) = delete;
 
     /// A named tree's state (outside its scope; inside the window, within the same identity scope)
-    [[nodiscard]] NKX_UI_EXPORT tree_state& tree_state_of(context& ui, std::string_view name);
+    [[nodiscard]] NKX_UI_EXPORT tree_state& tree_state_of(context& ui, id name);
 }
 
 /**

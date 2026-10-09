@@ -8,6 +8,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/window.hh>
 
+#include "internals.hh"
 #include "common.hh"
 #include "identity.hh"
 #include "keyboard_state.hh"
@@ -48,12 +49,12 @@ namespace nkx::ui {
 
     modal::modal(context& ui, std::string_view name, const modal_options& options)
         : m_ui(ui) {
-        begin(name, ui.layer().modal_open(identity::hash(name)), options, false);
+        begin(name, internal::layer(ui).modal_open(identity::hash(name)), options, false);
     }
 
     modal::modal(dialog_tag, context& ui, std::string_view name, const modal_options& options)
         : m_ui(ui) {
-        begin(name, ui.layer().modal_open(identity::hash(name)), options, true);
+        begin(name, internal::layer(ui).modal_open(identity::hash(name)), options, true);
     }
 
     modal::modal(dialog_tag, context& ui, std::string_view name, bool& open, const modal_options& options)
@@ -67,9 +68,9 @@ namespace nkx::ui {
         if (ctx->current != nullptr || !open) {
             return;
         }
-        popup_layer& layer = m_ui.layer();
+        popup_layer& layer = internal::layer(m_ui);
         const std::uint64_t id = identity::hash(name);
-        if (!dialog && layer.escaped(id)) {
+        if (!dialog && layer.take_escaped(id)) {
             // Escape closes a closable modal (the layer escapes only those: §24.2); a dialog takes it as its cancel
             // button (dialog_buttons)
             open = false;
@@ -77,6 +78,13 @@ namespace nkx::ui {
         }
         const std::string window(name);
         window_state& state = modal_state_of(m_ui, name);
+        const window_options wo{.title = options.title,
+                                .kind = frame_kind::dialog,
+                                .buttons = options.closable ? caption_buttons::close : caption_buttons::none,
+                                .system_box = options.system_box,
+                                .movable = options.movable,
+                                .move = options.move,
+                                .close_keys = options.closable};
         if (nk_window_find(ctx, window.c_str()) == nullptr) {
             // Opening: the click that opened it (this frame's) isn't its own; a button under the mouse stays up
             for (std::size_t b = 0; b < m_saved_buttons.size(); ++b) {
@@ -84,8 +92,10 @@ namespace nkx::ui {
                 ctx->input.mouse.buttons[b].clicked = 0;
             }
             m_hushed = true;
-            // Where it opens: given, else centered; afterwards where it is moved
-            struct nk_rect r = nk_rect(0, 0, options.size.w, options.size.h);
+            // Where it opens: given, else centered; afterwards where it is moved. Its size: the outer one, or the
+            // client's with the painter's frame around it
+            const nkx::size outer = options.client_size ? outer_size(m_ui, *options.client_size, wo) : options.size;
+            struct nk_rect r = nk_rect(0, 0, outer.w, outer.h);
             if (options.position) {
                 r.x = options.position->x;
                 r.y = options.position->y;
@@ -98,13 +108,6 @@ namespace nkx::ui {
             state.bounds = r;
             state.show = show_state::normal;
         }
-        const window_options wo{.title = options.title,
-                                .kind = frame_kind::dialog,
-                                .buttons = options.closable ? caption_buttons::close : caption_buttons::none,
-                                .system_box = options.system_box,
-                                .movable = options.movable,
-                                .move = options.move,
-                                .close_keys = options.closable};
         // The frame's mouse is handled where the windows stand: the modals come forward at end_frame, in their
         // stacking order (popup_layer::raise_modals), so a child dialog stays above its parent meanwhile
         const frame_begin b = begin_window_frame(m_ui, name, state, wo);
@@ -124,7 +127,7 @@ namespace nkx::ui {
 
     modal::~modal() {
         if (m_begun) {
-            m_ui.layer().pop_modal();
+            internal::layer(m_ui).pop_modal();
         }
         end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed, .shown = m_shown, .bounds = {}});
         if (m_hushed) {
@@ -136,15 +139,15 @@ namespace nkx::ui {
     }
 
     void open_modal(context& ui, std::string_view name) {
-        ui.layer().modal_open(identity::hash(name)) = true;
+        internal::layer(ui).modal_open(identity::hash(name)) = true;
     }
 
     void close_modal(context& ui, std::string_view name) {
-        ui.layer().modal_open(identity::hash(name)) = false;
+        internal::layer(ui).modal_open(identity::hash(name)) = false;
     }
 
     bool is_modal_open(const context& ui, std::string_view name) {
-        return ui.layer().is_modal_open(identity::hash(name));
+        return internal::layer(ui).is_modal_open(identity::hash(name));
     }
 
     window_state& modal_state_of(context& ui, std::string_view name) {
@@ -152,23 +155,24 @@ namespace nkx::ui {
     }
 
     bool dialog_enter(context& ui) {
-        const popup_layer& layer = ui.layer();
+        const popup_layer& layer = internal::layer(ui);
         const std::uint64_t me = layer.current_modal();
         return me != 0 && me == layer.top_modal() && take_enter(ui);
     }
 
-    bool dialog_escape(const context& ui) {
-        return ui.layer().escaped(ui.layer().current_modal());
+    bool dialog_escape(context& ui) {
+        popup_layer& layer = internal::layer(ui);
+        return layer.take_escaped(layer.current_modal());
     }
 
-    int dialog_buttons(context& ui, string_list labels,
+    std::optional<int> dialog_buttons(context& ui, string_list labels,
                        const dialog_buttons_options& options) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::dialog_buttons belongs inside nkx_ui_dialog");
         if (ctx->current == nullptr || labels.size() == 0) {
-            return -1;
+            return std::nullopt;
         }
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         const float bh = button_height(ctx, options.button_height);
         const float bw = button_width(ctx, labels, std::max(80.0f, options.button_width));
         const float spacing = ctx->style.window.spacing.x;
@@ -181,7 +185,7 @@ namespace nkx::ui {
         const auto disabled_at = [&](int i) {
             return i >= 0 && i < 32 && (options.disabled_mask & (1u << static_cast<unsigned>(i))) != 0;
         };
-        int result = -1;
+        std::optional<int> result;
         nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
         int i = 0;
         for (const std::string_view label : labels) {
@@ -199,12 +203,12 @@ namespace nkx::ui {
         // nkx_disabled around the buttons: docs/design/toolkit.md §15.3)
         const std::uint64_t me = layer.current_modal();
         const bool off = effectively_disabled(ctx);
-        if (result < 0 && !off && options.default_index >= 0 && !disabled_at(options.default_index) && me != 0 &&
+        if (!result && !off && options.default_index >= 0 && !disabled_at(options.default_index) && me != 0 &&
             me == layer.top_modal() && take_enter(ui)) {
             result = options.default_index;
         }
-        if (result < 0 && !off && options.cancel_index >= 0 && !disabled_at(options.cancel_index) &&
-            layer.escaped(me)) {
+        if (!result && !off && options.cancel_index >= 0 && !disabled_at(options.cancel_index) &&
+            layer.take_escaped(me)) {
             result = options.cancel_index;
         }
         return result;
@@ -268,7 +272,7 @@ namespace nkx::ui {
             message_answer value;
         };
         std::vector<choice> choices;
-        switch (options.choice) {
+        switch (options.buttons) {
             case message_buttons::ok: choices = {{"OK", message_answer::ok}}; break;
             case message_buttons::ok_cancel: choices = {{"OK", message_answer::ok}, {"Cancel", message_answer::cancel}}; break;
             case message_buttons::yes_no: choices = {{"Yes", message_answer::yes}, {"No", message_answer::no}}; break;
@@ -296,7 +300,7 @@ namespace nkx::ui {
         for (const std::string_view l : lines) {
             text_w = std::max(text_w, text_width(font, l));
         }
-        const bool has_icon = options.symbol != message_icon::none;
+        const bool has_icon = options.icon != message_icon::none;
         float bw = std::max(m.button_width, 80.0f);
         for (const choice& c : choices) {
             bw = std::max(bw, text_width(font, c.label) + 2 * ctx->style.button.padding.x + 16);
@@ -331,7 +335,7 @@ namespace nkx::ui {
                     nk_layout_space_push(ctx, nk_rect(m.margin, m.margin, m.icon_size, m.icon_size));
                     struct nk_rect r{};
                     if (nk_widget(&r, ctx) != NK_WIDGET_INVALID) {
-                        painter.icon(nkx::canvas(ui.ref()), r, options.symbol, theme);
+                        painter.icon(nkx::canvas(ui.ref()), r, options.icon, theme);
                     }
                 }
                 float y = m.margin + std::max(0.0f, (body_h - text_h) / 2);
@@ -350,12 +354,12 @@ namespace nkx::ui {
                 }
                 nk_layout_space_end(ctx);
 
-                popup_layer& layer = ui.layer();
+                popup_layer& layer = internal::layer(ui);
                 const std::uint64_t me = layer.current_modal();
                 if (!result && me == layer.top_modal() && take_enter(ui)) {
                     result = choices.front().value;
                 }
-                if (!result && on_escape && layer.escaped(me)) {
+                if (!result && on_escape && layer.take_escaped(me)) {
                     result = on_escape;
                 }
             }
@@ -386,12 +390,12 @@ namespace nkx::ui {
         switch (symbol) {
             case message_icon::none: break;
             case message_icon::info:
-                c.fill_circle(nk_vec2(cx, cy), r, t.info);
+                c.fill_circle(nk_vec2(cx, cy), r, t.message_info);
                 c.fill_rect(nk_rect(cx - s, cy - r * 0.55f, 2 * s, 2 * s), white);
                 c.fill_rect(nk_rect(cx - s, cy - r * 0.15f, 2 * s, r * 0.75f), white);
                 break;
             case message_icon::question:
-                c.fill_circle(nk_vec2(cx, cy), r, t.info);
+                c.fill_circle(nk_vec2(cx, cy), r, t.message_info);
             {
                 // The hook: half a circle over the top, then down to the stem
                 const float hr = r * 0.32f;
@@ -410,12 +414,12 @@ namespace nkx::ui {
                 break;
             case message_icon::warning:
                 c.fill_triangle(nk_vec2(cx, b.y), nk_vec2(b.x, b.y + b.h), nk_vec2(b.x + b.w, b.y + b.h),
-                                t.warning);
+                                t.message_warning);
                 c.fill_rect(nk_rect(cx - s, cy - r * 0.25f, 2 * s, r * 0.7f), nk_rgb(0, 0, 0));
                 c.fill_rect(nk_rect(cx - s, cy + r * 0.6f, 2 * s, 2 * s), nk_rgb(0, 0, 0));
                 break;
             case message_icon::error:
-                c.fill_circle(nk_vec2(cx, cy), r, t.error);
+                c.fill_circle(nk_vec2(cx, cy), r, t.message_error);
                 c.line(nk_vec2(cx - r * 0.4f, cy - r * 0.4f), nk_vec2(cx + r * 0.4f, cy + r * 0.4f), white, {.thickness = 2 * s});
                 c.line(nk_vec2(cx + r * 0.4f, cy - r * 0.4f), nk_vec2(cx - r * 0.4f, cy + r * 0.4f), white, {.thickness = 2 * s});
                 break;

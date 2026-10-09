@@ -10,6 +10,7 @@
 
 #include <nuklearpp/layout.hh>
 
+#include "internals.hh"
 #include "common.hh"
 
 #include <cstdint>
@@ -27,7 +28,7 @@ namespace nkx::ui {
     /// being built, else the top-level one (root_window). Focus, Tab, has_keyboard, a context menu's identity ask it;
     /// what is Nuklear's (a window's lookup, its order, a press's reach) asks root_window
     [[nodiscard]] inline nk_hash logical_window(const context& ui) noexcept {
-        const nk_hash child = ui.building().child_window;
+        const nk_hash child = internal::building(ui).child_window;
         return child != 0 ? child : root_window(ui.native());
     }
 

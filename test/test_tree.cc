@@ -1,6 +1,6 @@
 /**
  * @file test_tree.cc
- * @brief Unit tests for nkx::tree, nkx::tree_state, nkx::tree_element and their macros
+ * @brief Unit tests for nkx::tree, nkx::bool_tree, nkx::tree_element and their macros
  */
 
 #include <doctest/doctest.h>
@@ -35,14 +35,22 @@ namespace {
 TEST_SUITE("nuklearpp_tree") {
 
     TEST_CASE("tree ids accept any integer, and fold wide ones") {
-        static_assert(std::is_convertible_v<int, nkx::tree_id>);
-        static_assert(std::is_convertible_v<std::size_t, nkx::tree_id>);
-        static_assert(std::is_convertible_v<std::uint8_t, nkx::tree_id>);
-        static_assert(!std::is_convertible_v<bool, nkx::tree_id>);
-        static_assert(nkx::tree_id(7).seed() == 7);
-        static_assert(nkx::tree_id(std::uint64_t{1} << 32).seed() != nkx::tree_id(0).seed());
+        static_assert(std::is_convertible_v<int, nkx::id>);
+        static_assert(std::is_convertible_v<std::size_t, nkx::id>);
+        static_assert(std::is_convertible_v<std::uint8_t, nkx::id>);
+        static_assert(!std::is_convertible_v<bool, nkx::id>);
+        static_assert(nkx::detail::tree_seed(7) == 7);
+        static_assert(nkx::detail::tree_seed(-1) == -1);
+        static_assert(nkx::detail::tree_seed(-1) != nkx::detail::tree_seed(0));
+        static_assert(nkx::detail::tree_seed(std::uint64_t{1} << 32) != nkx::detail::tree_seed(0));
+        static_assert(nkx::detail::tree_seed(nkx::id{"a"}) != nkx::detail::tree_seed(nkx::id{"b"})); // a name too
+        // One order with options: options first (§29.8)
+        static_assert(std::is_constructible_v<nkx::tree, nkx::context_ref, nkx::tree_site, nkx::tree_options,
+                                              nkx::tree_kind, const char*>);
+        static_assert(!std::is_constructible_v<nkx::tree, nkx::context_ref, nkx::tree_site, nkx::tree_kind,
+                                               nkx::tree_options, const char*>);
         constexpr nkx::tree_options options{.open = true, .id = std::size_t{3}};
-        static_assert(options.id.seed() == 3);
+        static_assert(nkx::detail::tree_seed(options.id) == 3);
         CHECK(true);
     }
 
@@ -62,7 +70,7 @@ TEST_SUITE("nuklearpp_tree") {
         frames f;
         int runs = 0;
         auto body = [&](nkx::context_ref ctx) {
-            nkx_tree(ctx, nkx::tree_kind::tab, {.open = true}, "Section") {
+            nkx_tree(ctx, {.open = true}, nkx::tree_kind::tab, "Section") {
                 ++runs;
                 nkx_row(ctx, 20, 1) { nkx::label(ctx, "inside"); }
             }
@@ -90,9 +98,9 @@ TEST_SUITE("nuklearpp_tree") {
         float after = 0.0f;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 20, 1) { outside = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "a"); }
-            nkx_tree(ctx, nkx::tree_kind::tab, {.open = true}, "Outer") {
+            nkx_tree(ctx, {.open = true}, nkx::tree_kind::tab, "Outer") {
                 nkx_row(ctx, 20, 1) { inside = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "b"); }
-                nkx_tree(ctx, nkx::tree_kind::node, {.open = true}, "Inner") {
+                nkx_tree(ctx, {.open = true}, nkx::tree_kind::node, "Inner") {
                     nkx_row(ctx, 20, 1) { nested = nkx::next_widget_bounds(ctx).x; nkx::label(ctx, "c"); }
                 }
             }
@@ -109,11 +117,11 @@ TEST_SUITE("nuklearpp_tree") {
         int without_ids = 0;
         f.run(no_input, [&](nkx::context_ref ctx) {
             for (int i = 0; i < 2; ++i) {
-                nkx_tree(ctx, nkx::tree_kind::node, {.open = i == 0, .id = i}, "Item ", i) { ++with_ids; }
+                nkx_tree(ctx, {.open = i == 0, .id = i}, nkx::tree_kind::node, "Item ", i) { ++with_ids; }
             }
             for (int i = 0; i < 2; ++i) {
                 // same source line, no id: the second tree finds the state the first one created (open)
-                nkx_tree(ctx, nkx::tree_kind::node, {.open = i == 0}, "Shared ", i) { ++without_ids; }
+                nkx_tree(ctx, {.open = i == 0}, nkx::tree_kind::node, "Shared ", i) { ++without_ids; }
             }
         });
         CHECK(with_ids == 1);
@@ -125,7 +133,7 @@ TEST_SUITE("nuklearpp_tree") {
         bool open = false;
         int runs = 0;
         auto body = [&](nkx::context_ref ctx) {
-            nkx_tree_state(ctx, nkx::tree_kind::tab, open, "Mine") { ++runs; }
+            nkx_bool_tree(ctx, nkx::tree_kind::tab, open, "Mine") { ++runs; }
         };
         f.run(no_input, body);
         CHECK(runs == 0);
@@ -143,7 +151,7 @@ TEST_SUITE("nuklearpp_tree") {
         bool selected = true;
         int runs = 0;
         f.run(no_input, [&](nkx::context_ref ctx) {
-            nkx_tree_element(ctx, nkx::tree_kind::node, {.open = true}, selected, "main.cc") { ++runs; }
+            nkx_tree_element(ctx, {.open = true}, nkx::tree_kind::node, selected, "main.cc") { ++runs; }
         });
         CHECK(selected);
         CHECK(runs == 1);
@@ -154,7 +162,7 @@ TEST_SUITE("nuklearpp_tree") {
         frames f;
         bool content = false;
         f.run(no_input, [&](nkx::context_ref ctx) {
-            if (nkx::tree t(ctx, nkx::tree_site{"settings"}, nkx::tree_kind::tab, {.open = true}, "Settings"); t) {
+            if (nkx::tree t(ctx, nkx::tree_site{"settings"}, {.open = true}, nkx::tree_kind::tab, "Settings"); t) {
                 content = true;
             }
         });

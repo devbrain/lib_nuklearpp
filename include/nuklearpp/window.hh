@@ -110,17 +110,18 @@ namespace nkx {
             }
 
             /// The scroll offset of the window's content, in pixels (as for groups and popups)
-            [[nodiscard]] nk_scroll scroll() const {
+            [[nodiscard]] nkx::point scroll() const {
                 check();
                 nk_scroll offset{};
                 nk_window_get_scroll(m_ctx.native(), &offset.x, &offset.y);
-                return offset;
+                return detail::from_scroll(offset.x, offset.y);
             }
 
             /// Scrolls the content; offsets past the end are clamped by Nuklear
-            void set_scroll(nk_scroll offset) const {
+            void set_scroll(nkx::point offset) const {
                 check();
-                nk_window_set_scroll(m_ctx.native(), offset.x, offset.y);
+                const nk_scroll s = detail::to_scroll(offset);
+                nk_window_set_scroll(m_ctx.native(), s.x, s.y);
             }
 
         private:
@@ -210,8 +211,8 @@ namespace nkx {
             [[nodiscard]] nkx::rect content_region() const { return view().content_region(); }
             [[nodiscard]] bool focused() const { return view().focused(); }
             [[nodiscard]] bool hovered() const { return view().hovered(); }
-            [[nodiscard]] nk_scroll scroll() const { return view().scroll(); }
-            void set_scroll(nk_scroll offset) const { view().set_scroll(offset); }
+            [[nodiscard]] nkx::point scroll() const { return view().scroll(); }
+            void set_scroll(nkx::point offset) const { view().set_scroll(offset); }
 
         private:
             /// `name` doubles as the title when `title` is null
@@ -350,7 +351,7 @@ namespace nkx {
  * For movable or scalable windows only the first frame's bounds apply. Inside, nkx::current_window(ctx) gives the
  * window's queries (bounds, content region, scroll, ...).
  * @code
- * nkx_window(ctx, "Settings", nk_rect(50, 50, 300, 200), nkx::window_flags::title | nkx::window_flags::movable) { ... }
+ * nkx_window(ctx, "Settings", {50, 50, 300, 200}, nkx::window_flags::title | nkx::window_flags::movable) { ... }
  * nkx_window(ctx, app.show_tools, "Tools", {400, 50, 200, 300}, nkx::window_flags::title | nkx::window_flags::closable) { ... }
  * @endcode
  * @see nkx::window

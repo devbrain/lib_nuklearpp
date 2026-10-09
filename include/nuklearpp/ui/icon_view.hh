@@ -73,7 +73,7 @@ namespace nkx::ui {
         /// Scroll bars over the view's edges (Windows 3.1's overlap the client area's frame lines by 1); the bars'
         /// thickness is the scroll bar painter's
         float bar_overlap{0};
-        bool live_thumb{true};
+        scrollbar_options bars{};         ///< its scroll bars' (live_thumb off: Program Manager's)
         bool scrollbars{true};            ///< scroll bars when the content doesn't fit (a desktop has none)
         float scroll_line{0};             ///< what an arrow scrolls (0: a quarter of the cell)
         std::optional<struct nk_color> text{}; ///< the titles' color (a desktop's contrasts with its background)
@@ -104,13 +104,20 @@ namespace nkx::ui {
 
     /// What happened in an icon view this frame
     struct icon_view_events {
-        int pressed{-1};    ///< an item pressed (and selected)
-        int clicked{-1};    ///< pressed and released without moving
-        int activated{-1};  ///< double-clicked, or Enter
+        std::optional<int> pressed{};    ///< an item pressed (and selected)
+        std::optional<int> clicked{};    ///< pressed and released without moving
+        std::optional<int> activated{};  ///< double-clicked, or Enter
         bool bare{false};   ///< a press on no item (the selection is cleared)
         /// A dragged item let go: its index and how far it moved
         std::optional<std::pair<int, nkx::point>> moved{};
         bool scrolled{false};
+    };
+
+    /// How icon_view_state::paint draws the view: `active`, it is the active one (its selection shows so);
+    /// `focused`, the keyboard is on it
+    struct icon_view_paint_options {
+        bool active{false};
+        bool focused{false};
     };
 
     /**
@@ -150,11 +157,10 @@ namespace nkx::ui {
             bool step(int dx, int dy);
             bool step_to(int index);
 
-            /// Paints the items and the scroll bars (not the view's background); `active`: the view is the active
-            /// one, `focused`: the keyboard is on it
-            void paint(const context& ui, const nkx::canvas& c, bool active, bool focused) const;
+            /// Paints the items and the scroll bars (not the view's background)
+            void paint(const context& ui, const nkx::canvas& c, const icon_view_paint_options& options = {}) const;
             void paint(const widget_painter& painter, const scrollbar_painter& bars, const resolved_theme& theme,
-                       const nkx::canvas& c, bool active, bool focused) const;
+                       const nkx::canvas& c, const icon_view_paint_options& options = {}) const;
 
             /// The item whose icon or title is under `p`, or -1 (the topmost: the last)
             [[nodiscard]] int item_at(nkx::point p) const;
@@ -182,7 +188,7 @@ namespace nkx::ui {
                 std::optional<struct nk_image> selected_image;
                 std::optional<struct nk_image> overlay;
             };
-            [[nodiscard]] struct nk_vec2 scroll() const noexcept;
+            [[nodiscard]] nkx::point scroll() const noexcept;
             void scroll_into_view(int i);
 
             std::vector<placed> m_items;
@@ -213,12 +219,12 @@ namespace nkx::ui {
      * arrows, Home, End and Enter when focused, and paints its items and scroll bars (its background is the
      * application's): active when its window is the active one, focused when the keyboard's focus is on it.
      */
-    [[nodiscard]] NKX_UI_EXPORT icon_view_events icon_view(context& ui, std::string_view name, icon_view_state& state,
+    [[nodiscard]] NKX_UI_EXPORT icon_view_events icon_view(context& ui, id name, icon_view_state& state,
                                              std::span<const icon_item> items, nkx::rect bounds,
                                              const icon_view_options& options = {});
     /// The same with its state kept under `name` in the current window (docs/design/toolkit.md §21.2)
-    [[nodiscard]] NKX_UI_EXPORT icon_view_events icon_view(context& ui, std::string_view name, std::span<const icon_item> items,
+    [[nodiscard]] NKX_UI_EXPORT icon_view_events icon_view(context& ui, id name, std::span<const icon_item> items,
                                              nkx::rect bounds, const icon_view_options& options = {});
     /// The kept state of icon view `name` in the current window (its selection, its scroll)
-    [[nodiscard]] NKX_UI_EXPORT icon_view_state& icon_view_state_of(context& ui, std::string_view name);
+    [[nodiscard]] NKX_UI_EXPORT icon_view_state& icon_view_state_of(context& ui, id name);
 }

@@ -63,7 +63,7 @@ namespace nkx {
     };
 
     /// The color themes of Nuklear's demo (demo/common/style.c)
-    enum class theme {
+    enum class theme_preset {
         standard, ///< Nuklear's default (style.c's "black")
         white,
         red,
@@ -77,7 +77,7 @@ namespace nkx {
     };
 
     namespace detail {
-        /// The tables of demo/common/style.c (v4.13.3), in nkx::theme order; one line per nkx::style_color
+        /// The tables of demo/common/style.c (v4.13.3), in nkx::theme_preset order; one line per nkx::style_color
         inline constexpr std::array <color_table, 10> theme_tables{{
             // standard
             {{{
@@ -433,7 +433,7 @@ namespace nkx {
     }
 
     /// The color table of a theme, to apply as it is (nkx::set_theme) or to change first (nkx::set_style_colors)
-    [[nodiscard]] constexpr color_table theme_colors(theme t) noexcept {
+    [[nodiscard]] constexpr color_table theme_colors(theme_preset t) noexcept {
         return detail::theme_tables[static_cast <std::size_t>(t)];
     }
 
@@ -448,8 +448,8 @@ namespace nkx {
         nk_style_from_table(ctx.native(), colors.colors.data());
     }
 
-    /// Applies a theme: nkx::set_style_colors with its table (theme::standard is nk_style_default)
-    inline void set_theme(context_ref ctx, theme t) {
+    /// Applies a theme: nkx::set_style_colors with its table (theme_preset::standard is nk_style_default)
+    inline void set_theme(context_ref ctx, theme_preset t) {
         set_style_colors(ctx, theme_colors(t));
     }
 }

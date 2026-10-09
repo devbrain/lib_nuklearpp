@@ -136,8 +136,10 @@ TEST_SUITE("nuklearpp_style") {
         using vec_override = nkx::style_override<struct nk_vec2>;
 
         static_assert(std::is_constructible_v<float_override, float&, float>);
-        static_assert(!std::is_constructible_v<float_override, float&, double>); // must match exactly
-        static_assert(!std::is_constructible_v<float_override, float&, int>);
+        static_assert(std::is_constructible_v<float_override, float&, double>); // any number (§29.4)
+        static_assert(std::is_constructible_v<float_override, float&, int>);
+        static_assert(!std::is_constructible_v<float_override, float&, bool>);
+        static_assert(!std::is_constructible_v<float_override, float&, char>);
         static_assert(std::is_constructible_v<color_override, struct nk_color&, my_color>);
         static_assert(!std::is_constructible_v<color_override, struct nk_color&, float>);
         static_assert(std::is_constructible_v<item_override, struct nk_style_item&, struct nk_color>);
@@ -145,6 +147,10 @@ TEST_SUITE("nuklearpp_style") {
         static_assert(!std::is_constructible_v<item_override, struct nk_style_item&, float>);
         static_assert(std::is_constructible_v<bool_override, nk_bool&, bool>);
         static_assert(std::is_constructible_v<vec_override, struct nk_vec2&, struct nk_vec2>);
+        static_assert(std::is_constructible_v<vec_override, struct nk_vec2&, nkx::point>);
+        static_assert(std::is_constructible_v<vec_override, struct nk_vec2&, nkx::size>);
+        static_assert(!std::is_constructible_v<vec_override, struct nk_vec2&, float>);
+        static_assert(!std::is_constructible_v<color_override, struct nk_color&, int>); // a number isn't a color
         static_assert(!std::is_copy_constructible_v<float_override>);
         CHECK(true);
     }
@@ -327,5 +333,26 @@ TEST_SUITE("nuklearpp_style") {
         });
         CHECK(inside == doctest::Approx(f.ctx.style.button.disabled_factor));
         CHECK(f.ctx.style.button.color_factor_text == doctest::Approx(1.0f));
+    }
+}
+
+TEST_SUITE("style") {
+    TEST_CASE("style overrides take geometry, braces and numbers (§29.4)") {
+        nk_style style{};
+        style.window.spacing = nk_vec2(4, 4);
+        style.button.rounding = 3;
+        {
+            nkx::style_override spacing(style.window.spacing, {0, 0});
+            nkx::style_override rounding(style.button.rounding, 0);
+            CHECK(style.window.spacing.x == 0);
+            CHECK(style.button.rounding == 0);
+            nkx::style_scope s;
+            s.set(style.window.padding, {2, 3}).set(style.window.border, 1).set(style.window.spacing, nkx::size(5, 6));
+            CHECK(style.window.padding.y == 3);
+            CHECK(style.window.border == 1);
+            CHECK(style.window.spacing.y == 6);
+        }
+        CHECK(style.window.spacing.x == 4); // restored
+        CHECK(style.button.rounding == 3);
     }
 }

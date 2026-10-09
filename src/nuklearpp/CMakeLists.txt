@@ -45,7 +45,6 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/detail/flags.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/format.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/geometry.hh
-        ${PROJECT_ROOT}/include/nuklearpp/detail/pointer.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/scope_guard.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/string.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/type_utils.hh
@@ -80,6 +79,9 @@ target_sources(nuklearpp
         allocator/pmr_allocator.cc
         allocator/simple_allocator.cc
 )
+
+# version() says the project's version, as CMake has it
+target_compile_definitions(nuklearpp PRIVATE NUKLEARPP_VERSION="${PROJECT_VERSION}")
 
 # The trigger macro changes struct nk_mouse, so users must see the same setting: PUBLIC
 if (NOT NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE)

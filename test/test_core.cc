@@ -11,7 +11,7 @@
 TEST_SUITE("nuklearpp_core") {
     TEST_CASE("version check") {
         CHECK(!nkx::version().empty());
-        CHECK(nkx::version() == "0.1.0");
+        CHECK(nkx::version() == NUKLEARPP_TEST_PROJECT_VERSION); // CMake's (§29.8)
     }
 
     TEST_CASE("expected error type check") {

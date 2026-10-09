@@ -75,8 +75,4 @@ namespace nkx {
         return make_unexpected(
             failsafe::detail::build_message(std::forward<Args>(args)...));
     }
-
-    inline constexpr const char* expected_implementation() noexcept {
-        return using_std_expected ? "std::expected" : "tl::expected";
-    }
 } // namespace nkx

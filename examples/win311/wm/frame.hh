@@ -26,8 +26,6 @@ namespace win311::wm {
         left, right, top, bottom, top_left, top_right, bottom_left, bottom_right,
     };
 
-    [[nodiscard]] constexpr bool is_border(part p) noexcept { return p >= part::left; }
-
     struct frame_style {
         bool sizable{true};
         bool minimize_box{true};

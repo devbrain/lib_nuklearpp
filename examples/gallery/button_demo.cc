@@ -17,7 +17,7 @@ namespace gallery {
         // A toolbar: an image menu and three image buttons
         nkx_menubar(ctx) {
             nkx_row(ctx, 40, 4, 40.0f) {
-                nkx_menu(ctx, nkx::menu_id{"Music"}, m.play.image(), {110, 120}) {
+                nkx_menu(ctx, {110, 120}, nkx::id{"Music"}, m.play.image()) {
                     nkx_grid(ctx, 25, 1) {
                         const std::pair<const nkx::sdlpp::texture*, const char*> items[] = {
                             {&m.play, "Play"}, {&m.stop, "Stop"}, {&m.pause, "Pause"},
@@ -66,7 +66,7 @@ namespace gallery {
         nkx_row(ctx, 20, 1) { nkx::label(ctx, "Last: ", m_last_action); }
 
         // Right-click anywhere in the window
-        nkx_context_menu(ctx, win.bounds(), nk_vec2(150, 300)) {
+        nkx_context_menu(ctx, {150, 300}, win.bounds()) {
             nkx_grid(ctx, 30, 1) {
                 const std::pair<const nkx::sdlpp::texture*, const char*> items[] = {
                     {&m.copy, "Clone"}, {&m.del, "Delete"}, {&m.convert, "Convert"}, {&m.edit, "Edit"}};

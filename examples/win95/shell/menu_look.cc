@@ -71,7 +71,7 @@ namespace win95::shell {
                           const nkx::ui::resolved_theme& theme) const {
         (void)theme;
         const look::theme& t = *m_theme;
-        const irect bounds = irect::of(v.bounds);
+        const irect bounds = v.bounds.to<irect>();
         look::fill(c, bounds, t.color(sys_color::menu));
         look::draw_edge(c, t, bounds, look::edge::window);
 
@@ -91,7 +91,7 @@ namespace win95::shell {
         const int fh = static_cast<int>(font.height());
         const int icon = static_cast<int>(m.icon_size);
         for (const nkx::ui::menu_item_view& it : v.items) {
-            const irect r = irect::of(it.bounds);
+            const irect r = it.bounds.to<irect>();
             if (it.kind == nkx::ui::menu_item_kind::separator) {
                 const int y = r.y + r.h / 2 - 2;
                 look::fill(c, {r.x, y, r.w, 1}, t.color(sys_color::button_shadow));
@@ -137,14 +137,14 @@ namespace win95::shell {
     void menu_look::bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics&,
                         const nkx::ui::resolved_theme&) const {
         // The menu color, its last row too (Windows 95's bar has no line under it)
-        look::fill(c, irect::of(bounds), m_theme->color(sys_color::menu));
+        look::fill(c, nkx::rect(bounds).to<irect>(), m_theme->color(sys_color::menu));
     }
 
     void menu_look::bar_title(const nkx::canvas& c, const nkx::ui::menu_title_view& v, const nkx::ui::menu_metrics& m,
                               const nkx::ui::resolved_theme& theme) const {
         (void)theme;
         const look::theme& t = *m_theme;
-        const irect r = irect::of(v.bounds);
+        const irect r = v.bounds.to<irect>();
         if (v.open) {
             look::fill(c, r, t.color(sys_color::highlight));
         }

@@ -91,7 +91,7 @@ TEST_SUITE("nuklearpp_image") {
         bool open = true;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 25, 2) {
-                nkx_menu(ctx, nkx::menu_id{"files"}, k_icon, {120, 200}) {}
+                nkx_menu(ctx, {120, 200}, nkx::id{"files"}, k_icon) {}
                 nkx_dropdown(ctx, {120, 200}, k_icon, "Pick") {}
             }
             nkx_popup(ctx, open, "Items", {20, 100, 200, 100}) {
@@ -107,8 +107,8 @@ TEST_SUITE("nuklearpp_image") {
         frames f;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 25, 2) {
-                nkx_menu(ctx, k_icon, "Left", {120, 200}) {}
-                nkx_menu(ctx, "Right", k_icon, {120, 200}) {}
+                nkx_menu(ctx, {120, 200}, k_icon, "Left") {}
+                nkx_menu(ctx, {120, 200}, "Right", k_icon) {}
             }
         });
         REQUIRE(f.images.size() == 2);
@@ -124,9 +124,9 @@ TEST_SUITE("nuklearpp_image") {
         bool state_open = false;
         bool element_open = false;
         f.run(no_input, [&](nkx::context_ref ctx) {
-            nkx_tree(ctx, nkx::tree_kind::tab, {.open = true}, k_icon, "Assets ", 3) { tree_open = true; }
-            nkx_tree_state(ctx, nkx::tree_kind::node, open, k_icon, "src") { state_open = true; }
-            nkx_tree_element(ctx, nkx::tree_kind::node, {.open = true}, selected, k_icon, "main.cc") { element_open = true; }
+            nkx_tree(ctx, {.open = true}, nkx::tree_kind::tab, k_icon, "Assets ", 3) { tree_open = true; }
+            nkx_bool_tree(ctx, nkx::tree_kind::node, open, k_icon, "src") { state_open = true; }
+            nkx_tree_element(ctx, {.open = true}, nkx::tree_kind::node, selected, k_icon, "main.cc") { element_open = true; }
         });
         CHECK(f.images.size() == 3);
         CHECK(f.drew("Assets 3")); // the text after the image is joined as usual

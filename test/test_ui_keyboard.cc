@@ -123,8 +123,8 @@ TEST_SUITE("ui::keyboard") {
         menu_frames f;
         int opened = 0;
         const auto body = [&](nkx::ui::context& ui) {
-            if (nkx::ui::shortcut(ui, "Ctrl+O")) ++opened;
-            if (nkx::ui::shortcut(ui, "Ctrl+O")) ++opened; // used up by the first
+            if (nkx::ui::take_key(ui, "Ctrl+O")) ++opened;
+            if (nkx::ui::take_key(ui, "Ctrl+O")) ++opened; // used up by the first
         };
         hit(*f.ui, K::character, {.ctrl = true}, 'O');
         f.run(move(0, 0), body);
@@ -143,9 +143,8 @@ TEST_SUITE("ui::keyboard") {
         int pressed = -1;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {300, 120}}) {
-                if (const int b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1});
-                    b >= 0) {
-                    pressed = b;
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+                    pressed = *b;
                 }
             }
         };
@@ -171,9 +170,8 @@ TEST_SUITE("ui::keyboard") {
         int pressed = -1;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {300, 120}}) {
-                if (const int b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1});
-                    b >= 0) {
-                    pressed = b;
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+                    pressed = *b;
                 }
             }
         };
@@ -466,14 +464,17 @@ TEST_SUITE("ui::keyboard") {
         CHECK(d->edit.cursor == 2);
     }
 
-    TEST_CASE("a text field the application focuses keeps the selection within its own text") {
+    TEST_CASE("a text field the application focuses (set_focus) keeps the selection within its own text") {
         menu_frames f;
         std::string long_text = "NOTEPAD.EXE", short_text = "ab";
         bool focus_short = false;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "long", long_text); }
-                nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "short", short_text, {.focus = focus_short}); }
+                if (focus_short) {
+                    nkx::ui::set_focus(ui, "short");
+                }
+                nkx_row(ui, 28, 1) { nkx::ui::edit(ui, "short", short_text); }
             }
         };
         f.run(move(0, 0), body);
@@ -648,8 +649,8 @@ TEST_SUITE("ui::keyboard in any script") {
         int latin = 0, cyrillic = 0;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                if (nkx::ui::shortcut(ui, "Ctrl+O")) ++latin;
-                if (nkx::ui::shortcut(ui, "Ctrl+Ж")) ++cyrillic;
+                if (nkx::ui::take_key(ui, "Ctrl+O")) ++latin;
+                if (nkx::ui::take_key(ui, "Ctrl+Ж")) ++cyrillic;
             }
         };
         f.run(move(0, 0), body);
@@ -701,7 +702,7 @@ TEST_SUITE("ui::edit_combo with Nuklear's keys") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "A", nk_rect(0, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 a_keys = nkx::ui::has_keyboard(ui);
-                saved = nkx::ui::shortcut(ui, "Ctrl+S") || saved;
+                saved = nkx::ui::take_key(ui, "Ctrl+S") || saved;
             }
             nkx_window(ui, "B", nk_rect(220, 0, 200, 200), nkx::window_flags::no_scrollbar) {
                 b_keys = nkx::ui::has_keyboard(ui);
@@ -735,8 +736,8 @@ TEST_SUITE("ui::keyboard") {
                 nkx_row(ui, 28, 1) {
                     (void)nkx::ui::button(ui, "Go");
                 }
-                del = nkx::ui::shortcut(ui, "Del") || del;
-                ctrl_s = nkx::ui::shortcut(ui, "Ctrl+S") || ctrl_s;
+                del = nkx::ui::take_key(ui, "Del") || del;
+                ctrl_s = nkx::ui::take_key(ui, "Ctrl+S") || ctrl_s;
                 plus = nkx::ui::take_char(ui, '+') || plus;
             }
         };
@@ -805,12 +806,12 @@ TEST_SUITE("ui::keyboard") {
                         own_back = nkx::ui::take_own_key(ui, nkx::ui::key::backspace) || own_back;
                     }
                 }
-                copy = nkx::ui::shortcut(ui, "Ctrl+C") || copy;
-                line_start = nkx::ui::shortcut(ui, "Ctrl+B") || line_start;
-                select_start = nkx::ui::shortcut(ui, "Ctrl+Shift+B") || select_start;
-                space = nkx::ui::shortcut(ui, "Space") || space;
-                alt_left = nkx::ui::shortcut(ui, "Alt+Left") || alt_left;
-                app_back = nkx::ui::shortcut(ui, "Backspace") || app_back;
+                copy = nkx::ui::take_key(ui, "Ctrl+C") || copy;
+                line_start = nkx::ui::take_key(ui, "Ctrl+B") || line_start;
+                select_start = nkx::ui::take_key(ui, "Ctrl+Shift+B") || select_start;
+                space = nkx::ui::take_key(ui, "Space") || space;
+                alt_left = nkx::ui::take_key(ui, "Alt+Left") || alt_left;
+                app_back = nkx::ui::take_key(ui, "Backspace") || app_back;
             }
         };
         f.run(ui_test::move(0, 0), body);
@@ -850,7 +851,7 @@ TEST_SUITE("ui::keyboard") {
                         (void)nkx::ui::edit(ui, "t", text);
                     }
                 }
-                del = nkx::ui::shortcut(ui, "Del") || del;
+                del = nkx::ui::take_key(ui, "Del") || del;
             }
         };
         f.run(ui_test::move(0, 0), body);
@@ -860,5 +861,41 @@ TEST_SUITE("ui::keyboard") {
         f.ui->key_event("Del");
         f.run(ui_test::move(0, 0), body);
         CHECK(del);
+    }
+}
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("one key API: take_key takes a shortcut, a key, or a key and its modifiers; a press matches keys (§29.3)") {
+        using nkx::ui::key;
+        static_assert(nkx::ui::keys(key::enter).k == key::enter);
+        constexpr nkx::ui::keys ctrl_tab{key::tab, {.ctrl = true}};
+        static_assert(ctrl_tab.mods.ctrl && !ctrl_tab.mods.shift);
+        const nkx::ui::key_press ctrl_s{key::character, {.ctrl = true}, U'S', 0};
+        CHECK(ctrl_s.matches("Ctrl+S"));
+        CHECK(ctrl_s.matches({key::character, {.ctrl = true}, U's'})); // either case
+        CHECK_FALSE(ctrl_s.matches("Ctrl+Shift+S"));                 // exactly its modifiers
+        CHECK_FALSE(ctrl_s.matches(key::enter));
+        const nkx::ui::key_press zhe{key::character, {.ctrl = true}, U'Ж', U'C'};
+        CHECK(zhe.matches(u8"Ctrl+Ж"));
+        CHECK(zhe.matches("Ctrl+C")); // the key's Latin letter
+
+        ui_test::menu_frames f;
+        int tabbed = 0, entered = 0, saved = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                tabbed += nkx::ui::take_key(ui, {key::tab, {.ctrl = true}}) ? 1 : 0;
+                entered += nkx::ui::take_key(ui, key::enter) ? 1 : 0;
+                saved += nkx::ui::take_key(ui, "Ctrl+S") ? 1 : 0;
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Ctrl+Tab");
+        f.ui->key_event("Enter");
+        f.ui->key_event("Ctrl+S");
+        f.ui->key_event("Tab"); // not Ctrl+Tab
+        f.run(ui_test::move(0, 0), body);
+        CHECK(tabbed == 1);
+        CHECK(entered == 1);
+        CHECK(saved == 1);
     }
 }

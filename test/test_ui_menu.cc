@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "nuklearpp/ui/internals.hh"
 #include "ui_frames.hh"
 
 using namespace ui_test;
@@ -553,8 +554,8 @@ TEST_SUITE("ui::menu") {
                     open_it = false;
                 }
                 nkx_ui_context_menu(ui, "row", nkx::rect(0, 0, 300, 300)) {
-                    if (nkx::ui::menu_item(ui, "Rename", {})) renamed = true; // ({}: the options, not an identity)
-                    (void)nkx::ui::menu_item(ui, nkx::ui::id{2}, "Delete");
+                    if (nkx::ui::menu_item(ui, "Rename", {})) renamed = true;
+                    (void)nkx::ui::menu_item(ui, "Delete", {.identity = 2});
                 }
             }
         };
@@ -575,11 +576,11 @@ TEST_SUITE("ui::menu") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 // (as an MDI area builds its children: each a logical window of its own, §27.4)
-                ui.building().child_window = 101;
+                nkx::ui::internal::building(ui).child_window = 101;
                 nkx_ui_context_menu(ui, "row", nkx::rect(0, 0, 200, 300)) { (void)nkx::ui::menu_item(ui, "Left-item"); }
-                ui.building().child_window = 202;
+                nkx::ui::internal::building(ui).child_window = 202;
                 nkx_ui_context_menu(ui, "row", nkx::rect(200, 0, 200, 300)) { (void)nkx::ui::menu_item(ui, "Right-item"); }
-                ui.building().child_window = 0;
+                nkx::ui::internal::building(ui).child_window = 0;
             }
         };
         f.run(ui_test::move(0, 0), body);
@@ -589,5 +590,73 @@ TEST_SUITE("ui::menu") {
         f.run(ui_test::move(250, 50), body);
         CHECK(f.where("Right-item").has_value());
         CHECK_FALSE(f.where("Left-item").has_value());
+    }
+}
+
+TEST_SUITE("ui::menu") {
+    TEST_CASE("a submenu given an identity stays open while its label changes (§29.2)") {
+        for (const bool identified : {true, false}) {
+            CAPTURE(identified);
+            menu_frames f;
+            int count = 3;
+            bool inner = false;
+            const auto body = [&](nkx::ui::context& ui) {
+                inner = false;
+                nkx_ui_menu_at(ui, "m", nk_rect(10, 10, 32, 32)) {
+                    (void)nkx::ui::menu_item(ui, "&Open");
+                    nkx_ui_submenu(ui, "Recent (" + std::to_string(count) + ")",
+                                   {.identity = identified ? nkx::id{"recent"} : nkx::id{}}) {
+                        inner = true;
+                        (void)nkx::ui::menu_item(ui, "a.txt");
+                    }
+                }
+            };
+            f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), [&](nkx::ui::context& ui) {
+                nkx::ui::open_menu(ui, "m");
+                body(ui);
+            });
+            f.run(move(0, 0), body);
+            const auto recent = f.where("Recent (3)");
+            REQUIRE(recent.has_value());
+            f.run(press_at(*recent), body);
+            f.run(release_at(*recent), body);
+            f.run(at(*recent), body);
+            REQUIRE(inner);
+            count = 4; // the label changes
+            f.run(at(*recent), body);
+            f.run(at(*recent), body);
+            CHECK(inner == identified); // given an identity: the same submenu, still open
+        }
+    }
+
+    TEST_CASE("a menu item's identity is its option: items of one label are two (§29.2)") {
+        menu_frames f;
+        int chosen = -1;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_menu_at(ui, "m", nk_rect(10, 10, 32, 32)) {
+                for (int i = 0; i < 2; ++i) {
+                    if (nkx::ui::menu_item(ui, "Same", {.identity = i})) chosen = i;
+                }
+            }
+        };
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), [&](nkx::ui::context& ui) {
+            nkx::ui::open_menu(ui, "m");
+            body(ui);
+        });
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::down, true);
+        f.ui->key_event(nkx::ui::key::down, false);
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::down, true);
+        f.ui->key_event(nkx::ui::key::down, false);
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(move(0, 0), body);
+        CHECK(chosen == 1); // the second "Same": its own item
     }
 }

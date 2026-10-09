@@ -24,14 +24,14 @@ namespace gallery {
             auto& window_style = nkx::style(ctx).window;
             s.set(window_style.fixed_background, nkx::item_hide)
              .set(window_style.popup_border_color, nk_rgba(0, 0, 0, 0))
-             .set(window_style.popup_padding, nk_vec2(0, 0))
-             .set(window_style.spacing, nk_vec2(0, 0));
+             .set(window_style.popup_padding, {0, 0})
+             .set(window_style.spacing, {0, 0});
 
             const struct nk_rect content = win.content_region();
             const struct nk_rect bounds = nk_rect(center.x - content.x - radius, center.y - content.y - radius,
                                                   2 * radius, 2 * radius);
             std::optional<int> picked;
-            nkx_popup(ctx, active, "piemenu", bounds, nkx::popup_flags::no_scrollbar) {
+            nkx_popup(ctx, {.flags = nkx::popup_flags::no_scrollbar}, active, "piemenu", bounds) {
                 nkx_row(ctx, nkx::content_region(ctx).h, 1) {
                     const auto w = nkx::custom_widget(ctx);
                     const nkx::canvas c = w.canvas();
@@ -57,7 +57,7 @@ namespace gallery {
                     c.fill_circle(mid, r / 2, nk_rgb(45, 45, 45));
                     c.image(nk_rect(mid.x - r / 4, mid.y - r / 4, r / 2, r / 2), icons[hot].image());
 
-                    if (!nkx::input(ctx).down(nkx::mouse_button::right)) {
+                    if (!nkx::input(ctx).mouse_down(nkx::mouse_button::right)) {
                         picked = static_cast<int>(hot);
                         active = false;
                     }
@@ -130,7 +130,7 @@ namespace gallery {
 
         // Pie menu: opens where the right button goes down over the window
         const auto in = nkx::input(ctx);
-        if (win.hovered() && in.pressed(nkx::mouse_button::right)) {
+        if (win.hovered() && in.mouse_pressed(nkx::mouse_button::right)) {
             m_piemenu_pos = in.mouse_position();
             m_piemenu_active = true;
         }

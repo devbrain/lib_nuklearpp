@@ -140,7 +140,7 @@ namespace gallery {
                         const entry& e = m_entries[static_cast<std::size_t>(i)];
                         const struct nk_image icon = e.directory ? m.dir.image() : file_icon(m, e.name).image();
                         const std::string size = e.directory ? std::string{} : human_size(e.size);
-                        const auto row = nkx::ui::list_row(ui, i, {e.name, size, e.type}, {.icon = &icon});
+                        const auto row = nkx::ui::list_row(ui, i, {e.name, size, e.type}, {.icon = icon});
                         if (row.clicked && !e.directory) {
                             m_selected = m_directory / e.name;
                         }

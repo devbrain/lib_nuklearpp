@@ -495,14 +495,14 @@ TEST_SUITE("nuklearpp_window") {
                 CHECK(win.focused());
                 CHECK(win.hovered());
                 CHECK(win.scroll().y == 0);
-                win.set_scroll(nk_scroll{0, 40});
+                win.set_scroll({0, 40});
             });
         });
         t.frame([&](nkx::context_ref ctx) {
             draw(ctx, [&](const nkx::window& win) {
-                const nk_scroll offset = win.scroll(); // the same type as for groups and popups
+                const nkx::point offset = win.scroll(); // the same type as for groups and popups (§29.4)
                 CHECK(offset.y == 40);
-                win.set_scroll(nk_scroll{0, 0});
+                win.set_scroll({0, 0});
                 CHECK(win.scroll().y == 0);
             });
         });

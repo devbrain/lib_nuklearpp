@@ -34,6 +34,8 @@ namespace nkx::ui {
     /// A modal is a framed window of kind dialog (window.hh): the window painter draws its frame
     struct modal_options {
         nkx::size size{320, 160}; ///< the outer size, when it opens
+        /// The client area's size instead, the painter's frame added around it (outer_size: §29.5)
+        nkx::optional<nkx::size> client_size{};
         std::string_view title{};  ///< default: the name
         bool closable{true};       ///< a close button, Alt+F4 and Escape (they set `open` to false; a dialog's Escape
                                    ///< is its cancel button, closable or not)
@@ -101,8 +103,8 @@ namespace nkx::ui {
 
     /// In a dialog: Enter this frame, unless a focused button took it (for dialogs that lay out their own buttons)
     [[nodiscard]] NKX_UI_EXPORT bool dialog_enter(context& ui);
-    /// In a dialog: Escape this frame (its cancel)
-    [[nodiscard]] NKX_UI_EXPORT bool dialog_escape(const context& ui);
+    /// In a dialog: Escape this frame (its cancel), then used up, as dialog_enter uses Enter up
+    [[nodiscard]] NKX_UI_EXPORT bool dialog_escape(context& ui);
 
     struct dialog_buttons_options {
         int default_index{0};      ///< Enter presses it (-1: none)
@@ -116,9 +118,9 @@ namespace nkx::ui {
 
     /**
      * A row of buttons centered in the dialog: the index of the one pressed this frame (by a click, Enter for the
-     * default, Escape for the cancel button), or -1. Inside nkx_ui_dialog.
+     * default, Escape for the cancel button), if any. Inside nkx_ui_dialog.
      */
-    [[nodiscard]] NKX_UI_EXPORT int dialog_buttons(context& ui, string_list labels,
+    [[nodiscard]] NKX_UI_EXPORT std::optional<int> dialog_buttons(context& ui, string_list labels,
                                                    const dialog_buttons_options& options = {});
 
     // ===========================================================================================================
@@ -131,8 +133,8 @@ namespace nkx::ui {
 
     struct message_box_options {
         std::string_view title{};
-        message_icon symbol{message_icon::none};
-        message_buttons choice{message_buttons::ok};
+        message_icon icon{message_icon::none};
+        message_buttons buttons{message_buttons::ok};
     };
 
     /**
@@ -143,8 +145,8 @@ namespace nkx::ui {
      * @code
      * if (asking) {
      *     if (auto a = nkx::ui::message_box(ui, "delete", "Delete the group \"Main\"?",
-     *                                       {.title = "Delete", .symbol = nkx::ui::message_icon::warning,
-     *                                        .choice = nkx::ui::message_buttons::yes_no})) {
+     *                                       {.title = "Delete", .icon = nkx::ui::message_icon::warning,
+     *                                        .buttons = nkx::ui::message_buttons::yes_no})) {
      *         if (*a == nkx::ui::message_answer::yes) remove_main();
      *         asking = false;
      *     }

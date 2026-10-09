@@ -6,6 +6,7 @@
 #include <nuklearpp/ui/menu.hh>
 #include <nuklearpp/ui/popup.hh>
 
+#include "internals.hh"
 #include "keyboard_state.hh"
 #include "mnemonic.hh"
 #include "common.hh"
@@ -189,7 +190,7 @@ namespace nkx::ui {
     }
 
     bool any_menu_open(const context& ui) {
-        return ui.layer().menu_active();
+        return internal::layer(ui).menu_active();
     }
 
     // --------------------------------------------------------------------------------------------------- items
@@ -211,35 +212,37 @@ namespace nkx::ui {
         return out;
     }
 
-    bool menu_item(context& ui, std::string_view text, const menu_item_options& options) {
-        return ui.layer().add_item(label_id(text), text, menu_item_kind::command, options);
+    namespace {
+        /// An item's identity in its menu: its label's, or the one given (never equal to a label's)
+        [[nodiscard]] std::uint64_t item_id(std::string_view label, id identity) noexcept {
+            return identity.empty() ? label_id(label) : identity::mix(identity::hash("##id"), identity.value);
+        }
     }
 
-    bool detail::menu_item(context& ui, id ident, std::string_view text, const menu_item_options& options) {
-        return ui.layer().add_item(identity::mix(identity::hash("##id"), ident.value), text, menu_item_kind::command,
-                                   options);
+    bool menu_item(context& ui, std::string_view text, const menu_item_options& options) {
+        return internal::layer(ui).add_item(item_id(text, options.identity), text, menu_item_kind::command, options);
     }
 
     void menu_separator(context& ui) {
-        (void)ui.layer().add_item(0, {}, menu_item_kind::separator, {});
+        (void)internal::layer(ui).add_item(0, {}, menu_item_kind::separator, {});
     }
 
     // -------------------------------------------------------------------------------------------------- titles
 
     bool is_menu_open(const context& ui, std::string_view title, std::string_view group) {
-        return ui.layer().is_open(popup_layer::title_id(group, title));
+        return internal::layer(ui).is_open(popup_layer::title_id(group, title));
     }
 
     bool is_menu_lit(const context& ui, std::string_view title, std::string_view group) {
-        return ui.layer().is_lit(popup_layer::title_id(group, title));
+        return internal::layer(ui).is_lit(popup_layer::title_id(group, title));
     }
 
     void open_menu(context& ui, std::string_view title, std::string_view group) {
-        ui.layer().open_clicked(popup_layer::title_id(group, title), group.empty() ? 0 : identity::hash(group));
+        internal::layer(ui).open_clicked(popup_layer::title_id(group, title), group.empty() ? 0 : identity::hash(group));
     }
 
     bool menu_double_clicked(const context& ui, std::string_view title, std::string_view group) {
-        return ui.layer().double_clicked(popup_layer::title_id(group, title));
+        return internal::layer(ui).double_clicked(popup_layer::title_id(group, title));
     }
 
     // -------------------------------------------------------------------------------------------------- scopes
@@ -269,7 +272,7 @@ namespace nkx::ui {
                                         : identity::hash(options.group);
         // Titles from the inset (or the application's indent); placed: in screen coordinates, else the layout's
         const float first = std::max(m.bar_inset, options.indent);
-        ui.layer().begin_bar({.group = group,
+        internal::layer(ui).begin_bar({.group = group,
                               .x = m_placed ? bar.x + first : first,
                               .y = m_placed ? bar.y : 0,
                               .height = title_h,
@@ -283,7 +286,7 @@ namespace nkx::ui {
         if (ctx->current == nullptr) {
             return;
         }
-        m_ui.layer().end_bar();
+        internal::layer(m_ui).end_bar();
         if (!m_placed) {
             nk_layout_space_end(ctx);
             nk_menubar_end(ctx);
@@ -292,7 +295,7 @@ namespace nkx::ui {
 
     menu::menu(in_bar_tag, context& ui, std::string_view title)
         : m_ui(ui) {
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         auto& bar = layer.bar();
         DEBUG_ENFORCE(bar.has_value() && "nkx_ui_menu must be used inside nkx_ui_menubar");
         if (!bar) {
@@ -339,7 +342,7 @@ namespace nkx::ui {
     menu::menu(at_tag, context& ui, std::string_view title, nkx::rect hot_arg, const title_options& options)
         : m_ui(ui) {
         const struct nk_rect hot = hot_arg;
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         const std::uint64_t id = popup_layer::title_id(options.group, title);
         const std::uint64_t group = options.group.empty() ? 0 : identity::hash(options.group);
         layer.add_title(id, group, hot, options.below.value_or(nk_vec2(hot.x, hot.y + hot.h)),
@@ -348,37 +351,39 @@ namespace nkx::ui {
         m_open = layer.push_menu(id, 0, options.popup);
     }
 
-    menu::menu(submenu_tag, context& ui, std::string_view label, const menu_item_options& options)
+    menu::menu(submenu_tag, context& ui, std::string_view label, const submenu_options& options)
         : m_ui(ui) {
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         const auto parent = layer.current();
         if (!parent) {
             return; // the parent menu is closed: nothing to build
         }
-        const std::uint64_t path = identity::mix(parent->path, label_id(label));
-        (void)layer.add_item(label_id(label), label, menu_item_kind::submenu, options, path);
+        const std::uint64_t item = item_id(label, options.identity);
+        const std::uint64_t path = identity::mix(parent->path, item);
+        (void)layer.add_item(item, label, menu_item_kind::submenu, {.disabled = options.disabled, .icon = options.icon},
+                             path);
         m_open = !options.disabled && layer.push_menu(path, parent->level + 1, options.popup);
     }
 
     namespace {
         /// A context menu's identity: the window's, within the identity scopes (§24.1): two windows' menus of one
         /// name are two menus
-        [[nodiscard]] std::uint64_t context_menu_id(const context& ui, std::string_view name) {
+        [[nodiscard]] std::uint64_t context_menu_id(const context& ui, id name) {
             return identity::mix(identity::mix(identity::hash("##nkx.context"), logical_window(ui)),
-                                 ui.scoped(identity::hash(name)));
+                                 ui.scoped(name.value));
         }
     }
 
-    void open_context_menu(context& ui, std::string_view name, nkx::point at) {
+    void open_context_menu(context& ui, id name, nkx::point at) {
         DEBUG_ENFORCE(ui.native()->current != nullptr &&
                       "nkx::ui::open_context_menu must be used inside the window that builds the menu");
-        ui.layer().open_context(context_menu_id(ui, name), at);
+        internal::layer(ui).open_context(context_menu_id(ui, name), at);
     }
 
-    menu::menu(context_tag, context& ui, std::string_view name, nkx::rect trigger_arg)
+    menu::menu(context_tag, context& ui, id name, nkx::rect trigger_arg)
         : m_ui(ui) {
         const struct nk_rect trigger = trigger_arg;
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         const std::uint64_t id = context_menu_id(ui, name);
         // Clipped to the part of the panel that shows (a trigger scrolled out of a group takes no click)
         const nk_context* ctx = ui.native();
@@ -395,7 +400,7 @@ namespace nkx::ui {
 
     menu::~menu() {
         if (m_open) {
-            m_ui.layer().pop_menu();
+            internal::layer(m_ui).pop_menu();
         }
     }
 
@@ -403,15 +408,15 @@ namespace nkx::ui {
 
     void open_popup(context& ui, std::string_view name, nkx::rect anchor_arg) {
         const struct nk_rect anchor = anchor_arg;
-        ui.layer().open_popup(identity::hash(name), anchor);
+        internal::layer(ui).open_popup(identity::hash(name), anchor);
     }
 
     void close_popup(context& ui, std::string_view name) {
-        ui.layer().close_popup(identity::hash(name));
+        internal::layer(ui).close_popup(identity::hash(name));
     }
 
     bool is_popup_open(const context& ui, std::string_view name) {
-        return ui.layer().popup_open(identity::hash(name));
+        return internal::layer(ui).popup_open(identity::hash(name));
     }
 
     popup::popup(context& ui, std::string_view name, nkx::size size_arg)
@@ -419,7 +424,7 @@ namespace nkx::ui {
         const struct nk_vec2 size = size_arg;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_popup belongs at the frame's top level, after the windows");
-        popup_layer& layer = ui.layer();
+        popup_layer& layer = internal::layer(ui);
         const std::uint64_t id = identity::hash(name);
         if (ctx->current != nullptr || !layer.popup_open(id)) {
             return;

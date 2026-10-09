@@ -45,7 +45,7 @@ TEST_SUITE("ui::text") {
         ui_test::menu_frames f;
         const int score = 42, id = 7;
         bool pressed = false;
-        const nkx::ui::label_options centered{.wrap = false, .align = NK_TEXT_CENTERED};
+        const nkx::ui::label_options centered{.wrap = false, .align = nkx::align::center};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { nkx::ui::label(ui, "Score: ", score, " / ", 100); }
@@ -106,7 +106,7 @@ TEST_SUITE("ui::text") {
                         ++clicks;
                     }
                 }
-                nkx_row(ui, 28, 1) { nkx::ui::label(ui, {.wrap = false, .align = NK_TEXT_RIGHT}, "Total ", clicks); }
+                nkx_row(ui, 28, 1) { nkx::ui::label(ui, {.wrap = false, .align = nkx::align::right}, "Total ", clicks); }
             }
         };
         f.run(ui_test::move(0, 0), body);
