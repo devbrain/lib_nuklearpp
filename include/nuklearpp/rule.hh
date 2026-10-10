@@ -5,6 +5,7 @@
 #pragma once
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/color.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
@@ -12,7 +13,7 @@
 namespace nkx {
     /// Options of nkx::rule
     struct rule_options {
-        detail::text_color color{}; ///< default: the style's window border color
+        nkx::optional<nkx::color> color{}; ///< default: the style's window border color
         bool rounded = false;       ///< round the ends (when the rule is thicker than a pixel and a half)
     };
 

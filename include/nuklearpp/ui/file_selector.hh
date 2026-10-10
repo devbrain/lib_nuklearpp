@@ -59,7 +59,8 @@ namespace nkx::ui {
         };
         std::vector<entry> entries;
         bool stale{true};              ///< to be read again
-        int sorted_column{-2};
+        // The order the entries are in: sorted again when `list`'s differs (a header click, or the application's)
+        int sorted_column{-1};
         bool sorted_ascending{true};
     };
 

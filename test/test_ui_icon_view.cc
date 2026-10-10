@@ -486,3 +486,48 @@ TEST_SUITE("ui::icon_view") {
         f.run(button(NK_BUTTON_RIGHT, down_x, down_y, false), body);
     }
 }
+
+TEST_SUITE("ui::icon_view") {
+    TEST_CASE("Shift turns the wheel's turns along the horizontal bar (Program Manager's groups, §30.5)") {
+        menu_frames f;
+        icon_view_state s;
+        std::vector<icon_item> items = items_titled({"far", "near"});
+        items[0].position = nk_vec2(600, 500); // both bars
+        items[1].position = nk_vec2(0, 0);
+        const icon_view_options o{.arrangement = icon_arrangement::positioned, .cell = {75, 75}};
+        const auto body = [&](nkx::ui::context& ui) {
+            lay_out(s, items, nk_rect(0, 0, 300, 200), o);
+            (void)s.update(ui, "Desk");
+            nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
+                       nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
+        };
+        const auto turn = [&](bool shift) {
+            f.run([shift](nk_context* c) {
+                nk_input_motion(c, 100, 80);
+                nk_input_key(c, NK_KEY_SHIFT, shift ? nk_true : nk_false);
+                nk_input_scroll(c, nk_vec2(0, -1)); // a turn down: toward the end
+            }, body);
+        };
+        f.run(move(100, 80), body);
+        REQUIRE(s.horizontal().enabled());
+        REQUIRE(s.vertical().enabled());
+        turn(false);
+        CHECK(s.vertical().position() > 0); // plain: down the vertical bar
+        CHECK(s.horizontal().position() == 0);
+        turn(true);
+        CHECK(s.horizontal().position() > 0); // with Shift: along the horizontal one
+    }
+}
+
+TEST_SUITE("ui::icon_view") {
+    TEST_CASE("bare_clears off: a press on no item keeps the selection, as Program Manager's (§30.5)") {
+        icon_view_state s;
+        const auto items = items_titled({"A", "B"});
+        lay_out(s, items, nk_rect(0, 0, 200, 100),
+                {.arrangement = icon_arrangement::rows, .cell = {80, 70}, .bare_clears = false});
+        s.selected = 1;
+        const auto ev = s.update(nk_vec2(190, 90), true, false, true);
+        CHECK(ev.bare);
+        CHECK(s.selected == 1);
+    }
+}

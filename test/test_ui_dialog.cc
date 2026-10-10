@@ -176,12 +176,12 @@ TEST_SUITE("ui::dialog") {
 
     TEST_CASE("wrap_text breaks at spaces within the width, and at newlines") {
         const nk_user_font font = test_support::make_font(); // 8 pixels a character
-        const auto lines = nkx::ui::wrap_text(&font, "aaa bbb ccc\nd", 60);
+        const auto lines = nkx::wrap_text(&font, "aaa bbb ccc\nd", 60);
         REQUIRE(lines.size() == 3);
         CHECK(lines[0] == "aaa bbb");
         CHECK(lines[1] == "ccc");
         CHECK(lines[2] == "d");
-        CHECK(nkx::ui::wrap_text(&font, "averyveryverylongword", 40).size() == 1);
+        CHECK(nkx::wrap_text(&font, "averyveryverylongword", 40).size() == 1);
     }
 }
 

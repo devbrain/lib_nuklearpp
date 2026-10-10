@@ -109,7 +109,7 @@ namespace win95::look {
         const irect r = v.bounds.to<irect>();
         const int fh = static_cast<int>(font.height());
         // Static text: word-wrapped (DT_WORDBREAK) unless asked not to, each line aligned in the control
-        const std::vector<std::string_view> lines = v.wrap ? nkx::ui::wrap_text(font, v.text,
+        const std::vector<std::string_view> lines = v.wrap ? nkx::wrap_text(font, v.text,
                                                                                         static_cast<float>(r.w))
                                                                  : std::vector<std::string_view>{v.text};
         int y = r.y;
@@ -184,7 +184,7 @@ namespace win95::look {
         const irect field{r.x + 3, r.y + 3, r.w - 6 - drop_w - 1, r.h - 6};
         if (v.focused) {
             fill(c, field, t.color(sys_color::highlight));
-            focus_rect(c, field, inverse_of(t.color(sys_color::highlight)));
+            focus_rect(c, field, nkx::color(t.color(sys_color::highlight)).inverted());
         }
         const auto clip = c.clip(field);
         text(c, font, std::string(v.text), field.x + 1, r.y + (r.h - fh) / 2,

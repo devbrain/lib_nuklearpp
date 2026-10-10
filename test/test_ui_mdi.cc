@@ -125,10 +125,8 @@ namespace {
 
     /// A and B open, B overlapping A's right part; A below
     void two_children(menu_frames& f, mdi_app& app) {
-        app.mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
-        app.mdi.window(id("B")).bounds = nk_rect(110, 60, 200, 150);
-        app.mdi.open(id("A"));
-        app.mdi.open(id("B"));
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
+        app.mdi.insert(id("B"), {.bounds = nk_rect(110, 60, 200, 150)});
         f.run(move(590, 410), std::ref(app));
         f.run(move(590, 410), std::ref(app));
     }
@@ -201,8 +199,8 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         two_children(f, app);
-        app.mdi.window(id("C")).bounds = nk_rect(20, 20, 150, 100);
-        const struct nk_vec2 p = nk_vec2(app.origin.x + 60, app.origin.y + 80); // in C's client, and A's
+        // (C gets the default bounds, 40, 40, 320 x 240, when first built: the point is in its client and A's)
+        const struct nk_vec2 p = nk_vec2(app.origin.x + 60, app.origin.y + 80);
         f.run(at(p), std::ref(app));
         app.extra = {"C"};
         f.run(press_at(p), std::ref(app)); // C's first frame
@@ -361,7 +359,7 @@ TEST_SUITE("ui::mdi") {
             app(ui);
             nkx_ui_window(ui, "Q", q) {}
         };
-        app.mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
         app.mdi.open(id("A"));
         f.run(move(590, 410), body);
         f.run(move(590, 410), body);
@@ -423,7 +421,7 @@ TEST_SUITE("ui::mdi") {
             app(ui);
             nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {}
         };
-        app.mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
         app.mdi.open(id("A"));
         f.run(move(590, 410), body);
         const struct nk_vec2 grab = center(app.layout(f, "A").title);
@@ -446,7 +444,7 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 10, 300, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 300, 150)});
         mdi.open(id("A"));
         std::string text;
         bool focused = false;
@@ -502,7 +500,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         two_children(f, app);
-        app.mdi.window(id("C")).bounds = nk_rect(20, 20, 150, 100);
+        app.mdi.insert(id("C"), {.bounds = nk_rect(20, 20, 150, 100)});
         app.mdi.open(id("C")); // in the order, never laid out
         const struct nk_vec2 p = nk_vec2(app.origin.x + 60, app.origin.y + 80); // in C's client, and A's
         f.run(at(p), std::ref(app)); // C's first frame drawn: it takes no input, covers nothing yet
@@ -539,7 +537,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         mdi_app app;
         float before = 0, after = 0;
-        app.mdi.window(id("A")).bounds = nk_rect(500, 10, 300, 150);
+        app.mdi.insert(id("A"), {.bounds = nk_rect(500, 10, 300, 150)});
         app.mdi.open(id("A"));
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
@@ -558,7 +556,7 @@ TEST_SUITE("ui::mdi") {
 
     TEST_CASE("forget drops a child's state; close keeps it") {
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(1, 2, 3, 4);
+        mdi.insert(id("A"), {.bounds = nk_rect(1, 2, 3, 4)});
         mdi.open(id("A"));
         mdi.close(id("A"));
         CHECK(mdi.find(id("A")) != nullptr);
@@ -602,8 +600,8 @@ namespace {
 
         kb_app() {
             parent.bounds = nk_rect(0, 0, 600, 420);
-            mdi.window(id("A")).bounds = nk_rect(10, 10, 250, 150);
-            mdi.window(id("B")).bounds = nk_rect(300, 10, 250, 150);
+            mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 250, 150)});
+            mdi.insert(id("B"), {.bounds = nk_rect(300, 10, 250, 150)});
             mdi.open(id("A"));
             mdi.open(id("B"));
         }
@@ -761,8 +759,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 10, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 10, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 10, 250, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         std::string text;
@@ -961,8 +959,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
-        mdi.window(id("B")).bounds = nk_rect(110, 60, 200, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(110, 60, 200, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         const auto body = [&](nkx::ui::context& ui) {
@@ -1005,8 +1003,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 10, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 10, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 10, 250, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         char buf[2][32] = {{0}, {0}};
@@ -1084,6 +1082,138 @@ TEST_SUITE("ui::mdi") {
         f.run(release_at(*file), body);
         f.run(at(*file), body);
         CHECK(f.where("Exit").has_value());
+    }
+
+    TEST_CASE("an area in a window with a menu bar row puts a maximized child's box there, in the bar's group (§30.1)") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120), .show = nkx::ui::show_state::maximized});
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent, {.menu_bar = true}) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    nkx_ui_child(ui, id("A"), {.title = "A", .buttons = nkx::ui::caption_buttons::maximize,
+                                               .system_box = true}) {}
+                }
+                nkx_ui_menubar(ui, nkx::ui::mdi_menubar(mdi, {})) {
+                    nkx_ui_menu(ui, "&File") {
+                        (void)nkx::ui::menu_item(ui, "E&xit");
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        const auto file = f.where("File");
+        REQUIRE(file.has_value());
+        const nkx::rect box = mdi.system_box(id("A"));
+        REQUIRE(box.w > 0);
+        CHECK(std::abs((box.y + box.h / 2) - file->y) < nkx::ui::menu_bar_height(*f.ui)); // (in the row)
+        // Its system menu opens from the box, and the bar's title takes over on hover: one group
+        const struct nk_vec2 b = center(box);
+        f.run(at(b), body);
+        f.run(press_at(b), body);
+        f.run(release_at(b), body);
+        f.run(at(b), body);
+        REQUIRE(f.where("Restore").has_value());
+        f.run(at(*file), body);
+        f.run(at(*file), body);
+        CHECK(f.where("Exit").has_value());
+        CHECK_FALSE(f.where("Restore").has_value());
+    }
+
+    TEST_CASE("a child without a state takes the next cascade position: opened, or first built (§30.4)") {
+        menu_frames f;
+        mdi_app app;
+        app.options.buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize |
+                              nkx::ui::caption_buttons::maximize;
+        app.options.system_box = true;
+        app.options.sizable = true;
+        f.run(move(595, 415), std::ref(app)); // (the area known)
+        const nkx::rect area = app.mdi.bounds();
+        const float w = std::floor(area.w * 3 / 4), h = std::floor(area.h * 3 / 4);
+        app.mdi.open(id("A"));
+        f.run(move(595, 415), std::ref(app));
+        const nkx::ui::window_state& a = app.mdi.window(id("A"));
+        CHECK(a.bounds.x == doctest::Approx(0));
+        CHECK(a.bounds.y == doctest::Approx(0));
+        CHECK(a.bounds.w == doctest::Approx(w));
+        CHECK(a.bounds.h == doctest::Approx(h));
+        const float step = app.layout(f, "A").client.y - (app.origin.y + a.bounds.y); // (a frame's top inset)
+        REQUIRE(step > 0);
+        app.mdi.open(id("B"));
+        CHECK(app.mdi.window(id("B")).bounds.x == doctest::Approx(step));
+        CHECK(app.mdi.window(id("B")).bounds.y == doctest::Approx(step));
+        app.extra = {"C"};
+        f.run(move(595, 415), std::ref(app));
+        CHECK(app.mdi.window(id("C")).bounds.x == doctest::Approx(2 * step));
+        // One with a state keeps it; a minimized one doesn't count
+        app.mdi.insert(id("D"), {.bounds = nk_rect(7, 9, 100, 80)});
+        CHECK(app.mdi.window(id("D")).bounds.x == doctest::Approx(7));
+        app.mdi.window(id("A")).show = nkx::ui::show_state::minimized;
+        app.mdi.forget(id("C"));
+        app.mdi.open(id("C"));
+        CHECK(app.mdi.window(id("C")).bounds.x == doctest::Approx(2 * step)); // (B and D before it)
+    }
+
+    TEST_CASE("children first built in one frame take successive cascade positions (§30.4)") {
+        menu_frames f;
+        mdi_app app;
+        f.run(move(595, 415), std::ref(app)); // (the area known)
+        app.extra = {"A", "B"};
+        f.run(move(595, 415), std::ref(app));
+        CHECK(app.mdi.window(id("A")).bounds.x == doctest::Approx(0));
+        CHECK(app.mdi.window(id("B")).bounds.x > 0);
+    }
+
+    TEST_CASE("cascade positions start again at the top left where a child would leave the area (§30.4)") {
+        menu_frames f;
+        mdi_app app;
+        app.area_height = 100; // (a quarter of it: one step, two positions)
+        f.run(move(595, 415), std::ref(app));
+        app.mdi.open(id("A"));
+        app.mdi.open(id("B"));
+        app.mdi.open(id("C"));
+        CHECK(app.mdi.window(id("B")).bounds.y > 0);
+        CHECK(app.mdi.window(id("C")).bounds.y == doctest::Approx(0));
+    }
+
+    TEST_CASE("a maximized child minimized to an icon is restored maximized: restore(), a double click (§30.4)") {
+        menu_frames f;
+        mdi_app app;
+        app.options.buttons = nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize;
+        app.options.system_box = true;
+        app.options.minimize = nkx::ui::on_minimize::icon;
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150), .show = nkx::ui::show_state::maximized});
+        f.run(move(595, 415), std::ref(app));
+        f.run(move(595, 415), std::ref(app));
+        app.mdi.minimize(id("A"));
+        f.run(move(595, 415), std::ref(app));
+        REQUIRE(app.mdi.window(id("A")).show == nkx::ui::show_state::minimized);
+        app.mdi.restore(id("A"));
+        f.run(move(595, 415), std::ref(app));
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::maximized);
+        // A double click on its icon
+        app.mdi.minimize(id("A"));
+        f.run(move(595, 415), std::ref(app));
+        f.run(move(595, 415), std::ref(app));
+        REQUIRE(app.mdi.window(id("A")).show == nkx::ui::show_state::minimized);
+        const struct nk_vec2 icon = center(app.mdi.system_box(id("A")));
+        f.run(at(icon), std::ref(app));
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(icon.x), static_cast<int>(icon.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(icon.x), static_cast<int>(icon.y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(icon.x), static_cast<int>(icon.y), nk_true);
+        }, std::ref(app));
+        f.run(release_at(icon), std::ref(app));
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::maximized);
+        // Hidden, then opened (a Window menu's list): maximized again too
+        app.mdi.window(id("A")).show = nkx::ui::show_state::hidden;
+        f.run(move(595, 415), std::ref(app));
+        app.mdi.open(id("A"));
+        f.run(move(595, 415), std::ref(app));
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::maximized);
     }
 
     TEST_CASE("the minimize button minimizes a child to its icon; the icon's title is drawn") {
@@ -1179,8 +1309,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
-        left.window(id("L")).bounds = nk_rect(5, 5, 200, 120);
-        right.window(id("R")).bounds = nk_rect(5, 5, 200, 120);
+        left.insert(id("L"), {.bounds = nk_rect(5, 5, 200, 120)});
+        right.insert(id("R"), {.bounds = nk_rect(5, 5, 200, 120)});
         left.open(id("L"));
         right.open(id("R"));
         std::map<std::string, bool> keyboard;
@@ -1227,7 +1357,7 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
         mdi.open(id("A"));
         std::string tool, text;
         bool tool_focused = false, child_keyboard = false;
@@ -1265,7 +1395,7 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 100, 200, 250); // runs past the area's 150
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 100, 200, 250)}); // runs past the area's 150
         mdi.open(id("A"));
         struct nk_vec2 origin{};
         const auto body = [&](nkx::ui::context& ui) {
@@ -1295,8 +1425,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 200, 120)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         bool seen = false;
@@ -1336,8 +1466,10 @@ TEST_SUITE("ui::mdi") {
 
     TEST_CASE("forget keeps the other children's window states where they are") {
         nkx::ui::mdi_state mdi;
+        mdi.insert(id("A"), {});
+        mdi.insert(id("B"), {});
+        mdi.insert(id("C"), {});
         nkx::ui::window_state& a = mdi.window(id("A"));
-        (void)mdi.window(id("B"));
         nkx::ui::window_state& c = mdi.window(id("C"));
         a.bounds = nk_rect(1, 2, 3, 4);
         c.bounds = nk_rect(5, 6, 7, 8);
@@ -1375,8 +1507,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 200, 120)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         mdi.window(id("A")).show = nkx::ui::show_state::minimized;
@@ -1387,16 +1519,14 @@ TEST_SUITE("ui::mdi") {
                     const std::vector<id> order(mdi.order().begin(), mdi.order().end());
                     for (const id c : order) {
                         nkx_ui_child(ui, c, {.title = c == id("A") ? "A" : "B", .system_box = true,
-                                             .own_system_menu = true, .minimize = nkx::ui::on_minimize::icon}) {}
+                                             .system_menu = c == id("A") ? "A's menu" : "B's menu",
+                                             .minimize = nkx::ui::on_minimize::icon}) {}
                     }
                 }
                 const nkx::ui::child_scope scope(ui, mdi, id("A"));
                 nkx_ui_menu_at(ui, "A's menu", mdi.system_box(id("A")), {.opens_on_press = false}) {
                     restore = nkx::ui::menu_item(ui, "&Restore") || restore;
-                }
-                if (mdi.window(id("A")).icon_clicked) {
-                    nkx::ui::open_menu(ui, "A's menu");
-                }
+                } // (an icon's click opens it: the toolkit knows its title, §30.2)
             }
         };
         f.run(move(595, 415), body);
@@ -1458,12 +1588,12 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
         mdi.open(id("A"));
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_window(ui, "P", parent) {
                 nkx_ui_mdi(ui, "area", mdi) {
-                    nkx_ui_child(ui, id("A"), {.title = "A", .system_box = true, .own_system_menu = true}) {}
+                    nkx_ui_child(ui, id("A"), {.title = "A", .system_box = true, .system_menu = "A's menu"}) {}
                 }
                 const nkx::ui::child_scope scope(ui, mdi, id("A"));
                 nkx_ui_menu_at(ui, "A's menu", mdi.system_box(id("A")), {.system_box = true}) {
@@ -1478,6 +1608,51 @@ TEST_SUITE("ui::mdi") {
         f.run(move(595, 415), body);
         f.run(move(595, 415), body);
         CHECK(f.where("Restore").has_value());
+    }
+
+    TEST_CASE("an application's system menu, open, draws its box pressed: a window's and a child's (§30.2)") {
+        menu_frames f;
+        struct recorder final : nkx::ui::window_painter {
+            mutable std::map<std::string, bool, std::less<>> open;
+            void frame(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
+                       const nkx::ui::resolved_theme& t) const override {
+                open[std::string(v.title)] = v.system_menu_open;
+                nkx::ui::default_window_painter().frame(c, v, l, t);
+            }
+        } painter;
+        f.ui->set_window_painter(&painter);
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent, {.title = "P", .system_box = true, .system_menu = "P's menu"}) {
+                nkx_ui_menu_at(ui, "P's menu", nkx::ui::window_system_box(ui, "P"), {.system_box = true}) {
+                    (void)nkx::ui::menu_item(ui, "&Close");
+                }
+                nkx_ui_mdi(ui, "area", mdi) {
+                    nkx_ui_child(ui, id("A"), {.title = "A", .system_box = true, .system_menu = "A's menu"}) {}
+                }
+                const nkx::ui::child_scope scope(ui, mdi, id("A"));
+                nkx_ui_menu_at(ui, "A's menu", mdi.system_box(id("A")), {.system_box = true}) {
+                    (void)nkx::ui::menu_item(ui, "&Restore");
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK_FALSE(painter.open["P"]);
+        CHECK_FALSE(painter.open["A"]);
+        nkx::ui::open_menu(*f.ui, "P's menu");
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK(painter.open["P"]);
+        CHECK_FALSE(painter.open["A"]);
+        nkx::ui::open_menu(*f.ui, "A's menu");
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK(painter.open["A"]);
+        f.ui->set_window_painter(nullptr);
     }
 }
 
@@ -1542,8 +1717,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 200, 120)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         const auto body = [&](nkx::ui::context& ui) {
@@ -1551,7 +1726,8 @@ TEST_SUITE("ui::mdi") {
                 nkx_ui_mdi(ui, "area", mdi) {
                     const std::vector<id> order(mdi.order().begin(), mdi.order().end());
                     for (const id c : order) {
-                        nkx_ui_child(ui, c, {.title = "x", .system_box = true, .own_system_menu = true}) {}
+                        nkx_ui_child(ui, c, {.title = "x", .system_box = true,
+                                             .system_menu = c == id("A") ? "A's menu" : "B's menu"}) {}
                     }
                 }
                 for (const char* n : {"A", "B"}) {
@@ -1581,7 +1757,7 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 20, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 20, 200, 120)});
         mdi.open(id("A"));
         struct nk_rect client{};
         const auto body = [&](nkx::ui::context& ui) {
@@ -1741,8 +1917,8 @@ TEST_SUITE("ui::mdi") {
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
         for (nkx::ui::mdi_state* m : {&left, &right}) {
-            m->window(id("A")).bounds = nk_rect(5, 5, 150, 100);
-            m->window(id("B")).bounds = nk_rect(200, 5, 150, 100);
+            m->insert(id("A"), {.bounds = nk_rect(5, 5, 150, 100)});
+            m->insert(id("B"), {.bounds = nk_rect(200, 5, 150, 100)});
             m->open(id("A"));
             m->open(id("B"));
         }
@@ -1781,7 +1957,7 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 400, 300);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 400, 300)});
         mdi.open(id("A"));
         std::string t1, t2;
         bool f1 = false, f2 = false;
@@ -1849,8 +2025,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
-        left.window(id("A")).bounds = nk_rect(5, 5, 200, 100);
-        right.window(id("A")).bounds = nk_rect(5, 5, 200, 100);
+        left.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 100)});
+        right.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 100)});
         left.open(id("A"));
         right.open(id("A"));
         char buf[2][32] = {{0}, {0}};
@@ -1888,7 +2064,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 120)});
         mdi.open(id("A"));
         bool open = true;
         std::string t1, t2;
@@ -1931,8 +2107,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         std::map<std::string, std::string> text;
@@ -1989,8 +2165,8 @@ TEST_SUITE("ui::mdi") {
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
         for (nkx::ui::mdi_state* m : {&left, &right}) {
-            m->window(id("A")).bounds = nk_rect(5, 5, 150, 100);
-            m->window(id("B")).bounds = nk_rect(200, 5, 150, 100);
+            m->insert(id("A"), {.bounds = nk_rect(5, 5, 150, 100)});
+            m->insert(id("B"), {.bounds = nk_rect(200, 5, 150, 100)});
             m->open(id("A"));
             m->open(id("B"));
         }
@@ -2036,8 +2212,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("B"));
         mdi.open(id("A"));
         int value = 12;
@@ -2090,8 +2266,8 @@ TEST_SUITE("ui::mdi") {
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
         for (nkx::ui::mdi_state* m : {&left, &right}) {
-            m->window(id("A")).bounds = nk_rect(5, 5, 150, 100);
-            m->window(id("B")).bounds = nk_rect(200, 5, 150, 100);
+            m->insert(id("A"), {.bounds = nk_rect(5, 5, 150, 100)});
+            m->insert(id("B"), {.bounds = nk_rect(200, 5, 150, 100)});
             m->open(id("A"));
             m->open(id("B"));
         }
@@ -2131,8 +2307,8 @@ TEST_SUITE("ui::mdi") {
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
         for (nkx::ui::mdi_state* m : {&left, &right}) {
-            m->window(id("A")).bounds = nk_rect(5, 5, 150, 100);
-            m->window(id("B")).bounds = nk_rect(200, 5, 150, 100);
+            m->insert(id("A"), {.bounds = nk_rect(5, 5, 150, 100)});
+            m->insert(id("B"), {.bounds = nk_rect(200, 5, 150, 100)});
             m->open(id("A"));
             m->open(id("B"));
         }
@@ -2167,8 +2343,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("B"));
         mdi.open(id("A"));
         int value = 12;
@@ -2218,8 +2394,8 @@ namespace {
         two_areas() {
             parent.bounds = nk_rect(0, 0, 600, 420);
             for (nkx::ui::mdi_state* m : {&left, &right}) {
-                m->window(id("A")).bounds = nk_rect(5, 5, 150, 100);
-                m->window(id("B")).bounds = nk_rect(200, 5, 150, 100);
+                m->insert(id("A"), {.bounds = nk_rect(5, 5, 150, 100)});
+                m->insert(id("B"), {.bounds = nk_rect(200, 5, 150, 100)});
                 m->open(id("A"));
                 m->open(id("B"));
             }
@@ -2299,7 +2475,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
         mdi.open(id("A"));
         bool open = true, run = false, go = false;
         const auto body = [&](nkx::ui::context& ui) {
@@ -2336,7 +2512,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
         mdi.open(id("A"));
         bool open = true;
         const auto body = [&](nkx::ui::context& ui) {
@@ -2363,7 +2539,7 @@ TEST_SUITE("ui::mdi") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
         mdi.open(id("A"));
         std::string main_text, child_text;
         bool main_focused = false;
@@ -2408,7 +2584,7 @@ TEST_SUITE("ui::mdi") {
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state left, right;
         for (nkx::ui::mdi_state* m : {&left, &right}) {
-            m->window(id("A")).bounds = nk_rect(5, 5, 200, 100);
+            m->insert(id("A"), {.bounds = nk_rect(5, 5, 200, 100)});
             m->open(id("A"));
         }
         char buf[2][32] = {{0}, {0}};
@@ -2456,8 +2632,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         char buf[32] = {0};
@@ -2509,8 +2685,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("B"));
         mdi.open(id("A"));
         char buf[32] = {0};
@@ -2521,7 +2697,8 @@ TEST_SUITE("ui::mdi") {
                 nkx_ui_mdi(ui, "area", mdi) {
                     const std::vector<id> order(mdi.order().begin(), mdi.order().end());
                     for (const id c : order) {
-                        nkx_ui_child(ui, c, {.title = "x", .system_box = true, .own_system_menu = true}) {
+                        nkx_ui_child(ui, c, {.title = "x", .system_box = true,
+                                             .system_menu = c == id("A") ? "A's menu" : "B's menu"}) {
                             if (c == id("A")) {
                                 nkx_row(ui, 28, 1) {
                                     field = nk_widget_bounds(ui.native());
@@ -2567,8 +2744,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 200);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 200);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 200)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 200)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         std::map<std::string, bool> open;
@@ -2724,8 +2901,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 200, 120);
-        mdi.window(id("B")).bounds = nk_rect(250, 5, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 200, 120)});
+        mdi.insert(id("B"), {.bounds = nk_rect(250, 5, 200, 120)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         std::string tool;
@@ -2763,7 +2940,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 120);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 120)});
+        mdi.insert(id("C"), {}); // (a child the test sets up: §30.5)
         mdi.window(id("C")).show = nkx::ui::show_state::hidden;
         mdi.open(id("C"));
         mdi.open(id("A"));
@@ -2819,8 +2997,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("B"));
         mdi.open(id("A"));
         int value = 12;
@@ -2885,7 +3063,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("C"), {}); // (a child the test sets up: §30.5)
         mdi.window(id("C")).show = nkx::ui::show_state::hidden;
         mdi.open(id("C"));
         mdi.open(id("A"));
@@ -2958,8 +3137,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("B")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         int seen_outside = 0;
@@ -3011,8 +3190,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("Document")).bounds = nk_rect(5, 5, 250, 150);
-        mdi.window(id("Notes")).bounds = nk_rect(300, 5, 250, 150);
+        mdi.insert(id("Document"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("Notes"), {.bounds = nk_rect(300, 5, 250, 150)});
         mdi.open(id("Document"));
         mdi.open(id("Notes"));
         const auto body = [&](nkx::ui::context& ui) {
@@ -3033,13 +3212,11 @@ TEST_SUITE("ui::mdi") {
 }
 
 TEST_SUITE("ui::mdi") {
-    TEST_CASE("a child set hidden before it is first built stays hidden; open() shows it (§28 review)") {
+    TEST_CASE("a child of a saved layout inserted hidden stays hidden when built; open() shows it (§28 review, §30.5)") {
         menu_frames f;
         mdi_app app;
-        app.mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
-        app.mdi.window(id("B")).bounds = nk_rect(250, 10, 200, 150);
-        app.mdi.window(id("B")).show = nkx::ui::show_state::hidden; // a layout restored
-        app.extra = {"A", "B"};
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
+        app.mdi.insert(id("B"), {.bounds = nk_rect(250, 10, 200, 150), .show = nkx::ui::show_state::hidden});
         f.run(move(590, 410), std::ref(app));
         f.run(move(590, 410), std::ref(app));
         CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::hidden);
@@ -3057,8 +3234,8 @@ TEST_SUITE("ui::mdi") {
         nkx::ui::window_state parent;
         parent.bounds = nk_rect(0, 0, 600, 420);
         nkx::ui::mdi_state mdi;
-        mdi.window(id("A")).bounds = nk_rect(10, 10, 200, 150);
-        mdi.window(id("B")).bounds = nk_rect(250, 10, 200, 150);
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(250, 10, 200, 150)});
         mdi.open(id("A"));
         mdi.open(id("B"));
         const auto body = [&](nkx::ui::context& ui) {
@@ -3122,5 +3299,40 @@ TEST_SUITE("ui::mdi") {
         CHECK(app.mdi.window(id("A")).show_changed);
         CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::normal);
         CHECK(app.mdi.window(id("B")).show_changed);
+    }
+}
+
+TEST_SUITE("ui::mdi") {
+    TEST_CASE("insert loads a saved layout: states as they are, the maximized (else the last shown) one active, nothing "
+              "moved, no events (§30.5)") {
+        menu_frames f;
+        mdi_app app;
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150), .show = nkx::ui::show_state::maximized});
+        app.mdi.insert(id("B"), {.bounds = nk_rect(250, 10, 200, 150)});
+        app.mdi.insert(id("C"), {.bounds = nk_rect(30, 30, 200, 150), .show = nkx::ui::show_state::hidden});
+        CHECK(app.mdi.window(id("A")).show == nkx::ui::show_state::maximized); // not moved to B
+        CHECK(app.mdi.window(id("B")).show == nkx::ui::show_state::normal);
+        CHECK(app.mdi.active() == id("A")); // the maximized one (the area keeps it active), on top
+        CHECK(app.mdi.order().back() == id("A"));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.active() == id("A"));
+        CHECK(app.mdi.order().back() == id("A"));
+        CHECK(app.built.back() == "A"); // (drawn last: on top)
+        CHECK_FALSE(app.mdi.window(id("A")).activated); // no event: a layout, not an activation
+        CHECK_FALSE(app.mdi.window(id("B")).activated);
+        CHECK_FALSE(app.mdi.window(id("A")).show_changed);
+        CHECK(app.mdi.window(id("C")).show == nkx::ui::show_state::hidden);
+    }
+
+    TEST_CASE("insert without a maximized child: the last shown one active, no event (§30.5)") {
+        menu_frames f;
+        mdi_app app;
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)});
+        app.mdi.insert(id("B"), {.bounds = nk_rect(250, 10, 200, 150)});
+        app.mdi.insert(id("C"), {.bounds = nk_rect(30, 30, 200, 150), .show = nkx::ui::show_state::hidden});
+        CHECK(app.mdi.active() == id("B"));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.mdi.active() == id("B"));
+        CHECK_FALSE(app.mdi.window(id("B")).activated);
     }
 }

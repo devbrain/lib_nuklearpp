@@ -70,6 +70,9 @@ namespace nkx::ui {
         float title_width{0};             ///< what titles wrap to (0: the cell's width less 4)
         bool wrap{true};                  ///< titles wrap at spaces (else one line)
         bool movable{false};              ///< items can be dragged (state.moved reports where to)
+        /// A press on no item clears the selection (Windows 95's views); false keeps it (Windows 3.1's Program
+        /// Manager): `bare` is reported either way
+        bool bare_clears{true};
         /// Scroll bars over the view's edges (Windows 3.1's overlap the client area's frame lines by 1); the bars'
         /// thickness is the scroll bar painter's
         float bar_overlap{0};

@@ -288,7 +288,9 @@ namespace nkx::ui {
         }
         const int i = item_at(mouse);
         if (i < 0) {
-            selected = -1; // a press on no item
+            if (m_options.bare_clears) {
+                selected = -1; // a press on no item
+            }
             ev.bare = true;
             return ev;
         }
@@ -441,8 +443,12 @@ namespace nkx::ui {
             // (a scroll bar's press is the left button's: the right one held doesn't keep it)
             const bool down =
                 in.mouse_down(mouse_button::left) || (input.right_press && !bar_held && in.mouse_down(mouse_button::right));
-            return state.update(p, takes && press, takes && in.mouse_pressed(mouse_button::double_click), down,
-                                takes ? in.wheel() : nkx::point{});
+            // The wheel; with Shift, its turns go along the horizontal bar (right toward the end)
+            nkx::point wheel = takes ? in.wheel() : nkx::point{};
+            if (in.key_down(nkx::input_key::shift) && wheel.y != 0) {
+                wheel = {wheel.x - wheel.y, 0};
+            }
+            return state.update(p, takes && press, takes && in.mouse_pressed(mouse_button::double_click), down, wheel);
         }
     }
 

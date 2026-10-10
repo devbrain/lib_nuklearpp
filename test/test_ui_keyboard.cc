@@ -899,3 +899,101 @@ TEST_SUITE("ui::keyboard") {
         CHECK(saved == 1);
     }
 }
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("has_keyboard(ui, name) at the frame's top level: the window's, not under a modal or a menu (§30.7)") {
+        ui_test::menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state a, b;
+        a.bounds = nk_rect(0, 0, 200, 150);
+        b.bounds = nk_rect(300, 0, 200, 150);
+        bool modal_open = false, a_has = false, b_has = false, modal = false, open_menu = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            a_has = nkx::ui::has_keyboard(ui, "A"); // before the windows, at the top level
+            b_has = nkx::ui::has_keyboard(ui, "B");
+            modal = nkx::ui::any_modal_open(ui);
+            nkx_ui_window(ui, "A", a) {
+                if (open_menu) {
+                    nkx::ui::open_menu(ui, "m");
+                    open_menu = false;
+                }
+                nkx_ui_menu_at(ui, "m", nk_rect(10, 40, 20, 20)) { (void)nkx::ui::menu_item(ui, "Item"); }
+            }
+            nkx_ui_window(ui, "B", b) {}
+            nkx_ui_modal(ui, "M", modal_open, {.size = {100, 60}}) {}
+        };
+        f.run(ui_test::move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "A");
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(a_has);
+        CHECK_FALSE(b_has);
+        CHECK_FALSE(modal);
+        open_menu = true; // a menu open: the window's keys wait
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK_FALSE(a_has);
+        f.ui->key_escape();
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(a_has);
+        modal_open = true;
+        f.run(ui_test::move(0, 0), body);
+        f.run(ui_test::move(0, 0), body);
+        CHECK_FALSE(a_has); // the modal's
+        CHECK(modal);
+    }
+}
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("step_selection horizontal: Left and Right step too; vertical, they don't (§30.7)") {
+        ui_test::menu_frames f;
+        int horizontal = 2, vertical = 2;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                (void)nkx::ui::step_selection(ui, horizontal, 10, 4, {.horizontal = true});
+                (void)nkx::ui::step_selection(ui, vertical, 10, 4);
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("Right");
+        f.run(ui_test::move(0, 0), body);
+        CHECK(horizontal == 3);
+        CHECK(vertical == 2); // (the first took it)
+        f.ui->key_event("Left");
+        f.run(ui_test::move(0, 0), body);
+        CHECK(horizontal == 2);
+        f.ui->key_event("Down");
+        f.run(ui_test::move(0, 0), body);
+        CHECK(horizontal == 3); // Down steps too
+        const auto only_vertical = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                (void)nkx::ui::step_selection(ui, vertical, 10, 4);
+            }
+        };
+        f.ui->key_event("Right");
+        f.run(ui_test::move(0, 0), only_vertical);
+        CHECK(vertical == 2); // a vertical list leaves Left and Right
+    }
+}
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("next_key with a predicate takes what it accepts; the others stay (§30.7)") {
+        ui_test::menu_frames f;
+        std::optional<nkx::ui::key_press> ctrl_alt, rest;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                ctrl_alt = nkx::ui::next_key(ui, [](const nkx::ui::key_press& p) { return p.mods.ctrl && p.mods.alt; });
+                rest = nkx::ui::next_key(ui);
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event("F5");
+        f.ui->key_event("Ctrl+Alt+K");
+        f.run(ui_test::move(0, 0), body);
+        REQUIRE(ctrl_alt.has_value());
+        CHECK(ctrl_alt->matches("Ctrl+Alt+K"));
+        REQUIRE(rest.has_value());
+        CHECK(rest->k == nkx::ui::key::f5); // first pressed, but left for the second
+    }
+}

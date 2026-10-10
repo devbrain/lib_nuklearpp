@@ -62,23 +62,13 @@ namespace win311::progman {
             void remove_item(int index);
 
             /// Lays the client area out for this frame: which scroll bars it needs and their ranges (call before
-            /// item_at, scroll and paint_client, with the client area in screen coordinates)
+            /// update and paint_client, with the client area in screen coordinates)
             void layout(const look::theme& t, const nkx::ui::widget_painter& painter, irect client);
 
-            /// The item whose icon or title is under `p` (screen coordinates), or -1
-            [[nodiscard]] int item_at(struct nk_vec2 p) const { return m_view.item_at(p); }
+            /// The mouse on its items and scroll bars, as the toolkit reads it in its MDI child's body (wheel,
+            /// press, double click, a held bar; a modal cancels a held bar: §22.3, §30.5)
+            nkx::ui::icon_view_events update(nkx::ui::context& ui) { return m_view.update(ui); }
 
-            /// True if `p` is on a scroll bar (a press there starts scrolling)
-            [[nodiscard]] bool on_scrollbar(struct nk_vec2 p) const;
-
-            /// Feeds the mouse to the scroll bars; returns true while one of them holds it
-            bool scroll(struct nk_vec2 mouse, bool pressed, bool down);
-            /// Lets a held scroll bar press go (a modal came up)
-            void cancel_scroll() noexcept;
-
-            /// Scrolls for the mouse wheel: `notches` up (positive) or down; the vertical bar, else the horizontal one
-            /// (`horizontal` asks for the horizontal bar). Returns true if the view moved.
-            bool wheel(float notches, bool horizontal);
 
             /// Paints the client area: background, items (the selected title highlighted when `active`), scroll bars
             void paint_client(const nkx::canvas& c, const look::theme& t, const nkx::ui::widget_painter& painter,

@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <optional>
 #include <vector>
 
 namespace nkx::ui {
@@ -97,6 +98,18 @@ namespace nkx::ui {
             void focus(context& ui, nk_hash window, std::uint64_t id);
             [[nodiscard]] bool focused(nk_hash window, std::uint64_t id) const noexcept {
                 return m_focus == target{window, id} && !held(window);
+            }
+            /// Where the focused widget of `window` was registered last frame (none: no focus there)
+            [[nodiscard]] std::optional<struct nk_rect> focused_bounds(nk_hash window) const noexcept {
+                if (m_focus.window != window || held(window)) {
+                    return std::nullopt;
+                }
+                for (const entry& e : m_prev_order) {
+                    if (e.who == m_focus) {
+                        return e.bounds;
+                    }
+                }
+                return std::nullopt;
             }
             /// The focus is on a push button in `window` (it is then the default one)
             [[nodiscard]] bool button_focused(nk_hash window) const noexcept {

@@ -6,6 +6,7 @@
 
 #include "wm/scrollbar.hh"
 #include "wm/window.hh"
+#include "wm/window_look.hh"
 
 #include <doctest/doctest.h>
 #include <nuklearpp/ui/menu.hh>
@@ -55,31 +56,39 @@ TEST_SUITE("win311 wm") {
         CHECK(outer_for_client(c.client, child, m) == irect{68, 90, 416, 202});
     }
 
-    TEST_CASE("hit testing: corner zones reach the system menu box; the caption's line belongs to it") {
-        const frame_layout l = layout_frame(outer, progman, m);
-        CHECK(hit_test(l, progman, m, at(63, 48)) == part::none);
-        CHECK(hit_test(l, progman, m, at(64, 48)) == part::top_left);
-        CHECK(hit_test(l, progman, m, at(65, 69)) == part::top_left);  // left border, within 22 of the top
-        CHECK(hit_test(l, progman, m, at(65, 70)) == part::left);
-        CHECK(hit_test(l, progman, m, at(85, 49)) == part::top_left);  // top border, within 22 of the left
-        CHECK(hit_test(l, progman, m, at(86, 49)) == part::top);
-        CHECK(hit_test(l, progman, m, at(575, 383)) == part::bottom_right);
-        CHECK(hit_test(l, progman, m, at(573, 200)) == part::right);
-        CHECK(hit_test(l, progman, m, at(300, 382)) == part::bottom);
-        CHECK(hit_test(l, progman, m, at(70, 60)) == part::sysmenu);
-        CHECK(hit_test(l, progman, m, at(200, 60)) == part::caption);
-        CHECK(hit_test(l, progman, m, at(200, 70)) == part::caption);
-        CHECK(hit_test(l, progman, m, at(540, 60)) == part::minimize);
-        CHECK(hit_test(l, progman, m, at(560, 60)) == part::maximize);
-        CHECK(hit_test(l, progman, m, at(200, 80)) == part::menu_bar);
-        CHECK(hit_test(l, progman, m, at(200, 89)) == part::menu_bar);
-        CHECK(hit_test(l, progman, m, at(200, 90)) == part::client);
+    TEST_CASE("hit testing (the toolkit's, on Windows 3.1's frame): corner zones reach the system menu box; the "
+              "caption's line belongs to it") {
+        using nkx::ui::frame_part;
+        nkx::ui::frame_view v{};
+        v.bounds = nkx::rect(outer.x, outer.y, outer.w, outer.h);
+        v.buttons = nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize;
+        v.system_box = true;
+        v.sizable = true;
+        const nkx::ui::frame_layout l = window_look::frame_layout_of(v, m);
+        const auto hit = [&](int x, int y) { return nkx::ui::hit_test(v, l, at(x, y)); };
+        CHECK(hit(63, 48) == frame_part::none);
+        CHECK(hit(64, 48) == frame_part::top_left);
+        CHECK(hit(65, 69) == frame_part::top_left);  // left border, within 22 of the top
+        CHECK(hit(65, 70) == frame_part::left);
+        CHECK(hit(85, 49) == frame_part::top_left);  // top border, within 22 of the left
+        CHECK(hit(86, 49) == frame_part::top);
+        CHECK(hit(575, 383) == frame_part::bottom_right);
+        CHECK(hit(573, 200) == frame_part::right);
+        CHECK(hit(300, 382) == frame_part::bottom);
+        CHECK(hit(70, 60) == frame_part::system_box);
+        CHECK(hit(200, 60) == frame_part::caption);
+        CHECK(hit(200, 70) == frame_part::caption); // the caption's line
+        CHECK(hit(540, 60) == frame_part::minimize);
+        CHECK(hit(560, 60) == frame_part::maximize);
+        CHECK(hit(200, 71) == frame_part::client);  // (a menu bar row is the client's: §30.1)
 
-        const frame_style dialog{.sizable = false, .minimize_box = false, .maximize_box = false};
-        const frame_layout d = layout_frame(outer, dialog, m);
-        CHECK(hit_test(d, dialog, m, at(65, 200)) == part::frame);
-        CHECK(d.minimize.empty());
-        CHECK(d.title.right() == d.caption.right()); // no buttons: the title reaches the right edge
+        nkx::ui::frame_view fixed = v;
+        fixed.buttons = nkx::ui::caption_buttons::none;
+        fixed.sizable = false;
+        const nkx::ui::frame_layout d = window_look::frame_layout_of(fixed, m);
+        CHECK(nkx::ui::hit_test(fixed, d, at(64, 200)) == frame_part::frame);
+        CHECK(d.minimize.w == 0);
+        CHECK(d.title.x + d.title.w == d.caption.x + d.caption.w); // no buttons: the title reaches the right edge
     }
 
     TEST_CASE("scroll bar thumb: it overlaps the arrows' black edges at both ends; a drag to the end scrolls there") {

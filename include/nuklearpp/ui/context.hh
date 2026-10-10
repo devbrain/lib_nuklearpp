@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <typeindex>
 #include <typeinfo>
@@ -63,6 +64,9 @@ namespace nkx::ui {
         /// A child_scope's: the state and the child it is for (a widget focused in it activates the child, §27.5)
         mdi_state* scoped_state{nullptr};
         std::uint64_t scoped_child{0};
+        /// The framed window being built: its menu bar row (window_options::menu_bar, §30.1) and that bar's group
+        nkx::optional<nkx::rect> frame_menu_bar{};
+        std::string frame_menu_group;
     };
 
     /// The keys the toolkit understands (Nuklear's own key list has no Alt, Space, letters or function keys)

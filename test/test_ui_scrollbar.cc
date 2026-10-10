@@ -244,3 +244,20 @@ TEST_SUITE("ui::scrollbar") {
         CHECK(s.position() == 0); // cancelled, not committed
     }
 }
+
+TEST_SUITE("ui::scrollbar") {
+    TEST_CASE("scroll_into_view scrolls by the least: up to the row, or down until it shows (§30.7)") {
+        nkx::ui::scrollbar_state s(nkx::ui::scroll_axis::vertical);
+        s.set_range(0, 90, 10, 1); // 100 rows, 10 shown
+        s.scroll_into_view(5);
+        CHECK(s.position() == 0); // shown already
+        s.scroll_into_view(15);
+        CHECK(s.position() == 6); // the last row shown
+        s.scroll_into_view(3);
+        CHECK(s.position() == 3); // the first row shown
+        s.scroll_into_view(20, 4);
+        CHECK(s.position() == 14); // all four
+        s.scroll_into_view(99);
+        CHECK(s.position() == 90);
+    }
+}

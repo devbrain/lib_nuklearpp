@@ -72,7 +72,7 @@ namespace nkx {
     };
 
     namespace detail {
-        inline void check_tree(context_ref ctx) {
+        inline void check_tree([[maybe_unused]] context_ref ctx) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk trees must be used inside a window or group");
             DEBUG_ENFORCE(!in_space(ctx) && "nk trees can't be placed in a layout space (the header is its own row)");
         }

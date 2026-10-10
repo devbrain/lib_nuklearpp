@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/color.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/label.hh>
@@ -34,8 +35,8 @@ namespace nkx {
     struct series_options {
         std::optional <float> min{};     ///< bottom of the scale; default: the smallest value (0 or less for columns)
         std::optional <float> max{};     ///< top of the scale; default: the largest value (0 or more for columns)
-        detail::text_color color{};      ///< default: the style's chart color
-        detail::text_color highlight{};  ///< the hovered point; default: the style's selected color
+        nkx::optional<nkx::color> color{};     ///< default: the style's chart color
+        nkx::optional<nkx::color> highlight{}; ///< the hovered point; default: the style's selected color
     };
 
     namespace detail {

@@ -9,7 +9,6 @@
 
 #include "engine/engine.hh"
 #include "look/cursors.hh"
-#include "wm/desktop.hh"
 #include "ui/dialog_box.hh"
 #include "ui/file_open.hh"
 #include "ui/message_box.hh"
@@ -31,9 +30,8 @@
 namespace win311::progman {
     class program_manager {
         public:
-            /// Its Nuklear window, and the desktop's (where its icon is when minimized)
+            /// Its Nuklear window (minimized: its icon on the desktop)
             static constexpr const char* window_name = "Program Manager";
-            static constexpr const char* desktop_name = wm::desktop::window_name;
 
             [[nodiscard]] static nkx::expected<std::unique_ptr<program_manager>, std::string>
             create(const res::installation& inst, const engine& e, ::sdlpp::renderer& renderer);
@@ -56,13 +54,9 @@ namespace win311::progman {
 
 
             /// Builds its window: a toolkit framed window (wm::window_look paints the frame), its menu bar, and its
-            /// groups in an MDI area. At the frame's top level, after the desktop.
+            /// groups in an MDI area. At the frame's top level, after the desktop's background.
             void build_window(nkx::ui::context& ui);
 
-            /// Its icon on the desktop while it is minimized (each frame, before the desktop's update)
-            void add_icon(wm::desktop& d) const;
-            /// What the mouse did to its icon (after the desktop's update): restore, or its system menu
-            void icon_events(const wm::desktop& d);
 
 
             /// Carries out a menu command: a system command (SC_*) for `owner` (-1: Program Manager, else a group's
@@ -84,7 +78,6 @@ namespace win311::progman {
             void confirm_delete();
             void show_message(const std::string& caption, const std::string& text, std::uint16_t icon, ui::mb_buttons b);
             // File > New, Open, Properties, Run, and their dialogs
-            [[nodiscard]] bool any_dialog_open() const;
             /// Where dialogs are placed from: the client area's top-left
             [[nodiscard]] wm::ipoint owner_origin() const;
             /// The icon for a program: its first, else Program Manager's default; where it came from in `path`/`index`
@@ -118,9 +111,10 @@ namespace win311::progman {
             /// A group's identity in the MDI area (its number: groups are numbered once, in creation order)
             [[nodiscard]] static nkx::id id_of(const group_window& g) { return nkx::id(g.number()); }
             [[nodiscard]] int index_of(nkx::id child) const;
-            /// A group's placement (its .INI's) into the area's state, and the area's back into the groups (their
-            /// places, and their order: back to front, the last one active)
-            void sync_in(const group_window& g);
+            /// A group's placement (its .INI's) as the area's state for it (mdi_state::insert)
+            [[nodiscard]] static nkx::ui::window_state state_of(const group_window& g);
+            /// The area's states back into the groups (their places, and their order: back to front, the last one
+            /// active)
             void sync_out();
             void activate(int index);
             void minimize_child(int index);
@@ -188,10 +182,8 @@ namespace win311::progman {
             bool m_auto_arrange{false};
             bool m_minimize_on_use{false};
             bool m_save_settings{true};
-            irect m_desktop_icon;                   ///< where the desktop put its icon (this frame)
             std::vector<group_window> m_groups; ///< back to front; the last one is active (the area's order)
             nkx::ui::mdi_state m_mdi;           ///< the groups as the toolkit's MDI area has them
-            int m_scroll_group{0};              ///< the group whose scroll bar a press holds (its number), or 0
             int m_next_number{1};               ///< the next new group's number (MDI never reuses one)
             nkx::sdlpp::texture m_group_icon;
             nkx::sdlpp::texture m_app_icon;

@@ -28,6 +28,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -259,6 +260,9 @@ namespace nkx::ui {
             /// key::character's: as written, ASCII letters upper case (matching is case-blind in any script)
             char32_t ch{0};
 
+            /// As a menu shows it: "Ctrl+Shift+N", "Del", "F5", "Alt+Enter" (§30.2)
+            [[nodiscard]] NKX_UI_EXPORT std::string text() const;
+
         private:
             constexpr explicit keys(const detail::parsed_keys& p) noexcept
                 : k(p.k),
@@ -276,6 +280,14 @@ namespace nkx::ui {
     /// The window being built has the keyboard: it is the one keys go to (not a modal's, a popup's or a menu's
     /// above it), and no menu is open (§26.4). A guard for keys a window takes for itself
     [[nodiscard]] NKX_UI_EXPORT bool has_keyboard(context& ui);
+    /// The window `name` has the keyboard (it, or a child of its MDI area: not a modal's, a popup's or another
+    /// window's), it isn't an icon on the desktop, and no menu is open: for a window's keys taken at the frame's top
+    /// level (§30.7)
+    [[nodiscard]] NKX_UI_EXPORT bool has_keyboard(context& ui, std::string_view name);
+    /// A modal (a dialog, a message box) is open
+    [[nodiscard]] NKX_UI_EXPORT bool any_modal_open(const context& ui);
+    /// The control `ident` of the window being built has the keyboard's focus (§30.7)
+    [[nodiscard]] NKX_UI_EXPORT bool has_focus(context& ui, id ident);
 
     // The application's keys and a focused text field (§28.10): while a field taking text has the focus (a toolkit
     // edit, a focusable with `.takes_text`), the keys it edits with are its own: take_key, next_key and take_char
@@ -309,6 +321,13 @@ namespace nkx::ui {
     /// The next key press of this frame not used yet, in the order pressed (then used up; a focused text field's
     /// editing keys skipped: above): for widgets that take all typing, like a calculator's keypad
     [[nodiscard]] NKX_UI_EXPORT std::optional<key_press> next_key(context& ui);
+    /// The next press `accept` takes, in the order pressed (then used up); the others stay for whoever asks
+    /// (§30.7): `next_key(ui, [](const key_press& p) { return p.mods.ctrl && p.mods.alt; })`
+    [[nodiscard]] NKX_UI_EXPORT std::optional<key_press> next_key(context& ui,
+                                                                  const std::function<bool(const key_press&)>& accept);
+    /// The same for the focused control itself, a text field's keys included (as take_own_key)
+    [[nodiscard]] NKX_UI_EXPORT std::optional<key_press> next_own_key(
+        context& ui, const std::function<bool(const key_press&)>& accept);
 
     /// True in the frame the character `ch` is typed (Shift as it takes; not with Ctrl or Alt), then used up: a
     /// letter (either case, any script), a digit or a symbol ('+', '*', '%', ...)

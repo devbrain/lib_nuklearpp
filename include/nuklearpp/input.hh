@@ -165,6 +165,11 @@ namespace nkx {
         return nk_window_is_any_hovered(ctx.native()) != 0 || nk_item_is_any_active(ctx.native()) != 0;
     }
 
+    /// The seconds since the last frame, as the backend set them (Nuklear's delta_time_seconds): for animations (§30.6)
+    [[nodiscard]] inline float delta_time(context_ref ctx) noexcept {
+        return ctx.native()->delta_time_seconds;
+    }
+
     /**
      * @brief The UI uses the keyboard: a text field, or a property being typed into, has it (in the focused window
      * or its popup). Keep keys from your scene while it is true; see also nkx::wants_mouse.

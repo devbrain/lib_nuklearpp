@@ -660,6 +660,8 @@ namespace nkx::ui {
         r.label = std::string(text.substr(0, tab));
         if (tab != std::string_view::npos) {
             r.shortcut = std::string(text.substr(tab + 1));
+        } else if (options.shortcut.k != key::none) {
+            r.shortcut = options.shortcut.text(); // (§30.2)
         }
         r.kind = kind;
         r.grayed = options.disabled; // (the look's word: drawn grayed)

@@ -116,8 +116,23 @@ namespace nkx::ui {
         if (entry* e = find_entry(child)) {
             return e->window;
         }
-        return m_children.emplace_back(entry{child, {}, {}, {}}).window;
+        DEBUG_ENFORCE(false && "nkx::ui::mdi_state::window: no such child (open, insert or build it first)");
+        return make(child);
     }
+
+    window_state& mdi_state::make(id child) {
+        if (entry* e = find_entry(child)) {
+            return e->window;
+        }
+        const bool known = m_size.w > 0 && m_size.h > 0;
+        const nkx::rect cascaded = known ? next_cascade() : nkx::rect{}; // (before it counts itself)
+        window_state& w = m_children.emplace_back(entry{child, {}, {}, {}}).window;
+        if (known) {
+            w.bounds = cascaded; // (without a state, in a known area: the next cascade position)
+        }
+        return w;
+    }
+
 
     const window_state* mdi_state::find(id child) const noexcept {
         for (const entry& e : m_children) {
@@ -189,6 +204,29 @@ namespace nkx::ui {
         return e == m_children.end() || visible(e->window, e->minimize); // (one without a state yet is, when built)
     }
 
+    void mdi_state::insert(id child, const window_state& state) {
+        DEBUG_ENFORCE(!child.empty() && "nkx::ui::mdi_state: a child's identity is a key or a name");
+        DEBUG_ENFORCE(!m_building && "nkx::ui::mdi_state::insert: between frames, as a layout loads");
+        (void)make(child);
+        entry& e = *find_entry(child);
+        e.window = state;
+        e.closed = false;
+        e.shown_as = state.show; // (no show_changed for it)
+        std::erase(m_order, child);
+        m_order.push_back(child);
+        // (a shown maximized child stays the active one: the area keeps it so, settle())
+        const window_state* active = m_active.empty() ? nullptr : find(m_active);
+        const bool maximized_active = active != nullptr && active->show == show_state::maximized;
+        if (m_active.empty() || (visible(state, e.minimize) && (!maximized_active || state.show == show_state::maximized))) {
+            m_active = child; // (directly: no maximization moved, no activation event)
+            m_reported = child;
+        } else if (maximized_active) {
+            const id up = m_active; // (it stays on top: the one inserted goes under it)
+            std::erase(m_order, up);
+            m_order.push_back(up);
+        }
+    }
+
     void mdi_state::open(id child) { request(command::open, child); }
     void mdi_state::close(id child) { request(command::close, child); }
     void mdi_state::forget(id child) { request(command::forget, child); }
@@ -230,6 +268,19 @@ namespace nkx::ui {
             // in the area: when it ends), in the order they came, across states (§27.5)
             m_activation = g_activations.fetch_add(1, std::memory_order_relaxed) + 1;
         }
+    }
+
+    nkx::rect mdi_state::next_cascade() const {
+        // Three quarters of the area, a frame's top inset down and right for each child shown normal, from the top
+        // left again where it would leave the area (as an MDI child created at CW_USEDEFAULT: §30.4)
+        const float w = std::floor(m_size.w * 3 / 4), h = std::floor(m_size.h * 3 / 4);
+        // (the order's, and those first built this frame: they join the order when the area ends)
+        const int n = static_cast<int>(std::ranges::count_if(m_children, [&](const entry& e) {
+            return e.window.show == show_state::normal && (in_order(e.key) || contains(m_built, e.key));
+        }));
+        const int fit = m_step > 0 ? 1 + static_cast<int>(std::min(m_size.w - w, m_size.h - h) / m_step) : 1;
+        const float at = static_cast<float>(n % std::max(1, fit)) * m_step;
+        return {at, at, w, h};
     }
 
     nkx::point mdi_state::slot(int n) const {
@@ -279,7 +330,11 @@ namespace nkx::ui {
                     return false;
                 }
                 // (a child maximized before is restored by settle: maximization moves to the active one)
-                window(child).show = c == command::maximize ? show_state::maximized : show_state::normal;
+                if (c == command::maximize) {
+                    window(child).show = show_state::maximized;
+                } else {
+                    nkx::ui::restore(window(child));
+                }
                 std::erase(m_order, child);
                 m_order.push_back(child);
                 m_active = child;
@@ -291,11 +346,11 @@ namespace nkx::ui {
                     return false;
                 }
                 if (c == command::open || c == command::first_built) {
-                    (void)window(child);
+                    (void)make(child);
                     entry& e = *find_entry(child);
                     e.closed = false;
                     if (c == command::open && !visible(e.window, e.minimize)) {
-                        e.window.show = show_state::normal; // (opened: seen, hidden or minimized out of sight)
+                        nkx::ui::restore(e.window); // (opened: seen, hidden or minimized out of sight; §30.4)
                     }
                 }
                 std::erase(m_order, child);
@@ -578,6 +633,13 @@ namespace nkx::ui {
         DEBUG_ENFORCE(!state.m_building && "nkx_ui_mdi: one state for two areas");
         m_state = &state;
         m_options = options;
+        // The window's frame row, unless the application gives its own bar (§30.1)
+        if (const building_scopes& b = internal::building(m_ui); !m_options.menu_bar && b.frame_menu_bar) {
+            m_options.menu_bar = b.frame_menu_bar;
+            if (m_options.menu_group.empty()) {
+                m_options.menu_group = b.frame_menu_group;
+            }
+        }
         // (the toolkit finds the state at the next frame's start: sync_mdi_activations)
         if (!state.m_link.link) {
             state.m_link.link = std::make_shared<detail::mdi_link>();
@@ -807,8 +869,8 @@ namespace nkx::ui {
         DEBUG_ENFORCE(internal::building(ui).child_window == 0 &&
                       "nkx_ui_child: no child in a child (docs/design/toolkit.md §27.11)");
         DEBUG_ENFORCE(!child.empty() && "nkx_ui_child: a child's identity is a key or a name");
-        DEBUG_ENFORCE(!options_in.maximize_area && !options_in.on_top &&
-                      "nkx_ui_child: maximize_area and on_top have no meaning in an area");
+        DEBUG_ENFORCE(!options_in.maximize_area && !options_in.on_top && !options_in.menu_bar &&
+                      "nkx_ui_child: maximize_area, on_top and menu_bar have no meaning in an area");
         mdi_state& st = *area->m_state;
         DEBUG_ENFORCE(!contains(st.m_built, child) && "nkx_ui_child: a child built twice in one frame");
         if (child.empty() || contains(st.m_built, child)) {
@@ -824,7 +886,7 @@ namespace nkx::ui {
             DEBUG_ENFORCE(index > area->m_last_index && "nkx_ui_child: children are built in mdi_state::order()");
             area->m_last_index = index;
         }
-        (void)st.window(child);
+        (void)st.make(child);
         mdi_state::entry& e = *st.find_entry(child);
         window_state& state = e.window;
         e.title = options_in.title;
@@ -975,8 +1037,9 @@ namespace nkx::ui {
                                                                  : top_level(ctx->active) == root);
         // (a press this frame shows its child active at once, as a top-level window's does)
         view.active = parent_active && (st.m_pressed.empty() ? st.m_active == child : st.m_pressed == child);
-        view.system_menu_open = options.system_box && (options.own_system_menu ? options.system_menu_open
-                                                                          : is_menu_open(ui, run.sys_title));
+        view.system_menu_open = options.system_box && (!options.system_menu.empty()
+                                                           ? is_menu_lit(ui, options.system_menu, options.system_menu_group)
+                                                           : is_menu_open(ui, run.sys_title));
         // A maximized child's controls in the bar (outside the area): each its own part, the titles between them
         // the window's
         const bool in_bar = view.maximized && view.menu_bar;

@@ -4,7 +4,7 @@
  * @file toolkit.hh
  * @brief "Toolkit": the toolkit's menus (docs/design/toolkit.md) with the default painter: a menu bar with
  * shortcuts, check and radio marks, grayed items and a submenu; a context menu; an application popup; a message box
- * and a dialog; a toolbar, tabs, a list view, a splitter and a status bar
+ * and a dialog; a toolbar, tabs, a list view, a splitter and a status bar; framed windows, a bar and an MDI area
  */
 
 #include <nuklearpp/nuklearpp.hh>
@@ -27,6 +27,9 @@ namespace gallery {
             void splitter_page(nkx::ui::context& ui);
             void tree_page(nkx::ui::context& ui);
             void properties_page(nkx::ui::context& ui);
+            void windows_page(nkx::ui::context& ui);
+            /// The Windows page's framed windows and bar (at the frame's top level)
+            void windows(nkx::ui::context& ui);
 
             struct row {
                 std::string name;
@@ -34,8 +37,6 @@ namespace gallery {
                 std::string type;
             };
             std::vector<row> m_rows;
-            int m_sorted_by{-1};
-            bool m_sorted_ascending{true};
             std::string m_last{"(nothing chosen yet)"};
             bool m_wrap{true};
             bool m_status_bar{false};
@@ -51,5 +52,15 @@ namespace gallery {
             std::vector<std::string> m_sources{"main.cc", "app.cc", "app.hh", "theme.cc"}; ///< the tree's src files
             float m_spacing{1.0f};
             bool m_opening{false};
+            // The Windows page's
+            bool m_notes_open{false};
+            bool m_documents_open{false};
+            bool m_bar_open{false};
+            nkx::ui::window_state m_notes{.bounds = {120, 120, 300, 200}};
+            nkx::ui::window_state m_documents{.bounds = {200, 80, 480, 360}};
+            nkx::ui::mdi_state m_mdi;
+            /// The area's children, by name (their identities)
+            std::vector<std::string> m_documents_names{"Document 1", "Document 2"};
+            int m_next_document{3};
     };
 }

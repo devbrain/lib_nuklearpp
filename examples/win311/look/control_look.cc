@@ -92,7 +92,7 @@ namespace win311::look {
         const int fh = static_cast<int>(font.height());
         const struct nk_color ink = t.color(v.disabled ? sys_color::gray_text : sys_color::window_text);
         // Static text: word-wrapped (DT_WORDBREAK) unless asked not to, each line aligned in the control
-        const std::vector<std::string_view> lines = v.wrap ? nkx::ui::wrap_text(font, v.text,
+        const std::vector<std::string_view> lines = v.wrap ? nkx::wrap_text(font, v.text,
                                                                                         static_cast<float>(r.w))
                                                                  : std::vector<std::string_view>{v.text};
         int y = r.y;

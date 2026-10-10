@@ -34,14 +34,15 @@ namespace win311::ui {
                 if (nkx::ui::take_own_key(ui, key::backspace)) { // (its own: it takes text, §28.10)
                     text = "None";
                 }
-                for (const nkx::ui::modifiers mods : {nkx::ui::modifiers{.shift = false, .ctrl = true, .alt = true},
-                                                      nkx::ui::modifiers{.shift = true, .ctrl = true, .alt = false}}) {
-                    for (char ch = '0'; ch <= 'Z'; ++ch) {
-                        if ((ch > '9' && ch < 'A') || !nkx::ui::take_own_key(ui, {key::character, mods, static_cast<char32_t>(ch)})) {
-                            continue;
-                        }
-                        text = std::string(mods.alt ? "Ctrl + Alt + " : "Ctrl + Shift + ") + ch;
-                    }
+                // Ctrl+Alt or Ctrl+Shift with a letter or digit (the key's Latin one on another layout)
+                const auto letter_of = [](const nkx::ui::key_press& p) { return p.latin != 0 ? p.latin : p.ch; };
+                while (const auto p = nkx::ui::next_own_key(ui, [&](const nkx::ui::key_press& k) {
+                           const char32_t c = letter_of(k);
+                           const bool mods = k.mods.ctrl && (k.mods.alt != k.mods.shift);
+                           return k.k == key::character && mods && ((c >= U'0' && c <= U'9') || (c >= U'A' && c <= U'Z'));
+                       })) {
+                    text = std::string(p->mods.alt ? "Ctrl + Alt + " : "Ctrl + Shift + ") +
+                           static_cast<char>(letter_of(*p));
                 }
             }
             const nkx::canvas c(ui.ref());
@@ -81,13 +82,7 @@ namespace win311::ui {
             // The mouse and the wheel by the toolkit's rules (§22.3, §26.3): WS_DISABLED is the disabled scope
             state.vbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options);
             state.vbar.wheel(ui, area);
-            const auto show = [&](int i) {
-                if (i < state.vbar.position()) {
-                    state.vbar.set_position(i);
-                } else if (i >= state.vbar.position() + visible) {
-                    state.vbar.set_position(i - visible + 1);
-                }
-            };
+            const auto show = [&](int i) { state.vbar.scroll_into_view(i); };
             bool chosen = false;
             if (const nkx::ui::press_event press = nkx::ui::press_in(ui, area); press && count > 0) {
                 const int i = state.vbar.position() + (static_cast<int>(press.at.y) - area.y) / rh;
@@ -155,13 +150,7 @@ namespace win311::ui {
             const int visible = std::max(1, area.w / icon_column);
             state.hbar.set_range(0, std::max(0, count - visible), visible, 1);
             state.hbar.update(ui, bar, wm::scroll_metrics, wm::scroll_options); // the toolkit's rules (§22.3)
-            const auto show = [&](int i) {
-                if (i < state.hbar.position()) {
-                    state.hbar.set_position(i);
-                } else if (i >= state.hbar.position() + visible) {
-                    state.hbar.set_position(i - visible + 1);
-                }
-            };
+            const auto show = [&](int i) { state.hbar.scroll_into_view(i); };
             bool chosen = false;
             if (const nkx::ui::press_event press = nkx::ui::press_in(ui, area); press && count > 0) {
                 const int i = state.hbar.position() + (static_cast<int>(press.at.x) - area.x) / icon_column;
@@ -171,14 +160,7 @@ namespace win311::ui {
                 }
             }
             if (f.focused && count > 0) {
-                using nkx::ui::key;
-                int s = state.selected;
-                if (nkx::ui::take_key(ui, key::left) || nkx::ui::take_key(ui, key::up)) s -= 1;
-                if (nkx::ui::take_key(ui, key::right) || nkx::ui::take_key(ui, key::down)) s += 1;
-                if (nkx::ui::take_key(ui, key::home)) s = 0;
-                if (nkx::ui::take_key(ui, key::end)) s = count - 1;
-                if (s != state.selected) {
-                    state.selected = std::max(0, std::min(count - 1, s));
+                if (nkx::ui::step_selection(ui, state.selected, count, visible, {.horizontal = true})) {
                     show(state.selected);
                 }
             }

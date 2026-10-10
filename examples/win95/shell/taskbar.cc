@@ -174,7 +174,7 @@ namespace win95::shell {
             }
             const nkx::sdlpp::font& font = k.active ? t.bold_font() : t.font();
             const int lh = static_cast<int>(font.height());
-            const std::string text = look::ellipsized(font, k.title, r.right() - 4 - x);
+            const std::string text = nkx::ellipsize(font, k.title, static_cast<float>(r.right() - 4 - x));
             c.text({.font = font},
                    nkx::rect(x, r.y + (r.h - lh) / 2 + d, r.right() - x,
                            lh),

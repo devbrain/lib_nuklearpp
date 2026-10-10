@@ -66,7 +66,8 @@ namespace nkx {
     };
 
     namespace detail {
-        inline void check_menu(context_ref ctx, struct nk_vec2 size, bool identified) {
+        inline void check_menu([[maybe_unused]] context_ref ctx, [[maybe_unused]] struct nk_vec2 size,
+                               [[maybe_unused]] bool identified) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::menu must be used inside a window or group");
             DEBUG_ENFORCE(size.x > 0 && size.y > 0 && "nkx::menu: the popup size must be positive");
             DEBUG_ENFORCE(identified && "nkx::menu: the title (or the nkx::id) identifies the menu; it must not be empty");
@@ -236,7 +237,7 @@ namespace nkx {
 
     /// Closes the open menu from inside it (e.g. after a checkbox in the menu changed); it disappears next frame
     inline void close_menu(context_ref ctx) {
-        const nk_window* current = ctx.native()->current;
+        [[maybe_unused]] const nk_window* current = ctx.native()->current;
         DEBUG_ENFORCE(current != nullptr && current->layout != nullptr && current->parent != nullptr &&
                       (static_cast <int>(current->layout->type) & static_cast <int>(NK_PANEL_SET_POPUP)) != 0 &&
                       "nkx::close_menu must be called inside an open menu");

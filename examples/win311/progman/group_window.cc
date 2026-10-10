@@ -112,40 +112,11 @@ namespace win311::progman {
                         .title_width = static_cast<float>(title_width(t)),
                         .wrap = s.icon_title_wrap,
                         .movable = false,
+                        .bare_clears = false, // (a press on no item keeps the selection, as Program Manager's)
                         .bar_overlap = 1,
                         .bars = {.live_thumb = false},
                         .text = t.color(res::sys_color::window_text)},
                        wm::scroll_metrics);
-    }
-
-    bool group_window::on_scrollbar(struct nk_vec2 p) const {
-        return m_view.on_scrollbar(p);
-    }
-
-    void group_window::cancel_scroll() noexcept {
-        m_view.cancel();
-    }
-
-    bool group_window::scroll(struct nk_vec2 mouse, bool pressed, bool down) {
-        (void)m_view.update(mouse, pressed, false, down);
-        return m_view.captured();
-    }
-
-    bool group_window::wheel(float notches, bool horizontal) {
-        constexpr int lines_per_notch = 3; // Windows' default since wheels came (Windows 3.1 had none)
-        const int lines = -static_cast<int>(notches * lines_per_notch);
-        if (lines == 0) {
-            return false;
-        }
-        nkx::ui::scrollbar_state& v = m_view.vertical();
-        nkx::ui::scrollbar_state& h = m_view.horizontal();
-        nkx::ui::scrollbar_state& bar = !horizontal && v.enabled() ? v : h;
-        if (!bar.enabled()) {
-            return false;
-        }
-        const int before = bar.position();
-        bar.scroll_lines(lines);
-        return bar.position() != before;
     }
 
     void group_window::paint_client(const nkx::canvas& c, const look::theme& t, const nkx::ui::widget_painter& painter,

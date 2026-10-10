@@ -36,9 +36,12 @@ namespace nkx::ui {
         nkx::optional<nkx::rect> bounds{};
         nkx::optional<struct nk_color> background{};  ///< the workspace's color (default: none, the window's shows)
         /// The window's menu bar (screen coordinates): a maximized child's system box and caption buttons go there
-        /// (§27.6). Without one, a maximized child keeps them in its own frame
+        /// (§27.6). Default: the window's frame row (window_options::menu_bar, §30.1); without one, a maximized child
+        /// keeps them in its own frame
         nkx::optional<nkx::rect> menu_bar{};
-        std::string_view menu_group{};                 ///< the menu bar's group: a maximized child's system menu joins it
+        /// The menu bar's group: a maximized child's system menu joins it. Default: the frame row's
+        /// (window_options::menu_group)
+        std::string_view menu_group{};
         bool ctrl_tab{false};                         ///< Ctrl+Tab does Ctrl+F6's work (a tab bar takes it otherwise)
     };
 
@@ -88,19 +91,26 @@ namespace nkx::ui {
             /// The area on the screen, as last laid out (a child's `bounds` and `icon_at` are relative to its top left;
             /// system_box() is on the screen)
             [[nodiscard]] nkx::rect bounds() const noexcept { return {m_origin.x, m_origin.y, m_size.w, m_size.h}; }
-            /// `child`'s window state (made on first use; the reference stays valid)
+            /// `child`'s window state (the reference stays valid): a child known (opened, built, inserted), else a
+            /// debug check fails (a wrong id made a ghost child: §30.5)
             [[nodiscard]] window_state& window(id child);
             /// `child`'s window state, or null if it has none
             [[nodiscard]] const window_state* find(id child) const noexcept;
             /// `child`'s title as last built (empty if it has none)
             [[nodiscard]] std::string_view title(id child) const noexcept;
             /// Where `child`'s system box (an icon's: the icon) was laid out last (screen coordinates; empty without
-            /// one): for an application with its own system menu (window_options::own_system_menu)
+            /// one): where an application's own system menu goes (window_options::system_menu)
             [[nodiscard]] nkx::rect system_box(id child) const noexcept;
 
-            /// Puts `child` on top, active, shown (a hidden one, or one minimized to `hide` or `report`, too); a child
-            /// first built is opened so too
+            /// Puts `child` on top, active, shown (a hidden one, or one minimized to `hide` or `report`, too: restored,
+            /// maximized if it was, §30.4); a child first built is opened so too
             void open(id child);
+            /**
+             * A child of a saved layout: on top with `state` as it is (minimized, maximized, hidden), the active one if
+             * shown, with no maximization moved from the child active before and no `activated` event. Between
+             * frames, in the layout's order, bottom first (§30.5)
+             */
+            void insert(id child, const window_state& state);
             /// `child` leaves the order and isn't built (nkx_ui_child builds nothing for it, it doesn't come back) until
             /// open(); its window state stays: opened again, it is where it was
             void close(id child);
@@ -123,7 +133,8 @@ namespace nkx::ui {
             void minimize(id child);
             /// Maximizes `child`, which becomes the active one
             void maximize(id child);
-            /// Gives `child` its restored bounds back (from an icon, maximized or hidden), active
+            /// Gives `child` its restored bounds back (from an icon, maximized or hidden), active; an icon or a hidden
+            /// child that was maximized is maximized again (window_state::restore_maximized, §30.4)
             void restore(id child);
 
         private:
@@ -172,6 +183,8 @@ namespace nkx::ui {
             };
             [[nodiscard]] const placed* last(id child) const noexcept;
             [[nodiscard]] entry* find_entry(id child) noexcept;
+            /// `child`'s window state, made if it has none (open, a build, insert)
+            window_state& make(id child);
 
             std::list<entry> m_children; ///< (a list: a child's window state stays where it is, `forget` too)
             std::vector<id> m_order;
@@ -179,6 +192,8 @@ namespace nkx::ui {
             id m_reported{};                  ///< the active child its window state last said so of
 
             // The area as last laid out (the layout commands)
+            /// Where a child without a state goes: the next cascade position (§30.4)
+            [[nodiscard]] nkx::rect next_cascade() const;
             nkx::size m_size{0, 0};
             float m_step{0};                  ///< a child frame's top inset: cascade's step
             icon_slot_metrics m_icons{};
@@ -206,7 +221,7 @@ namespace nkx::ui {
 
     /**
      * The scope of declarations made for child `child` outside its body: an application's own system menu for it
-     * (window_options::own_system_menu), which must be the child's to be reached on it and opened by Alt+- (§27.5).
+     * (window_options::system_menu), which must be the child's to be reached on it and opened by Alt+- (§27.5).
      * In the area's window, after the area (the child laid out at least once). Identities in it are the body's:
      * `tab_state_of(ui, "tabs")`, `set_focus(ui, "search")` and kept states name what they name there (§28.19).
      */

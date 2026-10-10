@@ -149,12 +149,7 @@ class win95_app : public examples::app {
             // The taskbar: the Start menu on its button, the windows' buttons
             const win95::look::irect bar = m_taskbar->bounds();
             // The active window (pressing the taskbar leaves it active)
-            std::string active;
-            for (const auto& w : m_windows) {
-                if (w->state().show != nkx::ui::show_state::hidden && nkx::ui::is_window_active(ui, w->name())) {
-                    active = w->name();
-                }
-            }
+            const std::string_view active = nkx::ui::active_window(ui);
             std::vector<win95::shell::taskbar::task> tasks;
             for (const auto& w : m_windows) {
                 tasks.push_back({.title = w->title(), .icon = &m_theme->icon(w->icon(), 16), .active = w->name() == active});
@@ -236,11 +231,12 @@ class win95_app : public examples::app {
                     return;
                 }
             }
-            // Cascaded, as CW_USEDEFAULT places new windows
+            // Cascaded, as CW_USEDEFAULT places new windows (in the desktop's work area, from 40, 30)
             auto w = std::make_unique<win95::shell::folder_window>(make(name));
-            const float step = static_cast<float>(m_theme->appearance().caption_height + 4);
-            const float n = static_cast<float>(m_cascade++ % 8);
-            w->state().bounds = nk_rect(40 + n * step, 30 + n * step, 440, 300);
+            const nkx::point at = nkx::ui::next_cascade_position(
+                toolkit(), nkx::rect(40, 30, static_cast<float>(m_theme->screen_width() - 40),
+                                     static_cast<float>(m_theme->appearance().taskbar_y - 30)));
+            w->state().bounds = nkx::rect(at.x, at.y, 440, 300);
             m_windows.push_back(std::move(w));
             m_activate = name;
         }
@@ -265,7 +261,6 @@ class win95_app : public examples::app {
         std::optional<win95::shell::desktop> m_desktop;
         std::optional<win95::shell::dialogs> m_dialogs;
         std::vector<std::unique_ptr<win95::shell::folder_window>> m_windows;
-        int m_cascade{0};
         std::string m_activate; ///< a window to activate once it is shown
         std::string m_error;
 };

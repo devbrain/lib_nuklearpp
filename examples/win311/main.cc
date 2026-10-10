@@ -70,7 +70,6 @@ class win311_app : public examples::app {
                 return;
             }
             m_progman = std::move(*pm);
-            m_desktop.emplace(theme);
             if (auto calc = win311::apps::calculator::create(*m_installation, theme, ui.renderer())) {
                 m_calc = std::move(*calc);
             } else {
@@ -110,22 +109,10 @@ class win311_app : public examples::app {
                 m_calc_requested = false;
                 m_calc->open(toolkit());
             }
-            // The desktop's icons: the minimized programs'
-            m_desktop->begin_frame();
-            m_progman->add_icon(*m_desktop);
-            if (m_calc) {
-                m_calc->add_icon(*m_desktop);
-            }
-            m_desktop->update(toolkit());
-            m_progman->icon_events(*m_desktop);
-            if (m_calc) {
-                m_calc->icon_events(toolkit(), *m_desktop);
-            }
-            nkx_window(ctx, win311::wm::desktop::window_name, screen,
-                       window_flags::background | window_flags::no_scrollbar) {
+            // The desktop: its background (the minimized programs' icons are the toolkit's, above it)
+            nkx_window(ctx, "##desktop", screen, window_flags::background | window_flags::no_scrollbar) {
                 win311::look::fill(nkx::canvas(ctx), {0, 0, win311::look::screen_width, win311::look::screen_height},
                                    m_engine->theme().color(win311::res::sys_color::background));
-                m_desktop->paint(ctx);
             }
             m_progman->build_window(toolkit());
             // The applications: toolkit framed windows
@@ -156,7 +143,6 @@ class win311_app : public examples::app {
             m_cursors.reset();
             m_calc.reset();
             m_progman.reset();
-            m_desktop.reset();
             m_engine.reset(); // the theme's textures, before the renderer goes
         }
 
@@ -165,7 +151,6 @@ class win311_app : public examples::app {
         std::unique_ptr<win311::engine> m_engine;
         std::unique_ptr<win311::progman::program_manager> m_progman;
         std::unique_ptr<win311::apps::calculator> m_calc;
-        std::optional<win311::wm::desktop> m_desktop;
         bool m_calc_requested{false};
         std::optional<win311::look::cursors> m_cursors;
         std::string m_error;

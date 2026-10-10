@@ -12,7 +12,6 @@
 #include "res/installation.hh"
 #include "res/ne_module.hh"
 #include "ui/dialog_box.hh"
-#include "wm/desktop.hh"
 
 #include <nuklearpp/backend/sdlpp.hh>
 #include <nuklearpp/ui/ui.hh>
@@ -36,12 +35,6 @@ namespace win311::apps {
 
             /// Builds its window and its dialogs: at the frame's top level
             void build(nkx::ui::context& ui);
-
-            /// Its icon on the desktop while it is minimized (each frame, before the desktop's update)
-            void add_icon(wm::desktop& d) const;
-            /// What the mouse did to its icon, and the icon's system menu (after the desktop's update, at the frame's
-            /// top level)
-            void icon_events(nkx::ui::context& ui, const wm::desktop& d);
 
             /// The window's outer rectangle at a client area's top-left (for tests and placement)
             [[nodiscard]] const nkx::ui::window_state& window() const noexcept { return m_state; }

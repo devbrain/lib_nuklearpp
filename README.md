@@ -99,7 +99,7 @@ void draw(nkx::context_ref ctx, App& app) {
 An optional layer over the wrapper (target `nuklearpp_ui`, option `NUKLEARPP_BUILD_UI`, header
 `nuklearpp/ui/ui.hh`) for desktop-style programs:
 - menus, popups, modals and dialogs;
-- framed windows with captions, moving and sizing;
+- framed windows with captions, moving and sizing, icons, bars and MDI areas;
 - the keyboard: focus, Tab, mnemonics and shortcuts;
 - dialog controls, lists, trees, tabs, property grids, icon views;
 - painters that give it any look.
@@ -164,6 +164,32 @@ nkx_ui_frame(toolkit) {
   `icon_view_state::update(ui, ...)`: the toolkit's rules (windows above, modals, disabled scopes) without its look.
   `has_keyboard(ui)` guards a window's own keys; `status_bar_height(ui)` is the room a status bar takes;
   `parse_mnemonics` and `escape_mnemonics` take `&` marks apart and protect a text from them.
+- **Windows, bars and MDI:** built at the frame's top level. `nkx_ui_window(ui, name, state, options)` is a framed
+  window: its `window_state` is plain data (bounds, shown normal, minimized or maximized, an icon's place) with
+  events the toolkit sets (`closed`, `activated`, `show_changed`, ...). `menu_bar = true` gives the frame a menu bar
+  row; `minimize = on_minimize::icon` minimizes it to an icon on the desktop. `nkx_ui_bar(ui, name, bounds)` is an
+  unframed strip kept above the windows (a taskbar). `nkx_ui_mdi(ui, name, mdi)` is an area of child windows,
+  `nkx_ui_child(ui, id, options)` each of them; `mdi_state` arranges them (`cascade`, `tile`, `arrange_icons`) and
+  saves a layout (`insert` loads one). A maximized child's controls go in the window's menu bar row.
+
+  ```cpp
+  nkx_ui_window(ui, "Documents", m_window, {.title = nkx::ui::mdi_title(m_mdi, "Documents"), .system_box = true,
+                                            .menu_bar = true, .sizable = true}) {
+      nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
+          nkx_ui_menu(ui, "&Window") {
+              if (nkx::ui::menu_item(ui, "&Cascade")) m_mdi.cascade();
+          }
+      }
+      nkx_ui_mdi(ui, "documents", m_mdi) {
+          for (const nkx::id child : std::vector(m_mdi.order().begin(), m_mdi.order().end())) {
+              nkx_ui_child(ui, child, {.title = title_of(child), .sizable = true}) { ... }
+          }
+      }
+  }
+  ```
+
+  `restore(state)` brings back a minimized or hidden window as it was; `active_window(ui)` names the active one;
+  `next_cascade_position(ui)` places a new one.
 - **Popups and modals:** built at the frame's top level, after the windows; they open and close this way:
 
   | What | Built with | Opened by | Closed by |

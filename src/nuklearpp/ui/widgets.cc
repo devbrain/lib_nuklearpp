@@ -308,7 +308,7 @@ namespace nkx::ui {
         return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
     }
 
-    bool step_selection(context& ui, int& selected, int count, int page) {
+    bool step_selection(context& ui, int& selected, int count, int page, const step_options& options) {
         if (count <= 0) {
             return false;
         }
@@ -316,8 +316,10 @@ namespace nkx::ui {
         const int from = std::clamp(selected, 0, count - 1);
         std::optional<int> wanted;
         // (none selected: from just before the first row)
-        if (take_own_key(ui, key::down)) wanted = selected < 0 ? 0 : from + 1;
-        else if (take_own_key(ui, key::up)) wanted = selected < 0 ? 0 : from - 1;
+        const auto next = [&] { return take_own_key(ui, key::down) || (options.horizontal && take_own_key(ui, key::right)); };
+        const auto back = [&] { return take_own_key(ui, key::up) || (options.horizontal && take_own_key(ui, key::left)); };
+        if (next()) wanted = selected < 0 ? 0 : from + 1;
+        else if (back()) wanted = selected < 0 ? 0 : from - 1;
         else if (take_own_key(ui, key::page_down)) wanted = (selected < 0 ? -1 : from) + page;
         else if (take_own_key(ui, key::page_up)) wanted = selected < 0 ? 0 : from - page;
         else if (take_own_key(ui, key::home)) wanted = 0;
@@ -565,6 +567,7 @@ namespace nkx::ui {
             return;
         }
         m_state->activated.reset();
+        m_state->sort_changed = false;
         m_row_height = options.row_height > 0 ? options.row_height : font_height(ctx) + 4;
         const float total_h = options.height > 0 ? options.height : remaining_height(m_ui);
         const float outer_w = content_width(ctx);
@@ -693,6 +696,7 @@ namespace nkx::ui {
                             m_state->sort_column = static_cast<int>(i);
                             m_state->sort_ascending = true;
                         }
+                        m_state->sort_changed = true;
                     }
                 }
             }

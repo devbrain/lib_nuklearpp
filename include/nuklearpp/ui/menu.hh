@@ -15,6 +15,7 @@
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
+#include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/theme.hh>
 
 #include <nuklearpp_ui_export.h>
@@ -49,6 +50,9 @@ namespace nkx::ui {
         nkx::optional<struct nk_image> icon{};
         /// Its identity in its menu, for labels that repeat or change (`.identity = key`); default: the label
         id identity{};
+        /// Its shortcut, shown in the shortcut column (a `\t` in the label: that text instead): declare the keys
+        /// once and take them with the same, `constexpr nkx::ui::keys save_keys = "Ctrl+S";` (§30.2)
+        keys shortcut{key::none};
     };
 
     /// A submenu's options (nkx_ui_submenu)
@@ -62,6 +66,13 @@ namespace nkx::ui {
 
     /// An item of the menu being built: true in the frame it is chosen
     [[nodiscard]] NKX_UI_EXPORT bool menu_item(context& ui, std::string_view text, const menu_item_options& options = {});
+
+    /// A check item: chosen, it flips `value`; shown checked while it is set (as checkbox: §30.2). True if chosen
+    NKX_UI_EXPORT bool menu_check(context& ui, std::string_view text, bool& value, const menu_item_options& options = {});
+    /// A radio item: chosen, it sets `selected` to `value`; shown marked while they are equal (as radio). True if
+    /// chosen
+    NKX_UI_EXPORT bool menu_radio(context& ui, std::string_view text, int& selected, int value,
+                                  const menu_item_options& options = {});
 
     /// A separator line between items
     NKX_UI_EXPORT void menu_separator(context& ui);
@@ -229,6 +240,9 @@ namespace nkx::ui {
     NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
                                           nkx::point at, struct nk_color color);
 
+    /// A menu bar's height as the menu painter lays it out: its titles and the line under them (§30.1)
+    [[nodiscard]] NKX_UI_EXPORT float menu_bar_height(const context& ui);
+
     /// The width of text with `&` marks (the marks don't count)
     [[nodiscard]] NKX_UI_EXPORT float mnemonic_text_width(const struct nk_user_font* font, std::string_view text);
 
@@ -237,11 +251,11 @@ namespace nkx::ui {
     // ===========================================================================================================
 
     struct menubar_options {
-        /// The bar's rectangle (screen coordinates, in the window being built): for a window that lays out its own
-        /// frame (Program Manager's). Default: the window's menu bar, at its top (Nuklear's)
+        /// The bar's rectangle (screen coordinates, in the window being built). Default: the frame's menu bar row
+        /// (window_options::menu_bar, §30.1), else a menu bar at the window's top (Nuklear's)
         nkx::optional<nkx::rect> bounds{};
         /// Its titles' group, shared with nkx_ui_menu_at titles of the same group (system menu boxes). Default:
-        /// the window's own
+        /// the frame row's window_options::menu_group, else the window's own
         std::string_view group{};
         float indent{0}; ///< room before the first title, the painter's inset included (a maximized child's box)
     };
@@ -257,6 +271,7 @@ namespace nkx::ui {
         private:
             context& m_ui;
             bool m_placed{false};
+            nkx::optional<nkx::rect> m_outer_clip{}; ///< the frame's row: the body's clip, set back at the end
     };
 
     /// The scope of a menu, open while its body is built: bar_menu, menu_at, submenu and context_menu name its forms

@@ -80,6 +80,15 @@ namespace nkx::ui {
             void set_position(int p) noexcept;
             /// Scrolls `n` lines (negative: back), as the arrows and the wheel do
             void scroll_lines(int n) noexcept { set_position(m_position + n * m_line); }
+            /// Scrolls by the least so that [position, position + length) shows (a page holds it), as a list's
+            /// selected row (§30.7)
+            void scroll_into_view(int position, int length = 1) noexcept {
+                if (position < m_position) {
+                    set_position(position);
+                } else if (position + length > m_position + m_page) {
+                    set_position(position + length - m_page);
+                }
+            }
             [[nodiscard]] bool enabled() const noexcept { return m_maximum > m_minimum; }
             /// A press that started on the bar is held
             [[nodiscard]] bool captured() const noexcept { return m_hold != scroll_part::none; }

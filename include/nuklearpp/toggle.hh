@@ -36,7 +36,7 @@ namespace nkx {
             return options.box_right ? NK_WIDGET_RIGHT : NK_WIDGET_LEFT;
         }
 
-        inline void check_toggle_options(context_ref ctx, flags <nkx::align> align) {
+        inline void check_toggle_options([[maybe_unused]] context_ref ctx, [[maybe_unused]] flags <nkx::align> align) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk toggles must be used inside a window or group");
             DEBUG_ENFORCE(align_valid(align) && "nk toggles: at most one horizontal and one vertical alignment");
         }

@@ -67,7 +67,7 @@ namespace nkx::ui {
                 DEBUG_ENFORCE(!m_frame_style && "nkx::ui: a frame's style saved twice (a frame left unended)");
                 const struct nk_style_window& w = ctx->style.window;
                 m_frame_style = frame_style{w.padding, w.header.padding, w.header.label_padding, w.header.normal,
-                                            w.header.hover, w.header.active};
+                                            w.header.hover, w.header.active, w.fixed_background};
             }
             void restore_frame_style(nk_context* ctx) noexcept {
                 DEBUG_ENFORCE(m_frame_style && "nkx::ui: a frame's style restored but never saved");
@@ -82,6 +82,7 @@ namespace nkx::ui {
                 w.header.normal = f.normal;
                 w.header.hover = f.hover;
                 w.header.active = f.active;
+                w.fixed_background = f.background;
                 m_frame_style.reset();
             }
 
@@ -101,6 +102,7 @@ namespace nkx::ui {
                 bool movable{false};
                 bool normal{false};  ///< neither maximized nor minimized (a keyboard move or size applies: §28.3)
                 bool hidden{false};  ///< a child built hidden: known (its keyboard memory stays), not there
+                bool iconic{false};  ///< a top-level window minimized to an icon on the desktop: `bounds` (§30.3)
             };
             /// Records a framed window shown this frame
             void add(const record& r) { m_frames.push_back(r); }
@@ -151,6 +153,24 @@ namespace nkx::ui {
             /// The press held now (its release frame included) was taken by frame `key` (a window's or a child's):
             /// its body sees no mouse until it ends (a maximize may have moved the body under it)
             void frame_took_press(nk_hash key) noexcept { m_frame_press = key; }
+            /// A top-level icon other than `self`'s is at `at`: this frame's, or last frame's of a window not built yet
+            /// (it keeps its place), unless they are being arranged (§30.3)
+            [[nodiscard]] bool icon_at(struct nk_vec2 at, nk_hash self) const noexcept {
+                const auto here = [&](const record& r) {
+                    return r.iconic && r.parent == 0 && r.window != self && r.bounds.x == at.x && r.bounds.y == at.y;
+                };
+                const auto built = [&](const record& r) {
+                    return std::ranges::any_of(m_frames, [&](const record& n) { return n.window == r.window; });
+                };
+                return std::ranges::any_of(m_frames, here) ||
+                       (!m_arranging &&
+                        std::ranges::any_of(m_prev_frames, [&](const record& r) { return here(r) && !built(r); }));
+            }
+            /// arrange_window_icons: the icons take their slots afresh as they are built next frame
+            void request_icon_arrange() noexcept { m_arrange_requested = true; }
+            [[nodiscard]] bool arranging_icons() const noexcept { return m_arranging; }
+            /// next_cascade_position's count: each call the next (§30.4)
+            [[nodiscard]] int next_cascade() noexcept { return m_cascade++; }
             /// Where child `child` of Nuklear window `window` numbers its Nuklear text fields and properties from: a
             /// range of 4096 of its own in the window (above the window's own numbers), given at first use
             [[nodiscard]] nk_uint numbering_base(nk_hash window, nk_hash child) {
@@ -260,6 +280,7 @@ namespace nkx::ui {
             struct frame_style {
                 struct nk_vec2 padding, header_padding, label_padding;
                 struct nk_style_item normal, hover, active;
+                struct nk_style_item background;
             };
             std::optional<frame_style> m_frame_style;
             nk_hash m_capture{0}; ///< the window a held left press began in (it keeps the mouse: §17.1)
@@ -270,6 +291,8 @@ namespace nkx::ui {
 
             nk_hash m_pressed_parent{0}, m_pressed_child{0};     ///< this frame's (press_child)
             nk_hash m_frame_press{0};                            ///< frame_took_press's
+            int m_cascade{0};
+            bool m_arrange_requested{false}, m_arranging{false};
             bool m_press_eaten{false};
             std::vector<std::shared_ptr<detail::mdi_link>> m_mdi_links;
             std::unordered_map<nk_hash, std::unordered_map<nk_hash, nk_uint>> m_numbering; ///< numbering_base's

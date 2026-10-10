@@ -37,6 +37,7 @@ add_executable(nuklearpp_unittest
     test_cursor.cc
     test_ergonomics.cc
     test_font.cc
+    test_color.cc
 )
 
 # The version the library was built with, to compare with version()

@@ -198,6 +198,7 @@ TEST_SUITE("ui::widgets") {
         int built = 0, activated = -1;
         std::vector<int> selection;
         int sort = -2;
+        bool sort_changed = false;
         const auto body = [&](nkx::ui::context& ui) {
             built = 0;
             paint.rows.clear();
@@ -211,6 +212,7 @@ TEST_SUITE("ui::widgets") {
                 }
                 selection = nkx::ui::list_state_of(ui, "files").selection;
                 sort = nkx::ui::list_state_of(ui, "files").sort_column;
+                sort_changed = nkx::ui::list_state_of(ui, "files").sort_changed;
             }
         };
         f.run(move(0, 0), body);
@@ -260,8 +262,14 @@ TEST_SUITE("ui::widgets") {
         REQUIRE(paint.headers.size() == 2);
         const struct nk_vec2 h = center(paint.headers[1]);
         f.run(press(h.x, h.y), body);
+        CHECK(sort == 1);
+        CHECK(sort_changed); // (§30.7)
         f.run(release(h.x, h.y), read);
         CHECK(sort == 1);
+        CHECK_FALSE(sort_changed); // until the list next starts
+        f.run(press(h.x, h.y), body); // again: the other way
+        CHECK(sort_changed);
+        f.run(release(h.x, h.y), read);
     }
 
     TEST_CASE("list view: dragging a header divider resizes the column") {

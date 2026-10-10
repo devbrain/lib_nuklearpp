@@ -3,7 +3,7 @@
 /**
  * @file frame.hh
  * @brief A Windows 3.1 framed window's geometry: where the frame, caption, its buttons, the menu bar and the
- * client area go, which part a point is over, and painting it
+ * client area go, and painting it (the toolkit hit-tests it: nkx::ui::hit_test, window_look::frame_layout_of)
  *
  * Measured from Windows 3.1 at VGA resolution with BorderWidth=3: the frame is BorderWidth + 1 pixels (outer line,
  * border, inner line); the caption bar is 18 pixels with a line under it; the system menu box is 18 pixels wide
@@ -14,17 +14,12 @@
 
 #include "look/paint.hh"
 
+#include <nuklearpp/ui/window.hh>
+
 #include <string_view>
 
 namespace win311::wm {
     using look::irect;
-
-    /// The parts of a framed window, as Windows' hit tests name them
-    enum class part : std::uint8_t {
-        none, client, caption, sysmenu, minimize, maximize, menu_bar,
-        frame, ///< a fixed (not sizing) frame: inert
-        left, right, top, bottom, top_left, top_right, bottom_left, bottom_right,
-    };
 
     struct frame_style {
         bool sizable{true};
@@ -57,9 +52,6 @@ namespace win311::wm {
 
     [[nodiscard]] frame_layout layout_frame(irect outer, const frame_style& style, const metrics& m);
 
-    /// The part of the window under (x, y); part::none outside it
-    [[nodiscard]] part hit_test(const frame_layout& l, const frame_style& style, const metrics& m, struct nk_vec2 p);
-
     /// The window's outer rectangle for a client rectangle (the inverse of layout_frame)
     [[nodiscard]] irect outer_for_client(irect client, const frame_style& style, const metrics& m);
 
@@ -67,7 +59,8 @@ namespace win311::wm {
         std::string_view title;
         bool active{false};
         bool maximized{false};   ///< the maximize box shows the restore bitmap
-        part pressed{part::none}; ///< a caption button drawn pressed (sysmenu: its menu is open, the box inverted)
+        /// A caption button drawn pressed (the system box: its menu is open, the box inverted)
+        nkx::ui::frame_part pressed{nkx::ui::frame_part::none};
     };
 
     /// Paints the frame, the caption with its system menu box, buttons and title, and the menu bar's background

@@ -2928,3 +2928,151 @@ the tree view's unused `toolkit()` go.
   `to_nk_vec2_i`, `to_nk_rect_i`, `to_nk_size_i`: `to_nk_i` and `to_nk_f` stay), `nkx::pointer` and
   `nuklear_deleter`, `safe_numeric_cast`, `size_to_int`, `int_to_size`, `expected_implementation`; `version()` comes
   from CMake. The playgrounds' unused helpers go (win311's `desktop::arrange`, `is_border`).
+
+## 30. Building blocks from the third API review
+
+The third review's missing building blocks: what the playgrounds and the gallery write by hand that the toolkit or
+core should give. Implemented in the order 30.5, 30.7, 30.6, 30.2, 30.1, 30.4, 30.3, 30.8, each tested on its own, and
+each moves the playground code it replaces; the step is reviewed as a whole.
+
+### 30.1 A menu bar in the frame
+
+Program Manager, the calculator and the win95 folder window place their menu bars by hand, and an MDI area needs that
+bar's screen rectangle (`mdi_options::menu_bar`). `window_options::menu_bar` (a bool) gives the frame a menu bar row
+under its caption: `frame_layout::menu_bar`. A painter may lay it out; else the toolkit takes it from the top of the
+painter's client, `menu_bar_height(ui)` high (the menu painter's titles and the line under them), so no window painter
+changes. The client starts below it, and `outer_size` counts it; the row is the client's to `hit_test` (the titles are
+the body's), and the caption a move keeps reachable doesn't include it.
+
+- `nkx_ui_menubar(ui)` in the window's own body (not a child's, nor a group's) defaults its bounds to the row, and
+  draws there under its own scissor (Nuklear's header holds the row, above the body's clip).
+- `window_options::menu_group` names the bar's group (default: the window's name), so the window's `nkx_ui_menu_at`
+  titles (system boxes) can join it.
+- A top-level window's: an MDI child with `menu_bar` asserts (its body's bar is the child's own, Nuklear's).
+- An MDI area in the window defaults `mdi_options::menu_bar` and `menu_group` to the row's, so a maximized child's
+  box goes in the bar and its system menu joins the bar's titles. `mdi_menubar` stays: it adds that box's indent.
+- The calculator, the folder window and Program Manager use the row; Program Manager gives its group ("progman", which its
+  `nkx_ui_menu_at` system boxes use too) in its window's options instead of to the bar and the area. A Program Manager scene with a maximized group (plain, its system menu, File, a click on its box)
+  is pixel-identical to the bar placed by hand.
+
+### 30.2 Menus
+
+- **A system menu title the toolkit knows.** `own_system_menu` and `system_menu_open` go; `window_options::system_menu`
+  names the application's menu for the system box (declared with `nkx_ui_menu_at` at `window_system_box()`, or for
+  a child at `mdi_state::system_box()`), and `system_menu_group` its group (a menu bar's, for a maximized child's
+  box in the bar). The toolkit asks whether it is lit (the box drawn pressed) and opens it on an icon's click;
+  Program Manager's `icon_clicked → open_menu` and its `system_menu_open` bookkeeping go. What a double click on
+  the box or an icon does stays the application's (`menu_double_clicked`): Program Manager closes on its box's and
+  restores on its own desktop icon's.
+- **Check and radio items.** `menu_check(ui, text, bool& value, options)` flips `value` when chosen;
+  `menu_radio(ui, text, int& selected, int value, options)` sets it: as `checkbox` and `radio` do.
+- **A shortcut declared once.** `menu_item_options::shortcut` (a `keys`): the item shows its text in the shortcut
+  column (`keys::text()`: "Ctrl+N", "Del", "F5"), so the keys are written once, as a constant the application also
+  takes them with: `constexpr keys new_keys = "Ctrl+N";` in `.shortcut = new_keys` and `take_key(ui, new_keys)`.
+  The item doesn't take the keys itself: a menu's body runs only while it is open. A `\t` in the label stays for a
+  column written by hand.
+
+### 30.3 Icons for top-level windows
+
+`on_minimize::icon` for a window minimizes it to an icon on the desktop (the viewport), as a child's goes to its
+area (§27.6), with the same parts: the painter's `icon_slots`, `lay_out_icon` and `icon`; a click opens its system
+menu (the toolkit's, or `window_options::system_menu`) and sets `icon_clicked`; a drag moves it; a double click
+restores it (§30.4's `restore`); an icon's own minimize button, if the painter gives it one, restores it too.
+
+- **Where.** `window_state::icon_at`, in viewport coordinates: kept while no other icon is there, else the first
+  free slot from the viewport's bottom left, the MDI area's rule (`icon_slots`' cells, rows upward). An icon counts
+  as there this frame, or last frame if its window isn't built yet (it keeps its place).
+  `arrange_window_icons(ui)` makes every icon take its slot afresh as it is next built, in build order.
+- **Its Nuklear window.** It takes the icon and the parts the mouse takes (its box, any caption buttons), so it
+  covers what is under them; Nuklear draws nothing there (the window's background is hidden while it begins), the
+  painter draws the icon and its title below it (clipped to the viewport), and the body doesn't run. It takes its
+  slot in the frame it is minimized. It has no keys of its own: `has_keyboard(ui, name)` is false for it (Alt+F4 and
+  its system menu's keys are the toolkit's), and other windows don't snap to it.
+- **The playgrounds.** win311's `wm::desktop` goes: Program Manager and the calculator minimize to toolkit icons;
+  the desktop is a background window that only paints. Program Manager's icon menu is still its own (USER's items)
+  at `window_system_box`; the calculator's hand-made icon menu and its restore/close events go (the toolkit's
+  system menu has the same items).
+- **One pixel rule for both kinds of icon.** win311's painter draws an icon 2 pixels in from its slot (the MDI icons,
+  checked against Windows 3.1's own screen); `wm::desktop` drew desktop icons at the slot itself. Windows places
+  both with one rule, so the desktop icons now move 2 pixels right and down, with their titles and menus. The
+  scenes of a minimized Program Manager differ by exactly that translation and are rebaselined. Its icon's title is
+  now its caption: "Program Manager - [Accessories]" with a maximized group, as Windows titles an icon with its
+  window's text.
+
+### 30.4 Windows
+
+- **Restoring to maximized.** `window_state::restore_maximized`, as Windows' WPF_RESTORETOMAXIMIZED: the toolkit keeps
+  it as it builds a window (or child) shown normal or maximized, so it says how the window was last shown while it
+  is minimized or hidden. `restore(window_state&)` honours it (a minimized or hidden window comes back maximized if
+  it was; a maximized one goes normal), and so do the toolkit's restores: a collapsed or iconic window's minimize
+  button, a double click on its caption or icon, the system menu's Restore, `mdi_state::restore()` and `open()` of a
+  hidden child; Program Manager's own icon menu's Restore too. The area's layouts (cascade, tile) show children
+  normal. win95's folder window's `m_shown_as` goes.
+- **The active window.** `active_window(ui)`: the active framed window's name (under a modal, the top modal's;
+  empty for none or a hidden one), as Nuklear keeps it (its first `NK_WINDOW_MAX_NAME - 1` bytes), so it compares
+  with the application's names. `is_window_active(ui, name)` stays; the taskbar's loop goes.
+- **Default placement.** A child without a state (opened, or first built, once the area has been laid out) takes the
+  next cascade position, as CW_USEDEFAULT does: three quarters of the area, a frame's top inset down and right for
+  each child shown normal (those first built in the same frame included), from the top left again where it would
+  leave the area. `insert` gives a state, so a loaded layout keeps its own. `next_cascade_position(ui, area)` gives a top-level window's: each call the next step
+  from `area`'s top left (default: the viewport), a sizable frame's top inset apart, wrapping past a quarter of the
+  area. win95's hand-made cascade goes; it passes its work area from (40, 30), so its first windows open where they
+  did (the cascade now starts again after a quarter of the work area, five steps, where it wrapped after eight).
+
+### 30.5 MDI layouts
+
+- `mdi_state::insert(id child, const window_state& state)`: a child of a saved layout, on top with its state, with no
+  maximization moved and no activation event (opening children one after another moved a maximized one's along:
+  Program Manager opened them all and wrote their states after). The active one is the last shown, unless a shown
+  maximized child is: it stays active and on top, as the area keeps it (else the area's next end would activate it,
+  with an event); a child inserted after it goes under it.
+- `mdi_state::window(id)` asserts the child is known (§29.5): `open`, a build and `insert` make entries; a wrong id
+  made a ghost entry. `find(id)` stays for a child that may not be known.
+- Program Manager's group client reads the mouse through `icon_view_state::update(ui)` (§22.3), as the win95 folder
+  does: its hand-written wheel, press, double click, held bar and modal cancel go, and so do `group_window`'s
+  `scroll`, `wheel`, `on_scrollbar`, `cancel_scroll`. Two things it did that the view didn't: Shift turns the
+  wheel's turns along the horizontal bar (the view does it now), and a press on no item keeps the selection
+  (`icon_view_options::bare_clears = false`; Windows 95's views clear it, the default).
+
+### 30.6 Core
+
+- **A color type**, as §22.4 gave geometry: `nkx::color` (r, g, b, a bytes) with `rgb`, `rgba`, `hex(0xRRGGBB)`,
+  `with_alpha`, `inverted`, `to_hsva`/`from_hsva`; it converts to `nk_color`/`nk_colorf` and from any color type.
+  Option fields that hold a color (`detail::text_color`, a rule's, an image's tint) hold `nkx::optional<nkx::color>`.
+  wincommon's `inverse_of` is `inverted()`. (The gallery's color picker keeps Nuklear's float HSV: a byte color would
+  round the value dragged every frame.)
+- **Text:** `nkx::ellipsize(font_ref, text, max_width)` (win95's caption and taskbar), `nkx::wrap_text` moves to
+  core (it needs no toolkit), `font_ref` compares; `canvas_text_options::align` (`flags<align>`) places text in
+  its rectangle (text wider or taller than it starts at its left or top, cut at its right, never drawn outside). (The calculator's and win311's frames center with their own GDI-like text, in whole pixels as
+  Windows does: they keep it.) `nkx::align` moves to geometry.hh, for rect::aligned.
+- **Rectangles:** `rect::aligned(size, flags<align>)`, `rect::centered(size)`, `rect::with_width(w)`,
+  `rect::with_height(h)`, `rect::clamped_into(area)`, `rect::moved(point)`, `rect::empty()`, unary minus on `point`.
+- **Frame time:** `nkx::delta_time(context_ref)`.
+
+### 30.7 Smaller blocks
+
+- `list_state::sort_changed`: true in the frame a header click changes the sort (the gallery's copy of the sort
+  settings goes). The file selector sorts on it, and keeps the order it last applied (private) so that an
+  application setting `list.sort_column` or `sort_ascending` itself sorts it too.
+- `has_keyboard(ui, name)` at the frame's top level (the window `name` has the keyboard and no menu is open), and
+  `any_modal_open(ui)`: Program Manager's window keys taken at the top level and its `any_dialog_open` go.
+- `has_focus(ui, id)`: the control `id` of the window being built has the focus; `nkx_ui_context_menu` opens on
+  Shift+F10 when the focused control is in its trigger, under that control (§25.10's promise). (The Menu key isn't
+  one the toolkit's keys know: not done.)
+- `scrollbar_state::scroll_into_view(int position)`: the position shown, scrolled by the least (win311's dialog
+  lists' `show` lambdas go).
+- `step_selection(ui, selected, count, page, {.horizontal = true})`: Left, Right, Home, End (an icon list's).
+- `next_key(ui, accept)`: the next press `accept` takes, the others left; `next_own_key(ui, accept)` for the focused
+  control itself, as take_own_key (the hotkey field's 86 `take_own_key` calls go).
+
+### 30.8 Docs and leftovers
+
+The README shows windows, bars and MDI (`nkx_ui_window`, `nkx_ui_bar`, `nkx_ui_mdi`, `nkx_ui_child`). The gallery's
+Toolkit window has a "Windows" page that opens a framed window with a menu bar row ("Notes"), a window with an MDI
+area ("Documents": children cascaded as they come, Cascade, Tile, Arrange Icons, minimized to icons) and a bar. Both
+windows minimize to desktop icons; the page shows the active window, arranges the icons and adds documents.
+
+win311's `wm::hit_test` and `wm::part` go. `frame_paint::pressed` is a `frame_part`, and its hit-test cases (checked
+against a Windows 3.1 screenshot) now test the toolkit's `hit_test` on `window_look::frame_layout_of`, a static form
+of the painter's layout. One rule moves into the toolkit for them: a line between the caption and the client (or the
+menu bar row) is the caption's, as Windows' hit test has it; painters without such a line see no change.

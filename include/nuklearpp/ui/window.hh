@@ -57,7 +57,10 @@ namespace nkx::ui {
         collapse, ///< the window shrinks to its caption (the button again restores it)
         hide,     ///< the window is hidden (show_state::hidden); the application shows it again
         report,   ///< only window_state::minimize_requested is set: the application decides (a dock, a desktop icon)
-        icon,     ///< a child window: an icon in its MDI area (docs/design/toolkit.md §27.6); a window: as `report`
+        /// An icon: a child window's in its MDI area (docs/design/toolkit.md §27.6), a window's on the desktop (the
+        /// viewport, §30.3). window_state::icon_at keeps where; a click opens its system menu, a drag moves it, a
+        /// double click restores it
+        icon,
     };
 
     enum class move_mode : std::uint8_t {
@@ -73,7 +76,12 @@ namespace nkx::ui {
     struct window_state {
         nkx::rect bounds{40, 40, 320, 240}; ///< the restored outer rectangle
         show_state show{show_state::normal};
-        nkx::optional<nkx::point> icon_at{};  ///< a child's icon, minimized (§27.6): where (none: the first free slot)
+        /// Minimized to an icon (a child's in its area, §27.6; a window's on the desktop, §30.3): where (none: the
+        /// first free slot)
+        nkx::optional<nkx::point> icon_at{};
+        /// Minimized or hidden, a restore shows it maximized: it was maximized when last shown (the toolkit keeps
+        /// it as it builds the window, as Windows' WPF_RESTORETOMAXIMIZED: §30.4)
+        bool restore_maximized{false};
         // Its events (see above)
         bool closed{false};           ///< the close button, the system menu's Close, Alt+F4 (the window stays: hide it)
         /// Minimizing was asked (its button, the system menu, a key): the application's cue under `report` and
@@ -83,9 +91,15 @@ namespace nkx::ui {
         /// for an MDI child also its area's rules and commands, set when the area ends); `show` says to what (§29.5)
         bool show_changed{false};
         bool activated{false};        ///< it became the active window
-        /// A child's icon was clicked: its system menu opens (with own_system_menu, the application opens its own)
+        /// A child's icon was clicked: its system menu opens (window_options::system_menu's, when it names one)
         bool icon_clicked{false};
     };
+
+    /// Shows a minimized or hidden window again as it was (maximized, if `restore_maximized`); a maximized one normal
+    constexpr void restore(window_state& state) noexcept {
+        const bool down = state.show == show_state::minimized || state.show == show_state::hidden;
+        state.show = down && state.restore_maximized ? show_state::maximized : show_state::normal;
+    }
 
     struct window_options {
         std::string_view title{};      ///< default: the name
@@ -95,10 +109,19 @@ namespace nkx::ui {
         /// The window's icon, for painters that show it (Windows 95 draws it small in the system box); its texture
         /// must outlive the frame's rendering
         nkx::optional<struct nk_image> icon{};
-        /// The application declares the system box's menu itself (nkx_ui_menu_at on window_system_box()): the
-        /// toolkit lays the box out and paints it, and leaves presses on it alone
-        bool own_system_menu{false};
-        bool system_menu_open{false};  ///< with own_system_menu: the menu is open (the box is drawn so)
+        /// The application's menu for the system box, by its title (declared with nkx_ui_menu_at at
+        /// window_system_box(), a child's at mdi_state::system_box()): the toolkit lays the box out and paints it
+        /// pressed while that menu is lit, leaves presses on it to the menu, and opens it on an icon's click
+        /// (§30.2). Empty: the toolkit's own system menu
+        std::string_view system_menu{};
+        std::string_view system_menu_group{}; ///< that menu's group (a menu bar's, for a box in the bar)
+        /// A menu bar row under the caption (§30.1): frame_layout::menu_bar, the client below it. nkx_ui_menubar in
+        /// the window's body goes there, and an MDI area in the window takes it as its mdi_options::menu_bar. A
+        /// top-level window's (not an MDI child's)
+        bool menu_bar{false};
+        /// That bar's group (shared with nkx_ui_menu_at titles: system boxes; an MDI area's maximized child's system
+        /// menu joins it). Default: the window's name
+        std::string_view menu_group{};
         bool movable{true};
         bool sizable{false};
         /// Kept above the windows that aren't (palettes, "Always on Top"); still under modals and menus
@@ -168,6 +191,9 @@ namespace nkx::ui {
         nkx::rect minimize{};
         nkx::rect maximize{};
         nkx::rect client{};
+        /// window_options::menu_bar's row: the painter may lay it out, else the toolkit takes it from the client's
+        /// top (menu_bar_height() high)
+        nkx::rect menu_bar{};
         float grip{0};               ///< sizing: how far in from the outer edge a border takes the mouse
         float corner{0};             ///< sizing: how far along an edge from a corner the corner takes the mouse
     };
@@ -208,12 +234,26 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT nkx::size outer_size(const context& ui, nkx::size client,
                                                           const window_options& options = {});
 
+    /**
+     * @brief Where a new top-level window goes when the application has no place for it (as CW_USEDEFAULT): each
+     * call the next step down and right from `area`'s top left (default: the viewport), a sizable frame's top inset
+     * apart, from the top left again past a quarter of the area (§30.4)
+     */
+    [[nodiscard]] NKX_UI_EXPORT nkx::point next_cascade_position(context& ui, nkx::optional<nkx::rect> area = {});
+
+    /// The desktop's icons (windows minimized with on_minimize::icon) to their slots from the viewport's bottom left,
+    /// in the order they are next built, as the MDI area's arrange_icons() (§30.3)
+    NKX_UI_EXPORT void arrange_window_icons(context& ui);
+
     // ===========================================================================================================
     // Activation and the cursor
     // ===========================================================================================================
 
     /// The framed window `name` is the active one (under a modal: the top modal is)
     [[nodiscard]] NKX_UI_EXPORT bool is_window_active(const context& ui, std::string_view name);
+    /// The active framed window's name (under a modal: the top modal's), empty for none or a hidden one; valid while
+    /// the window is (Nuklear keeps a name's first NK_WINDOW_MAX_NAME - 1 bytes) (§30.4)
+    [[nodiscard]] NKX_UI_EXPORT std::string_view active_window(const context& ui);
     /// Makes framed window `name` active and brings it to the front
     NKX_UI_EXPORT void activate_window(context& ui, std::string_view name);
 

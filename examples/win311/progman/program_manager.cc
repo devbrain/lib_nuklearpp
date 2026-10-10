@@ -177,14 +177,10 @@ namespace win311::progman {
                                  .value_or(ref.path.filename().string()));
             pm->m_groups.push_back(std::move(*window));
         }
-        // The groups in the MDI area, back to front as the .INI lists them (the last one active); an icon without a
-        // place gets the first free slot when the area is first laid out
-        // (opened first, their states after: opening one after a maximized one would move maximization along)
+        // The groups in the MDI area, back to front as the .INI lists them (the last one active), with their states
+        // as saved; an icon without a place gets the first free slot when the area is first laid out
         for (const auto& g : pm->m_groups) {
-            pm->m_mdi.open(id_of(g));
-        }
-        for (const auto& g : pm->m_groups) {
-            pm->sync_in(g);
+            pm->m_mdi.insert(id_of(g), state_of(g));
         }
         pm->m_next_number = static_cast<int>(pm->m_groups.size()) + 1;
         return pm;
@@ -221,14 +217,15 @@ namespace win311::progman {
         return -1;
     }
 
-    void program_manager::sync_in(const group_window& g) {
+    nkx::ui::window_state program_manager::state_of(const group_window& g) {
         const wm::placement& p = g.place();
-        nkx::ui::window_state& w = m_mdi.window(id_of(g));
+        nkx::ui::window_state w;
         w.bounds = nkx::rect(p.normal.x, p.normal.y, p.normal.w, p.normal.h);
         w.show = p.state == wm::show::minimized   ? nkx::ui::show_state::minimized
                  : p.state == wm::show::maximized ? nkx::ui::show_state::maximized
                                                   : nkx::ui::show_state::normal;
         w.icon_at = p.icon_at ? nkx::optional(nkx::point(p.icon_at->x, p.icon_at->y)) : std::nullopt;
+        return w;
     }
 
     void program_manager::sync_out() {
@@ -336,19 +333,6 @@ namespace win311::progman {
     }
 
     // ---------------------------------------------------------------------------------- New, Properties, Run
-
-    bool program_manager::any_dialog_open() const {
-        if (m_browse && m_browse->is_open()) {
-            return true;
-        }
-        for (const auto* d : {&m_about, &m_exit, &m_new, &m_item_props, &m_group_props, &m_run, &m_move,
-                              &m_change_icon}) {
-            if (*d && (*d)->is_open()) {
-                return true;
-            }
-        }
-        return m_message.has_value();
-    }
 
     wm::ipoint program_manager::owner_origin() const {
         const irect c = m_place.state == wm::show::minimized ? irect{} : client();
@@ -808,16 +792,17 @@ namespace win311::progman {
         group_window g = group_window::empty(name, place);
         g.set_number(m_next_number++); // (never one a deleted group had: the area keyed its state by it)
         g.set_file(d.text(119));
-        // (while a group is maximized, the new one comes up maximized in its place: the area moves it along)
-        sync_in(g);
+        // (opened first: while a group is maximized, the new one comes up maximized in its place, the area moving it
+        // along; then where it goes when restored)
         m_mdi.open(id_of(g));
+        m_mdi.window(id_of(g)).bounds = state_of(g).bounds;
         m_groups.push_back(std::move(g));
         sync_out();
     }
 
     void program_manager::dialogs(nkx::ui::context& ui) {
-        // File's keys (not while a dialog is open): Del, Enter, Alt+Enter
-        if (!any_dialog_open()) {
+        // File's keys, while Program Manager has the keyboard (not a dialog, not another window): Del, Enter, Alt+Enter
+        if (nkx::ui::has_keyboard(ui, window_name)) {
             if (nkx::ui::take_key(ui, "Del")) {
                 confirm_delete();
             } else if (nkx::ui::take_key(ui, "F7")) {
@@ -850,22 +835,6 @@ namespace win311::progman {
                 m_exit->close();
                 m_quit = *pressed == ui::id_ok;
             }
-        }
-    }
-
-    void program_manager::add_icon(wm::desktop& d) const {
-        if (m_place.state == wm::show::minimized) {
-            d.add({.id = "progman", .title = "Program Manager", .image = &m_app_icon});
-        }
-    }
-
-    void program_manager::icon_events(const wm::desktop& d) {
-        m_desktop_icon = d.rect_of("progman");
-        const wm::desktop::events e = d.events_of("progman");
-        if (e.restore) {
-            m_place.state = wm::show::normal;
-        } else if (e.clicked && m_ui != nullptr) {
-            nkx::ui::open_menu(*m_ui, icon_title(-1)); // a click opens its system menu
         }
     }
 
@@ -965,8 +934,9 @@ namespace win311::progman {
         };
 
         if (m_place.state == wm::show::minimized) {
-            if (!in_window) {
-                icon_menu(-1, m_desktop_icon);
+            // (its icon on the desktop: the toolkit's, §30.3)
+            if (const nkx::rect icon = nkx::ui::window_system_box(ui, window_name); !in_window && icon.w > 0) {
+                icon_menu(-1, icon.to<irect>());
             }
         } else if (in_window) {
             // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
@@ -995,11 +965,9 @@ namespace win311::progman {
                               [&] { items(system_menu(max), max); });
                 }
             }
-            // The menu bar: the toolkit's, laid out and drawn by Windows 3.1's menu painter; a maximized group's
-            // system menu box comes first
-            nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {.bounds = irect{l.menu_bar.x, l.menu_bar.y, l.menu_bar.w,
-                                                                            l.menu_bar.h + 1},
-                                                           .group = "progman"})) {
+            // The menu bar: the toolkit's, in the frame's row, laid out and drawn by Windows 3.1's menu painter; a
+            // maximized group's system menu box comes first
+            nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
                 for (std::size_t i = 0; i < m_menu.size(); ++i) {
                     nkx_ui_menu(ui, m_menu[i].text) {
                         items(bar_menu(i), -1);
@@ -1025,10 +993,7 @@ namespace win311::progman {
                         items(system_menu(owner), owner);
                     }
                 } else if (g.place().state == wm::show::minimized) {
-                    icon_menu(owner, box.to<irect>());
-                    if (m_mdi.window(gid).icon_clicked) {
-                        nkx::ui::open_menu(ui, icon_title(owner));
-                    }
+                    icon_menu(owner, box.to<irect>()); // (an icon's click opens it: the toolkit, §30.2)
                 }
             }
         }
@@ -1060,7 +1025,13 @@ namespace win311::progman {
         switch (id) {
             case sc::restore:
                 if (own) {
-                    m_place.state = wm::show::normal;
+                    // (an icon comes back maximized if it was: the toolkit's rule, §30.4)
+                    nkx::ui::window_state shown = m_window;
+                    shown.show = m_place.state == wm::show::minimized   ? nkx::ui::show_state::minimized
+                                 : m_place.state == wm::show::maximized ? nkx::ui::show_state::maximized
+                                                                        : nkx::ui::show_state::normal;
+                    nkx::ui::restore(shown);
+                    m_place.state = shown.show == nkx::ui::show_state::maximized ? wm::show::maximized : wm::show::normal;
                 } else {
                     restore_child(owner);
                 }
@@ -1177,37 +1148,9 @@ namespace win311::progman {
         const nkx::ui::widget_painter& painter = m_engine->widget_painter();
         const irect client = nkx::content_region(ui).to<irect>();
         g.layout(t, painter, client);
-        const auto in = nkx::input(ui);
-        const struct nk_vec2 mouse = in.mouse_position();
-        if (m_scroll_group == g.number()) {
-            // A held scroll bar: a modal coming up cancels it (the thumb keeps its place), as Windows does
-            if (nkx::ui::blocked_by_modal(ui, window_name)) {
-                g.cancel_scroll();
-                m_scroll_group = 0;
-            } else if (!g.scroll(mouse, false, in.mouse_down(nkx::mouse_button::left))) {
-                m_scroll_group = 0;
-            }
-        } else if (client.contains(mouse) && !nkx::ui::covered(ui, window_name, mouse)) {
-            if (const struct nk_vec2 w = in.wheel(); w.x != 0 || w.y != 0) {
-                if (w.y != 0) {
-                    g.wheel(w.y, in.key_down(nkx::input_key::shift));
-                }
-                if (w.x != 0) {
-                    g.wheel(-w.x, true); // right is positive: scroll toward the end
-                }
-            }
-            const bool double_click = in.mouse_pressed(nkx::mouse_button::double_click);
-            if (double_click || in.mouse_pressed(nkx::mouse_button::left)) {
-                if (g.on_scrollbar(mouse)) {
-                    g.scroll(mouse, true, true);
-                    m_scroll_group = g.number();
-                } else if (const int item = g.item_at(mouse); item >= 0) {
-                    g.select(item);
-                    if (double_click) {
-                        launch(index, item);
-                    }
-                }
-            }
+        // The mouse: the toolkit's icon view in the group's body (the area gives it the mouse, or none)
+        if (const nkx::ui::icon_view_events ev = g.update(ui); ev.activated) {
+            launch(index, *ev.activated); // a double click (the press selected it)
         }
         g.layout(t, painter, client);
         g.paint_client(nkx::canvas(ui.ref()), t, painter, m_engine->scrollbar_painter(), m_mdi.active() == id_of(g));
@@ -1215,15 +1158,14 @@ namespace win311::progman {
 
     void program_manager::build_groups(nkx::ui::context& ui) {
         // The workspace at the client area, the groups back to front; a maximized group's system menu box and
-        // restore button go in the menu bar (the window look draws them), its system menu joins the bar's titles
+        // restore button go in the frame's menu bar (the window look draws them), its system menu joins the bar's
+        // titles
         const look::theme& t = *m_theme;
         const wm::frame_layout l = layout();
         const int f = m_metrics.frame;
         nkx_ui_mdi(ui, "groups", m_mdi,
                    {.bounds = nkx::rect(l.client.x, l.client.y, l.client.w, l.client.h),
-                    .background = t.color(sys_color::app_workspace),
-                    .menu_bar = nkx::rect(l.menu_bar.x, l.menu_bar.y, l.menu_bar.w, l.menu_bar.h),
-                    .menu_group = "progman"}) {
+                    .background = t.color(sys_color::app_workspace)}) {
             const std::vector<nkx::id> order(m_mdi.order().begin(), m_mdi.order().end());
             for (const nkx::id child : order) {
                 const int index = index_of(child);
@@ -1232,14 +1174,16 @@ namespace win311::progman {
                 }
                 const group_window& g = m_groups[static_cast<std::size_t>(index)];
                 const bool maximized = m_mdi.window(child).show == nkx::ui::show_state::maximized;
+                // Its system menu (USER's #2, declare_menus): an icon's, else its box's (in the bar's group, maximized)
+                const std::string menu = m_mdi.window(child).show == nkx::ui::show_state::minimized ? icon_title(index)
+                                                                                                   : box_title(index);
                 nkx_ui_child(ui, child,
                              {.title = g.name(),
                               .buttons = nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
                               .system_box = true,
                               .icon = m_group_icon.image(),
-                              .own_system_menu = true, // USER's #2 (declare_menus)
-                              .system_menu_open = maximized ? nkx::ui::is_menu_lit(ui, box_title(index), "progman")
-                                                            : nkx::ui::is_menu_open(ui, box_title(index)),
+                              .system_menu = menu,
+                              .system_menu_group = maximized ? "progman" : "",
                               .sizable = true,
                               .min_size = nkx::size(3 * m_metrics.button + m_metrics.box + 2 * f, m_metrics.bar + 2 * f + 1),
                               .minimize = nkx::ui::on_minimize::icon,
@@ -1261,18 +1205,24 @@ namespace win311::progman {
                                                                : nkx::ui::show_state::normal;
         const int f = m_metrics.frame;
         const std::string caption = nkx::ui::mdi_title(m_mdi, "Program Manager");
+        // USER's system menu (declare_menus): its icon's, else its box's in the menu bar's group
+        const bool minimized = m_place.state == wm::show::minimized;
+        const std::string menu = minimized ? icon_title(-1) : box_title(-1);
         const nkx::ui::window_options options{
             .title = caption,
             .kind = nkx::ui::frame_kind::window,
             .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
             .system_box = true,
-            .own_system_menu = true, // USER's, in the menu bar's group (declare_menus)
-            .system_menu_open = nkx::ui::is_menu_lit(ui, box_title(-1), "progman"),
+            .icon = m_app_icon.image(),
+            .system_menu = menu,
+            .system_menu_group = minimized ? "" : "progman",
+            .menu_bar = true,
+            .menu_group = "progman",
             .movable = true,
             .sizable = true,
             .min_size = nkx::size(3 * m_metrics.button + m_metrics.box + 2 * f,
                                 m_metrics.bar + 2 * f + 1),
-            .minimize = nkx::ui::on_minimize::report, // an icon on the desktop (wm::desktop)
+            .minimize = nkx::ui::on_minimize::icon, // an icon on the desktop (the toolkit's, §30.3)
             .move = nkx::ui::move_mode::outline,
             .keep_visible = 0,
             .maximize_area = nkx::rect(-f, -f,
@@ -1282,11 +1232,9 @@ namespace win311::progman {
         const auto take_place = [&] {
             m_place.normal = {static_cast<int>(m_window.bounds.x), static_cast<int>(m_window.bounds.y),
                               static_cast<int>(m_window.bounds.w), static_cast<int>(m_window.bounds.h)};
-            if (m_window.show == nkx::ui::show_state::maximized) {
-                m_place.state = wm::show::maximized;
-            } else if (m_window.show == nkx::ui::show_state::normal) {
-                m_place.state = wm::show::normal;
-            }
+            m_place.state = m_window.show == nkx::ui::show_state::maximized   ? wm::show::maximized
+                            : m_window.show == nkx::ui::show_state::minimized ? wm::show::minimized
+                                                                              : wm::show::normal;
         };
         nkx_ui_window(ui, window_name, m_window, options) {
             take_place(); // (where its frame put it this frame: the menu bar and the groups go there too)
@@ -1295,9 +1243,6 @@ namespace win311::progman {
             build_groups(ui);
         }
         take_place();
-        if (m_window.minimize_requested) {
-            m_place.state = wm::show::minimized;
-        }
         if (m_window.closed && m_exit) {
             m_exit->open(*m_theme); // Close (Alt+F4) is Exit Windows
         }

@@ -32,6 +32,8 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/nuklearpp.hh
         ${PROJECT_ROOT}/include/nuklearpp/nuklear.hh
         ${PROJECT_ROOT}/include/nuklearpp/context.hh
+        ${PROJECT_ROOT}/include/nuklearpp/color.hh
+        ${PROJECT_ROOT}/include/nuklearpp/id.hh
 
         ${PROJECT_ROOT}/include/nuklearpp/allocator/generic_allocator.hh
         ${PROJECT_ROOT}/include/nuklearpp/allocator/pmr_allocator.hh
@@ -73,6 +75,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/canvas.hh
     PRIVATE
         nuklearpp.cc
+        font.cc
         nuklear_impl.c
 
         allocator/generic_allocator.cc

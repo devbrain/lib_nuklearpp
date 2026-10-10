@@ -58,7 +58,7 @@ namespace win95::shell {
             [[nodiscard]] const res::icon_ref& icon() const noexcept { return m_icon; }
             [[nodiscard]] nkx::ui::window_state& state() noexcept { return m_state; }
             /// Shows it again as it was before it was hidden (normal or maximized)
-            void restore() noexcept { m_state.show = m_shown_as; }
+            void restore() noexcept { nkx::ui::restore(m_state); }
             [[nodiscard]] const std::optional<std::filesystem::path>& path() const noexcept { return m_path; }
 
         private:
@@ -71,7 +71,6 @@ namespace win95::shell {
             std::vector<folder_object> m_objects;
             std::optional<std::filesystem::path> m_path;
             nkx::ui::window_state m_state;
-            nkx::ui::show_state m_shown_as{nkx::ui::show_state::normal}; ///< before it was hidden
             nkx::ui::icon_view_state m_view;
             // Read on first build: the menu bar's template, the status bar's text
             bool m_resources_read{false};

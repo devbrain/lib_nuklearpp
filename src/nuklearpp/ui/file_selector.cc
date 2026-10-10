@@ -96,7 +96,6 @@ namespace nkx::ui {
                 internal_access::entries(s).push_back({.name = name, .directory = dir,
                                      .size = dir ? 0 : e.file_size(ignored), .modified = modified, .time = time});
             }
-            internal_access::sorted_column(s) = -2; // sort them again
             internal_access::stale(s) = false;
             s.list.selection.clear();
             s.list.focus_row = -1;
@@ -105,6 +104,8 @@ namespace nkx::ui {
         void sort(file_selector_state& s) {
             const int column = std::max(0, s.list.sort_column);
             const bool up = s.list.sort_ascending;
+            internal_access::sorted_column(s) = s.list.sort_column;
+            internal_access::sorted_ascending(s) = up;
             std::ranges::stable_sort(internal_access::entries(s), [&](const internal_access::file_entry& a, const internal_access::file_entry& b) {
                 if (a.directory != b.directory) {
                     return a.directory; // directories first, whatever the order
@@ -121,8 +122,6 @@ namespace nkx::ui {
                     }
                 }
             });
-            internal_access::sorted_column(s) = s.list.sort_column;
-            internal_access::sorted_ascending(s) = s.list.sort_ascending;
         }
 
         void enter(file_selector_state& s, const std::filesystem::path& dir) {
@@ -171,10 +170,13 @@ namespace nkx::ui {
         if (!within(s.directory, o.root)) {
             enter(s, *o.root);
         }
+        // Read again (then sorted), or sorted again when the sort changed: a header click, or the application set
+        // `list.sort_column` / `sort_ascending` (§30.7)
         if (internal_access::stale(s)) {
             read(s, o);
-        }
-        if (internal_access::sorted_column(s) != s.list.sort_column || internal_access::sorted_ascending(s) != s.list.sort_ascending) {
+            sort(s);
+        } else if (s.list.sort_changed || s.list.sort_column != internal_access::sorted_column(s) ||
+                   s.list.sort_ascending != internal_access::sorted_ascending(s)) {
             sort(s);
         }
 

@@ -131,9 +131,6 @@ namespace win95::shell {
 
     folder_events folder_window::build(nkx::ui::context& ui, const look::theme& t, const res::installation& inst) {
         folder_events ev;
-        if (m_state.show != nkx::ui::show_state::hidden) {
-            m_shown_as = m_state.show;
-        }
         const struct nk_image icon = t.icon(m_icon, 16).image();
         const struct nk_rect work = nk_rect(0, 0, static_cast<float>(t.screen_width()),
                                             static_cast<float>(t.appearance().taskbar_y));
@@ -143,6 +140,7 @@ namespace win95::shell {
                        .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
                        .system_box = true,
                        .icon = icon,
+                       .menu_bar = true,
                        .sizable = true,
                        .min_size = nk_vec2(160, 100),
                        .minimize = nkx::ui::on_minimize::hide,
@@ -153,7 +151,6 @@ namespace win95::shell {
             const nkx::canvas c(ui.ref());
             const nkx::sdlpp::font& font = t.font();
             const int fh = static_cast<int>(font.height());
-            const int bar_h = t.appearance().menu_height + 1;
 
             if (!m_resources_read) {
                 m_resources_read = true;
@@ -167,10 +164,10 @@ namespace win95::shell {
                 }
             }
 
-            // The menu bar: SHDOCVW's folder frame menu, as the toolkit's menu bar (laid out by Windows 95's painter)
-            const irect bar{client.x, client.y, client.w, bar_h};
+            // The menu bar: SHDOCVW's folder frame menu, as the toolkit's menu bar in the frame's row (laid out by
+            // Windows 95's painter)
             std::optional<std::uint16_t> chosen;
-            nkx_ui_menubar(ui, {.bounds = bar, .group = m_name + ".menu"}) {
+            nkx_ui_menubar(ui) {
                 for (const auto& title : m_menu) {
                     nkx_ui_menu(ui, title.text) {
                         build_items(ui, title.children, chosen);
@@ -186,7 +183,7 @@ namespace win95::shell {
 
             // The objects, and the status bar under them
             const irect status{client.x, client.bottom() - status_h, client.w, status_h};
-            const irect view{client.x, bar.bottom(), client.w, status.y - bar.bottom()};
+            const irect view{client.x, client.y, client.w, status.y - client.y};
             if (const auto opened = objects_view(ui, t, view)) {
                 const folder_object& o = m_objects[*opened];
                 std::error_code ec;

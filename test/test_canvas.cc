@@ -147,6 +147,50 @@ TEST_SUITE("nuklearpp_canvas") {
         CHECK(drawn == "Score: 42");
     }
 
+    TEST_CASE("text aligned in its rectangle: centered and middle, right and bottom (§30.6)") {
+        frames f;
+        std::vector<struct nk_vec2> at;
+        draw(f, [](nkx::context_ref ctx) {
+            const nkx::canvas c(ctx);
+            c.text(nk_rect(10, 10, 200, 20), marker, "ab");                                    // as Nuklear: top left
+            c.text({.align = nkx::align::center | nkx::align::middle}, nk_rect(10, 10, 200, 20), marker, "ab");
+            c.text({.align = nkx::align::right | nkx::align::bottom}, nk_rect(10, 10, 200, 20), marker, "ab");
+        }, [&](const struct nk_command* cmd) {
+            if (cmd->type == NK_COMMAND_TEXT && same(as<nk_command_text>(cmd).foreground, marker)) {
+                const auto& t = as<nk_command_text>(cmd);
+                at.push_back(nk_vec2(t.x, t.y));
+            }
+        });
+        REQUIRE(at.size() == 3);
+        // "ab": 16 pixels wide, 12 high (the test font)
+        CHECK(at[1].x - at[0].x == doctest::Approx(92));
+        CHECK(at[1].y - at[0].y == doctest::Approx(4));
+        CHECK(at[2].x - at[0].x == doctest::Approx(184));
+        CHECK(at[2].y - at[0].y == doctest::Approx(8));
+    }
+
+    TEST_CASE("text wider than its rectangle, aligned, starts at its left and is cut at its right (§30.6 review)") {
+        frames f;
+        std::vector<struct nk_rect> at;
+        draw(f, [](nkx::context_ref ctx) {
+            const nkx::canvas c(ctx);
+            c.text(nk_rect(100, 50, 40, 20), marker, "abcdefghij"); // (80 pixels)
+            c.text({.align = nkx::align::right}, nk_rect(100, 50, 40, 20), marker, "abcdefghij");
+            c.text({.align = nkx::align::center | nkx::align::middle}, nk_rect(100, 50, 40, 6), marker, "abcdefghij");
+        }, [&](const struct nk_command* cmd) {
+            if (cmd->type == NK_COMMAND_TEXT && same(as<nk_command_text>(cmd).foreground, marker)) {
+                const auto& t = as<nk_command_text>(cmd);
+                at.push_back(nk_rect(t.x, t.y, t.w, t.h));
+            }
+        });
+        REQUIRE(at.size() == 3);
+        for (const struct nk_rect& r : at) {
+            CHECK(r.x == doctest::Approx(at[0].x));      // its left, not 40 pixels before it
+            CHECK(r.x + r.w <= at[0].x + 40 + 0.5f);     // cut inside it
+        }
+        CHECK(at[2].y == doctest::Approx(at[0].y));      // taller than it: from its top
+    }
+
     TEST_CASE("a clip scope sets a scissor and restores the previous one; shapes outside the clip are skipped") {
         frames f;
         std::vector<struct nk_rect> scissors;

@@ -6,11 +6,14 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/export.hh>
 #include <nuklearpp/detail/macros.hh>
 
 #include <concepts>
 #include <cstddef>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace nkx {
     /**
@@ -44,6 +47,10 @@ namespace nkx {
             constexpr const struct nk_user_font* operator->() const noexcept { return m_font; }
             [[nodiscard]] constexpr const struct nk_user_font* native() const noexcept { return m_font; }
 
+            /// The same font (the same Nuklear font object)
+            friend constexpr bool operator==(font_ref, font_ref) noexcept = default;
+            friend constexpr bool operator==(font_ref f, std::nullptr_t) noexcept { return f.m_font == nullptr; }
+
         private:
             const struct nk_user_font* m_font{nullptr};
     };
@@ -70,6 +77,13 @@ namespace nkx {
         }
         return font->width(font->userdata, font->height, text.data(), static_cast<int>(text.size()));
     }
+
+    /// `text` cut to fit `max_width` with "..." after it (whole UTF-8 characters), or as it is when it fits (§30.6)
+    [[nodiscard]] NUKLEARPP_EXPORT std::string ellipsize(font_ref font, std::string_view text, float max_width);
+
+    /// The lines `text` wraps to at `max_width` (at spaces; '\n' breaks a line; a word too long stays one line)
+    [[nodiscard]] NUKLEARPP_EXPORT std::vector<std::string_view> wrap_text(font_ref font, std::string_view text,
+                                                                          float max_width);
 
     /// `text`'s width in the current font (the style's), as font_height gives its height (§25.10)
     [[nodiscard]] inline float text_width(context_ref ctx, std::string_view text) {

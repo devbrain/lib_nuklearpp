@@ -41,7 +41,8 @@ namespace nkx {
         }
 
         template<typename T>
-        void check_range(context_ref ctx, T min, T max, T step) {
+        void check_range([[maybe_unused]] context_ref ctx, [[maybe_unused]] T min, [[maybe_unused]] T max,
+                         [[maybe_unused]] T step) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk value widgets must be used inside a window or group");
             DEBUG_ENFORCE(min <= max && "nk value widgets: min must not exceed max");
             DEBUG_ENFORCE(step > T{} && "nk value widgets: step must be positive");

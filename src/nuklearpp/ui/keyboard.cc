@@ -89,6 +89,76 @@ namespace nkx::ui {
         return me != 0 && internal::keyboard_of(ui).scope(ui) == me && !any_menu_open(ui);
     }
 
+    std::string keys::text() const {
+        std::string out;
+        if (mods.ctrl) out += "Ctrl+";
+        if (mods.shift) out += "Shift+";
+        if (mods.alt) out += "Alt+";
+        switch (k) {
+            case key::enter: out += "Enter"; break;
+            case key::escape: out += "Esc"; break;
+            case key::tab: out += "Tab"; break;
+            case key::space: out += "Space"; break;
+            case key::backspace: out += "Backspace"; break;
+            case key::del: out += "Del"; break;
+            case key::insert: out += "Ins"; break;
+            case key::up: out += "Up"; break;
+            case key::down: out += "Down"; break;
+            case key::left: out += "Left"; break;
+            case key::right: out += "Right"; break;
+            case key::home: out += "Home"; break;
+            case key::end: out += "End"; break;
+            case key::page_up: out += "PgUp"; break;
+            case key::page_down: out += "PgDn"; break;
+            case key::character: {
+                // UTF-8
+                const char32_t c = ch;
+                if (c < 0x80) {
+                    out += static_cast<char>(c);
+                } else if (c < 0x800) {
+                    out += static_cast<char>(0xC0 | (c >> 6));
+                    out += static_cast<char>(0x80 | (c & 0x3F));
+                } else if (c < 0x10000) {
+                    out += static_cast<char>(0xE0 | (c >> 12));
+                    out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+                    out += static_cast<char>(0x80 | (c & 0x3F));
+                } else {
+                    out += static_cast<char>(0xF0 | (c >> 18));
+                    out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+                    out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+                    out += static_cast<char>(0x80 | (c & 0x3F));
+                }
+                break;
+            }
+            default:
+                if (k >= key::f1 && k <= key::f12) {
+                    out += "F" + std::to_string(static_cast<int>(k) - static_cast<int>(key::f1) + 1);
+                }
+                break;
+        }
+        return out;
+    }
+
+    bool has_keyboard(context& ui, std::string_view name) {
+        const std::string n(name);
+        const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
+        if (w == nullptr || internal::keyboard_of(ui).native_scope(ui) != w->name || any_menu_open(ui)) {
+            return false;
+        }
+        // (an icon on the desktop has no keys of its own: its system menu's, Alt+F4, the toolkit takes; §30.3)
+        const window_tracker::record* r = internal::windows(ui).find(w->name);
+        return r == nullptr || !r->iconic;
+    }
+
+    bool has_focus(context& ui, id ident) {
+        return ui.native()->current != nullptr &&
+               internal::keyboard_of(ui).focused(logical_window(ui), focus_key(ui, ident));
+    }
+
+    bool any_modal_open(const context& ui) {
+        return internal::layer(ui).top_modal() != 0;
+    }
+
     nk_hash keyboard::scope(context& ui) const {
         // The Nuklear window's active child, when it has an MDI area (§27.5)
         return internal::windows(ui).logical_of(native_scope(ui));
@@ -606,18 +676,39 @@ namespace nkx::ui {
         return take_own_key(ui, keys);
     }
 
-    std::optional<key_press> next_key(context& ui) {
-        if (keys_blocked(ui)) {
+    namespace {
+        /// The next press not used yet that `accept` takes; `own`: the focused control's (no text-field rule)
+        std::optional<key_press> next_press(context& ui, const std::function<bool(const key_press&)>* accept,
+                                            bool own) {
+            if (keys_blocked(ui)) {
+                return std::nullopt;
+            }
+            const bool text = !own && internal::keyboard_of(ui).text_has_focus(ui);
+            for (keyboard::press& p : internal::keyboard_of(ui).presses()) {
+                if (p.used || p.k == key::shift || p.k == key::ctrl || p.k == key::alt ||
+                    (text && edits_text(p.k, p.mods, p.latin != 0 ? p.latin : p.ch))) {
+                    continue;
+                }
+                const key_press press{p.k, p.mods, p.ch, p.latin};
+                if (accept == nullptr || (*accept)(press)) {
+                    p.used = true;
+                    return press;
+                }
+            }
             return std::nullopt;
         }
-        const bool text = internal::keyboard_of(ui).text_has_focus(ui);
-        for (keyboard::press& p : internal::keyboard_of(ui).presses()) {
-            if (!p.used && p.k != key::shift && p.k != key::ctrl && p.k != key::alt && !(text && edits_text(p.k, p.mods, p.latin != 0 ? p.latin : p.ch))) {
-                p.used = true;
-                return key_press{p.k, p.mods, p.ch, p.latin};
-            }
-        }
-        return std::nullopt;
+    }
+
+    std::optional<key_press> next_key(context& ui) {
+        return next_press(ui, nullptr, false);
+    }
+
+    std::optional<key_press> next_key(context& ui, const std::function<bool(const key_press&)>& accept) {
+        return next_press(ui, &accept, false);
+    }
+
+    std::optional<key_press> next_own_key(context& ui, const std::function<bool(const key_press&)>& accept) {
+        return next_press(ui, &accept, true);
     }
 
     bool take_char(context& ui, char32_t ch) {

@@ -20,10 +20,8 @@
 
 namespace win95::look {
     // The primitives both Windows looks share
-    using wincommon::look::ellipsized;
     using wincommon::look::fill;
     using wincommon::look::frame;
-    using wincommon::look::inverse_of;
     using wincommon::look::irect;
     using wincommon::look::text;
     using wincommon::look::text_width;

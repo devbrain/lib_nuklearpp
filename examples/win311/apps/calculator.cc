@@ -20,7 +20,6 @@ namespace win311::apps {
 
     namespace {
         constexpr const char* window_name = "Calculator";
-        constexpr const char* menu_group = "calc";
 
         // Measured from Windows 3.1 at VGA: the client area under the menu bar ("the body"), its display, keys
         constexpr int client_w = 259;
@@ -245,19 +244,20 @@ namespace win311::apps {
                            .kind = nkx::ui::frame_kind::window,
                            .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize,
                            .system_box = true,
-                           .minimize = nkx::ui::on_minimize::report,
+                           .icon = m_icon.image(),
+                           .menu_bar = true,
+                           .minimize = nkx::ui::on_minimize::icon, // (on the desktop: the toolkit's, §30.3)
                            .move = nkx::ui::move_mode::outline}) {
                 const struct nk_rect region = nkx::content_region(ui);
                 const int cx = static_cast<int>(region.x);
                 const int cy = static_cast<int>(region.y);
                 const nkx::canvas c(ui.ref());
-                const auto clip = c.clip(nk_rect(static_cast<float>(cx), static_cast<float>(cy), client_w,
-                                                 menu_h + 1 + body_h));
+                const auto clip = c.clip(nk_rect(static_cast<float>(cx), static_cast<float>(cy), client_w, body_h));
                 const nkx::sdlpp::font& font = t.system_font();
                 const int fh = static_cast<int>(font.height());
 
-                // The menu bar: the toolkit's, laid out and drawn by Windows 3.1's menu painter
-                nkx_ui_menubar(ui, {.bounds = irect{cx, cy, client_w, menu_h + 1}, .group = menu_group}) {
+                // The menu bar: the toolkit's, in the frame's row, laid out and drawn by Windows 3.1's menu painter
+                nkx_ui_menubar(ui) {
                     for (const res::menu_item& title : m_menu) {
                         nkx_ui_menu(ui, title.text) {
                             for (const res::menu_item& it : title.children) {
@@ -275,7 +275,7 @@ namespace win311::apps {
 
                 // The body: the display, the memory box, the keys
                 const int bx = cx;
-                const int by = cy + menu_h + 1;
+                const int by = cy;
                 look::fill(c, {bx, by, client_w, body_h}, t.color(sys_color::window));
                 const irect display = display_box.moved(bx, by);
                 look::outline(c, display, black);
@@ -319,9 +319,6 @@ namespace win311::apps {
                 m_open = false;
                 m_key_presses.clear(); // a held key let go
             }
-            if (m_state.minimize_requested) {
-                m_state.show = nkx::ui::show_state::minimized; // an icon on the desktop (desktop_mouse)
-            }
         }
         if (m_about) {
             if (m_about->run(ui, t)) {
@@ -332,48 +329,6 @@ namespace win311::apps {
             if (m_message->run(ui, t)) {
                 m_message.reset();
             }
-        }
-    }
-
-    void calculator::add_icon(wm::desktop& d) const {
-        if (m_open && m_state.show == nkx::ui::show_state::minimized) {
-            d.add({.id = "calc", .title = "Calculator", .image = &m_icon});
-        }
-    }
-
-    void calculator::icon_events(nkx::ui::context& ui, const wm::desktop& d) {
-        const irect icon = d.rect_of("calc");
-        if (icon.empty()) {
-            return;
-        }
-        const std::string title = "##calc.icon";
-        bool restore = false, close = false;
-        nkx_ui_menu_at(ui, title, icon,
-                       {.group = {},
-                        .below = nkx::point(icon.x - 2, icon.bottom() + 2),
-                        .above_y = static_cast<float>(icon.y - 2),
-                        .opens_on_press = false,
-                        .system_box = false}) {
-            restore = nkx::ui::menu_item(ui, "&Restore");
-            (void)nkx::ui::menu_item(ui, "&Move", {.disabled = true, .checked = false, .radio = false});
-            (void)nkx::ui::menu_item(ui, "&Size", {.disabled = true, .checked = false, .radio = false});
-            (void)nkx::ui::menu_item(ui, "Mi&nimize", {.disabled = true, .checked = false, .radio = false});
-            (void)nkx::ui::menu_item(ui, "Ma&ximize", {.disabled = true, .checked = false, .radio = false});
-            nkx::ui::menu_separator(ui);
-            close = nkx::ui::menu_item(ui, "&Close\tAlt+F4");
-        }
-        const wm::desktop::events e = d.events_of("calc");
-        if (e.clicked) {
-            nkx::ui::open_menu(ui, title); // a click opens its system menu
-        }
-        if (e.restore || nkx::ui::menu_double_clicked(ui, title)) {
-            restore = true;
-        }
-        if (restore) {
-            open(ui);
-        }
-        if (close) {
-            m_open = false;
         }
     }
 }

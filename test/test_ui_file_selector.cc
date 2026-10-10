@@ -100,6 +100,30 @@ TEST_SUITE("ui::file_selector") {
         CHECK_FALSE(open);
     }
 
+    TEST_CASE("the application's sort order is applied, as a header click's is (§30.7 review)") {
+        sandbox box;
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 800, 600));
+        bool open = true;
+        auto body = [&](nkx::ui::context& ui) {
+            (void)nkx::ui::file_selector(ui, "test", open, {.title = "Open", .filters = {{"All", "*"}}, .start = box.root});
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(f.where("a.txt").has_value());
+        REQUIRE(f.where("b.png").has_value());
+        CHECK(f.where("a.txt")->y < f.where("b.png")->y);
+        nkx::ui::file_selector_state& s = nkx::ui::file_selector_state_of(*f.ui, "test");
+        s.list.sort_column = 0;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("a.txt")->y < f.where("b.png")->y);
+        s.list.sort_ascending = false; // (the direction alone)
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("b.png")->y < f.where("a.txt")->y);
+    }
+
     TEST_CASE("a pattern typed and OK lists its files; a folder picker chooses the directory shown") {
         sandbox box;
         menu_frames f;

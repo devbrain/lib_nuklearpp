@@ -183,9 +183,6 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT const message_box_painter& default_message_box_painter();
 
 
-    /// The lines `text` wraps to at `max_width` (at spaces; '\n' breaks a line)
-    [[nodiscard]] NKX_UI_EXPORT std::vector<std::string_view> wrap_text(font_ref font,
-                                                                      std::string_view text, float max_width);
 }
 
 /**

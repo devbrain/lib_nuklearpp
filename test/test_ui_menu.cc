@@ -10,6 +10,7 @@
 #include <nuklearpp/window.hh>
 
 #include <memory>
+#include <type_traits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -658,5 +659,83 @@ TEST_SUITE("ui::menu") {
         f.ui->key_event(nkx::ui::key::enter, false);
         f.run(move(0, 0), body);
         CHECK(chosen == 1); // the second "Same": its own item
+    }
+}
+
+TEST_SUITE("ui::menu") {
+    TEST_CASE("Shift+F10 opens the context menu whose trigger holds the focused control; has_focus says which (§30.7)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        bool focus_now = true, go_focused = false, built = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            built = false;
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                if (focus_now) {
+                    nkx::ui::set_focus(ui, "Go");
+                    focus_now = false;
+                }
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Go"); }
+                go_focused = nkx::ui::has_focus(ui, "Go");
+                nkx_ui_context_menu(ui, "m", nkx::rect(0, 0, 300, 300)) {
+                    built = true;
+                    (void)nkx::ui::menu_item(ui, "Rename");
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(go_focused);
+        CHECK_FALSE(built);
+        f.ui->key_event("Shift+F10");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(built);
+        CHECK(f.where("Rename").has_value());
+    }
+}
+
+TEST_SUITE("ui::menu") {
+    TEST_CASE("check and radio items keep their values; a shortcut declared once shows in its column (§30.2)") {
+        static_assert(std::is_same_v<decltype(nkx::ui::keys("Ctrl+Shift+N").text()), std::string>);
+        CHECK(nkx::ui::keys("ctrl+shift+n").text() == "Ctrl+Shift+N");
+        CHECK(nkx::ui::keys("Del").text() == "Del");
+        CHECK(nkx::ui::keys("Alt+F4").text() == "Alt+F4");
+        CHECK(nkx::ui::keys(u8"Ctrl+Ж").text() == "Ctrl+Ж");
+        menu_frames f;
+        bool wrap = false;
+        int zoom = 100;
+        constexpr nkx::ui::keys save_keys = "Ctrl+S";
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_menu_at(ui, "m", nk_rect(10, 10, 32, 32)) {
+                nkx::ui::menu_check(ui, "Wrap", wrap);
+                nkx::ui::menu_radio(ui, "50 %", zoom, 50);
+                nkx::ui::menu_radio(ui, "100 %", zoom, 100);
+                (void)nkx::ui::menu_item(ui, "Save", {.shortcut = save_keys});
+            }
+        };
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        const auto open_and_choose = [&](const char* label) {
+            f.run(move(0, 0), [&](nkx::ui::context& ui) {
+                nkx::ui::open_menu(ui, "m");
+                body(ui);
+            });
+            f.run(move(0, 0), body);
+            const auto at = f.where(label);
+            REQUIRE(at.has_value());
+            f.run(press_at(*at), body);
+            f.run(release_at(*at), body);
+            f.run(move(0, 0), body);
+        };
+        f.run(move(0, 0), body);
+        open_and_choose("Wrap");
+        CHECK(wrap);
+        open_and_choose("50 %");
+        CHECK(zoom == 50);
+        f.run(move(0, 0), [&](nkx::ui::context& ui) {
+            nkx::ui::open_menu(ui, "m");
+            body(ui);
+        });
+        f.run(move(0, 0), body);
+        CHECK(f.where("Ctrl+S").has_value()); // its column
     }
 }

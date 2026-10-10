@@ -1,6 +1,6 @@
 /**
  * @file frame.cc
- * @brief Framed windows: layout, hit testing, painting
+ * @brief Framed windows: layout, painting
  */
 
 #include "wm/frame.hh"
@@ -39,37 +39,6 @@ namespace win311::wm {
         return {client.x - m.frame, client.y - above, client.w + 2 * m.frame, client.h + above + m.frame};
     }
 
-    part hit_test(const frame_layout& l, const frame_style& style, const metrics& m, struct nk_vec2 p) {
-        if (!l.outer.contains(p)) {
-            return part::none;
-        }
-        const irect inner = l.outer.inset(m.frame);
-        if (!inner.contains(p)) {
-            if (!style.sizable) {
-                return part::frame;
-            }
-            const int x = static_cast<int>(p.x) - l.outer.x;
-            const int y = static_cast<int>(p.y) - l.outer.y;
-            const int c = m.corner();
-            const bool left = x < c, right = x >= l.outer.w - c, top = y < c, bottom = y >= l.outer.h - c;
-            const bool on_left = x < m.frame, on_right = x >= l.outer.w - m.frame;
-            const bool on_top = y < m.frame, on_bottom = y >= l.outer.h - m.frame;
-            if ((on_top || on_left) && top && left) return part::top_left;
-            if ((on_top || on_right) && top && right) return part::top_right;
-            if ((on_bottom || on_left) && bottom && left) return part::bottom_left;
-            if ((on_bottom || on_right) && bottom && right) return part::bottom_right;
-            if (on_top) return part::top;
-            if (on_bottom) return part::bottom;
-            return on_left ? part::left : part::right;
-        }
-        if (l.sysmenu.contains(p)) return part::sysmenu;
-        if (!l.minimize.empty() && l.minimize.contains(p)) return part::minimize;
-        if (!l.maximize.empty() && l.maximize.contains(p)) return part::maximize;
-        if (static_cast<int>(p.y) <= l.caption.bottom()) return part::caption; // the line counts
-        if (!l.menu_bar.empty() && static_cast<int>(p.y) <= l.menu_bar.bottom()) return part::menu_bar;
-        return part::client;
-    }
-
     void paint_frame(const nkx::canvas& c, const look::theme& t, const frame_layout& l, const frame_style& style,
                      const metrics& m, const frame_paint& p) {
         const struct nk_color line = t.color(sys_color::window_frame);
@@ -84,14 +53,14 @@ namespace win311::wm {
         look::fill(c, l.caption, t.color(p.active ? sys_color::active_caption : sys_color::inactive_caption));
         look::fill(c, {l.caption.x, l.caption.bottom(), l.caption.w, 1}, line);
         look::bitmap_part(c, t, look::obm::sysmenu, {style.mdi_child ? m.box : 0, 0, m.box, m.bar}, l.sysmenu.x,
-                          l.sysmenu.y, p.pressed == part::sysmenu); // an open system menu inverts its box
+                          l.sysmenu.y, p.pressed == nkx::ui::frame_part::system_box); // an open system menu inverts its box
         look::fill(c, {l.sysmenu.right(), l.sysmenu.y, 1, m.bar}, line);
         if (!l.minimize.empty()) {
-            look::bitmap(c, t, p.pressed == part::minimize ? look::obm::reduce_pressed : look::obm::reduce, l.minimize.x,
+            look::bitmap(c, t, p.pressed == nkx::ui::frame_part::minimize ? look::obm::reduce_pressed : look::obm::reduce, l.minimize.x,
                          l.minimize.y);
         }
         if (!l.maximize.empty()) {
-            const bool down = p.pressed == part::maximize;
+            const bool down = p.pressed == nkx::ui::frame_part::maximize;
             const look::obm which = p.maximized ? (down ? look::obm::restore_pressed : look::obm::restore)
                                                 : (down ? look::obm::zoom_pressed : look::obm::zoom);
             look::bitmap(c, t, which, l.maximize.x, l.maximize.y);

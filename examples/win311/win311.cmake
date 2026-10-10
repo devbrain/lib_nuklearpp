@@ -51,8 +51,6 @@ add_library(win311_ui STATIC
     win311/ui/shell_about.cc
     win311/wm/frame.hh
     win311/wm/frame.cc
-    win311/wm/desktop.hh
-    win311/wm/desktop.cc
     win311/wm/window_look.hh
     win311/wm/window_look.cc
     win311/engine/engine.hh

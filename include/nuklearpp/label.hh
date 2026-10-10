@@ -13,6 +13,7 @@
 #include <utility>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/color.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/color.hh>
@@ -21,22 +22,6 @@
 #include <nuklearpp/layout.hh>
 
 namespace nkx {
-    /**
-     * @brief Text alignment inside a widget's cell: at most one horizontal and one vertical value.
-     *
-     * A missing axis defaults to left and middle, so `align::right` is right and vertically centered
-     * (Nuklear's own default for a missing vertical value is top).
-     */
-    enum class align : nk_flags {
-        left   = NK_TEXT_ALIGN_LEFT,
-        center = NK_TEXT_ALIGN_CENTERED,
-        right  = NK_TEXT_ALIGN_RIGHT,
-        top    = NK_TEXT_ALIGN_TOP,
-        middle = NK_TEXT_ALIGN_MIDDLE,
-        bottom = NK_TEXT_ALIGN_BOTTOM
-    };
-
-    NKX_DECLARE_FLAGS(align);
 
     namespace detail {
         inline constexpr nk_flags horizontal_align_mask = NK_TEXT_ALIGN_LEFT | NK_TEXT_ALIGN_CENTERED | NK_TEXT_ALIGN_RIGHT;
@@ -60,32 +45,6 @@ namespace nkx {
             return raw;
         }
 
-        /// A text color: set from any color type, or left unset to use the style's text color
-        class text_color {
-            public:
-                constexpr text_color() noexcept = default;
-
-                template<color_like Color>
-                constexpr text_color(const Color& color) noexcept // NOLINT(google-explicit-constructor): `.color = c`
-                    : m_color(to_nk_color(color)),
-                      m_set(true) {
-                }
-
-                [[nodiscard]] constexpr bool is_set() const noexcept { return m_set; }
-
-                [[nodiscard]] constexpr struct nk_color value_or(struct nk_color fallback) const noexcept {
-                    return m_set ? m_color : fallback;
-                }
-
-                [[nodiscard]] struct nk_color resolve(const nk_context* ctx) const noexcept {
-                    return m_set ? m_color : ctx->style.text.color;
-                }
-
-            private:
-                struct nk_color m_color{};
-                bool m_set{false};
-        };
-
         /// Text length as Nuklear's int, and a non-null pointer even for empty text
         [[nodiscard]] inline int text_length(std::string_view text) noexcept {
             return static_cast <int>(std::min <std::size_t>(text.size(),
@@ -100,12 +59,12 @@ namespace nkx {
     /// Options of nkx::label: `nkx::label(ctx, {.align = nkx::align::right, .color = c}, ...)`
     struct label_options {
         flags <nkx::align> align{};  ///< default: left, vertically centered
-        detail::text_color color{}; ///< default: the style's text color
+        nkx::optional<nkx::color> color{}; ///< default: the style's text color
     };
 
     /// Options of nkx::label_wrap: `nkx::label_wrap(ctx, {.color = c}, ...)`. Wrapped text has no alignment.
     struct label_wrap_options {
-        detail::text_color color{}; ///< default: the style's text color
+        nkx::optional<nkx::color> color{}; ///< default: the style's text color
     };
 
     /**
@@ -157,7 +116,7 @@ namespace nkx {
         const std::string_view text = detail::to_text(args...);
         return detail::place_label(ctx, [&] {
             nk_text_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
-                            detail::resolve_align(options.align), options.color.resolve(ctx.native()));
+                            detail::resolve_align(options.align), options.color.value_or(ctx.native()->style.text.color));
         });
     }
 
@@ -197,7 +156,7 @@ namespace nkx {
         const std::string_view text = detail::to_text(args...);
         return detail::place_label(ctx, [&] {
             nk_text_wrap_colored(ctx.native(), detail::text_data(text), detail::text_length(text),
-                                 options.color.resolve(ctx.native()));
+                                 options.color.value_or(ctx.native()->style.text.color));
         });
     }
 

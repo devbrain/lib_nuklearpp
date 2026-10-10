@@ -63,12 +63,6 @@ namespace wincommon::look {
     /// background gives). `corners`: the top and bottom rows reach the corners (Windows 95's; Windows 3.1's don't)
     void focus_rect(const nkx::canvas& c, irect r, struct nk_color color, bool corners);
 
-    /// `color` inverted, as an XOR with white leaves it (DrawFocusRect over a single color on a true-color screen)
-    [[nodiscard]] constexpr struct nk_color inverse_of(struct nk_color color) noexcept {
-        return {static_cast<nk_byte>(255 - color.r), static_cast<nk_byte>(255 - color.g),
-                static_cast<nk_byte>(255 - color.b), 255};
-    }
-
     /// A string's width in whole pixels (rounded), as GDI measures it; `&` marks count as text
     [[nodiscard]] int raw_text_width(const nkx::sdlpp::font& font, std::string_view text);
 
@@ -90,9 +84,6 @@ namespace wincommon::look {
 
     /// The halftone frame Windows drags: an outline `thickness` pixels wide of black screen-aligned dots
     void halftone_frame(const nkx::canvas& c, const nkx::sdlpp::texture& pattern, irect r, int thickness);
-
-    /// Text cut to `width` with "..." when it doesn't fit (as captions and task buttons cut theirs)
-    [[nodiscard]] std::string ellipsized(const nkx::sdlpp::font& font, std::string_view text, int width);
 
     /// The lines an icon title wraps to at its spaces, each at most `max_width` (a word wider stays whole); a line
     /// broken at a space keeps it (Windows centers it with its width)

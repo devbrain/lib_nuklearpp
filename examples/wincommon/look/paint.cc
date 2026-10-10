@@ -104,25 +104,6 @@ namespace wincommon::look {
         band({r.right() - thickness, r.y + thickness, thickness, r.h - 2 * thickness});
     }
 
-    std::string ellipsized(const nkx::sdlpp::font& font, std::string_view text, int width) {
-        if (text_width(font, text) <= width) {
-            return std::string(text);
-        }
-        std::string cut(text);
-        while (!cut.empty()) {
-            // Drop a whole UTF-8 character
-            std::size_t n = cut.size() - 1;
-            while (n > 0 && (static_cast<unsigned char>(cut[n]) & 0xC0) == 0x80) {
-                --n;
-            }
-            cut.resize(n);
-            if (text_width(font, cut + "...") <= width) {
-                break;
-            }
-        }
-        return cut + "...";
-    }
-
     std::vector<std::string> wrap_title(const nkx::sdlpp::font& font, std::string_view title, int max_width) {
         std::vector<std::string> lines;
         std::string line;

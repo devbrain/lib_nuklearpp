@@ -35,8 +35,10 @@ namespace win311::wm {
             [[nodiscard]] nkx::ui::icon_slot_metrics icon_slots(const nkx::ui::resolved_theme& t) const override;
 
             /// The frame style and metrics a view has (a fixed frame is one pixel)
-            [[nodiscard]] frame_style style_of(const nkx::ui::frame_view& v) const;
-            [[nodiscard]] metrics metrics_of(const nkx::ui::frame_view& v) const;
+            [[nodiscard]] static frame_style style_of(const nkx::ui::frame_view& v);
+            [[nodiscard]] static metrics metrics_of(const nkx::ui::frame_view& v, const metrics& base);
+            /// lay_out's frame (the toolkit hit-tests it): Windows 3.1's geometry with `base` metrics
+            [[nodiscard]] static nkx::ui::frame_layout frame_layout_of(const nkx::ui::frame_view& v, const metrics& base);
 
         private:
             const look::theme* m_theme;

@@ -209,10 +209,15 @@ namespace nkx::ui {
     // Lists the application draws (§26.3)
     // ===========================================================================================================
 
+    struct step_options {
+        /// Items side by side (a one-row list, an icon list): Left and Right step too, as Up and Down do (§30.7)
+        bool horizontal{false};
+    };
+
     /// Up, Down, Page Up, Page Down, Home and End move `selected` within `count` rows (`page` a page's rows; none
     /// selected, as from just before the first: Down the first, Page Down the page's last, End the last). True if it
     /// moved. Call it while the list has the focus
-    NKX_UI_EXPORT bool step_selection(context& ui, int& selected, int count, int page);
+    NKX_UI_EXPORT bool step_selection(context& ui, int& selected, int count, int page, const step_options& options = {});
 
     /// A press in a region the application draws, by the toolkit's rules (the hit test, a modal, a disabled scope)
     struct press_event {
@@ -286,6 +291,9 @@ namespace nkx::ui {
         std::vector<float> widths;    ///< column widths (as dragged); empty: from the options
         int sort_column{-1};          ///< the header last clicked; -1: none
         bool sort_ascending{true};
+        /// A header click changed the sort: set as the list's header is built, until the list next starts (read
+        /// before the list to sort its rows, or after it: §30.7)
+        bool sort_changed{false};
         std::optional<int> activated{}; ///< the row double-clicked (or Entered) this frame
         int focus_row{-1};            ///< the row the keyboard is on
 

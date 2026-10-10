@@ -261,7 +261,7 @@ namespace nkx {
             };
         }
 
-        inline void check_edit(context_ref ctx, const edit_options& options) {
+        inline void check_edit([[maybe_unused]] context_ref ctx, [[maybe_unused]] const edit_options& options) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::edit must be used inside a window or group");
             DEBUG_ENFORCE(!(options.password && options.flags.has(edit_flags::multiline)) &&
                           "nkx::edit: password fields are single line");

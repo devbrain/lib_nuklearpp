@@ -130,7 +130,7 @@ namespace gallery {
             }
             nkx_ui_pane(ui) {
                 auto& list = nkx::ui::list_state_of(ui, "files.list");
-                if (list.sort_column != m_sorted_by || list.sort_ascending != m_sorted_ascending) {
+                if (list.sort_changed) { // (a header click, last frame: a new directory is sorted as last asked)
                     sort(list.sort_column, list.sort_ascending);
                     list.selection.clear();
                 }

@@ -93,7 +93,7 @@ namespace gallery::overview {
                     const auto x = static_cast<float>(radius * std::cos(magic_time * speed));
                     const auto y = static_cast<float>(radius * std::sin(magic_time * speed));
                     nkx::tooltip(ctx, {.anchor = nkx::tooltip_anchor::middle_center, .offset = {x, y}}, "WOW!");
-                    magic_time += static_cast<double>(ctx.native()->delta_time_seconds);
+                    magic_time += static_cast<double>(nkx::delta_time(ctx));
                 }
                 if (nkx::label(ctx, "Hover for custom tooltip (you can customize it below)").hovered) {
                     nkx::tooltip(ctx, {.anchor = custom_anchor, .offset = custom_offset}, custom_text);

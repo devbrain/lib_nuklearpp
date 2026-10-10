@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <ranges>
 #include <string_view>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/color.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/font.hh>
 #include <nuklearpp/detail/color.hh>
@@ -36,7 +38,9 @@ namespace nkx {
     /// Options of nkx::canvas::text
     struct canvas_text_options {
         font_ref font{}; ///< default: the style's font (Nuklear's, by reference or pointer, or a backend's)
-        detail::text_color background{};          ///< default: transparent
+        nkx::optional<nkx::color> background{};   ///< default: transparent
+        /// Where in `rect` the text goes (an axis left out: left, top: as Nuklear draws it); §30.6
+        flags<nkx::align> align{};
     };
 
     namespace detail {
@@ -241,7 +245,24 @@ namespace nkx {
                 const struct nk_user_font* font = options.font != nullptr ? options.font.native() : m_ctx.native()->style.font;
                 DEBUG_ENFORCE(font != nullptr && "nkx::canvas::text needs a font (the style's, or options.font)");
                 const std::string_view content = detail::to_text(args...);
-                nk_draw_text(m_buffer, screen(rect), detail::text_data(content), detail::text_length(content), font,
+                struct nk_rect at = screen(rect);
+                if (!options.align.empty()) {
+                    // (text wider or taller than the rectangle starts at its left or top: cut there, never outside)
+                    const float w = std::min(at.w, font->width(font->userdata, font->height, detail::text_data(content),
+                                                               detail::text_length(content)));
+                    const float h = std::min(at.h, font->height);
+                    if (options.align.has(nkx::align::center)) {
+                        at.x += std::floor((at.w - w) / 2);
+                    } else if (options.align.has(nkx::align::right)) {
+                        at.x += at.w - w;
+                    }
+                    if (options.align.has(nkx::align::middle)) {
+                        at.y += std::floor((at.h - h) / 2);
+                    } else if (options.align.has(nkx::align::bottom)) {
+                        at.y += at.h - h;
+                    }
+                }
+                nk_draw_text(m_buffer, at, detail::text_data(content), detail::text_length(content), font,
                              options.background.value_or(nk_rgba(0, 0, 0, 0)), detail::to_nk_color(color));
             }
 

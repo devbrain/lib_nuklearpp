@@ -24,7 +24,7 @@ namespace win311::wm {
         }
     }
 
-    frame_style window_look::style_of(const nkx::ui::frame_view& v) const {
+    frame_style window_look::style_of(const nkx::ui::frame_view& v) {
         return {.sizable = v.sizable || (v.maximized && v.kind == nkx::ui::frame_kind::window),
                 .minimize_box = nkx::ui::has(v.buttons, nkx::ui::caption_buttons::minimize),
                 .maximize_box = nkx::ui::has(v.buttons, nkx::ui::caption_buttons::maximize),
@@ -32,8 +32,8 @@ namespace win311::wm {
                 .mdi_child = v.kind == nkx::ui::frame_kind::child}; // (the small system menu box)
     }
 
-    metrics window_look::metrics_of(const nkx::ui::frame_view& v) const {
-        metrics m = m_metrics;
+    metrics window_look::metrics_of(const nkx::ui::frame_view& v, const metrics& base) {
+        metrics m = base;
         if (!style_of(v).sizable) {
             m.frame = 1; // a fixed frame: its outline
         }
@@ -41,6 +41,10 @@ namespace win311::wm {
     }
 
     nkx::ui::frame_layout window_look::lay_out(const nkx::ui::frame_view& v, const nkx::ui::resolved_theme&) const {
+        return frame_layout_of(v, m_metrics);
+    }
+
+    nkx::ui::frame_layout window_look::frame_layout_of(const nkx::ui::frame_view& v, const metrics& base) {
         nkx::ui::frame_layout out{};
         if (v.kind == nkx::ui::frame_kind::none) {
             out.client = v.bounds;
@@ -55,7 +59,7 @@ namespace win311::wm {
             return out;
         }
         const frame_style style = style_of(v);
-        const metrics m = metrics_of(v);
+        const metrics m = metrics_of(v, base);
         const frame_layout l = layout_frame(to_irect(v.bounds), style, m);
         out.caption = l.caption;
         out.title = l.title;
@@ -132,15 +136,8 @@ namespace win311::wm {
             return;
         }
         const frame_style style = style_of(v);
-        const metrics m = metrics_of(v);
-        part pressed = part::none;
-        if (v.system_menu_open) {
-            pressed = part::sysmenu;
-        } else if (v.pressed == nkx::ui::frame_part::minimize) {
-            pressed = part::minimize;
-        } else if (v.pressed == nkx::ui::frame_part::maximize) {
-            pressed = part::maximize;
-        }
+        const metrics m = metrics_of(v, m_metrics);
+        const nkx::ui::frame_part pressed = v.system_menu_open ? nkx::ui::frame_part::system_box : v.pressed;
         paint_frame(c, *m_theme, layout_frame(to_irect(v.bounds), style, m), style, m,
                     {.title = v.title, .active = v.active, .maximized = v.maximized, .pressed = pressed});
     }

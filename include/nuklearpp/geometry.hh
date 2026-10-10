@@ -11,6 +11,7 @@
  */
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/detail/flags.hh>
 #include <nuklearpp/detail/geometry.hh>
 
 #include <algorithm>
@@ -24,6 +25,23 @@ namespace nkx {
     struct rect;
 
     /// A point: `x`, `y`
+    /**
+     * @brief Alignment: text in a widget's cell, a rectangle in another (rect::aligned): at most one horizontal and one vertical value.
+     *
+     * A missing axis defaults to left and middle, so `align::right` is right and vertically centered
+     * (Nuklear's own default for a missing vertical value is top).
+     */
+    enum class align : nk_flags {
+        left   = NK_TEXT_ALIGN_LEFT,
+        center = NK_TEXT_ALIGN_CENTERED,
+        right  = NK_TEXT_ALIGN_RIGHT,
+        top    = NK_TEXT_ALIGN_TOP,
+        middle = NK_TEXT_ALIGN_MIDDLE,
+        bottom = NK_TEXT_ALIGN_BOTTOM
+    };
+
+    NKX_DECLARE_FLAGS(align);
+
     struct point {
         float x{0};
         float y{0};
@@ -58,6 +76,7 @@ namespace nkx {
         }
 
         friend constexpr bool operator==(const point&, const point&) noexcept = default;
+        friend constexpr point operator-(point a) noexcept { return {-a.x, -a.y}; }
         friend constexpr point operator+(point a, point b) noexcept { return {a.x + b.x, a.y + b.y}; }
         friend constexpr point operator-(point a, point b) noexcept { return {a.x - b.x, a.y - b.y}; }
         friend constexpr point operator*(point a, float k) noexcept { return {a.x * k, a.y * k}; }
@@ -190,6 +209,38 @@ namespace nkx {
         template<detail::coordinate DX, detail::coordinate DY>
         [[nodiscard]] constexpr rect moved(DX dx, DY dy) const noexcept {
             return {x + static_cast<float>(+dx), y + static_cast<float>(+dy), w, h};
+        }
+
+        /// Moved by `d`
+        [[nodiscard]] constexpr rect moved(point d) const noexcept { return {x + d.x, y + d.y, w, h}; }
+        /// No area
+        [[nodiscard]] constexpr bool empty() const noexcept { return w <= 0 || h <= 0; }
+        [[nodiscard]] constexpr rect with_width(float width) const noexcept { return {x, y, width, h}; }
+        [[nodiscard]] constexpr rect with_height(float height) const noexcept { return {x, y, w, height}; }
+        /// A rectangle of `dims` placed in this one by `where` (an axis left out: left, top), whole pixels
+        [[nodiscard]] constexpr rect aligned(nkx::size dims, flags<align> where) const noexcept {
+            float ax = x, ay = y;
+            if (where.has(align::center)) {
+                ax = x + static_cast<float>(static_cast<int>((w - dims.w) / 2));
+            } else if (where.has(align::right)) {
+                ax = right() - dims.w;
+            }
+            if (where.has(align::middle)) {
+                ay = y + static_cast<float>(static_cast<int>((h - dims.h) / 2));
+            } else if (where.has(align::bottom)) {
+                ay = bottom() - dims.h;
+            }
+            return {ax, ay, dims.w, dims.h};
+        }
+        /// A rectangle of `dims` centered in this one (whole pixels: a dialog on the screen)
+        [[nodiscard]] constexpr rect centered(nkx::size dims) const noexcept {
+            return aligned(dims, align::center | align::middle);
+        }
+        /// Moved, its size kept, to lie in `area` as far as it fits (its top left inside when it is bigger)
+        [[nodiscard]] constexpr rect clamped_into(const rect& area) const noexcept {
+            const float cx = std::max(area.x, std::min(x, area.right() - w));
+            const float cy = std::max(area.y, std::min(y, area.bottom() - h));
+            return {cx, cy, w, h};
         }
 
         /// The part both cover; empty (at the nearer corner) when they don't meet

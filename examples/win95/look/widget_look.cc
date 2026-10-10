@@ -43,7 +43,7 @@ namespace win95::look {
             y += fh;
         }
         if (v.focused && v.active) {
-            focus_rect(c, title, inverse_of(t.color(sys_color::highlight)));
+            focus_rect(c, title, nkx::color(t.color(sys_color::highlight)).inverted());
         }
     }
 }

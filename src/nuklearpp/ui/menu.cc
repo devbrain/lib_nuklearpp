@@ -34,6 +34,11 @@ namespace nkx::ui {
         }
     }
 
+    float menu_bar_height(const context& ui) {
+        const menu_metrics m = metrics_of(ui);
+        return (m.bar_height > 0 ? m.bar_height : m.item_height) + m.bar_line;
+    }
+
     // ---------------------------------------------------------------------------------------------------- text
 
     float mnemonic_text_width(const struct nk_user_font* font, std::string_view text) {
@@ -223,6 +228,28 @@ namespace nkx::ui {
         return internal::layer(ui).add_item(item_id(text, options.identity), text, menu_item_kind::command, options);
     }
 
+    bool menu_check(context& ui, std::string_view text, bool& value, const menu_item_options& options_in) {
+        menu_item_options options = options_in;
+        options.checked = value;
+        options.radio = false;
+        const bool chosen = menu_item(ui, text, options);
+        if (chosen) {
+            value = !value;
+        }
+        return chosen;
+    }
+
+    bool menu_radio(context& ui, std::string_view text, int& selected, int value, const menu_item_options& options_in) {
+        menu_item_options options = options_in;
+        options.checked = selected == value;
+        options.radio = true;
+        const bool chosen = menu_item(ui, text, options);
+        if (chosen) {
+            selected = value;
+        }
+        return chosen;
+    }
+
     void menu_separator(context& ui) {
         (void)internal::layer(ui).add_item(0, {}, menu_item_kind::separator, {});
     }
@@ -248,28 +275,40 @@ namespace nkx::ui {
     // -------------------------------------------------------------------------------------------------- scopes
 
     menubar::menubar(context& ui, const menubar_options& options)
-        : m_ui(ui),
-          m_placed(options.bounds.has_value()) {
+        : m_ui(ui) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_menubar must be used inside a window");
         if (ctx->current == nullptr) {
             return;
         }
+        // Default: the frame's row, declared in the window's own body (not a child's, nor a group's: §30.1)
+        const building_scopes& b = internal::building(ui);
+        const bool frame_row = !options.bounds && b.frame_menu_bar && b.child_window == 0 &&
+                               ctx->current->layout != nullptr && ctx->current->layout->type == NK_PANEL_WINDOW;
+        m_placed = options.bounds.has_value() || frame_row;
         const menu_painter& painter = ui.current_menu_painter();
         const menu_metrics m = metrics_of(ui);
         const float title_h = m.bar_height > 0 ? m.bar_height : m.item_height;
         struct nk_rect bar{};
         if (m_placed) {
-            bar = *options.bounds;
+            bar = options.bounds ? *options.bounds : *b.frame_menu_bar;
+            if (frame_row) {
+                // (above the body's clip: Nuklear's header holds the row)
+                struct nk_command_buffer* out = &ctx->current->buffer;
+                m_outer_clip = out->clip;
+                nk_push_scissor(out, nkx::rect(bar).intersection(nkx::rect(ctx->current->bounds)));
+            }
         } else {
             nk_menubar_begin(ctx);
             nk_layout_space_begin(ctx, NK_STATIC, title_h + m.bar_line, INT_MAX);
             bar = nk_layout_space_bounds(ctx);
         }
         painter.bar(nkx::canvas(ui.ref()), bar, m, ui.current_theme());
-        const std::uint64_t group = options.group.empty()
+        const std::string_view group_name = options.group.empty() && frame_row ? std::string_view(b.frame_menu_group)
+                                                                                : options.group;
+        const std::uint64_t group = group_name.empty()
                                         ? identity::mix(ctx->current->name, identity::hash("##nkx.menubar"))
-                                        : identity::hash(options.group);
+                                        : identity::hash(group_name);
         // Titles from the inset (or the application's indent); placed: in screen coordinates, else the layout's
         const float first = std::max(m.bar_inset, options.indent);
         internal::layer(ui).begin_bar({.group = group,
@@ -287,6 +326,9 @@ namespace nkx::ui {
             return;
         }
         internal::layer(m_ui).end_bar();
+        if (m_outer_clip) {
+            nk_push_scissor(&ctx->current->buffer, *m_outer_clip);
+        }
         if (!m_placed) {
             nk_layout_space_end(ctx);
             nk_menubar_end(ctx);
@@ -393,6 +435,14 @@ namespace nkx::ui {
             const float x0 = std::max(r.x, clip.x), y0 = std::max(r.y, clip.y);
             const float x1 = std::min(r.x + r.w, clip.x + clip.w), y1 = std::min(r.y + r.h, clip.y + clip.h);
             r = nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
+        }
+        // Shift+F10: the focused control in the trigger opens it, under that control (§30.7, §25.10)
+        if (r.w > 0 && r.h > 0 && has_keyboard(ui)) {
+            if (const auto fb = internal::keyboard_of(ui).focused_bounds(logical_window(ui));
+                fb && inside(r, nk_vec2(fb->x + fb->w / 2, fb->y + fb->h / 2)) &&
+                take_own_key(ui, {key::f10, {.shift = true}})) {
+                layer.open_context(id, nkx::point(fb->x + 4, fb->y + fb->h));
+            }
         }
         layer.add_trigger(id, r, root_window(ctx), in_nuklear_popup(ctx), logical_window(ui));
         m_open = layer.push_menu(id, 0);

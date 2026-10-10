@@ -5,6 +5,7 @@
 #pragma once
 
 #include <failsafe/enforce.hh>
+#include <nuklearpp/color.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
@@ -12,7 +13,7 @@
 namespace nkx {
     /// Options of nkx::image
     struct image_options {
-        detail::text_color tint{}; ///< multiplies the image's colors; default: none (white)
+        nkx::optional<nkx::color> tint{}; ///< multiplies the image's colors; default: none (white)
     };
 
     /**

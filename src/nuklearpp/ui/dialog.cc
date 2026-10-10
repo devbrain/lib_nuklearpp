@@ -216,49 +216,6 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------- message boxes
 
-    std::vector<std::string_view> wrap_text(font_ref font, std::string_view text, float max_width) {
-        std::vector<std::string_view> lines;
-        std::size_t start = 0;
-        while (start <= text.size()) {
-            const std::size_t nl = text.find('\n', start);
-            const std::string_view paragraph = text.substr(start, nl == std::string_view::npos ? std::string_view::npos
-                                                                                               : nl - start);
-            // Greedy: as many words as fit
-            std::size_t from = 0;
-            while (true) {
-                std::size_t end = from;
-                std::size_t fit = from;
-                while (end < paragraph.size()) {
-                    std::size_t next = paragraph.find(' ', end + 1);
-                    if (next == std::string_view::npos) {
-                        next = paragraph.size();
-                    }
-                    if (fit > from && text_width(font, paragraph.substr(from, next - from)) > max_width) {
-                        break;
-                    }
-                    fit = next;
-                    end = next;
-                }
-                if (fit == from) {
-                    fit = paragraph.size(); // nothing fits: one long line
-                }
-                lines.push_back(paragraph.substr(from, fit - from));
-                from = fit;
-                while (from < paragraph.size() && paragraph[from] == ' ') {
-                    ++from;
-                }
-                if (from >= paragraph.size()) {
-                    break;
-                }
-            }
-            if (nl == std::string_view::npos) {
-                break;
-            }
-            start = nl + 1;
-        }
-        return lines;
-    }
-
     std::optional<message_answer> message_box(context& ui, std::string_view name_arg, std::string_view text,
                                       const message_box_options& options) {
         nk_context* ctx = ui.native();
