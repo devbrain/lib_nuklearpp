@@ -5,24 +5,43 @@
 
 #include <nuklearpp/font.hh>
 
+#include <vector>
+
 namespace nkx {
     std::string ellipsize(font_ref font, std::string_view text, float max_width) {
         if (text_width(font, text) <= max_width) {
             return std::string(text);
         }
-        std::string cut(text);
-        while (!cut.empty()) {
-            // Drop a whole UTF-8 character
-            std::size_t n = cut.size() - 1;
-            while (n > 0 && (static_cast<unsigned char>(cut[n]) & 0xC0) == 0x80) {
+        constexpr std::string_view dots = "...";
+        const float dots_w = text_width(font, dots);
+        if (dots_w > max_width) {
+            // Not even "...": as many dots as fit, or nothing (§31.16)
+            std::size_t n = dots.size();
+            while (n > 0 && text_width(font, dots.substr(0, n)) > max_width) {
                 --n;
             }
-            cut.resize(n);
-            if (text_width(font, cut + "...") <= max_width) {
-                break;
+            return std::string(dots.substr(0, n));
+        }
+        // The longest run of whole UTF-8 characters that fits before "...": its prefixes measured in place (no
+        // string built per try), by halving between the character boundaries
+        std::vector<std::size_t> ends; // where each character ends
+        for (std::size_t i = 1; i <= text.size(); ++i) {
+            if (i == text.size() || (static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
+                ends.push_back(i);
             }
         }
-        return cut + "...";
+        std::size_t low = 0, high = ends.size(); // characters: `low` fit, `high + 1` don't (or the whole)
+        while (low < high) {
+            const std::size_t mid = (low + high + 1) / 2;
+            if (text_width(font, text.substr(0, ends[mid - 1])) + dots_w <= max_width) {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        std::string out(text.substr(0, low == 0 ? 0 : ends[low - 1]));
+        out += dots;
+        return out;
     }
 
     std::vector<std::string_view> wrap_text(font_ref font, std::string_view text, float max_width) {

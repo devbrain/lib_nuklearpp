@@ -457,6 +457,63 @@ TEST_SUITE("ui::dialog") {
 }
 
 TEST_SUITE("ui::dialog") {
+    TEST_CASE("a message box draws its first button as the default (§31.8)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        struct recorder final : nkx::ui::control_painter {
+            mutable std::vector<bool> defaults;
+            [[nodiscard]] bool draws_controls() const override { return true; }
+            void button(const nkx::canvas&, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override {
+                defaults.push_back(v.is_default);
+            }
+        } painter;
+        f.ui->set_control_painter(&painter);
+        const auto body = [&](nkx::ui::context& ui) {
+            (void)nkx::ui::message_box(ui, "q", "Save?", {.buttons = nkx::ui::message_buttons::yes_no_cancel});
+        };
+        f.run(move(0, 0), body);
+        painter.defaults.clear();
+        f.run(move(0, 0), body);
+        REQUIRE(painter.defaults.size() == 3);
+        CHECK(painter.defaults[0]);
+        CHECK_FALSE(painter.defaults[1]);
+        CHECK_FALSE(painter.defaults[2]);
+        f.ui->set_control_painter(nullptr);
+    }
+
+    TEST_CASE("Escape in a dialog: its last button by default; with no cancel button, it closes a closable dialog and "
+              "does nothing in another (§31.8)") {
+        for (int variant = 0; variant < 3; ++variant) {
+            CAPTURE(variant);
+            menu_frames f;
+            f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+            bool open = true;
+            std::optional<int> answer;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_ui_dialog(ui, "D", open, {.size = {300, 140}, .closable = variant != 2}) {
+                    const std::optional<int> b =
+                        variant == 0 ? nkx::ui::dialog_buttons(ui, {"Yes", "No", "Cancel"})
+                                     : nkx::ui::dialog_buttons(ui, {"OK"}, {.cancel_index = nkx::ui::no_button});
+                    if (b) {
+                        answer = b;
+                    }
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.ui->key_escape();
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            if (variant == 0) {
+                CHECK(answer == 2);
+                CHECK(open);
+            } else {
+                CHECK_FALSE(answer.has_value());
+                CHECK(open == (variant == 2));
+            }
+        }
+    }
+
     TEST_CASE("a modal sized by its client: the painter's frame around it (§29.5)") {
         menu_frames f;
         bool open = true;

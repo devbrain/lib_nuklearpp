@@ -42,6 +42,46 @@ namespace {
 }
 
 TEST_SUITE("ui::property_grid") {
+    TEST_CASE("rows are keyed by mixed identities: section A's row B/C and section A/B's row C are two; property_text "
+              "reports hover (§31.10)") {
+        menu_frames f;
+        int x = 7, y = 9;
+        nkx::widget_result text{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx_ui_property_grid(ui, "props", {.height = 350, .name_ratio = 0.4f, .row_height = 24}) {
+                    nkx_ui_property_section(ui, "A") {
+                        (void)nkx::ui::property_row(ui, "B/C", x, {0, 100, 1});
+                    }
+                    nkx_ui_property_section(ui, "A/B") {
+                        (void)nkx::ui::property_row(ui, "C", y, {0, 100, 1});
+                        text = nkx::ui::property_text(ui, "Note", "hello");
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.ui->key_event(K::tab); // B/C's
+        f.run(move(0, 0), body);
+        f.ui->key_event(K::up);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(x == 8);
+        CHECK(y == 9);
+        f.ui->key_event(K::tab); // C's
+        f.run(move(0, 0), body);
+        f.ui->key_event(K::up);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(x == 8);
+        CHECK(y == 10);
+        const auto hello = f.where("hello");
+        REQUIRE(hello.has_value());
+        f.run(at(*hello), body);
+        f.run(at(*hello), body);
+        CHECK(text.hovered);
+    }
+
     TEST_CASE("rows show their names and values; a section's header closes and opens it") {
         menu_frames f;
         props p;

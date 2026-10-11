@@ -260,13 +260,12 @@ namespace gallery {
                     }
                 }
                 nkx_ui_mdi(ui, "toolkit.documents.area", m_mdi, {.background = nk_rgb(128, 128, 128)}) {
-                    const std::vector<nkx::id> order(m_mdi.order().begin(), m_mdi.order().end());
                     for (const std::string& name : m_documents_names) {
-                        if (std::ranges::find(order, nkx::id(name)) == order.end() && m_mdi.find(nkx::id(name)) == nullptr) {
+                        if (m_mdi.find(nkx::id(name)) == nullptr) {
                             m_mdi.open(nkx::id(name)); // (first shown)
                         }
                     }
-                    for (const nkx::id child : order) {
+                    for (const nkx::id child : m_mdi.order()) {
                         const auto it = std::ranges::find_if(m_documents_names,
                                                              [&](const std::string& n) { return nkx::id(n) == child; });
                         if (it == m_documents_names.end()) {
@@ -330,7 +329,7 @@ namespace gallery {
             nkx_row(ui, 28, 1) {
                 nkx::ui::combo_box(ui, "kind", m_kind, m_kinds, {.visible_rows = 4});
             }
-            switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}, {.default_index = 0, .cancel_index = 1}).value_or(-1)) {
+            switch (nkx::ui::dialog_buttons(ui, {"&OK", "&Cancel"}).value_or(-1)) {
                 case 0:
                     m_name = m_edited;
                     m_last = "Renamed to " + m_name;

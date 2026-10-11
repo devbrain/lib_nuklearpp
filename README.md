@@ -65,10 +65,12 @@ void draw(nkx::context_ref ctx, App& app) {
 | Header | Contents |
 |---|---|
 | `context.hh` | `nkx::context_ref` |
-| `geometry.hh` | `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own, and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`, `rect::around`; points add, subtract and scale; `to<T>()` into a type of your own); `nkx::optional<T>` for optional fields that take braces |
+| `id.hh` | `nkx::id`: an identity, an application's key (an integer) or a name, the same type in core and the toolkit |
+| `color.hh` | `nkx::color`: r, g, b, a bytes, from and to Nuklear's colors and any color type of your own |
+| `geometry.hh` | `nkx::align` (text and widget alignment); `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own, and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`, `rect::around`; points add, subtract and scale; `to<T>()` into a type of your own); `nkx::optional<T>` for optional fields that take braces |
 | `window.hh` | `nkx_window` / `nkx::window` (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the window being built (`bounds()`, `content_region()`, `scroll()`, ... on the scope or `nkx::current_window(ctx)`; `nkx::content_region(ctx)` alone), `nkx::find_window`, `nkx::set_window_bounds` / `_position` / `_size`, `nkx::focus_window`, `nkx::set_window_collapsed` |
 | `layout.hh` | `nkx_row` (a column count, fixed widths, or a column list such as `nkx::px(80), nkx::fill, nkx::ratio(.25f)`, also computed at run time as a `std::span`), `nkx_width` (per-widget widths), `nkx_grid` (repeating rows), `nkx_group` (and `nkx::group_scroll` / `nkx::set_group_scroll` by name), `nkx::list_view` (builds only the visible rows, `for (auto i : nkx::list_view(...))`), `nkx_space` / `nkx_at` (absolute placement; `nkx::current_space(ctx)` inside; `nkx::place` without a scope), `nkx::spacing`, `nkx_min_row_height`, `nkx::next_widget_bounds`; for drawing of your own, `nkx::cell` (the next cell, its bounds, visible, disabled) and `nkx::reserve` (a row of one cell), `nkx::remaining_height`, `nkx::is_disabled`, `nkx::group_header_height` |
-| `label.hh` | `nkx::label`, `nkx::label_wrap`, `nkx::align`; labels return their bounds and hover state |
+| `label.hh` | `nkx::label`, `nkx::label_wrap`; labels return their bounds and hover state |
 | `button.hh` | `nkx::button` (text, symbol, symbol + text; repeat; per-button trigger), `nkx::color_button` |
 | `toggle.hh` | `nkx::checkbox` (a `bool` or one bit of `nkx::flags`), `nkx::radio`, `nkx::selectable` (on/off or single selection, optionally with a symbol) |
 | `value.hh` | `nkx::slider`, `nkx::knob`, `nkx::property` (any number type), `nkx::progress` |
@@ -213,8 +215,13 @@ nkx_ui_frame(toolkit) {
 Nuklear identifies stateful widgets in three ways; the doc comment of each wrapper says which applies:
 
 - **By name** (unique within the window, stable between frames): windows, groups, menus, popups, properties.
-- **By source line:** `nkx_tree` / `nkx_tree_element`; trees in a loop need `{.id = i}`.
+- **By where they are written** (file, line and column): `nkx_tree` / `nkx_tree_element`; trees in a loop need
+  `{.id = i}`.
 - **By order in the window:** combos, dropdowns, context menus, text fields; call them every frame in the same order.
+
+The toolkit's menus are known by their title within their group: a menu bar's group is its `group`, else its
+window's name (`open_menu(ui, "&File", "Editor")`); in an MDI child it is the child's own, unnamed (give one to reach
+it from code).
 
 A window shows one popup at a time (menus, combos, context menus, tooltips and popups share it), and one text field
 per window has the keyboard.

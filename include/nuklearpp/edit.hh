@@ -66,11 +66,14 @@ namespace nkx {
     }
 
     /// Options of nkx::edit: `nkx::edit(ctx, {.flags = nkx::edit_box, .max_length = 512}, notes)`
-    /// (nkx::ui::edit_options repeats these fields, then adds its own: a field added here goes there too)
+    /// (nkx::ui::edit_options has its own first, `disabled` and `tab_stop`, then these but `focus`, which
+    /// nkx::ui::set_focus does there: a field added here goes there too)
     struct edit_options {
         nkx::flags <edit_flags> flags = edit_field;
         nk_plugin_filter filter = nullptr;       ///< default: any character
-        std::optional <std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited
+        /// In bytes (UTF-8); default: unlimited. It stops the text growing: a text already longer stays as it is
+        /// (an edit can't make it longer)
+        std::optional <std::size_t> max_length{};
         bool focus = false;                      ///< give this field the keyboard now
         bool password = false;                   ///< show one '*' per character (std::string fields, single line)
     };
@@ -261,10 +264,17 @@ namespace nkx {
             };
         }
 
-        inline void check_edit([[maybe_unused]] context_ref ctx, [[maybe_unused]] const edit_options& options) {
-            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::edit must be used inside a window or group");
-            DEBUG_ENFORCE(!(options.password && options.flags.has(edit_flags::multiline)) &&
-                          "nkx::edit: password fields are single line");
+        /// The field's preconditions: a debug build traps on a broken one; a release build's field does nothing and
+        /// returns the empty result (false: §31.15)
+        [[nodiscard]] inline bool check_edit(context_ref ctx, const edit_options& options) {
+            const bool in_panel = current_panel(ctx) != nullptr;
+            const bool lines_ok = !(options.password && options.flags.has(edit_flags::multiline));
+            DEBUG_ENFORCE(in_panel && "nkx::edit must be used inside a window or group");
+            DEBUG_ENFORCE(lines_ok && "nkx::edit: password fields are single line");
+            if (in_panel && !lines_ok) {
+                nk_spacer(ctx.native()); // (its cell left empty)
+            }
+            return in_panel && lines_ok;
         }
 
         /**
@@ -327,6 +337,13 @@ namespace nkx {
         [[nodiscard]] inline std::string& edit_scratch_mask() {
             thread_local std::string scratch;
             return scratch;
+        }
+
+        /// A buffer field's limit: its room, and `max_length`, which only stops the text growing: a longer text stays
+        /// as it is (§31.12)
+        [[nodiscard]] constexpr std::size_t edit_limit(std::size_t room, const std::optional <std::size_t>& max_length,
+                                                       std::size_t length) noexcept {
+            return std::min(room, std::max(max_length.value_or(room), length));
         }
 
         /**
@@ -402,15 +419,19 @@ namespace nkx {
      *   Copying from it copies the stars.
      */
     inline edit_result edit(context_ref ctx, const edit_options& options, std::string& text) {
-        detail::check_edit(ctx, options);
+        if (!detail::check_edit(ctx, options)) {
+            return {};
+        }
         // Room to type only for a field that can change this frame: it has the keyboard, is asked to take it, or
         // may take it with this frame's press (text typed in the same frame goes in). Other fields grow by
         // Nuklear's terminator only, instead of filling the headroom every frame.
         const nk_context* native = ctx.native();
         const bool may_change = options.focus || detail::focus_before(native).focused ||
                                 nk_input_is_mouse_pressed(&native->input, NK_BUTTON_LEFT);
-        const std::size_t limit = may_change ? options.max_length.value_or(text.size() + detail::edit_headroom)
-                                             : std::min(text.size(), options.max_length.value_or(text.size()));
+        // (`max_length` only stops it growing: a longer text stays as it is, §31.12)
+        const std::size_t limit = !may_change ? text.size()
+                                  : options.max_length ? std::max(*options.max_length, text.size())
+                                                       : text.size() + detail::edit_headroom;
         std::size_t length = std::min(text.size(), limit);
         if (text.capacity() < limit + 1) {
             text.reserve(limit + 1 + detail::edit_headroom); // grow in steps, not by every character typed
@@ -438,9 +459,11 @@ namespace nkx {
     template<std::size_t N>
         requires (N > 1)
     edit_result edit(context_ref ctx, const edit_options& options, char (&buffer)[N]) {
-        detail::check_edit(ctx, options);
-        const std::size_t limit = std::min(N - 1, options.max_length.value_or(N - 1));
+        if (!detail::check_edit(ctx, options)) {
+            return {};
+        }
         std::size_t length = static_cast <std::size_t>(std::find(buffer, buffer + N, '\0') - buffer);
+        const std::size_t limit = detail::edit_limit(N - 1, options.max_length, length);
         const edit_result result_of_edit = detail::edit_text(ctx, options, buffer, length, limit);
         buffer[length] = '\0';
         return result_of_edit;
@@ -456,9 +479,11 @@ namespace nkx {
     template<std::size_t N>
         requires (N > 1)
     edit_result edit(context_ref ctx, const edit_options& options, std::array <char, N>& buffer) {
-        detail::check_edit(ctx, options);
-        const std::size_t limit = std::min(N - 1, options.max_length.value_or(N - 1));
+        if (!detail::check_edit(ctx, options)) {
+            return {};
+        }
         std::size_t length = static_cast <std::size_t>(std::find(buffer.begin(), buffer.end(), '\0') - buffer.begin());
+        const std::size_t limit = detail::edit_limit(N - 1, options.max_length, length);
         const edit_result result_of_edit = detail::edit_text(ctx, options, buffer.data(), length, limit);
         buffer[length] = '\0';
         return result_of_edit;
@@ -475,18 +500,17 @@ namespace nkx {
      * holds up to `buffer.size() - 1` bytes (Nuklear keeps one spare), or `max_length`; `length` is updated.
      */
     inline edit_result edit(context_ref ctx, const edit_options& options, std::span <char> buffer, std::size_t& length) {
-        detail::check_edit(ctx, options);
+        if (!detail::check_edit(ctx, options)) {
+            return {};
+        }
         DEBUG_ENFORCE(buffer.size() > 1 && "nkx::edit: the buffer needs room for at least one byte plus a spare one");
         DEBUG_ENFORCE(length <= buffer.size() && "nkx::edit: length is larger than the buffer");
-        if (buffer.size() <= 1) {
-            // (a release build: a field that holds nothing, never writing past a buffer without room)
-            char spare[2]{};
-            std::size_t none = 0;
-            length = 0;
-            return detail::edit_text(ctx, options, spare, none, 0);
+        if (buffer.size() <= 1 || length > buffer.size()) {
+            nk_spacer(ctx.native()); // (a release build: the field does nothing, its cell left empty: §31.15)
+            return {};
         }
         length = std::min(length, buffer.size() - 1);
-        const std::size_t limit = std::min(buffer.size() - 1, options.max_length.value_or(buffer.size() - 1));
+        const std::size_t limit = detail::edit_limit(buffer.size() - 1, options.max_length, length);
         return detail::edit_text(ctx, options, buffer.data(), length, limit);
     }
 
@@ -496,7 +520,9 @@ namespace nkx {
 
     /// A text field for an nkx::text_editor: grows freely, with undo history (`max_length` and `password` don't apply)
     inline edit_result edit(context_ref ctx, const edit_options& options, text_editor& editor) {
-        detail::check_edit(ctx, options);
+        if (!detail::check_edit(ctx, options)) {
+            return {};
+        }
         DEBUG_ENFORCE(!options.password && !options.max_length &&
                       "nkx::edit: password and max_length apply to std::string fields");
         nk_context* native = ctx.native();

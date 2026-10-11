@@ -79,5 +79,43 @@ set_target_properties(nuklearpp_unittest PROPERTIES
     FOLDER "Tests"
 )
 
+# Misuse in a Release build (docs/design/toolkit.md §31.15): every widget built outside a window does nothing and
+# returns its empty result. The core and the toolkit are built again into this test with NDEBUG (no debug traps;
+# one definition of every inline function), whatever the build type
+if (NUKLEARPP_BUILD_UI)
+    set(_nkx_src ${PROJECT_SOURCE_DIR}/src/nuklearpp)
+    set(_misuse_sources)
+    foreach (_target IN ITEMS nuklearpp nuklearpp_ui)
+        get_target_property(_sources ${_target} SOURCES)
+        foreach (_source IN LISTS _sources)
+            if (_source MATCHES "\\.(cc|c)$")
+                if (NOT IS_ABSOLUTE ${_source})
+                    set(_source ${_nkx_src}/${_source})
+                endif ()
+                list(APPEND _misuse_sources ${_source})
+            endif ()
+        endforeach ()
+    endforeach ()
+    add_executable(nuklearpp_misuse_test main.cc test_misuse.cc ${_misuse_sources})
+    target_compile_definitions(nuklearpp_misuse_test PRIVATE
+        NDEBUG NUKLEARPP_STATIC_DEFINE NKX_UI_STATIC_DEFINE NUKLEARPP_VERSION="${PROJECT_VERSION}"
+        $<TARGET_PROPERTY:nuklearpp,INTERFACE_COMPILE_DEFINITIONS>)
+    target_include_directories(nuklearpp_misuse_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src ${_nkx_src}
+        $<TARGET_PROPERTY:nuklearpp,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:nuklearpp_ui,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_link_libraries(nuklearpp_misuse_test PRIVATE nuklear::nuklear failsafe tl::expected doctest::doctest)
+    if (MSVC)
+        set_source_files_properties(${_nkx_src}/nuklear_impl.c PROPERTIES COMPILE_FLAGS "/W0")
+    else ()
+        set_source_files_properties(${_nkx_src}/nuklear_impl.c PROPERTIES COMPILE_FLAGS "-w")
+    endif ()
+    neutrino_target_warnings(nuklearpp_misuse_test)
+    set_target_properties(nuklearpp_misuse_test PROPERTIES FOLDER "Tests")
+endif ()
+
 include(CTest)
 add_test(NAME nuklearpp_unittest COMMAND nuklearpp_unittest)
+if (TARGET nuklearpp_misuse_test)
+    add_test(NAME nuklearpp_misuse_test COMMAND nuklearpp_misuse_test)
+endif ()

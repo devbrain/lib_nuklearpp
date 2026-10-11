@@ -123,11 +123,19 @@ namespace nkx::ui {
         }
         layer.add_modal(id, b.bounds, ctx->current->name, dialog || options.closable);
         layer.push_modal(id);
+        m_id = id;
+        if (dialog && options.closable && m_shown) {
+            m_closes_on_escape = &open;
+        }
     }
 
     modal::~modal() {
         if (m_begun) {
-            internal::layer(m_ui).pop_modal();
+            popup_layer& layer = internal::layer(m_ui);
+            layer.pop_modal();
+            if (m_closes_on_escape != nullptr && layer.take_escaped(m_id)) {
+                *m_closes_on_escape = false; // Escape nothing in it answered: a closable dialog closes (§31.8)
+            }
         }
         end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed, .shown = m_shown, .bounds = {}});
         if (m_hushed) {
@@ -185,6 +193,15 @@ namespace nkx::ui {
         const auto disabled_at = [&](int i) {
             return i >= 0 && i < 32 && (options.disabled_mask & (1u << static_cast<unsigned>(i))) != 0;
         };
+        // (last_button: the last one; an index past them is a misuse: no button)
+        const auto resolved = [&](int i) {
+            DEBUG_ENFORCE((i == no_button || i == last_button || (i >= 0 && static_cast<std::size_t>(i) < labels.size())) &&
+                          "nkx::ui::dialog_buttons: an index is a button's, last_button or no_button");
+            return i == last_button ? static_cast<int>(labels.size()) - 1
+                                    : i >= 0 && static_cast<std::size_t>(i) < labels.size() ? i : no_button;
+        };
+        const int default_index = resolved(options.default_index);
+        const int cancel_index = resolved(options.cancel_index);
         std::optional<int> result;
         nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
         int i = 0;
@@ -192,7 +209,7 @@ namespace nkx::ui {
             nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
             // focusable: Space or Enter presses the focused one, its mnemonic too
             // (the default one drawn so: §28.12)
-            if (button(ui, label, {.is_default = i == options.default_index, .disabled = disabled_at(i)})) {
+            if (button(ui, label, {.is_default = i == default_index, .disabled = disabled_at(i)})) {
                 result = i;
             }
             ++i;
@@ -203,13 +220,14 @@ namespace nkx::ui {
         // nkx_disabled around the buttons: docs/design/toolkit.md §15.3)
         const std::uint64_t me = layer.current_modal();
         const bool off = effectively_disabled(ctx);
-        if (!result && !off && options.default_index >= 0 && !disabled_at(options.default_index) && me != 0 &&
+        if (!result && !off && default_index != no_button && !disabled_at(default_index) && me != 0 &&
             me == layer.top_modal() && take_enter(ui)) {
-            result = options.default_index;
+            result = default_index;
         }
-        if (!result && !off && options.cancel_index >= 0 && !disabled_at(options.cancel_index) &&
-            layer.take_escaped(me)) {
-            result = options.cancel_index;
+        // (a cancel button disabled still has Escape: it does nothing, the dialog doesn't close: §31.8)
+        const bool escaped = cancel_index != no_button && layer.take_escaped(me);
+        if (!result && escaped && !off && !disabled_at(cancel_index)) {
+            result = cancel_index;
         }
         return result;
     }
@@ -305,7 +323,8 @@ namespace nkx::ui {
                 const float by = m.margin + body_h + m.margin;
                 for (std::size_t i = 0; i < choices.size(); ++i) {
                     nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), by, bw, bh));
-                    if (button(ui, choices[i].label)) {
+                    // (the first is the default one: Enter presses it, it is drawn so, §28.12 and §31.8)
+                    if (button(ui, choices[i].label, {.is_default = i == 0})) {
                         result = choices[i].value;
                     }
                 }

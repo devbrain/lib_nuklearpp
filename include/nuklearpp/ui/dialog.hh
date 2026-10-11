@@ -21,6 +21,7 @@
 #include <nuklearpp_ui_export.h>
 
 #include <array>
+#include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <string_view>
@@ -37,8 +38,9 @@ namespace nkx::ui {
         /// The client area's size instead, the painter's frame added around it (outer_size: §29.5)
         nkx::optional<nkx::size> client_size{};
         std::string_view title{};  ///< default: the name
-        bool closable{true};       ///< a close button, Alt+F4 and Escape (they set `open` to false; a dialog's Escape
-                                   ///< is its cancel button, closable or not)
+        bool closable{true};       ///< a close button, Alt+F4 and Escape (they set `open` to false). A dialog's Escape
+                                   ///< is its cancel button (dialog_buttons, dialog_escape), closable or not; when
+                                   ///< nothing answers it, it closes a closable dialog (§31.8)
         bool movable{true};
         bool system_box{false};    ///< a system menu box (Move, Close)
         move_mode move{move_mode::live};
@@ -72,6 +74,8 @@ namespace nkx::ui {
             bool m_begun{false};
             bool m_pushed{false};
             bool m_shown{false};
+            std::uint64_t m_id{0};
+            bool* m_closes_on_escape{nullptr}; ///< a closable dialog's flag: Escape nothing answered closes it
             /// Opened this frame: the frame's clicks (the one that opened it) are hidden from its content
             bool m_hushed{false};
             std::array<struct nk_mouse_button, NK_BUTTON_MAX> m_saved_buttons{};
@@ -106,9 +110,14 @@ namespace nkx::ui {
     /// In a dialog: Escape this frame (its cancel), then used up, as dialog_enter uses Enter up
     [[nodiscard]] NKX_UI_EXPORT bool dialog_escape(context& ui);
 
+    /// dialog_buttons_options: no button (no default, no cancel button)
+    inline constexpr int no_button = -1;
+    /// dialog_buttons_options: the last button
+    inline constexpr int last_button = -2;
+
     struct dialog_buttons_options {
-        int default_index{0};      ///< Enter presses it (-1: none)
-        int cancel_index{-1};      ///< Escape presses it (-1: none)
+        int default_index{0};             ///< Enter presses it (no_button: none)
+        int cancel_index{last_button};    ///< Escape presses it (no_button: none, §31.8)
         float button_width{0};     ///< 0: the widest label's, at least 80
         float button_height{0};    ///< 0: from the font and the button style
         /// Disabled buttons, a bit each (bit i: button i): `1u << 0` disables OK until the input is valid, leaving

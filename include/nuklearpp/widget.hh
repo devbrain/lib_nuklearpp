@@ -54,6 +54,10 @@ namespace nkx {
         template<typename Call>
         [[nodiscard]] auto observe_widget(context_ref ctx, struct nk_vec2 touch_padding, Call&& call) {
             nk_context* native = ctx.native();
+            if (current_panel(native) == nullptr) {
+                // Outside a window (a debug build traps at the widget): nothing done, the empty result (§31.15)
+                return std::pair{decltype(std::forward <Call>(call)(native)){}, widget_state{}};
+            }
             const struct nk_rect cell = next_widget_bounds(ctx);
             const struct nk_rect area = nk_rect(cell.x - touch_padding.x, cell.y - touch_padding.y,
                                                 cell.w + 2 * touch_padding.x, cell.h + 2 * touch_padding.y);

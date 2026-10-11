@@ -15,7 +15,8 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
-#include <ctime>
+#include <format>
+#include <stdexcept>
 #include <system_error>
 
 namespace nkx::ui {
@@ -56,14 +57,14 @@ namespace nkx::ui {
             if (ec) {
                 return {"", 0};
             }
-            const auto sys = std::chrono::file_clock::to_sys(ft);
-            const std::time_t t = std::chrono::system_clock::to_time_t(
-                std::chrono::time_point_cast<std::chrono::system_clock::duration>(sys));
-            std::tm tm{};
-            localtime_r(&t, &tm);
-            char buf[32];
-            std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
-            return {buf, static_cast<long long>(t)};
+            // In the local time zone (std::chrono's: §31.9); without a time zone database, in UTC
+            const auto sys = std::chrono::floor<std::chrono::minutes>(std::chrono::file_clock::to_sys(ft));
+            const long long t = std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
+            try {
+                return {std::format("{:%Y-%m-%d %H:%M}", std::chrono::current_zone()->to_local(sys)), t};
+            } catch (const std::runtime_error&) {
+                return {std::format("{:%Y-%m-%d %H:%M}", sys), t};
+            }
         }
 
         /// `dir` is `root` or under it
@@ -106,7 +107,18 @@ namespace nkx::ui {
             const bool up = s.list.sort_ascending;
             internal_access::sorted_column(s) = s.list.sort_column;
             internal_access::sorted_ascending(s) = up;
-            std::ranges::stable_sort(internal_access::entries(s), [&](const internal_access::file_entry& a, const internal_access::file_entry& b) {
+            // The selection and the focused row stay on their entries, by name (§31.9)
+            auto& entries = internal_access::entries(s);
+            const auto name_at = [&](int i) {
+                return i >= 0 && static_cast<std::size_t>(i) < entries.size() ? entries[static_cast<std::size_t>(i)].name
+                                                                             : std::string();
+            };
+            std::vector<std::string> selected;
+            for (const int i : s.list.selection) {
+                selected.push_back(name_at(i));
+            }
+            const std::string focused = name_at(s.list.focus_row);
+            std::ranges::stable_sort(entries, [&](const internal_access::file_entry& a, const internal_access::file_entry& b) {
                 if (a.directory != b.directory) {
                     return a.directory; // directories first, whatever the order
                 }
@@ -122,6 +134,20 @@ namespace nkx::ui {
                     }
                 }
             });
+            const auto index_of = [&](const std::string& n) {
+                const auto it = std::ranges::find(entries, n, &internal_access::file_entry::name);
+                return n.empty() || it == entries.end() ? -1 : static_cast<int>(it - entries.begin());
+            };
+            s.list.selection.clear();
+            for (const std::string& n : selected) {
+                if (const int i = index_of(n); i >= 0) {
+                    s.list.selection.push_back(i);
+                }
+            }
+            std::ranges::sort(s.list.selection);
+            s.list.focus_row = index_of(focused);
+            s.list.anchor = s.list.focus_row; // (a single selection's)
+            internal_access::named_row(s) = s.list.focus_row; // (a sort moves no focus: the name field stays)
         }
 
         void enter(file_selector_state& s, const std::filesystem::path& dir) {
@@ -213,6 +239,15 @@ namespace nkx::ui {
                     if (r.clicked && !e.directory) {
                         s.name = e.name; // a file clicked: its name in the field
                     }
+                }
+            }
+            // The name field follows the row the keyboard (or the mouse) moves to and selects: a file's name (§31.9)
+            if (const int row = s.list.focus_row; row != internal_access::named_row(s)) {
+                internal_access::named_row(s) = row;
+                if (row >= 0 && static_cast<std::size_t>(row) < internal_access::entries(s).size() &&
+                    !internal_access::entries(s)[static_cast<std::size_t>(row)].directory &&
+                    std::ranges::find(s.list.selection, row) != s.list.selection.end()) {
+                    s.name = internal_access::entries(s)[static_cast<std::size_t>(row)].name;
                 }
             }
             if (s.list.activated && *s.list.activated < static_cast<int>(internal_access::entries(s).size())) {

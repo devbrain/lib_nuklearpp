@@ -108,22 +108,20 @@ namespace nkx::ui {
                     }
                 }
             }
-            /// The window of the innermost open application popup opened over the current top modal (or with no
-            /// modal), which has the keyboard (docs/design/toolkit.md §16.1); 0 if none
+            /// The window of the innermost open application popup, which has the keyboard (docs/design/toolkit.md
+            /// §16.1); 0 if none. Every open popup is over the top modal (or there is none): §31.1
             [[nodiscard]] nk_hash keyboard_popup() const noexcept {
-                const nk_hash modal = top_modal_window();
                 for (auto it = m_popups.rbegin(); it != m_popups.rend(); ++it) {
-                    if (it->window != 0 && it->modal == modal) {
+                    if (it->window != 0) {
                         return it->window;
                     }
                 }
                 return 0;
             }
-            /// `window` is an application popup's opened over the current top modal (or with no modal): its keys
-            /// aren't blocked (§21.5), where one opened before the modal is under it
-            [[nodiscard]] bool popup_over_top_modal(nk_hash window) const noexcept {
-                const nk_hash modal = top_modal_window();
-                return std::ranges::any_of(m_popups, [&](const app_popup& p) { return p.window == window && p.modal == modal; });
+            /// `window` is an open application popup's: its keys aren't blocked under a modal (§21.5), as every open
+            /// popup is over the top modal (§31.1)
+            [[nodiscard]] bool open_popup_window(nk_hash window) const noexcept {
+                return std::ranges::any_of(m_popups, [&](const app_popup& p) { return p.window == window; });
             }
             /// Brings this frame's application popups above the other windows (not focusing them)
             void raise_popups(nk_context* ctx);
@@ -347,6 +345,7 @@ namespace nkx::ui {
 
             // Application popups, in the order opened
             std::vector<app_popup> m_popups;
+            bool m_in_frame{false}; ///< between begin_frame and end_frame
 
             // Modals: this frame's and last frame's (input goes to the top one), being built
             struct modal_rec {

@@ -33,6 +33,8 @@ namespace nkx {
     inline void load_cursor(context_ref ctx, cursor kind, const struct nk_cursor& image) {
         nk_style_load_cursor(ctx.native(), static_cast <nk_style_cursor>(kind), &image);
     }
+    /// Not a temporary: Nuklear keeps its address (§31.13)
+    void load_cursor(context_ref ctx, cursor kind, const struct nk_cursor&& image) = delete;
 
     /// Nuklear draws the cursor itself (on top of everything) from the loaded images; hide the system cursor then
     inline void set_cursor_visible(context_ref ctx, bool visible) {

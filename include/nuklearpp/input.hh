@@ -228,7 +228,8 @@ namespace nkx {
     [[nodiscard]] inline bool clicked(context_ref ctx, nkx::rect bounds, mouse_button button = mouse_button::left) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::clicked must be used inside a window or group");
         const nk_context* native = ctx.native();
-        if (native->current->widgets_disabled || (native->current->layout->flags & NK_WINDOW_ROM) != 0) {
+        if (detail::current_panel(ctx) == nullptr || native->current->widgets_disabled ||
+            (native->current->layout->flags & NK_WINDOW_ROM) != 0) {
             return false;
         }
         const struct nk_rect cell = bounds;

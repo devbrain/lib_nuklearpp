@@ -78,7 +78,8 @@ namespace nkx {
         return font->width(font->userdata, font->height, text.data(), static_cast<int>(text.size()));
     }
 
-    /// `text` cut to fit `max_width` with "..." after it (whole UTF-8 characters), or as it is when it fits (§30.6)
+    /// `text` cut to fit `max_width` with "..." after it (whole UTF-8 characters), or as it is when it fits (§30.6);
+    /// where even "..." doesn't fit, the dots that do (or nothing: §31.16)
     [[nodiscard]] NUKLEARPP_EXPORT std::string ellipsize(font_ref font, std::string_view text, float max_width);
 
     /// The lines `text` wraps to at `max_width` (at spaces; '\n' breaks a line; a word too long stays one line)

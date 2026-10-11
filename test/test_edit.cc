@@ -137,6 +137,29 @@ TEST_SUITE("nuklearpp_edit") {
         CHECK(digits == "1234");
     }
 
+    TEST_CASE("max_length only stops the text growing: a longer text stays as it is, unfocused or focused; edits "
+              "can't make it longer (§31.12)") {
+        std::string text = "abcdefgh";
+        char array[16] = "abcdefgh";
+        auto t = make_typing([&](nkx::context_ref ctx) { return nkx::edit(ctx, {.max_length = 4}, text); });
+        auto a = make_typing([&](nkx::context_ref ctx) { return nkx::edit(ctx, {.max_length = 4}, array); });
+        t.frame(no_input);
+        a.click();
+        a.type("x");
+        CHECK(text == "abcdefgh");
+        CHECK(std::string(array) == "abcdefgh");
+        CHECK_FALSE(t.last.changed);
+        t.click();
+        CHECK(text == "abcdefgh");
+        CHECK_FALSE(t.last.changed);
+        t.type("x"); // (at the end: no room)
+        CHECK(text == "abcdefgh");
+        t.key(NK_KEY_BACKSPACE);
+        CHECK(text == "abcdefg");
+        t.type("xy"); // still past the limit: no room to grow
+        CHECK(text == "abcdefg");
+    }
+
     TEST_CASE("a custom filter: a lambda without captures") {
         std::string text;
         auto t = make_typing([&text](nkx::context_ref ctx) {

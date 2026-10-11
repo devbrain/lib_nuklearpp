@@ -81,9 +81,10 @@ namespace nkx::sdlpp {
             void end_input();
 
             /// Feeds an event from lib_sdlpp's event queue, as SDL gave it (the mouse is converted to the renderer's
-            /// coordinates here: its logical presentation and scale, §28.9); true if the UI used it
+            /// coordinates here: its logical presentation and scale, §28.9). True for an event Nuklear takes (input of
+            /// a kind the UI reads), not whether the UI used it: ask nkx::wants_mouse and nkx::wants_keyboard (§31.16)
             bool handle_event(const ::sdlpp::event& e);
-            /// Feeds a raw SDL event, for applications that poll SDL themselves (as handle_event); true if the UI used it
+            /// Feeds a raw SDL event, for applications that poll SDL themselves (as handle_event, and its result)
             bool handle_sdl_event(const SDL_Event& e);
 
             /**

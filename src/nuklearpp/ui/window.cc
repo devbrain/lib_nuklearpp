@@ -550,7 +550,12 @@ namespace nkx::ui {
             }
             internal::windows(ui).set_pending_activation(0); // (a newer request: a hidden one's waiting gives way)
             internal::windows(ui).set_active(w->name);
+            internal::windows(ui).set_requested_active(w->name);
             nk_window_set_focus(ui.native(), n.c_str());
+        } else {
+            // Not built yet: when it first is, shown (§31.7), by Nuklear's name for it
+            internal::windows(ui).set_pending_activation(nk_murmur_hash(n.c_str(), static_cast<int>(n.size()),
+                                                                        NK_WINDOW_TITLE));
         }
     }
 
@@ -883,6 +888,7 @@ namespace nkx::ui {
     }
 
     void window_tracker::end_frame(context& ui) {
+        m_requested_active = 0;
         const bool drags = m_drag.kind == drag_kind::move || m_drag.kind == drag_kind::size ||
                            m_drag.kind == drag_kind::keyboard_move || m_drag.kind == drag_kind::keyboard_size;
         if (!drags || !m_drag.outline || same(m_drag.current, m_drag.start)) {
@@ -1181,10 +1187,11 @@ namespace nkx::ui {
                              .clip = m_space.clip, .inside = true};
                         break;
                     case frame_part::caption:
-                        if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption_buttons::maximize)) {
-                            act(frame_part::maximize);
-                        } else if (pressed(ctx, NK_BUTTON_DOUBLE) && view.collapsed) {
+                        // (a double click restores a collapsed window, as on an icon; else maximizes: §31.7)
+                        if (pressed(ctx, NK_BUTTON_DOUBLE) && view.collapsed) {
                             restore(state);
+                        } else if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption_buttons::maximize)) {
+                            act(frame_part::maximize);
                         } else if (options.movable && !view.maximized) {
                             d = {.kind = window_tracker::drag_kind::move, .window = mine, .start = local(),
                                  .press = p, .current = local(), .origin = m_space.origin, .clip = m_space.clip,
@@ -1235,6 +1242,14 @@ namespace nkx::ui {
             take_key(m_ui, m_close_key)) {
             state.closed = true;
         }
+    }
+
+    bool frame_run::system_menu_open() const {
+        // (in its group: a maximized child's is the menu bar's; an icon's opens on a click, with or without a box)
+        const window_options& o = m_options;
+        return (o.system_box || view.iconic) && (!o.system_menu.empty()
+                                                     ? is_menu_lit(m_ui, o.system_menu, o.system_menu_group)
+                                                     : is_menu_open(m_ui, sys_title, m_menu_group));
     }
 
     void frame_run::system_menu(nk_hash window) {
@@ -1349,11 +1364,17 @@ namespace nkx::ui {
         if (win != nullptr && (win->flags & NK_WINDOW_HIDDEN) != 0) {
             nk_window_show(ctx, wname.c_str(), NK_SHOWN);
         }
-        if (win != nullptr && tr.pending_activation() == win->name) {
-            // Activated while hidden, shown now: the active one, in front (§28.1)
+        const nk_hash nuklear_name = win != nullptr ? win->name
+                                                    : nk_murmur_hash(wname.c_str(), static_cast<int>(wname.size()),
+                                                                     NK_WINDOW_TITLE);
+        if (tr.pending_activation() == nuklear_name) {
+            // Activated while hidden, or before it was built, shown now: the active one, in front (§28.1, §31.7)
             tr.set_pending_activation(0);
-            tr.set_active(win->name);
-            nk_window_set_focus(ctx, wname.c_str());
+            tr.set_active(nuklear_name);
+            tr.set_requested_active(nuklear_name);
+            if (win != nullptr) {
+                nk_window_set_focus(ctx, wname.c_str());
+            }
         }
 
         const nk_hash mine = win != nullptr ? win->name : 0;
@@ -1395,9 +1416,7 @@ namespace nkx::ui {
         run.lay_out();
         frame_view& view = run.view;
         const frame_layout& l = run.layout;
-        view.system_menu_open = options.system_box && (!options.system_menu.empty()
-                                                           ? is_menu_lit(ui, options.system_menu, options.system_menu_group)
-                                                           : is_menu_open(ui, run.sys_title));
+        view.system_menu_open = run.system_menu_open();
         const insets in = insets_of(l, view.bounds);
         const struct nk_vec2 pad = options.padding.value_or(ctx->style.window.padding);
 
@@ -1438,12 +1457,21 @@ namespace nkx::ui {
         out.pushed = true;
         struct nk_window* w = ctx->current;
         if (win == nullptr && w != nullptr) {
-            // A new window comes up active (on top, as Nuklear puts it)
-            if (top_modal == 0) {
+            // A new window comes up active (on top, as Nuklear puts it), unless another was activated this frame
+            const bool takes = top_modal == 0 && (tr.requested_active() == 0 || tr.requested_active() == w->name);
+            if (takes) {
                 tr.set_active(w->name);
                 state.activated = true;
+            } else if (top_modal == 0) {
+                // (it comes up under the one activated: that one stays in front)
+                for (struct nk_window* other = ctx->begin; other != nullptr; other = other->next) {
+                    if (other != w && other->name == tr.requested_active() && (other->flags & NK_WINDOW_HIDDEN) == 0) {
+                        raise_window(ctx, other);
+                        break;
+                    }
+                }
             }
-            view.active = top_modal == 0;
+            view.active = takes;
         } else {
             view.active = top_modal != 0 ? mine == top_modal : mine == tr.active();
         }
@@ -1483,6 +1511,7 @@ namespace nkx::ui {
                 const auto clip = c.clip(view.iconic ? ui.viewport() : nkx::rect(view.bounds));
                 paint_frame(painter, c, view, l, theme);
             }
+            internal::building(ui).frame_name.assign(name); // (a menu bar's default group: §31.4)
             if (options.menu_bar && !view.collapsed && !view.iconic) {
                 // The body's nkx_ui_menubar and MDI area default to the row (§30.1)
                 building_scopes& b = internal::building(ui);
@@ -1505,6 +1534,7 @@ namespace nkx::ui {
     void end_window_frame(context& ui, const frame_begin& begun) {
         nk_context* ctx = ui.native();
         internal::building(ui).frame_menu_bar.reset();
+        internal::building(ui).frame_name.clear();
         if (begun.begun) {
             nk_end(ctx);
         }

@@ -38,7 +38,7 @@ namespace nkx::ui {
         static property_grid_state& state(property_grid& g) noexcept { return g.state(); }
         static float row_height(const property_grid& g) noexcept { return g.row_height(); }
         static const float* ratios(const property_grid& g) noexcept { return g.ratios(); }
-        static const std::string& name(const property_grid& g) noexcept { return g.name(); }
+        static id identity(const property_grid& g) noexcept { return g.identity(); }
         static const std::string& section(const property_grid& g) noexcept { return g.section(); }
 
         // A file selector's directory as last read
@@ -47,6 +47,7 @@ namespace nkx::ui {
         static bool& stale(file_selector_state& s) noexcept { return s.stale; }
         static int& sorted_column(file_selector_state& s) noexcept { return s.sorted_column; }
         static bool& sorted_ascending(file_selector_state& s) noexcept { return s.sorted_ascending; }
+        static int& named_row(file_selector_state& s) noexcept { return s.named_row; }
 
         // A tree's rows as built last frame (white-box tests)
         static const std::vector<tree_state::row>& rows(const tree_state& s) noexcept { return s.rows; }

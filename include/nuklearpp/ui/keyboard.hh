@@ -465,7 +465,7 @@ namespace nkx::ui {
         bool tab_stop = true;                     ///< false: Tab passes it by (a click still focuses it)
         nkx::flags<edit_flags> flags = edit_field;
         nk_plugin_filter filter = nullptr;        ///< default: any character
-        std::optional<std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited
+        std::optional<std::size_t> max_length{}; ///< in bytes (UTF-8); default: unlimited; stops growth only (§31.12)
         bool password = false;                    ///< show one '*' per character (single line)
     };
 

@@ -56,7 +56,7 @@ namespace nkx::ui {
     enum class on_minimize : std::uint8_t {
         collapse, ///< the window shrinks to its caption (the button again restores it)
         hide,     ///< the window is hidden (show_state::hidden); the application shows it again
-        report,   ///< only window_state::minimize_requested is set: the application decides (a dock, a desktop icon)
+        report,   ///< only window_state::minimize_requested is set: the application decides (a dock, a taskbar)
         /// An icon: a child window's in its MDI area (docs/design/toolkit.md §27.6), a window's on the desktop (the
         /// viewport, §30.3). window_state::icon_at keeps where; a click opens its system menu, a drag moves it, a
         /// double click restores it
@@ -85,13 +85,14 @@ namespace nkx::ui {
         // Its events (see above)
         bool closed{false};           ///< the close button, the system menu's Close, Alt+F4 (the window stays: hide it)
         /// Minimizing was asked (its button, the system menu, a key): the application's cue under `report` and
-        /// `hide` (the toolkit has changed `show` under `collapse`, `hide` and a child's `icon`)
+        /// `hide` (the toolkit has changed `show` under `collapse`, `hide` and `icon`)
         bool minimize_requested{false};
         /// The toolkit changed `show` (minimize, maximize, restore: a button, the system menu, a double click, a key;
         /// for an MDI child also its area's rules and commands, set when the area ends); `show` says to what (§29.5)
         bool show_changed{false};
         bool activated{false};        ///< it became the active window
-        /// A child's icon was clicked: its system menu opens (window_options::system_menu's, when it names one)
+        /// Its icon (a child's or a window's: §30.3) was clicked: its system menu opens (window_options::system_menu's,
+        /// when it names one)
         bool icon_clicked{false};
     };
 
@@ -171,12 +172,13 @@ namespace nkx::ui {
         /// A maximized child's: where its system box and caption buttons go (its parent's menu bar: §27.6); it has
         /// no frame then
         nkx::optional<nkx::rect> menu_bar{};
-        /// A child minimized to an icon (§27.6): `bounds` is the icon (at its place, icon_slot_metrics' size); the
-        /// layout's `system_box` is what the mouse takes, `title` where its title goes
+        /// Minimized to an icon, a child's or a window's (§27.6, §30.3): `bounds` is the icon (at its place,
+        /// icon_slot_metrics' size); the layout's `system_box` is what the mouse takes, `title` where its title goes
         bool iconic{false};
     };
 
-    /// Where a child's icons go in its MDI area (§27.6): slots of `cell`, the icon `icon` big in each
+    /// Where icons go, a child's in its MDI area (§27.6) and a window's on the desktop (§30.3): slots of `cell`, the
+    /// icon `icon` big in each
     struct icon_slot_metrics {
         nkx::size cell{80, 64};
         nkx::size icon{32, 32};
@@ -209,8 +211,9 @@ namespace nkx::ui {
             [[nodiscard]] virtual frame_layout lay_out(const frame_view& v, const resolved_theme& t) const;
             virtual void frame(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
                                const resolved_theme& t) const;
-            /// A child minimized to an icon (`v.iconic`: §27.6): `bounds` is the icon at its place, the layout's
-            /// `system_box` what the mouse takes, `title` where its title goes, any caption buttons it shows
+            /// A window or a child minimized to an icon (`v.iconic`: §27.6, §30.3): `bounds` is the icon at its place,
+            /// the layout's `system_box` what the mouse takes, `title` where its title goes, any caption buttons it
+            /// shows
             [[nodiscard]] virtual frame_layout lay_out_icon(const frame_view& v, const resolved_theme& t) const;
             virtual void icon(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
                               const resolved_theme& t) const;
@@ -221,7 +224,7 @@ namespace nkx::ui {
                                       const resolved_theme& t) const;
             /// A move or size outline (move_mode::outline), drawn above every window
             virtual void outline(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const;
-            /// Child windows' icon slots (§27.6)
+            /// Icon slots: a child's in its area (§27.6), a window's on the desktop (§30.3)
             [[nodiscard]] virtual icon_slot_metrics icon_slots(const resolved_theme& t) const;
     };
 
@@ -254,7 +257,8 @@ namespace nkx::ui {
     /// The active framed window's name (under a modal: the top modal's), empty for none or a hidden one; valid while
     /// the window is (Nuklear keeps a name's first NK_WINDOW_MAX_NAME - 1 bytes) (§30.4)
     [[nodiscard]] NKX_UI_EXPORT std::string_view active_window(const context& ui);
-    /// Makes framed window `name` active and brings it to the front
+    /// Makes framed window `name` active and brings it to the front; a hidden one, or one not built yet, when it is
+    /// next built shown (§28.1, §31.7). A new window coming up that frame doesn't take activation from it
     NKX_UI_EXPORT void activate_window(context& ui, std::string_view name);
 
     /// Starts moving framed window `name` by the keyboard, as its system menu's Move does: the arrow keys move it,

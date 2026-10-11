@@ -304,11 +304,22 @@ namespace nkx::ui {
             bar = nk_layout_space_bounds(ctx);
         }
         painter.bar(nkx::canvas(ui.ref()), bar, m, ui.current_theme());
-        const std::string_view group_name = options.group.empty() && frame_row ? std::string_view(b.frame_menu_group)
-                                                                                : options.group;
-        const std::uint64_t group = group_name.empty()
-                                        ? identity::mix(ctx->current->name, identity::hash("##nkx.menubar"))
-                                        : identity::hash(group_name);
+        // Default: the frame row's group; else the window's name (a framed window's whole, a core window's as Nuklear
+        // keeps it); in a child, or beside the frame's row, a group of its own, unnamed (§31.4)
+        const std::string_view window_name = !b.frame_name.empty() ? std::string_view(b.frame_name)
+                                                                   : std::string_view(building_window(ctx)->name_string);
+        std::uint64_t group = 0;
+        if (!options.group.empty()) {
+            group = identity::hash(options.group);
+        } else if (frame_row) {
+            group = identity::hash(b.frame_menu_group);
+        } else if (b.child_window != 0) {
+            group = identity::mix(identity::hash(window_name), b.child_window);
+        } else if (b.frame_menu_bar) {
+            group = identity::mix(identity::hash(window_name), identity::hash("##nkx.menubar")); // (the row has the name)
+        } else {
+            group = identity::hash(window_name);
+        }
         // Titles from the inset (or the application's indent); placed: in screen coordinates, else the layout's
         const float first = std::max(m.bar_inset, options.indent);
         internal::layer(ui).begin_bar({.group = group,

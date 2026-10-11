@@ -9,6 +9,7 @@
 #include "widget_frames.hh"
 
 #include <array>
+#include <span>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -207,5 +208,16 @@ TEST_SUITE("nuklearpp_chart") {
         CHECK(r.hovered);
         f.run([=](nk_context* c) { nk_input_motion(c, x, static_cast<int>(r.bounds.y + r.bounds.h + 30)); }, body);
         CHECK_FALSE(r.hovered);
+    }
+
+    TEST_CASE("a series keeps a temporary range: a container moved in outlives the expression (§31.13)") {
+        const auto series = nkx::columns(std::vector<int>{1, 2, 3});
+        const auto lines = nkx::lines(std::vector<float>{0.5f, 0.25f});
+        CHECK(series.values.size() == 3);
+        CHECK(series.values.at(2) == 3.0f);
+        CHECK(lines.values.at(1) == 0.25f);
+        static_assert(std::is_same_v<decltype(series.values.range), std::vector<int>>); // (a copy of its own)
+        std::vector<int> named{4, 5};
+        static_assert(std::is_same_v<decltype(nkx::columns(named).values.range), const std::vector<int>*>);
     }
 }

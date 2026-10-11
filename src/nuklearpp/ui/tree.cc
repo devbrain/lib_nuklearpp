@@ -132,7 +132,7 @@ namespace nkx::ui {
                 }
             }
         }
-        if (take_own_key(m_ui, key::enter)) {
+        if (take_enter(m_ui)) {
             s.activated = id{r.id};
         }
     }

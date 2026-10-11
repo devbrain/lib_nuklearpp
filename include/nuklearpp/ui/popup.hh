@@ -18,7 +18,7 @@
  * }
  * @endcode
  * A press outside every open popup closes them (the press reaches nothing else); a press in one closes those
- * opened after it.
+ * opened after it. A modal coming up closes the popups open before it; those opened in a modal close with it.
  */
 
 #include <nuklearpp/geometry.hh>

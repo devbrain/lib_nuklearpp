@@ -55,6 +55,19 @@ namespace nkx {
             }
         };
 
+        /// Values of a series from a range it keeps: one passed as a temporary (a container moved in, a span)
+        template<typename Range>
+        struct owned_values {
+            Range range;
+
+            [[nodiscard]] std::size_t size() const { return static_cast <std::size_t>(std::ranges::size(range)); }
+
+            [[nodiscard]] float at(std::size_t i) const {
+                const auto first = std::ranges::begin(range);
+                return static_cast <float>(first[static_cast <std::ranges::range_difference_t <const Range>>(i)]);
+            }
+        };
+
         /// Values of a series from a function of the index
         template<typename Function>
         struct function_values {
@@ -84,10 +97,19 @@ namespace nkx {
         series_options options;
     };
 
-    /// A line series from any random-access range of numbers
+    /// A line series from any random-access range of numbers (it points to the range: keep it while the series is used)
     template<detail::number_range Range>
     [[nodiscard]] chart_series <detail::range_values <Range>> lines(const Range& values, series_options options = {}) {
         return {chart_kind::lines, {&values}, options};
+    }
+
+    /// A line series from a temporary range: it keeps it (a container is moved in), so the series may outlive the
+    /// expression (§31.13)
+    template<detail::number_range Range>
+        requires (!std::is_lvalue_reference_v <Range>)
+    [[nodiscard]] chart_series <detail::owned_values <std::remove_cvref_t <Range>>> lines(Range&& values,
+                                                                                         series_options options = {}) {
+        return {chart_kind::lines, {std::forward <Range>(values)}, options};
     }
 
     /// A line series of `count` points from `value(i)`
@@ -97,10 +119,19 @@ namespace nkx {
         return {chart_kind::lines, {count, std::move(value)}, options};
     }
 
-    /// A column series from any random-access range of numbers
+    /// A column series from any random-access range of numbers (it points to the range, as lines does)
     template<detail::number_range Range>
     [[nodiscard]] chart_series <detail::range_values <Range>> columns(const Range& values, series_options options = {}) {
         return {chart_kind::columns, {&values}, options};
+    }
+
+    /// A column series from a temporary range: it keeps it (a container is moved in), so the series may outlive the
+    /// expression (§31.13)
+    template<detail::number_range Range>
+        requires (!std::is_lvalue_reference_v <Range>)
+    [[nodiscard]] chart_series <detail::owned_values <std::remove_cvref_t <Range>>> columns(Range&& values,
+                                                                                         series_options options = {}) {
+        return {chart_kind::columns, {std::forward <Range>(values)}, options};
     }
 
     /// A column series of `count` points from `value(i)`
@@ -205,10 +236,17 @@ namespace nkx {
         requires (sizeof...(Series) > 0) && (detail::is_chart_series_v <Series> && ...)
     chart_result chart(context_ref ctx, const chart_options& options, const Series&... series) {
         static_assert(sizeof...(Series) <= NK_CHART_MAX_SLOT, "nkx::chart: at most NK_CHART_MAX_SLOT (4) series");
-        DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::chart must be used inside a window or group");
-        DEBUG_ENFORCE(((series.values.size() > 0 &&
-                        series.values.size() <= static_cast <std::size_t>(std::numeric_limits <int>::max())) && ...) &&
-                      "nkx::chart: every series needs at least one point");
+        const bool in_panel = detail::current_panel(ctx) != nullptr;
+        const bool sized = ((series.values.size() > 0 &&
+                             series.values.size() <= static_cast <std::size_t>(std::numeric_limits <int>::max())) && ...);
+        DEBUG_ENFORCE(in_panel && "nkx::chart must be used inside a window or group");
+        DEBUG_ENFORCE(sized && "nkx::chart: every series needs at least one point");
+        if (!in_panel || !sized) {
+            if (in_panel) {
+                nk_spacer(ctx.native()); // (its cell left empty)
+            }
+            return {}; // (a release build: nothing done, §31.15)
+        }
 
         nk_context* native = ctx.native();
         chart_result outcome;

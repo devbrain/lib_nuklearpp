@@ -77,6 +77,8 @@ namespace nkx::ui {
             }
             /// The group its system menu's title joins (a maximized child's: the menu bar's)
             void set_menu_group(std::string_view group) { m_menu_group = group; }
+            /// Its system menu is open (the application's: lit), from the box or an icon: view.system_menu_open
+            [[nodiscard]] bool system_menu_open() const;
             /// The frame's bounds now in the state's coordinates
             [[nodiscard]] struct nk_rect local() const noexcept;
 

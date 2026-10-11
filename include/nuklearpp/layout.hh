@@ -10,6 +10,7 @@
 #include <concepts>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -166,38 +167,71 @@ namespace nkx {
             return static_cast <int>(std::min(count, most));
         }
 
+        /// A row or grid whose arguments a release build can't use (a debug build traps): `columns` empty cells (at
+        /// least one), zero wide, on one line `height` tall (0 if negative), so the widgets in it draw and take
+        /// nothing and the rows after it stay where they were (§31.15). False: the layout didn't begin as asked
+        inline bool empty_cells(context_ref ctx, float height, int columns) {
+            nk_layout_row_begin(ctx.native(), NK_STATIC, std::max(height, 0.0f), std::max(columns, 1));
+            nk_layout_row_push(ctx.native(), 0.0f);
+            return false;
+        }
+
+        /// Where the current panel's next row starts (0 outside a panel)
+        [[nodiscard]] inline float panel_y(context_ref ctx) noexcept {
+            const nk_panel* panel = current_panel(ctx);
+            return panel != nullptr ? panel->at_y : 0.0f;
+        }
+
         /// Starts a Nuklear template row for a column list (nkx::row and nkx::grid): px is a static column, fill a
         /// dynamic one, fill(min) a variable one, and ratio a static column of that fraction of the usable width
         inline bool begin_column_list(context_ref ctx, float height, std::span <const column_width> columns) {
-            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::row / nkx::grid must be used inside a window or group");
-            DEBUG_ENFORCE(height >= 0 && "nkx::row / nkx::grid: height must be >= 0 (0 = automatic)");
-            DEBUG_ENFORCE(!columns.empty() && columns.size() <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS &&
-                          "nkx::row / nkx::grid: 1 to NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS columns");
-            // (a release build: more than Nuklear holds are cut before the widths are worked out)
-            columns = columns.first(std::min(columns.size(), std::size_t{NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS}));
-
-            const float usable = usable_row_width(ctx, static_cast <int>(columns.size()));
-            float ratio_sum = 0.0f;
-            nk_layout_row_template_begin(ctx.native(), height);
-            if (columns.empty()) {
-                nk_layout_row_template_push_dynamic(ctx.native()); // (a release build: one column, not none)
+            const bool in_panel = current_panel(ctx) != nullptr;
+            DEBUG_ENFORCE(in_panel && "nkx::row / nkx::grid must be used inside a window or group");
+            if (!in_panel) {
+                return false;
             }
+            const bool counted = !columns.empty() && columns.size() <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS;
+            DEBUG_ENFORCE(height >= 0 && "nkx::row / nkx::grid: height must be >= 0 (0 = automatic)");
+            DEBUG_ENFORCE(counted && "nkx::row / nkx::grid: 1 to NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS columns");
+            bool widths = true;
+            float ratio_sum = 0.0f;
             for (const column_width& column : columns) {
                 switch (column.kind) {
                     case column_width::unit::px:
                         DEBUG_ENFORCE(column.value > 0 && "nkx::row / nkx::grid: nkx::px widths must be positive");
-                        nk_layout_row_template_push_static(ctx.native(), column.value);
+                        widths = widths && column.value > 0;
                         break;
                     case column_width::unit::ratio:
                         DEBUG_ENFORCE(column.value > 0 && column.value <= 1 &&
                                       "nkx::row / nkx::grid: nkx::ratio must be in (0, 1]");
+                        widths = widths && column.value > 0 && column.value <= 1;
                         ratio_sum += column.value;
-                        nk_layout_row_template_push_static(ctx.native(), usable > 0.0f ? column.value * usable : 0.0f);
                         break;
                     case column_width::unit::fill:
                         DEBUG_ENFORCE(column.value >= 0 && "nkx::row / nkx::grid: nkx::fill minimum must not be negative");
                         DEBUG_ENFORCE((column.value <= 0 || column.value > 1) &&
                             "nkx::row / nkx::grid: nkx::fill minimum must be > 1 pixel (Nuklear treats smaller ones as plain fill)");
+                        widths = widths && column.value >= 0 && (column.value <= 0 || column.value > 1);
+                        break;
+                }
+            }
+            DEBUG_ENFORCE(ratio_sum <= 1.0f + ratio_epsilon && "nkx::row / nkx::grid: nkx::ratio columns add up to more than 1");
+            if (height < 0 || !counted || !widths || ratio_sum > 1.0f + ratio_epsilon) {
+                return empty_cells(ctx, height, static_cast <int>(std::min(columns.size(),
+                                                                           std::size_t{NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS})));
+            }
+
+            const float usable = usable_row_width(ctx, static_cast <int>(columns.size()));
+            nk_layout_row_template_begin(ctx.native(), height);
+            for (const column_width& column : columns) {
+                switch (column.kind) {
+                    case column_width::unit::px:
+                        nk_layout_row_template_push_static(ctx.native(), column.value);
+                        break;
+                    case column_width::unit::ratio:
+                        nk_layout_row_template_push_static(ctx.native(), usable > 0.0f ? column.value * usable : 0.0f);
+                        break;
+                    case column_width::unit::fill:
                         if (column.value > 0) {
                             nk_layout_row_template_push_variable(ctx.native(), column.value);
                         } else {
@@ -206,7 +240,6 @@ namespace nkx {
                         break;
                 }
             }
-            DEBUG_ENFORCE(ratio_sum <= 1.0f + ratio_epsilon && "nkx::row / nkx::grid: nkx::ratio columns add up to more than 1");
             nk_layout_row_template_end(ctx.native());
             return true;
         }
@@ -279,21 +312,21 @@ namespace nkx {
                 : scope_guard(ctx,
                               init_nk_dynamic(ctx, 0, num_columns)
                   ),
-                  m_start_y(detail::current_panel(ctx)->at_y) {
+                  m_start_y(detail::panel_y(ctx)) {
             }
 
             row(context_ref ctx, float item_height, int num_columns)
                 : scope_guard(ctx,
                               init_nk_dynamic(ctx, item_height, num_columns)
                   ),
-                  m_start_y(detail::current_panel(ctx)->at_y) {
+                  m_start_y(detail::panel_y(ctx)) {
             }
 
             row(context_ref ctx, float item_height, int num_columns, float item_width)
                 : scope_guard(ctx,
                               init_nk_static(ctx, item_height, num_columns, item_width)
                   ),
-                  m_start_y(detail::current_panel(ctx)->at_y) {
+                  m_start_y(detail::panel_y(ctx)) {
             }
 
             template<detail::column_width_like... Columns>
@@ -312,7 +345,7 @@ namespace nkx {
                                                    static_cast <column_width>(columns)...
                                                })
                   ),
-                  m_start_y(detail::current_panel(ctx)->at_y) {
+                  m_start_y(detail::panel_y(ctx)) {
                 static_assert(sizeof...(Columns) <= NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS,
                               "nkx::row: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
             }
@@ -324,7 +357,7 @@ namespace nkx {
 
             row(context_ref ctx, float item_height, std::span <const column_width> columns)
                 : scope_guard(ctx, init_nk_template(ctx, item_height, columns)),
-                  m_start_y(detail::current_panel(ctx)->at_y) {
+                  m_start_y(detail::panel_y(ctx)) {
             }
 
             ~row() {
@@ -334,21 +367,33 @@ namespace nkx {
 
         private:
             static bool init_nk_dynamic(context_ref ctx, float height, int columns) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::row must be used inside a window or group");
+                const bool in_panel = detail::current_panel(ctx) != nullptr;
+                DEBUG_ENFORCE(in_panel && "nkx::row must be used inside a window or group");
                 DEBUG_ENFORCE(columns > 0 && "nkx::row: columns must be positive");
-                columns = std::max(columns, 1); // (a release build lays out one rather than divide by zero)
                 DEBUG_ENFORCE(height >= 0 && "nkx::row: height must be >= 0 (0 = automatic)");
+                if (!in_panel) {
+                    return false;
+                }
+                if (columns <= 0 || height < 0) {
+                    return detail::empty_cells(ctx, height, columns);
+                }
                 nk_layout_row_begin(ctx.native(), NK_DYNAMIC, height, columns);
                 nk_layout_row_push(ctx.native(), 1.0f / static_cast <float>(columns));
                 return true;
             }
 
             static bool init_nk_static(context_ref ctx, float height, int columns, float item_width) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::row must be used inside a window or group");
+                const bool in_panel = detail::current_panel(ctx) != nullptr;
+                DEBUG_ENFORCE(in_panel && "nkx::row must be used inside a window or group");
                 DEBUG_ENFORCE(columns > 0 && "nkx::row: columns must be positive");
-                columns = std::max(columns, 1); // (a release build lays out one rather than divide by zero)
                 DEBUG_ENFORCE(height > 0 && "nkx::row: height of a static row must be positive");
                 DEBUG_ENFORCE(item_width > 0 && "nkx::row: item_width must be positive");
+                if (!in_panel) {
+                    return false;
+                }
+                if (columns <= 0 || height <= 0 || item_width <= 0) {
+                    return detail::empty_cells(ctx, height, columns);
+                }
                 nk_layout_row_begin(ctx.native(), NK_STATIC, height, columns);
                 nk_layout_row_push(ctx.native(), item_width);
                 return true;
@@ -377,19 +422,25 @@ namespace nkx {
             }
 
             ~width() {
-                nk_layout_row_push(m_ctx.native(), m_saved_width);
+                if (m_saved_width) {
+                    nk_layout_row_push(m_ctx.native(), *m_saved_width);
+                }
             }
 
             width(const width&) = delete;
             width& operator =(const width&) = delete;
 
         private:
-            /// Validates, pushes `value` and returns the width to restore
-            static float begin_width(context_ref ctx, column_width value) {
+            /// Validates, pushes `value` and returns the width to restore (none: a release build's misuse, which does
+            /// nothing: §31.15)
+            static std::optional <float> begin_width(context_ref ctx, column_width value) {
                 DEBUG_ENFORCE(detail::in_builder_row(ctx) &&
                     "nkx::width must be used inside an nkx::row with a column count (a column list already sets every width)");
                 DEBUG_ENFORCE(!(value.kind == column_width::unit::fill && value.value > 0) &&
                     "nkx::width: nkx::fill(min) is only for nkx::row column lists; use nkx::fill");
+                if (!detail::in_builder_row(ctx) || (value.kind == column_width::unit::fill && value.value > 0)) {
+                    return std::nullopt;
+                }
 
                 const nk_panel* panel = detail::current_panel(ctx);
                 const float saved = panel->row.item_width;
@@ -445,7 +496,7 @@ namespace nkx {
             }
 
             context_ref m_ctx;
-            float m_saved_width;
+            std::optional <float> m_saved_width;
     };
 
     /**
@@ -512,20 +563,32 @@ namespace nkx {
 
         private:
             static bool init_dynamic(context_ref ctx, float height, int columns) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::grid must be used inside a window or group");
+                const bool in_panel = detail::current_panel(ctx) != nullptr;
+                DEBUG_ENFORCE(in_panel && "nkx::grid must be used inside a window or group");
                 DEBUG_ENFORCE(columns > 0 && "nkx::grid: columns must be positive");
-                columns = std::max(columns, 1); // (a release build lays out one rather than divide by zero)
                 DEBUG_ENFORCE(height >= 0 && "nkx::grid: height must be >= 0 (0 = automatic)");
+                if (!in_panel) {
+                    return false;
+                }
+                if (columns <= 0 || height < 0) {
+                    return detail::empty_cells(ctx, height, columns);
+                }
                 nk_layout_row_dynamic(ctx.native(), height, columns);
                 return true;
             }
 
             static bool init_static(context_ref ctx, float height, int columns, float item_width) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::grid must be used inside a window or group");
+                const bool in_panel = detail::current_panel(ctx) != nullptr;
+                DEBUG_ENFORCE(in_panel && "nkx::grid must be used inside a window or group");
                 DEBUG_ENFORCE(columns > 0 && "nkx::grid: columns must be positive");
-                columns = std::max(columns, 1); // (a release build lays out one rather than divide by zero)
                 DEBUG_ENFORCE(height > 0 && "nkx::grid: height of a grid with fixed widths must be positive");
                 DEBUG_ENFORCE(item_width >= 1.0f && "nkx::grid: item_width must be at least one pixel");
+                if (!in_panel) {
+                    return false;
+                }
+                if (columns <= 0 || height <= 0 || item_width < 1.0f) {
+                    return detail::empty_cells(ctx, height, columns);
+                }
                 nk_layout_row_static(ctx.native(), height, static_cast <int>(item_width + 0.5f), columns);
                 return true;
             }
@@ -577,24 +640,30 @@ namespace nkx {
             }
 
             ~min_row_height() {
-                nk_layout_set_min_row_height(m_ctx.native(), m_saved_height);
+                if (m_saved_height) {
+                    nk_layout_set_min_row_height(m_ctx.native(), *m_saved_height);
+                }
             }
 
             min_row_height(const min_row_height&) = delete;
             min_row_height& operator =(const min_row_height&) = delete;
 
         private:
-            /// Validates, sets `height` and returns the minimum to restore
-            static float begin_min_height(context_ref ctx, float height) {
+            /// Validates, sets `height` and returns the minimum to restore (none: a release build's misuse, which does
+            /// nothing: §31.15)
+            static std::optional <float> begin_min_height(context_ref ctx, float height) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::min_row_height must be used inside a window or group");
                 DEBUG_ENFORCE(height > 0 && "nkx::min_row_height: height must be positive");
+                if (detail::current_panel(ctx) == nullptr || height <= 0) {
+                    return std::nullopt;
+                }
                 const float saved = detail::current_panel(ctx)->row.min_height;
                 nk_layout_set_min_row_height(ctx.native(), height);
                 return saved;
             }
 
             context_ref m_ctx;
-            float m_saved_height;
+            std::optional <float> m_saved_height;
     };
 
     /**
@@ -645,6 +714,9 @@ namespace nkx {
      */
     [[nodiscard]] inline space_view current_space(context_ref ctx) {
         DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::current_space must be used inside nkx::space");
+        if (!detail::in_space(ctx)) {
+            return space_view(nk_vec2(0.0f, 0.0f), 0.0f, 0.0f); // (a release build: nothing, §31.15)
+        }
         const nk_panel* panel = detail::current_panel(ctx);
         // Nuklear's row height for a space is its height plus the vertical spacing
         const float height = panel->row.height - ctx.native()->style.window.spacing.y;
@@ -677,8 +749,7 @@ namespace nkx {
                 : scope_guard(ctx,
                               init_nk_space(ctx, height)
                   ),
-                  m_view(nk_layout_space_to_screen(ctx.native(), nk_vec2(0.0f, 0.0f)),
-                         detail::current_panel(ctx)->bounds.w, height) {
+                  m_view(view_of(ctx, height)) {
             }
 
             /// The space in screen coordinates (see nkx::space_view)
@@ -700,10 +771,26 @@ namespace nkx {
             /// scrollable area) with no widget limit (Nuklear starts a second space below the first one after
             /// `widget_count` widgets)
             static bool init_nk_space(context_ref ctx, float height) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::space must be used inside a window or group");
+                const bool in_panel = detail::current_panel(ctx) != nullptr;
+                DEBUG_ENFORCE(in_panel && "nkx::space must be used inside a window or group");
                 DEBUG_ENFORCE(height > 0 && "nkx::space: height must be positive");
+                if (!in_panel) {
+                    return false;
+                }
+                if (height <= 0) {
+                    return detail::empty_cells(ctx, 0, 1); // (no space: nkx::at in it places nothing)
+                }
                 nk_layout_space_begin(ctx.native(), NK_STATIC, height, std::numeric_limits <int>::max());
                 return true;
+            }
+
+            /// The space begun (else empty: §31.15)
+            static space_view view_of(context_ref ctx, float height) {
+                if (!detail::in_space(ctx)) {
+                    return space_view(nk_vec2(0.0f, 0.0f), 0.0f, 0.0f);
+                }
+                return space_view(nk_layout_space_to_screen(ctx.native(), nk_vec2(0.0f, 0.0f)),
+                                  detail::current_panel(ctx)->bounds.w, height);
             }
 
             space_view m_view;
@@ -725,6 +812,9 @@ namespace nkx {
             }
 
             ~at() {
+                if (!detail::in_space(m_ctx)) {
+                    return; // (a release build: it placed nothing, §31.15)
+                }
                 DEBUG_ENFORCE(detail::current_panel(m_ctx)->row.index - m_start_index <= 1 &&
                     "nkx::at places one widget; give each widget its own nkx::at (or put them in a group)");
                 nk_layout_space_push(m_ctx.native(), nk_rect(0.0f, 0.0f, 0.0f, 0.0f));
@@ -750,11 +840,17 @@ namespace nkx {
         const struct nk_rect rect = rect_arg;
         DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::place must be used inside nkx::space");
         DEBUG_ENFORCE(rect.w >= 0 && rect.h >= 0 && "nkx::place: width and height must not be negative");
+        if (!detail::in_space(ctx) || rect.w < 0 || rect.h < 0) {
+            return; // (a release build: nothing placed, §31.15)
+        }
         nk_layout_space_push(ctx.native(), rect);
     }
 
     inline int at::begin_at(context_ref ctx, struct nk_rect rect) {
         DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::at must be used inside nkx::space");
+        if (!detail::in_space(ctx)) {
+            return 0;
+        }
         place(ctx, rect);
         return detail::current_panel(ctx)->row.index;
     }

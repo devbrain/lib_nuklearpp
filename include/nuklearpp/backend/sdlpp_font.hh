@@ -61,8 +61,9 @@ namespace nkx::sdlpp {
      * - A font converts to `const nk_user_font&`, so the core's nkx::set_font / nkx::font_scope take it.
      * - Glyphs are rasterized on first use and uploaded by nkx::sdlpp::context::render. Bitmap fonts keep their
      *   pixels (nearest scaling); vector fonts are sampled linearly.
-     * - Nuklear keeps a pointer to the font: it must outlive its use. A font belongs to the context it was loaded
-     *   for; destroy fonts before their context.
+     * - Nuklear keeps a pointer to the font: it must outlive its use. Destroyed while it is the context's font, it
+     *   puts the context's default font back (not while a font scope will put it back). A font belongs to the
+     *   context it was loaded for; destroy fonts before their context.
      */
     class NKX_SDLPP_EXPORT font {
         public:

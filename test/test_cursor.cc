@@ -34,6 +34,13 @@ namespace {
     constexpr auto over_field = [](nk_context* c) { nk_input_motion(c, 100, 50); };
 }
 
+namespace {
+    template<typename C>
+    concept loads_temporary = requires(nkx::context_ref c) { nkx::load_cursor(c, nkx::cursor::arrow, C{}); };
+    template<typename C>
+    concept loads_lvalue = requires(nkx::context_ref c, const C& k) { nkx::load_cursor(c, nkx::cursor::arrow, k); };
+}
+
 TEST_SUITE("nuklearpp_cursor") {
 
     TEST_CASE("cursor mirrors nk_style_cursor") {
@@ -76,5 +83,10 @@ TEST_SUITE("nuklearpp_cursor") {
         nkx::set_cursor_visible(nkx::context_ref(&ctx), false);
         CHECK_FALSE(ctx.style.cursor_visible);
         nk_free(&ctx);
+    }
+
+    TEST_CASE("load_cursor takes no temporary: Nuklear keeps its address (§31.13)") {
+        static_assert(!loads_temporary<nk_cursor>);
+        static_assert(loads_lvalue<nk_cursor>);
     }
 }

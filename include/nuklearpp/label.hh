@@ -86,15 +86,24 @@ namespace nkx {
     }
 
     namespace detail {
-        /// Runs a text call in the next cell and reports the cell and whether the mouse is over its visible part
+        /// Runs a text call in the next cell and reports the cell and whether the mouse is over its visible part,
+        /// as the other widgets see the mouse: not in a disabled scope, nor in a read-only window (Nuklear's mark on
+        /// a window another covers)
         template<typename Call>
         display_result place_label(context_ref ctx, Call&& call) {
+            const nk_context* native = ctx.native();
+            if (current_panel(native) == nullptr) {
+                return {}; // outside a window: nothing done (§31.15)
+            }
             const struct nk_rect cell = next_widget_bounds(ctx);
             const struct nk_rect clip = current_panel(ctx)->clip;
+            const bool takes_input = !native->current->widgets_disabled &&
+                                     (native->current->layout->flags & NK_WINDOW_ROM) == 0;
             std::forward <Call>(call)();
-            const struct nk_input* in = &ctx.native()->input;
-            const bool over = nk_input_is_mouse_hovering_rect(in, cell) && nk_input_is_mouse_hovering_rect(in, clip);
-            const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, cell) &&
+            const struct nk_input* in = &native->input;
+            const bool over = takes_input && nk_input_is_mouse_hovering_rect(in, cell) &&
+                              nk_input_is_mouse_hovering_rect(in, clip);
+            const bool was_over = takes_input && nk_input_is_mouse_prev_hovering_rect(in, cell) &&
                                   nk_input_is_mouse_prev_hovering_rect(in, clip);
             return display_result{cell, over, over && !was_over, was_over && !over};
         }

@@ -128,6 +128,18 @@ TEST_SUITE("nuklearpp_tree") {
         CHECK(without_ids == 2);
     }
 
+    TEST_CASE("two trees on one source line are two (§31.14)") {
+        frames f;
+        int first = 0, second = 0;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            // clang-format off
+            nkx_tree(ctx, {.open = true}, nkx::tree_kind::node, "A") { ++first; } nkx_tree(ctx, nkx::tree_kind::node, "B") { ++second; }
+            // clang-format on
+        });
+        CHECK(first == 1);
+        CHECK(second == 0); // (its own state: closed, as it starts)
+    }
+
     TEST_CASE("tree_state: your bool decides, and clicking the header flips it") {
         frames f;
         bool open = false;

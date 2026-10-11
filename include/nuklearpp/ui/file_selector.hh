@@ -62,6 +62,7 @@ namespace nkx::ui {
         // The order the entries are in: sorted again when `list`'s differs (a header click, or the application's)
         int sorted_column{-1};
         bool sorted_ascending{true};
+        int named_row{-1};             ///< the focused row the name field last followed (§31.9)
     };
 
     /**

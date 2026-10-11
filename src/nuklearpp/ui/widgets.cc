@@ -59,6 +59,10 @@ namespace nkx::ui {
     void splitter::start() {
         nk_context* ctx = m_ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_splitter must be used inside a window or group");
+        if (ctx->current == nullptr) {
+            return;
+        }
+        m_begun = true;
         m_outer = internal::building(m_ui).split;
         internal::building(m_ui).split = this;
         // The panes' Nuklear groups, named once within the scopes open here (§19.4)
@@ -141,6 +145,9 @@ namespace nkx::ui {
     }
 
     splitter::~splitter() {
+        if (!m_begun) {
+            return;
+        }
         if (m_options.direction == split::horizontal) {
             nk_layout_row_end(m_ui.native());
         }
@@ -175,6 +182,10 @@ namespace nkx::ui {
         : m_ui(ui) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_status_bar must be used inside a window");
+        if (ctx->current == nullptr) {
+            return;
+        }
+        m_begun = true;
         m_height = status_bar_height(ui, options) - ctx->style.window.spacing.y;
         // Down to the window's bottom
         const float rest = remaining_height(ui) - status_bar_height(ui, options);
@@ -193,6 +204,9 @@ namespace nkx::ui {
     }
 
     status_bar::~status_bar() {
+        if (!m_begun) {
+            return;
+        }
         nk_context* ctx = m_ui.native();
         internal::building(m_ui).status = m_outer;
         nk_layout_row_dynamic(ctx, m_height, 1);
@@ -241,6 +255,10 @@ namespace nkx::ui {
           m_height(options.height) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx_ui_toolbar must be used inside a window");
+        if (ctx->current == nullptr) {
+            return;
+        }
+        m_begun = true;
         nk_layout_space_begin(ctx, NK_STATIC, m_height, INT_MAX);
         m_outer = internal::building(ui).tools;
         internal::building(ui).tools = this;
@@ -254,6 +272,9 @@ namespace nkx::ui {
     }
 
     toolbar::~toolbar() {
+        if (!m_begun) {
+            return;
+        }
         internal::building(m_ui).tools = m_outer;
         nk_layout_space_end(m_ui.native());
     }

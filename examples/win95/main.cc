@@ -140,12 +140,6 @@ class win95_app : public examples::app {
                     ++i;
                 }
             }
-            // A window restored last frame is shown now: it can become the active one
-            if (!m_activate.empty()) {
-                nkx::ui::activate_window(ui, m_activate);
-                m_activate.clear();
-            }
-
             // The taskbar: the Start menu on its button, the windows' buttons
             const win95::look::irect bar = m_taskbar->bounds();
             // The active window (pressing the taskbar leaves it active)
@@ -170,10 +164,8 @@ class win95_app : public examples::app {
                         } else {
                             if (w.state().show == nkx::ui::show_state::hidden) {
                                 w.restore();
-                                m_activate = w.name(); // once it is shown again
-                            } else {
-                                nkx::ui::activate_window(ui, w.name());
                             }
+                            nkx::ui::activate_window(ui, w.name()); // (a hidden one: once it is shown again)
                         }
                     }
                 }
@@ -221,13 +213,13 @@ class win95_app : public examples::app {
 
         template<typename Make>
         void show_window(const std::string& name, Make&& make) {
-            // Activated next frame, once it is shown (Nuklear drops a hidden window that is the active one)
+            // Activated now, or once it is shown (a hidden one) or first built (a new one)
             for (auto& w : m_windows) {
                 if (w->name() == name) {
                     if (w->state().show == nkx::ui::show_state::hidden) {
                         w->restore();
                     }
-                    m_activate = name;
+                    nkx::ui::activate_window(toolkit(), name);
                     return;
                 }
             }
@@ -238,7 +230,7 @@ class win95_app : public examples::app {
                                      static_cast<float>(m_theme->appearance().taskbar_y - 30)));
             w->state().bounds = nkx::rect(at.x, at.y, 440, 300);
             m_windows.push_back(std::move(w));
-            m_activate = name;
+            nkx::ui::activate_window(toolkit(), name);
         }
 
         void teardown() noexcept override {
@@ -261,7 +253,6 @@ class win95_app : public examples::app {
         std::optional<win95::shell::desktop> m_desktop;
         std::optional<win95::shell::dialogs> m_dialogs;
         std::vector<std::unique_ptr<win95::shell::folder_window>> m_windows;
-        std::string m_activate; ///< a window to activate once it is shown
         std::string m_error;
 };
 

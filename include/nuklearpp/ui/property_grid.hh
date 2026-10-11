@@ -62,7 +62,7 @@ namespace nkx::ui {
             [[nodiscard]] float name_ratio() const noexcept { return m_ratios[0]; }
             /// The two columns' ratios (Nuklear keeps a pointer to them while a row is laid out)
             [[nodiscard]] const float* ratios() const noexcept { return m_ratios.data(); }
-            [[nodiscard]] const std::string& name() const noexcept { return m_name; }
+            [[nodiscard]] id identity() const noexcept { return m_id; }
             std::string& section() noexcept { return m_section; }
             [[nodiscard]] const std::string& section() const noexcept { return m_section; }
 
@@ -70,7 +70,6 @@ namespace nkx::ui {
 
             context& m_ui;
             property_grid_state* m_state;
-            std::string m_name; ///< its identity as a string (its values' Nuklear names start with it)
             id m_id;
             std::string m_section;  ///< the section being built ("" outside one)
             float m_row_height{0};

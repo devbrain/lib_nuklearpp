@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace nkx::ui {
@@ -185,10 +186,20 @@ namespace nkx::ui {
             /// The press held now ends a keyboard move or size (its frame's): nothing else sees it, as Windows eats it
             [[nodiscard]] bool press_eaten() const noexcept { return m_press_eaten; }
             [[nodiscard]] bool frame_holds_press(nk_hash key) const noexcept { return key != 0 && m_frame_press == key; }
-            /// The logical window keys go to in Nuklear window `window`: its active child, else itself (§27.5)
+            /// The logical window keys go to in Nuklear window `window`: its active child, else itself (§27.5); itself
+            /// while its own controls have the keyboard (§31.5)
             [[nodiscard]] nk_hash logical_of(nk_hash window) const noexcept {
-                const nk_hash child = active_child(window);
+                const nk_hash child = m_own_keys.contains(window) ? 0 : active_child(window);
                 return child != 0 ? child : window;
+            }
+            /// Nuklear window `window`'s own controls (outside its MDI areas) have the keyboard, its active child
+            /// staying the active one: a press on one of them (§31.5); a child's activation gives it back
+            void own_keys(nk_hash window, bool own) {
+                if (own) {
+                    m_own_keys.insert(window);
+                } else {
+                    m_own_keys.erase(window);
+                }
             }
             /// Last frame's framed windows (snapping targets: those of one owner)
             [[nodiscard]] const std::vector<record>& previous() const noexcept { return m_prev_frames; }
@@ -221,6 +232,10 @@ namespace nkx::ui {
             /// The window activated while hidden (activate_window): it becomes the active one when next shown (§28.1)
             void set_pending_activation(nk_hash window) noexcept { m_pending_activation = window; }
             [[nodiscard]] nk_hash pending_activation() const noexcept { return m_pending_activation; }
+            /// The window activate_window made the active one, until this frame ends: a new window coming up doesn't
+            /// take activation from it (§31.7)
+            void set_requested_active(nk_hash window) noexcept { m_requested_active = window; }
+            [[nodiscard]] nk_hash requested_active() const noexcept { return m_requested_active; }
             /// The window last told it became active (its `activated` event: §28.2)
             [[nodiscard]] nk_hash reported_active() const noexcept { return m_reported_active; }
             void set_reported_active(nk_hash window) noexcept { m_reported_active = window; }
@@ -288,6 +303,7 @@ namespace nkx::ui {
 
             std::vector<record> m_frames, m_prev_frames;
             std::unordered_map<nk_hash, nk_hash> m_active_child; ///< per Nuklear window with an MDI area
+            std::unordered_set<nk_hash> m_own_keys;              ///< windows whose own controls have the keyboard
 
             nk_hash m_pressed_parent{0}, m_pressed_child{0};     ///< this frame's (press_child)
             nk_hash m_frame_press{0};                            ///< frame_took_press's
@@ -299,6 +315,7 @@ namespace nkx::ui {
             std::vector<layered> m_layered, m_prev_layered;
             nk_hash m_active{0};
             nk_hash m_pending_activation{0};
+            nk_hash m_requested_active{0};
             nk_hash m_reported_active{0};
             nk_hash m_active_before_modal{0};
             drag m_drag;

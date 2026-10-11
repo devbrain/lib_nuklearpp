@@ -332,6 +332,39 @@ TEST_SUITE("ui::keyboard") {
     }
 }
 
+TEST_SUITE("ui::menu") {
+    TEST_CASE("F10 is the menu key only: it lights the window's menu bar and the window's take_key doesn't see it; "
+              "without a bar it is the application's key (§31.10)") {
+        for (const bool bar : {true, false}) {
+            CAPTURE(bar);
+            menu_frames f;
+            int f10 = 0;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    if (bar) {
+                        nkx_ui_menubar(ui) {
+                            nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "E&xit"); }
+                        }
+                    }
+                    f10 += nkx::ui::take_key(ui, "F10") ? 1 : 0;
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.ui->key_event(nkx::ui::key::f10);
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            CHECK(nkx::ui::is_menu_lit(*f.ui, "&File", "W") == bar);
+            CHECK(f10 == (bar ? 0 : 1));
+            // Again: the bar goes out
+            f.ui->key_event(nkx::ui::key::f10);
+            f.run(move(0, 0), body);
+            CHECK_FALSE(nkx::ui::is_menu_lit(*f.ui, "&File", "W"));
+            CHECK(f10 == (bar ? 0 : 2));
+        }
+    }
+}
+
 TEST_SUITE("ui::combo_box") {
     namespace {
         struct combo_form {

@@ -425,6 +425,9 @@ namespace nkx {
         nk_context* native = ctx.native();
         custom_widget_result widget;
         widget.context = native;
+        if (detail::current_panel(ctx) == nullptr) {
+            return widget; // (a release build: not visible, nothing done, §31.15)
+        }
         const struct nk_rect panel_clip = detail::current_panel(ctx)->clip;
         struct nk_rect cell{};
         const nk_widget_layout_states state = nk_widget(&cell, native);

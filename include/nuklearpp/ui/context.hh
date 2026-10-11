@@ -67,6 +67,8 @@ namespace nkx::ui {
         /// The framed window being built: its menu bar row (window_options::menu_bar, §30.1) and that bar's group
         nkx::optional<nkx::rect> frame_menu_bar{};
         std::string frame_menu_group;
+        /// The framed window being built: its name, whole (Nuklear keeps its first NK_WINDOW_MAX_NAME - 1 bytes)
+        std::string frame_name;
     };
 
     /// The keys the toolkit understands (Nuklear's own key list has no Alt, Space, letters or function keys)

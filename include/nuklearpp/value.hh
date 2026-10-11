@@ -227,9 +227,15 @@ namespace nkx {
         DEBUG_ENFORCE((writable || !options.editable) && "nkx::progress: an editable bar needs a variable to change");
         DEBUG_ENFORCE(!(value < T{}) && !(max < T{}) && "nkx::progress: value and max must not be negative"); // (NaN: empty)
 
-        // (a release build: a negative value counts as zero; an empty range (max <= 0) draws an empty bar that can't
-        // be changed, never handing Nuklear a zero to divide by)
-        // (an empty range, or one that isn't finite, draws an empty bar that can't be changed)
+        // (a release build's misuse does nothing, its cell left empty: §31.15)
+        if (detail::current_panel(ctx) == nullptr || (!writable && options.editable) || value < T{} || max < T{}) {
+            if (detail::current_panel(ctx) != nullptr) {
+                nk_spacer(ctx.native());
+            }
+            return {};
+        }
+        // (an empty range (max 0), or one that isn't finite, draws an empty bar that can't be changed, never handing
+        // Nuklear a zero to divide by)
         bool empty = !(max > T{});
         if constexpr (std::is_floating_point_v <T>) {
             empty = empty || !std::isfinite(max);

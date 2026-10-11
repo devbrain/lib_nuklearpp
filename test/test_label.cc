@@ -5,6 +5,11 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/label.hh>
+#include <nuklearpp/image.hh>
+#include <nuklearpp/layout.hh>
+#include <nuklearpp/rule.hh>
+#include <nuklearpp/style.hh>
+#include <nuklearpp/widget.hh>
 
 #include <cstdint>
 #include <optional>
@@ -270,5 +275,52 @@ TEST_SUITE("nuklearpp_label") {
         });
         REQUIRE(texts.size() == 1);
         CHECK(texts[0].text == "Mode: B");
+    }
+
+    TEST_CASE("labels, images and rules see the mouse as other widgets do: not in a disabled scope, not through a "
+              "window over them (§31.11)") {
+        nk_user_font font = make_font();
+        nk_context ctx{};
+        nk_init_default(&ctx, &font);
+        for (const int kind : {0, 1, 2}) {
+            CAPTURE(kind);
+            for (const int where : {0, 1, 2}) { // plain, disabled, covered
+                CAPTURE(where);
+                nkx::display_result r{};
+                for (int frame = 0; frame < 3; ++frame) {
+                    nk_input_begin(&ctx);
+                    nk_input_motion(&ctx, 40, 50);
+                    nk_input_end(&ctx);
+                    if (nk_begin(&ctx, "Back", nk_rect(0, 0, 300, 200), 0)) {
+                        nkx::context_ref c(&ctx);
+                        nk_layout_row_dynamic(&ctx, 30, 1); // (the first row: under the mouse)
+                        nk_layout_row_dynamic(&ctx, 30, 1);
+                        const auto show = [&] {
+                            switch (kind) {
+                                case 0: r = nkx::label(c, "text"); break;
+                                case 1: r = nkx::image(c, nk_image_id(1)); break;
+                                default: r = nkx::rule(c); break;
+                            }
+                        };
+                        if (where == 1) {
+                            nkx_disabled(c) { show(); }
+                        } else {
+                            show();
+                        }
+                    }
+                    nk_end(&ctx);
+                    if (where == 2) {
+                        (void)nk_begin(&ctx, "Front", nk_rect(0, 0, 300, 200), 0);
+                        nk_end(&ctx);
+                    }
+                    nk_clear(&ctx);
+                }
+                REQUIRE(r.bounds.h > 0);
+                CHECK(r.hovered == (where == 0));
+                nk_free(&ctx);
+                nk_init_default(&ctx, &font);
+            }
+        }
+        nk_free(&ctx);
     }
 }

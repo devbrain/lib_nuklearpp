@@ -84,6 +84,16 @@ TEST_SUITE("font") {
         const nk_user_font font = test_support::make_font(); // 8 pixels a byte
         CHECK(nkx::ellipsize(&font, "abcd", 40) == "abcd"); // fits
         CHECK(nkx::ellipsize(&font, "abcdefghij", 48) == "abc..."); // 6 bytes: 48
+        // (§31.16) never wider than asked: dots alone, fewer dots, nothing; whole UTF-8 characters
+        CHECK(nkx::ellipsize(&font, "abcdefghij", 24) == "...");
+        CHECK(nkx::ellipsize(&font, "abcdefghij", 31) == "...");
+        CHECK(nkx::ellipsize(&font, "abcdefghij", 17) == "..");
+        CHECK(nkx::ellipsize(&font, "abcdefghij", 7) == "");
+        CHECK(nkx::ellipsize(&font, "abcdefghij", 79) == "abcdef..."); // (80 would fit it whole)
+        CHECK(nkx::ellipsize(&font, "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", 50) == "\xC3\xA9..."); // (2 bytes each: 16 px)
+        for (float w = 0; w < 90; w += 1) {
+            CHECK(nkx::text_width(&font, nkx::ellipsize(&font, "abcdefghij", w)) <= w);
+        }
         const auto lines = nkx::wrap_text(&font, "aaa bbb ccc", 60);
         CHECK(lines.size() == 2);
         const nkx::font_ref a = &font;

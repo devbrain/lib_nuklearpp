@@ -581,6 +581,152 @@ TEST_SUITE("ui::window") {
 }
 
 TEST_SUITE("ui::window") {
+    TEST_CASE("activate_window on a window not built yet: it is the active one when first built, under a modal too "
+              "(active when the modal closes: §31.7)") {
+        menu_frames f;
+        nkx::ui::window_state a, b;
+        a.bounds = nk_rect(0, 0, 300, 300);
+        b.bounds = nk_rect(100, 100, 300, 300);
+        bool with_b = false, modal = true;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {}
+            if (with_b) {
+                nkx_ui_window(ui, "B", b) {}
+            }
+            nkx_ui_modal(ui, "M", modal, {.size = {100, 60}}) {}
+        };
+        modal = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_window_active(*f.ui, "A"));
+        modal = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "B");
+        f.run(move(0, 0), body); // (not built: nothing yet)
+        with_b = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        modal = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_window_active(*f.ui, "B"));
+        CHECK(f.ctx.end == nk_window_find(&f.ctx, "B"));
+    }
+
+    TEST_CASE("activate_window on a new window: it stays the active one though another new one comes up after it; "
+              "on a shown one, a new one doesn't take activation from it that frame (§31.7)") {
+        for (const bool b_new : {true, false}) {
+            CAPTURE(b_new);
+            menu_frames f;
+            nkx::ui::window_state a, b, c;
+            a.bounds = nk_rect(0, 0, 300, 300);
+            b.bounds = nk_rect(100, 100, 300, 300);
+            c.bounds = nk_rect(200, 200, 300, 300);
+            nkx::ui::window_state d{.bounds = nk_rect(50, 50, 100, 100)};
+            bool with_b = !b_new, with_c = false, with_d = false;
+            const auto body = [&](nkx::ui::context& ui) {
+                if (with_d) {
+                    nkx_ui_window(ui, "D", d) {}
+                }
+                nkx_ui_window(ui, "A", a) {}
+                if (with_b) {
+                    nkx_ui_window(ui, "B", b) {}
+                }
+                if (with_c) {
+                    nkx_ui_window(ui, "C", c) {}
+                }
+            };
+            f.run(move(0, 0), body);
+            nkx::ui::activate_window(*f.ui, "A");
+            f.run(move(0, 0), body);
+            nkx::ui::activate_window(*f.ui, "B");
+            with_b = with_c = true;
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            CHECK(nkx::ui::is_window_active(*f.ui, "B"));
+            CHECK(nkx::ui::active_window(*f.ui) == "B");
+            CHECK(f.ctx.end == nk_window_find(&f.ctx, "B"));
+            // In a later frame, a new window comes up active again
+            with_d = true;
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            CHECK(nkx::ui::is_window_active(*f.ui, "D"));
+        }
+    }
+
+    TEST_CASE("menu bars' default groups: a framed window's whole name; a second bar beside the frame's row is its "
+              "own (§31.4)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        const std::string name(70, 'W'); // (longer than Nuklear keeps)
+        nkx::ui::window_state state{.bounds = nk_rect(0, 0, 500, 400)};
+        bool row = true;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, name, state, {.menu_bar = row}) {
+                if (row) {
+                    nkx_ui_menubar(ui) {
+                        nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Open"); }
+                    }
+                }
+                nkx_row(ui, 200, 1) {
+                    nkx_group(ui.ref(), "pane") {
+                        nkx_ui_menubar(ui) {
+                            nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Pane item"); }
+                        }
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_menu(*f.ui, "&File", name); // the row's, by the whole name
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("Open").has_value());
+        CHECK_FALSE(f.where("Pane item").has_value());
+        int titles = 0;
+        for (const auto& t : f.texts) {
+            titles += t.s == "File" ? 1 : 0;
+        }
+        CHECK(titles == 2); // (both bars shown)
+        f.ui->key_event(nkx::ui::key::escape);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        // Without a row, the pane's bar is the window's: its name reaches it
+        row = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_menu(*f.ui, "&File", name);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("Pane item").has_value());
+    }
+
+    TEST_CASE("a double click on a collapsed window's caption restores it, though it has a maximize button (§31.7)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        one_window w;
+        w.state.bounds = nk_rect(50, 50, 200, 150);
+        w.state.show = show_state::minimized;
+        w.options.buttons = caption_buttons::minimize | caption_buttons::maximize;
+        w.options.minimize = nkx::ui::on_minimize::collapse;
+        f.run(move(0, 0), std::ref(w));
+        f.run(move(0, 0), std::ref(w));
+        const struct nk_vec2 cap = center(layout_of(f, w.state.bounds, w.options).title);
+        f.run(at(cap), std::ref(w));
+        f.run(press_at(cap), std::ref(w));
+        f.run(release_at(cap), std::ref(w));
+        f.run([&](nk_context* c) {
+            nk_input_motion(c, static_cast<int>(cap.x), static_cast<int>(cap.y));
+            nk_input_button(c, NK_BUTTON_LEFT, static_cast<int>(cap.x), static_cast<int>(cap.y), nk_true);
+            nk_input_button(c, NK_BUTTON_DOUBLE, static_cast<int>(cap.x), static_cast<int>(cap.y), nk_true);
+        }, std::ref(w));
+        f.run(release_at(cap), std::ref(w));
+        f.run(at(cap), std::ref(w));
+        CHECK(w.state.show == show_state::normal);
+    }
+
     TEST_CASE("a window maximized when it was minimized is restored maximized: its button, its system menu (§30.4)") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
@@ -1372,5 +1518,74 @@ TEST_SUITE("ui::window") {
         f.run(move(0, 0), std::ref(w));
         CHECK(w.state.bounds.x == doctest::Approx(100)); // not moved
         CHECK(w.state.bounds.w > 200);                   // sized
+    }
+    TEST_CASE("the press that activates a window acts on what it lands on: Nuklear's and the toolkit's widgets, in "
+              "framed and plain windows, built before or after the active one (§31.6)") {
+        for (int mode = 0; mode < 4; ++mode) {
+            for (int which = 0; which < 5; ++which) {
+                CAPTURE(mode);
+                CAPTURE(which);
+                const bool framed = mode < 2, a_first = mode % 2 == 0;
+                menu_frames f;
+                nkx::ui::window_state a, b;
+                a.bounds = nk_rect(0, 0, 300, 300);
+                b.bounds = nk_rect(200, 150, 300, 300); // over A's bottom right
+                bool hit = false;
+                std::string text;
+                struct nk_rect r{};
+                nk_size value = 0;
+                const auto content = [&](nkx::ui::context& ui) {
+                    nkx_row(ui, 28, 1) {
+                        r = nkx::next_widget_bounds(ui);
+                        switch (which) {
+                            case 0: hit = nk_button_label(ui.native(), "nk") != 0 || hit; break;
+                            case 1: hit = nkx::ui::button(ui, "ui") || hit; break;
+                            case 2: hit = nkx::ui::edit(ui, "e", text).focused || hit; break;
+                            case 3: nk_progress(ui.native(), &value, 100, nk_true); hit = value > 0 || hit; break;
+                            default: hit = nk_option_label(ui.native(), "opt", nk_false) != 0 || hit; break;
+                        }
+                    }
+                };
+                const auto body = [&](nkx::ui::context& ui) {
+                    const auto build_a = [&] {
+                        if (framed) {
+                            nkx_ui_window(ui, "A", a) { content(ui); }
+                        } else {
+                            nkx_window(ui, "A", nk_rect(0, 0, 300, 300), nkx::window_flags::title) { content(ui); }
+                        }
+                    };
+                    const auto build_b = [&] {
+                        if (framed) {
+                            nkx_ui_window(ui, "B", b) {}
+                        } else {
+                            nkx_window(ui, "B", nk_rect(200, 150, 300, 300), nkx::window_flags::title) {}
+                        }
+                    };
+                    if (a_first) {
+                        build_a();
+                        build_b();
+                    } else {
+                        build_b();
+                        build_a();
+                    }
+                };
+                f.run(move(0, 0), body);
+                if (framed) {
+                    nkx::ui::activate_window(*f.ui, "B");
+                } else {
+                    nk_window_set_focus(&f.ctx, "B");
+                }
+                f.run(move(0, 0), body);
+                f.run(move(0, 0), body);
+                REQUIRE(f.ctx.end == nk_window_find(&f.ctx, "B"));
+                const struct nk_vec2 p = nk_vec2(r.x + r.w / 2, r.y + r.h / 2);
+                f.run(at(p), body);
+                f.run(press_at(p), body);
+                f.run(release_at(p), body);
+                f.run(at(p), body);
+                CHECK(hit);
+                CHECK(f.ctx.end == nk_window_find(&f.ctx, "A"));
+            }
+        }
     }
 }

@@ -1660,6 +1660,60 @@ TEST_SUITE("ui::hit") {
         CHECK(shortcut);
     }
 
+    TEST_CASE("Enter under the window's open core popup doesn't reach a focused tree or icon view; closed, it does "
+              "(§31.3)") {
+        for (const bool tree : {true, false}) {
+            CAPTURE(tree);
+            menu_frames f;
+            bool popup = false;
+            nkx::ui::tree_state nodes;
+            nkx::ui::icon_view_state icons;
+            const std::vector<nkx::ui::icon_item> items{{.title = "I0"}, {.title = "I1"}};
+            std::optional<int> activated_icon;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    if (tree) {
+                        nkx_ui_tree(ui, "nodes", nodes, {.height = 120, .row_height = 20}) {
+                            nkx_ui_tree_node(ui, "N0", {.leaf = true}) {}
+                        }
+                    } else {
+                        nkx_row(ui, 120, 1) {
+                            const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nkx::next_widget_bounds(ui),
+                                                               {.cell = {80, 70}});
+                            if (ev.activated) {
+                                activated_icon = ev.activated;
+                            }
+                        }
+                    }
+                    if (popup && nk_popup_begin(ui.native(), NK_POPUP_STATIC, "pop", NK_WINDOW_NO_SCROLLBAR,
+                                                nk_rect(20, 150, 200, 100)) != 0) {
+                        nk_layout_row_dynamic(ui.native(), 24, 1);
+                        nk_label(ui.native(), "inside", NK_TEXT_LEFT);
+                        nk_popup_end(ui.native());
+                    }
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            const auto row = f.where(tree ? "N0" : "I0");
+            REQUIRE(row.has_value());
+            click_at(f, nk_vec2(row->x + 2, row->y + 2), body); // selects and focuses it
+            popup = true;
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            hit_key(*f.ui, K::enter);
+            f.run(move(0, 0), body);
+            CHECK(nodes.activated.empty());
+            CHECK_FALSE(activated_icon.has_value());
+            popup = false;
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            hit_key(*f.ui, K::enter);
+            f.run(move(0, 0), body);
+            CHECK((tree ? !nodes.activated.empty() : activated_icon == 0));
+        }
+    }
+
     TEST_CASE("a text field held under its window's core popup keeps its caret: typing after it closes appends (§17.8)") {
         menu_frames f;
         bool popup = false, close = false;
@@ -1819,7 +1873,7 @@ TEST_SUITE("ui::hit") {
     }
 
     TEST_CASE("under a modal, a window's take_key, take_char and next_key take nothing; a popup opened over the modal "
-              "gets keys, one opened before it doesn't (§21.5)") {
+              "gets keys, one opened before it is closed (§21.5, §31.1)") {
         menu_frames f;
         bool open = false;
         bool key_taken = false, char_taken = false, next_taken = false, early = false, late = false;
@@ -1840,6 +1894,7 @@ TEST_SUITE("ui::hit") {
         open = true;
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_popup_open(*f.ui, "early"));
         nkx::ui::open_popup(*f.ui, "late", {300, 200, 10, 10}); // over the modal
         f.run(move(0, 0), body);
         f.run(move(0, 0), body);
@@ -1858,5 +1913,69 @@ TEST_SUITE("ui::hit") {
         CHECK_FALSE(next_taken);
         CHECK_FALSE(early);
         CHECK(late);
+    }
+
+    TEST_CASE("a popup open when a modal comes up closes: Escape and the first click are the modal's; one opened in "
+              "the modal closes with it (§31.1)") {
+        menu_frames f;
+        bool open = false, in_popup = false, in_modal = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "Main", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+            nkx_ui_popup(ui, "p", {80, 60}) {
+                nkx_row(ui, 28, 1) { in_popup = nkx::ui::button(ui, "P") || in_popup; }
+            }
+            nkx_ui_modal(ui, "M", open, {.size = {160, 100}}) {
+                nkx_row(ui, 28, 1) { in_modal = nkx::ui::button(ui, "In") || in_modal; }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {300, 20, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_popup_open(*f.ui, "p"));
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_popup_open(*f.ui, "p"));
+        const auto in = f.where("In");
+        REQUIRE(in.has_value());
+        click_at(f, nk_vec2(in->x + 4, in->y + 4), body);
+        CHECK(in_modal);
+        CHECK_FALSE(in_popup);
+        // Opened in the modal: it stays while the modal is shown; Escape closes it first, then the modal
+        nkx::ui::open_popup(*f.ui, "p", {20, 20, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_popup_open(*f.ui, "p"));
+        hit_key(*f.ui, K::escape);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_popup_open(*f.ui, "p"));
+        CHECK(open);
+        hit_key(*f.ui, K::escape);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(open);
+        // ... and one opened in the modal closes when the modal does
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {20, 20, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_popup_open(*f.ui, "p"));
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::is_popup_open(*f.ui, "p"));
+        // Opened between frames right after the frame the modal was gone in: it stays
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        open = false;
+        f.run(move(0, 0), body);
+        nkx::ui::open_popup(*f.ui, "p", {20, 20, 10, 10});
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_popup_open(*f.ui, "p"));
     }
 }

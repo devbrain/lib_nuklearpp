@@ -180,7 +180,7 @@ namespace win311::progman {
         // The groups in the MDI area, back to front as the .INI lists them (the last one active), with their states
         // as saved; an icon without a place gets the first free slot when the area is first laid out
         for (const auto& g : pm->m_groups) {
-            pm->m_mdi.insert(id_of(g), state_of(g));
+            pm->m_mdi.insert(id_of(g), state_of(g), nkx::ui::on_minimize::icon);
         }
         pm->m_next_number = static_cast<int>(pm->m_groups.size()) + 1;
         return pm;
@@ -1166,8 +1166,7 @@ namespace win311::progman {
         nkx_ui_mdi(ui, "groups", m_mdi,
                    {.bounds = nkx::rect(l.client.x, l.client.y, l.client.w, l.client.h),
                     .background = t.color(sys_color::app_workspace)}) {
-            const std::vector<nkx::id> order(m_mdi.order().begin(), m_mdi.order().end());
-            for (const nkx::id child : order) {
+            for (const nkx::id child : m_mdi.order()) {
                 const int index = index_of(child);
                 if (index < 0) {
                     continue;

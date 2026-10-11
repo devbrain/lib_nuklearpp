@@ -68,10 +68,15 @@ namespace nkx::ui {
         m_prev_modals.swap(m_modals);
         m_modals.clear();
         m_modal_building.clear();
+        // A modal blocks the popups opened before it: they close when it comes up (as Windows closes them when a
+        // dialog does), and those opened in a modal close with it (§31.1)
+        const nk_hash modal = top_modal_window();
+        std::erase_if(m_popups, [&](const app_popup& p) { return p.modal != modal; });
     }
 
     void popup_layer::begin_frame(context& ui) {
         nk_context* ctx = ui.native();
+        m_in_frame = true;
         m_prev_titles.swap(m_titles);
         m_titles.clear();
         m_prev_triggers.swap(m_triggers);
@@ -165,6 +170,7 @@ namespace nkx::ui {
         lay_out(ui, painter, m);
         draw(ui, painter);
         unmask(ctx);
+        m_in_frame = false;
     }
 
     // -------------------------------------------------------------------------------------------------- tracking
@@ -436,19 +442,25 @@ namespace nkx::ui {
             return;
         }
         if (m_chain.empty()) {
-            // Alt (alone) or F10: the scope's menu bar, its first title highlighted; again: off
-            if (kb.take(key::menu)) {
-                if (m_kbd_bar) {
-                    m_kbd_bar = false;
-                } else {
-                    for (const title_rec& t : m_prev_titles) {
-                        if (t.group != 0 && !t.system && in_scope(t)) {
-                            m_kbd_bar = true;
-                            m_kbd_title = t.id;
-                            m_group = t.group;
-                            break;
-                        }
+            // Alt (alone) or F10: the scope's menu bar, its first title highlighted; again: off. F10 is the menu key
+            // only: without a bar to light, it stays the application's key (§31.10)
+            const auto first_title = [&]() -> const title_rec* {
+                for (const title_rec& t : m_prev_titles) {
+                    if (t.group != 0 && !t.system && in_scope(t)) {
+                        return &t;
                     }
+                }
+                return nullptr;
+            };
+            if (m_kbd_bar) {
+                if (kb.take(key::menu) || kb.take(key::f10)) {
+                    m_kbd_bar = false;
+                }
+            } else if (const title_rec* t = first_title(); kb.take(key::menu) || (t != nullptr && kb.take(key::f10))) {
+                if (t != nullptr) {
+                    m_kbd_bar = true;
+                    m_kbd_title = t->id;
+                    m_group = t->group;
                 }
             }
             // Alt+Space: the window's system menu; Alt+-: its active child's (MDI's)
@@ -839,7 +851,10 @@ namespace nkx::ui {
                 return;
             }
         }
-        m_popups.push_back({id, anchor, nk_rect(anchor.x, anchor.y + anchor.h, 0, 0), top_modal_window(), 0});
+        // Over the modal on top as last shown: between frames, the frame's; in a frame, this frame's so far, else the
+        // one the frame began with
+        const nk_hash modal = !m_modals.empty() ? m_modals.back().window : m_in_frame ? top_modal_window() : 0;
+        m_popups.push_back({id, anchor, nk_rect(anchor.x, anchor.y + anchor.h, 0, 0), modal, 0});
     }
 
     void popup_layer::close_popup(std::uint64_t id) {

@@ -467,7 +467,7 @@ namespace nkx::ui {
                 if (take_own_key(ui, key::page_down)) layer.dropdown_step(list, page);
                 const bool alt_up = take_own_key(ui, {key::up, {.alt = true}});
                 arrows = arrows || alt_up;
-                if (take_own_key(ui, key::enter) || alt_up || take_own_key(ui, key::f4)) {
+                if (take_enter(ui) || alt_up || take_own_key(ui, key::f4)) {
                     layer.dropdown_choose(list);
                     return layer.take_dropdown_choice(list);
                 }

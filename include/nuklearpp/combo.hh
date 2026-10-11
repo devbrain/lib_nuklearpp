@@ -128,8 +128,14 @@ namespace nkx {
         auto text_at = [&first](std::size_t i) {
             return detail::to_nk_text(first[static_cast <std::ranges::range_difference_t <const Range>>(i)]).view();
         };
-        // (out of range in a release build, the list having shrunk: an empty header, nothing selected)
+        // (out of range in a release build: the combo does nothing, its cell left empty: §31.15)
         const bool in_range = count != 0 && std::cmp_greater_equal(selected, 0) && std::cmp_less(selected, count);
+        if (count != 0 && !in_range) {
+            if (detail::current_panel(ctx) != nullptr) {
+                nk_spacer(ctx.native());
+            }
+            return {};
+        }
         const std::string_view header = in_range ? text_at(static_cast <std::size_t>(selected)) : std::string_view{};
 
         auto [list, picked] = detail::combo_list(ctx, options, header, count, text_at);
@@ -238,9 +244,10 @@ namespace nkx {
      * nkx_dropdown(ctx, {200, 200}, icons.image(), "Files") { ... } // an image works as a symbol does
      * @endcode
      *
-     * - `size` is the popup's width (0 = the header's width) and maximum height. It comes before the header (unlike
-     *   nkx_menu's, after the title) because the header is any number of arguments, joined like a label's. Inside, lay out rows as in a window;
-     *   nkx::menu_item rows close it when clicked, and nkx::close_menu closes it from code.
+     * - `size` is the popup's width (0 = the header's width) and maximum height. It comes before the header, as
+     *   nkx_menu's comes before its title, because the header is any number of arguments, joined like a label's.
+     *   Inside, lay out rows as in a window; nkx::menu_item rows close it when clicked, and nkx::close_menu closes it
+     *   from code.
      * - The header can change every frame: dropdowns are told apart by their order in the window (shared with
      *   nkx::combo), so call them every frame in the same order. One popup per window at a time.
      * - The content runs only while it is open.
@@ -258,6 +265,9 @@ namespace nkx {
             static bool begin_dropdown(context_ref ctx, struct nk_vec2 size, const Args&... header) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::dropdown must be used inside a window or group");
                 DEBUG_ENFORCE(size.y > 0 && "nkx::dropdown: the popup height must be positive");
+                if (detail::current_panel(ctx) == nullptr || !(size.y > 0)) {
+                    return false; // (a release build: it doesn't open, §31.15)
+                }
                 if (size.x <= 0) {
                     size.x = next_widget_bounds(ctx).w;
                 }

@@ -315,16 +315,17 @@ nkx_ui_modal(ui, "Delete", open, {.size = {320, 140}}) { ...widgets... }   // Es
 
 nkx_ui_dialog(ui, "Properties", open, {.size = {360, 220}}) {
     ...widgets...
-    switch (nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
-        case 0: apply(); open = false; break;
-        case 1: open = false; break;
+    // (Enter: the first, the default; Escape: the last, the cancel button: §31.8)
+    if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"})) {
+        if (*b == 0) apply();
+        open = false;
     }
 }
 
 if (asking) {
     if (auto a = nkx::ui::message_box(ui, "delete", "Delete the group \"Main\"?",
-                                      {.title = "Delete", .symbol = nkx::ui::message_icon::warning,
-                                       .choice = nkx::ui::message_buttons::yes_no})) {
+                                      {.title = "Delete", .icon = nkx::ui::message_icon::warning,
+                                       .buttons = nkx::ui::message_buttons::yes_no})) {
         if (*a == nkx::ui::message_answer::yes) remove_main();
         asking = false;
     }
@@ -2454,7 +2455,7 @@ press on a child makes it the keyboard's at once (navigate runs before the area,
 ends); the focus left in the child that was active is parked, and the new one gets its own back. `set_focus` on a
 widget of an inactive child activates the child. The parent's own controls outside the area (a toolbar) don't get
 the keyboard while it has an active child, as an MDI frame's don't: a click doesn't focus them, `set_focus` only makes
-them what the window returns to. With two areas in one window, the keyboard's child is the last one used (pressed, or
+them what the window returns to. (Narrowed by §31.5: a press on one of them gives the window the keyboard.) With two areas in one window, the keyboard's child is the last one used (pressed, or
 whose active child changed). An application's own system menu for a child (`own_system_menu`) is declared in a
 `child_scope(ui, state, id)`, so that it is the child's (reached on it, opened by Alt+-), and its Move/Size call
 `begin_keyboard_move(ui, state, id, size)`. Menu titles and context-menu triggers record the
@@ -3076,3 +3077,169 @@ win311's `wm::hit_test` and `wm::part` go. `frame_paint::pressed` is a `frame_pa
 against a Windows 3.1 screenshot) now test the toolkit's `hit_test` on `window_look::frame_layout_of`, a static form
 of the painter's layout. One rule moves into the toolkit for them: a line between the caption and the client (or the
 menu bar row) is the caption's, as Windows' hit test has it; painters without such a line see no change.
+
+## 31. Defects from the fourth API review
+
+A fourth review (core, the toolkit, and the playgrounds and the gallery as users) found these defects; consistency
+follows in §32, and the window and MDI building blocks in §33. Two things it raised as consistency are defects here:
+`mdi_state::order()` changing while the children are built from it, and Enter reaching a control under an open combo
+in some containers. Stacking popups and modals by the order they open, and the containers' scroll bars through the
+scroll bar painter, are left for steps of their own: here a modal blocks what is under it as they are stacked now.
+Each subsection is implemented on its own, with its test; the step is reviewed as a whole.
+
+### 31.1 A popup opened before a modal
+
+An application popup open when a modal comes up stays above it: it keeps the mouse, Escape closes it rather than
+answering the modal, and the modal's first click lands outside every popup, so it is masked. A modal now blocks
+every popup opened before it: such popups close when the modal opens (as Windows closes menus and popups when a
+dialog comes up); a popup opened from inside the modal stays its own. Escape, the press masks and the raise order
+see only the popups above the top modal.
+
+### 31.2 Building children from `order()`
+
+`nkx_ui_child` can change `mdi_state::order()` while the application builds the children from it (a press brings a
+child up), so the documented loop iterated a vector that changed under it; the playgrounds copied it first. The
+order is frozen while the area is built: what would change it (a press, a command, `open`) is applied when the area
+ends, as the layout commands already are. `order()` stays a span; the doc's loop is right as written.
+
+### 31.3 Enter under an open combo
+
+A list takes Enter through `take_enter`, which steps aside while the window's Nuklear popup is open (§17.8); a tree,
+an icon view and `combo_box` took it with `take_own_key`, so Enter in an open core combo also activated the row or
+icon under it. Every control that acts on Enter takes it through `take_enter`: an open combo has the key first,
+whatever container is under it. (Implemented, the behavior proved right already: a window held under its core popup
+has no focused control, §17.8, so no control's Enter ran. The change makes the rule one call; a test pins it.)
+
+### 31.4 Menu bars in MDI children
+
+A menu bar's default group was the Nuklear window's: two children each with `nkx_ui_menubar(ui)` shared titles, so
+opening File in one lit File in both, ran both bodies into one popup and fired a chosen item in both. The default
+group mixes in the logical window (the child being built), as context menus do. A default group can't be named
+(`open_menu`, `is_menu_open` can't reach it): the window's name is the default group's name (§30.1's
+`menu_group` already is for a frame's row), so a bar without a group is reachable by its window's name (a framed
+window's whole name). Where that name is taken (a child's bar, a second bar beside the frame's row) the default is
+a group of its own, unnamed.
+
+### 31.5 Icon views in MDI children
+
+An icon view decided whether it was active from the top-level Nuklear window, so every child's view drew its
+selection as active; and a press focused it directly, around §27.5's rule (a press in the parent's controls while a
+child is shown leaves the child the keyboard). It takes its activity from the logical window and its focus through
+`register_focusable`, as the other controls. §27.5's rule is narrowed while here: a press on a focusable control of
+the parent window outside the area gives the parent the keyboard (a pane beside the area could never take it).
+
+### 31.6 The click that activates a window
+
+Nuklear makes every window but the front one read-only; the toolkit lifts that only for the active framed window. So
+the press that activates a window reached some controls and not others: tabs, list rows, tree nodes, icon views,
+`press_area` and `press_in` acted on it; scroll bars, Nuklear's buttons and edits needed a second press. One rule,
+Windows' default (WM_MOUSEACTIVATE answering MA_ACTIVATE): the activating press activates the window and acts on what
+it lands on. The window it activates is writable in that frame; the widgets that checked activity themselves use the
+same test. (Implemented: the press already acts in framed and plain windows and in children, Nuklear's buttons,
+edits, options and progress bars included, whichever window is built first; no change was needed, and a test pins it.
+What the review saw is the containers' scroll bars, which are left for their own step.)
+
+### 31.7 Windows minimized and restored
+
+- A double click on a collapsed window's caption maximized it (the maximize test came first); it restores it
+  (§30.4's `restore`).
+- A child minimized again kept the icon place it had, though another child's icon had taken it since; a child's
+  icon is placed as a desktop icon is (§30.3): kept while free, else the first free slot. A child that becomes an
+  icon between frames is placed when it is built; one minimized in a build (its button, its menu, a key, a command)
+  when the area ends.
+- A maximized child's system box wasn't drawn pressed while its menu was open: the box asked without the bar's
+  group. And an icon's menu, opened by a click, never showed as open (the check needed `system_box`).
+- `mdi_state::insert` decided visibility before the area knew the child's minimize policy, so a child inserted
+  minimized with `on_minimize::hide` counted as shown, and the area's first end moved activation, with an event.
+  `insert` takes the policy (`insert(child, state, minimize)`), and the area's first end after an insert settles
+  without events.
+- `activate_window` did nothing for a window not built yet; it is recorded and applied when the window is first
+  built shown, as a hidden window's is (§28.1). win95's deferred `m_activate` goes.
+
+### 31.8 Dialogs and message boxes
+
+- `nkx_ui_dialog` with `dialog_buttons` swallowed Escape: `cancel_index` defaulted to none, the dialog took Escape and
+  nothing answered. The last button is the cancel button by default, as the README says: `cancel_index` defaults to
+  `nkx::ui::last_button`, and `nkx::ui::no_button` (for it and `default_index`) replaces the bare -1. A dialog with
+  no cancel button leaves Escape to its close button, when it is closable.
+- `message_box` presses its first button on Enter but didn't draw it as the default; it does (§28.12's rule).
+
+### 31.9 The file selector
+
+- The name field followed a mouse click only: after arrowing to another file, OK opened the one clicked before. It
+  follows the list's focused row.
+- A sort reordered the entries under the selection, leaving another file selected; the selection is kept by name.
+- `localtime_r` isn't portable: the modified time is formatted with `std::chrono`.
+
+### 31.10 Keys and property grids
+
+- F10 was queued both as F10 and as the menu key, so `take_key(ui, "F10")` fired on the press that lit the menu bar.
+  F10 is the menu key only: the popup layer takes it when the window with the keyboard has a menu bar to light (or
+  one lit to put out); a window without a bar leaves it to the application's `take_key`.
+- `property_text` dropped the hover state of the row it builds.
+- Property sections and rows were keyed by joined strings ("A/B" and "C" was "A" and "B/C"): the keys are mixed
+  identities.
+
+### 31.11 Core: display widgets' hover
+
+Labels, images and rules reported `hovered`, `entered` and `exited` by geometry only, through the window covering
+them (Nuklear's read-only back windows) and in a disabled scope. They take the input test the other widgets take;
+only results change.
+
+### 31.12 Core: `edit` and its limit
+
+`nkx::edit` cut text longer than `max_length` every frame and reported no change, so an application never learnt its
+text had been cut. The limit only stops the text growing: a longer text stays as it is until the user edits it (then
+the edit can't make it longer).
+
+### 31.13 Core: what keeps a pointer
+
+- A backend font destroyed while it was the context's font (or on the font stack) left it dangling: the font
+  puts the default font back when it is the style's, and asserts it isn't on the stack.
+- `load_cursor` (Nuklear keeps the cursor's address) accepted a temporary: its rvalue overload is deleted.
+  `lines`/`columns` kept a pointer to a temporary range: a temporary is moved into the series, which keeps it, so
+  `nkx::chart(ctx, nkx::lines(std::array{...}))` works and a series kept past its expression stays valid; a named
+  range is still pointed to.
+
+### 31.14 Core: trees on one line
+
+`nkx_tree` keyed a tree by its file and line, so two on one line shared their state, against the README's "the
+macros nest freely, even on one source line". The macros key it by where it is written, file, line and column, as
+`nkx::tree` without the macro already did (`std::source_location`); `__COUNTER__` would give an inline function in a
+header a different identity in each translation unit.
+
+### 31.15 Core: misuse in Release builds
+
+A widget built outside a window traps in a debug build; in Release it did different things: `cell`, `reserve` and
+the span `edit` returned empty results, rows, labels, `clicked`, `disabled`, `custom_widget` and others read a null
+panel and crashed. The contract is chosen once and applied everywhere:
+
+- **Debug:** a precondition (inside a window or group, a valid alignment, a size, ...) traps, as now.
+- **Release:** a call whose precondition fails does nothing and returns its empty result (not hovered, not clicked,
+  no bounds, a scope that doesn't open), as Nuklear does for a widget outside a window. Nothing else falls back
+  silently: a value the call can't use is a debug trap, never a guess.
+- It is enforced in the shared paths (the scope begins, `observe_widget`, `place_label`, the layout scopes), and a
+  test builds each public widget outside a window in a Release-configured check (`NDEBUG` in one test target) and
+  checks the empty result.
+- What "nothing" is: outside a window, nothing at all (no cell, no drawing; a conditional scope doesn't open, an
+  always-run scope's body runs and what it holds does nothing). Inside one, a widget given what it can't use takes
+  its cell and leaves it empty, so the layout doesn't shift; a row or grid lays out empty cells (zero wide: what is
+  in it draws and takes nothing); `nkx::at` outside a space places nothing. The earlier Release fallbacks (one column
+  for none, columns cut to Nuklear's limit, a combo with an empty header, a negative progress counted as zero, a
+  span field without room editing a spare buffer) go.
+- The test target `nuklearpp_misuse_test` builds the core and the toolkit again with `NDEBUG` into one executable
+  (one definition of every inline function), whatever the build type.
+
+### 31.16 Core: smaller defects
+
+- `handle_event` returned true for every event kind it knew: it is documented as "an event Nuklear takes" (not "the
+  UI used it"), and `wants_mouse` / `wants_keyboard` are what an application asks.
+- `ellipsize` returned "..." wider than the width when nothing fitted, and built a string per step: it measures
+  "..." once, cuts by measured widths, and returns a cut "..." (or nothing) when even that doesn't fit.
+
+### 31.17 Docs that contradict the code
+
+§5.3's dialog example (`dialog_buttons` returns an optional; `.symbol`/`.choice` are gone); the icon docs that still
+say child-only (`icon_clicked`, `frame_view::iconic`, `lay_out_icon`, `icon_slots`); `theme.hh`'s `tab_active` source;
+`combo.hh`'s size order; `edit.hh`'s note on `nkx::ui::edit_options`; README's "What's wrapped" (`nkx::align` in
+geometry.hh, `color.hh`, `id.hh`) and its identity rules (menus).

@@ -41,9 +41,12 @@ namespace nkx::ui {
             return grid;
         }
 
-        /// The value's identity in the window: the grid's, the section's and the row's names
-        [[nodiscard]] std::string field_name(const property_grid& grid, std::string_view name) {
-            return internal_access::name(grid) + "/" + internal_access::section(grid) + "/" + std::string(name);
+        /// The value's identity in the window: the grid's, the section's and the row's, mixed (joined names would make
+        /// "A/B" and "C" one with "A" and "B/C": §31.10)
+        [[nodiscard]] id field_id(const property_grid& grid, std::string_view name) {
+            const std::uint64_t section = identity::mix(internal_access::identity(grid).value,
+                                                        identity::hash(internal_access::section(grid)));
+            return id(identity::mix(section, identity::hash(name)));
         }
 
         /// A number row (§24.3): core's number field, with the focus the other rows have (Tab, a click, the ring);
@@ -51,7 +54,7 @@ namespace nkx::ui {
         template<typename T>
         [[nodiscard]] nkx::widget_result number_row(context& ui, const property_grid& grid, std::string_view name,
                                                     T& value, number_range<T> range) {
-            const std::string field = field_name(grid, name);
+            const id field = field_id(grid, name);
             const nkx::rect cell = nkx::next_widget_bounds(ui);
             const bool focused = register_focusable(ui, focus_key(ui, field), cell,
                                            {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
@@ -61,7 +64,7 @@ namespace nkx::ui {
             // (Tab) hands its text over as Nuklear does when another field takes over: saved, then committed as the
             // field is built (§24.3). A "##" name is keyed by its place among the window's fields
             nk_window* win = ui.native()->current;
-            const std::string label = "##" + field;
+            const std::string label = nkx::detail::id_text(field); // ("##" and its digits: no label shown)
             const nk_hash hash = nk_murmur_hash(label.c_str(), static_cast<int>(label.size()), win->property.seq);
             constexpr int property_edit = 1; // Nuklear's NK_PROPERTY_EDIT (an enum of its implementation)
             const bool typing =
@@ -134,7 +137,6 @@ namespace nkx::ui {
         if (ctx->current == nullptr) {
             return;
         }
-        m_name = nkx::detail::id_text(name);
         m_id = name;
         m_ratios[0] = std::clamp(options.name_ratio, 0.1f, 0.9f);
         m_ratios[1] = 1.0f - m_ratios[0];
@@ -204,7 +206,7 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return {};
         }
-        const nkx::edit_result r = nkx::ui::edit(ui, field_name(*grid, name), value);
+        const nkx::edit_result r = nkx::ui::edit(ui, field_id(*grid, name), value);
         return nkx::widget_result{r.changed, r.hovered, false, r.entered, r.exited, r.bounds};
     }
 
@@ -213,8 +215,8 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return {};
         }
-        const std::string identity = field_name(*grid, name); // no label: the row's name is the grid's
-        return nkx::ui::checkbox(ui, "", value, {.disabled = false, .tab_stop = true, .identity = identity});
+        // (no label: the row's name is the grid's)
+        return nkx::ui::checkbox(ui, "", value, {.disabled = false, .tab_stop = true, .identity = field_id(*grid, name)});
     }
 
     nkx::widget_result property_row(context& ui, std::string_view name, int& value, number_range<int> range) {
@@ -246,16 +248,16 @@ namespace nkx::ui {
         if (grid == nullptr) {
             return {};
         }
-        return nkx::ui::combo_box(ui, field_name(*grid, name), value, choices);
+        return nkx::ui::combo_box(ui, field_id(*grid, name), value, choices);
     }
 
     nkx::widget_result property_text(context& ui, std::string_view name, std::string_view text) {
         if (begin_row(ui, name) == nullptr) {
             return {};
         }
-        nkx::widget_result r{};
-        r.bounds = nkx::label(ui, text).bounds;
-        return r;
+        // (a label: hovered, entered and exited as it reports them, §31.10)
+        const nkx::display_result l = nkx::label(ui, text);
+        return nkx::widget_result{false, l.hovered, false, l.entered, l.exited, l.bounds};
     }
 
     // ---------------------------------------------------------------------------------------------- the painter

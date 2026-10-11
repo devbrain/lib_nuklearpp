@@ -204,20 +204,26 @@ namespace nkx::ui {
         return e == m_children.end() || visible(e->window, e->minimize); // (one without a state yet is, when built)
     }
 
-    void mdi_state::insert(id child, const window_state& state) {
+    void mdi_state::insert(id child, const window_state& state, on_minimize minimize) {
         DEBUG_ENFORCE(!child.empty() && "nkx::ui::mdi_state: a child's identity is a key or a name");
         DEBUG_ENFORCE(!m_building && "nkx::ui::mdi_state::insert: between frames, as a layout loads");
+        if (child.empty() || m_building) {
+            return; // (the order stays as it is while the area is built: §31.2)
+        }
         (void)make(child);
         entry& e = *find_entry(child);
         e.window = state;
+        e.minimize = minimize;
         e.closed = false;
         e.shown_as = state.show; // (no show_changed for it)
+        m_inserted = true;
         std::erase(m_order, child);
         m_order.push_back(child);
         // (a shown maximized child stays the active one: the area keeps it so, settle())
         const window_state* active = m_active.empty() ? nullptr : find(m_active);
         const bool maximized_active = active != nullptr && active->show == show_state::maximized;
-        if (m_active.empty() || (visible(state, e.minimize) && (!maximized_active || state.show == show_state::maximized))) {
+        // (one not shown isn't made active: the area's settling then finds no maximization to move from it)
+        if (visible(state, e.minimize) && (!maximized_active || state.show == show_state::maximized)) {
             m_active = child; // (directly: no maximization moved, no activation event)
             m_reported = child;
         } else if (maximized_active) {
@@ -290,14 +296,17 @@ namespace nkx::ui {
                           static_cast<int>(m_size.h) - ch * (1 + n / columns));
     }
 
+    bool mdi_state::icon_taken(id child, nkx::point at) const {
+        return std::ranges::any_of(m_children, [&](const entry& e) {
+            return e.key != child && in_order(e.key) && iconic(e.window, e.minimize) && e.window.icon_at &&
+                   e.window.icon_at->x == at.x && e.window.icon_at->y == at.y;
+        });
+    }
+
     nkx::point mdi_state::free_slot(id child) const {
         for (int n = 0;; ++n) {
             const nkx::point at = slot(n);
-            const bool taken = std::ranges::any_of(m_children, [&](const entry& e) {
-                return e.key != child && in_order(e.key) && iconic(e.window, e.minimize) && e.window.icon_at &&
-                       e.window.icon_at->x == at.x && e.window.icon_at->y == at.y;
-            });
-            if (!taken) {
+            if (!icon_taken(child, at)) {
                 return at;
             }
         }
@@ -605,6 +614,7 @@ namespace nkx::ui {
             const nk_hash child = st.m_active.empty() ? 0 : fold(identity::mix(st.m_area_key, st.m_active.value));
             st.m_synced = st.m_active;
             st.m_synced_activation = st.m_activation;
+            tr.own_keys(st.m_parent, false); // (from the window's own controls too: §31.5)
             hand_keyboard(ui, st.m_parent, child);
         }
     }
@@ -806,6 +816,14 @@ namespace nkx::ui {
         // (each step settled before the next: two maximize commands leave one maximized child, two next() go two on)
         std::erase_if(st.m_order, [&](id c) { return !contains(st.m_built, c); });
         st.settle(m_before, m_before_maximized);
+        if (st.m_inserted) {
+            // A layout inserted: settled as it loads, no event (what the press and the commands do next has them)
+            st.m_inserted = false;
+            st.m_reported = st.m_active;
+            for (mdi_state::entry& e : st.m_children) {
+                e.shown_as = e.window.show;
+            }
+        }
         if (!st.m_pressed.empty()) {
             st.execute(mdi_state::command::activate, st.m_pressed);
         }
@@ -816,6 +834,15 @@ namespace nkx::ui {
         st.m_pending.clear();
         for (const auto& [c, child] : pending) {
             st.execute(c, child);
+        }
+        // A child that became an icon in this build (its button, its menu, a key, a command) goes back to its place
+        // while no other icon has it, else to the first free slot, as one made an icon between frames does when it is
+        // built (§31.7)
+        for (mdi_state::entry& e : st.m_children) {
+            if (st.in_order(e.key) && iconic(e.window, e.minimize) && e.shown_as != show_state::minimized &&
+                (!e.window.icon_at || st.icon_taken(e.key, *e.window.icon_at))) {
+                e.window.icon_at = st.free_slot(e.key);
+            }
         }
         // (the events last until the area next ends: the child's body sees them in the next frame's build). Its
         // show changed: on its frame, by the area's rules (maximization moved), or by a command (§29.5)
@@ -847,7 +874,8 @@ namespace nkx::ui {
         const nk_hash active_key = st.m_active.empty() ? 0 : key_of(st.m_active);
         if (st.m_activation > st.m_synced_activation) {
             // An activation of this build (a press, a new child, a command queued): the keyboard's (one made later,
-            // in an area built after, is applied after it)
+            // in an area built after, is applied after it), from the window's own controls too (§31.5)
+            tr.own_keys(parent, false);
             hand_keyboard(m_ui, parent, active_key);
         } else if (built_change || cur == nullptr || cur->owner == fold(m_key)) {
             hand_keyboard(m_ui, parent, active_key);
@@ -924,8 +952,12 @@ namespace nkx::ui {
             }
             return;
         }
-        if (state.show == show_state::minimized && options_in.minimize == on_minimize::icon && !state.icon_at) {
-            state.icon_at = st.free_slot(child); // (§27.6; shown in the area wherever it is: the frame engine)
+        // An icon from now (it wasn't when the area last ended) goes back to its place while no other icon has it,
+        // else to the first free slot, as a desktop icon does (§27.6, §31.7); one already an icon stays where it is
+        const bool becomes_icon = e.shown_as != show_state::minimized;
+        if (state.show == show_state::minimized && options_in.minimize == on_minimize::icon &&
+            (!state.icon_at || (becomes_icon && st.icon_taken(child, *state.icon_at)))) {
+            state.icon_at = st.free_slot(child); // (shown in the area wherever it is: the frame engine)
         }
         window_options options = options_in;
         if (options.kind == frame_kind::window) {
@@ -1037,9 +1069,7 @@ namespace nkx::ui {
                                                                  : top_level(ctx->active) == root);
         // (a press this frame shows its child active at once, as a top-level window's does)
         view.active = parent_active && (st.m_pressed.empty() ? st.m_active == child : st.m_pressed == child);
-        view.system_menu_open = options.system_box && (!options.system_menu.empty()
-                                                           ? is_menu_lit(ui, options.system_menu, options.system_menu_group)
-                                                           : is_menu_open(ui, run.sys_title));
+        view.system_menu_open = run.system_menu_open();
         // A maximized child's controls in the bar (outside the area): each its own part, the titles between them
         // the window's
         const bool in_bar = view.maximized && view.menu_bar;

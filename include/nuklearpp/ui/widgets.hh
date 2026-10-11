@@ -78,6 +78,7 @@ namespace nkx::ui {
             float m_second{0};
             float m_height{0};
             bool m_group_open{false};
+            bool m_begun{false}; ///< inside a window (outside one, its panes don't open: §31.15)
             splitter* m_outer{nullptr};
     };
 
@@ -128,6 +129,7 @@ namespace nkx::ui {
             context& m_ui;
             float m_height{0};
             std::vector<section> m_sections;
+            bool m_begun{false}; ///< inside a window (outside one, its sections do nothing: §31.15)
             status_bar* m_outer{nullptr};
     };
 
@@ -158,6 +160,7 @@ namespace nkx::ui {
             context& m_ui;
             float m_height;
             float m_x{0};
+            bool m_begun{false}; ///< inside a window (outside one, its buttons do nothing: §31.15)
             toolbar* m_outer{nullptr};
     };
 

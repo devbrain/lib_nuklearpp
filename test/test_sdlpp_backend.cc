@@ -413,6 +413,25 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         CHECK(nkx::font_height(h.ui->ref()) == doctest::Approx(default_font_height())); // back to the default
     }
 
+    TEST_CASE("fonts: one destroyed while it is the context's font puts the default font back (§31.13)") {
+        headless h;
+        auto small = nkx::sdlpp::font::load(*h.ui, nkx::sdlpp::bios_font::cga_8x8);
+        REQUIRE(small.has_value());
+        nkx::set_font(h.ui->ref(), **small);
+        REQUIRE(h.ui->native()->style.font == &(*small)->native());
+        small->reset();
+        CHECK(h.ui->native()->style.font == h.ui->default_font());
+        // One that isn't the context's leaves it alone
+        auto used = nkx::sdlpp::font::load(*h.ui, nkx::sdlpp::bios_font::cga_8x8);
+        auto other = nkx::sdlpp::font::load(*h.ui, nkx::sdlpp::bios_font::cga_8x8);
+        REQUIRE(used.has_value());
+        REQUIRE(other.has_value());
+        nkx::set_font(h.ui->ref(), **used);
+        other->reset();
+        CHECK(h.ui->native()->style.font == &(*used)->native());
+        nkx::set_font(h.ui->ref(), h.ui->default_font());
+    }
+
     TEST_CASE("fonts: files of onyx_font's test data (TTF, Windows FON) and errors") {
         headless h;
         if (const auto fon = testdata("winfonts/HELVA.FON"); !fon.empty()) {

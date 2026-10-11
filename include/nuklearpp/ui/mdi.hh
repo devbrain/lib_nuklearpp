@@ -82,7 +82,8 @@ namespace nkx::ui {
      */
     class NKX_UI_EXPORT mdi_state {
         public:
-            /// The children, back to front: build them in this order
+            /// The children, back to front: build them in this order, from it directly (it stays as it is while the
+            /// area is built: what changes it applies when the area ends, §31.2)
             [[nodiscard]] std::span<const id> order() const noexcept { return m_order; }
             /// The active child (empty: none)
             [[nodiscard]] id active() const noexcept { return m_active; }
@@ -107,10 +108,12 @@ namespace nkx::ui {
             void open(id child);
             /**
              * A child of a saved layout: on top with `state` as it is (minimized, maximized, hidden), the active one if
-             * shown, with no maximization moved from the child active before and no `activated` event. Between
-             * frames, in the layout's order, bottom first (§30.5)
+             * shown, with no maximization moved from the child active before and no `activated` event. `minimize`: its
+             * window_options::minimize, which says whether a minimized child is shown (§31.7). Between frames, in the
+             * layout's order, bottom first (§30.5); in the area's scope it does nothing. The area's next end settles
+             * what was inserted (the active child a shown one) without events
              */
-            void insert(id child, const window_state& state);
+            void insert(id child, const window_state& state, on_minimize minimize = window_options{}.minimize);
             /// `child` leaves the order and isn't built (nkx_ui_child builds nothing for it, it doesn't come back) until
             /// open(); its window state stays: opened again, it is where it was
             void close(id child);
@@ -159,6 +162,8 @@ namespace nkx::ui {
             void settle(id before, bool before_maximized);
             [[nodiscard]] bool in_order(id child) const noexcept;
             [[nodiscard]] bool shown(id child) const noexcept;
+            /// Another child's icon is at `at`
+            [[nodiscard]] bool icon_taken(id child, nkx::point at) const;
             /// The first icon slot no other icon takes
             [[nodiscard]] nkx::point free_slot(id child) const;
             [[nodiscard]] nkx::point slot(int n) const;
@@ -190,6 +195,7 @@ namespace nkx::ui {
             std::vector<id> m_order;
             id m_active{};
             id m_reported{};                  ///< the active child its window state last said so of
+            bool m_inserted{false};           ///< insert() since the area last ended: it settles without events
 
             // The area as last laid out (the layout commands)
             /// Where a child without a state goes: the next cascade position (§30.4)

@@ -72,9 +72,12 @@ namespace nkx {
     };
 
     namespace detail {
-        inline void check_tree([[maybe_unused]] context_ref ctx) {
-            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk trees must be used inside a window or group");
+        /// A tree's preconditions: a debug build traps on a broken one; a release build's tree doesn't open (§31.15)
+        [[nodiscard]] inline bool check_tree(context_ref ctx) {
+            const bool in_panel = current_panel(ctx) != nullptr;
+            DEBUG_ENFORCE(in_panel && "nk trees must be used inside a window or group");
             DEBUG_ENFORCE(!in_space(ctx) && "nk trees can't be placed in a layout space (the header is its own row)");
+            return in_panel && !in_space(ctx);
         }
 
         [[nodiscard]] inline int site_length(tree_site site) noexcept {
@@ -130,7 +133,7 @@ namespace nkx {
     /**
      * @brief A collapsible section: a header the user clicks to open or close it, and indented content.
      *
-     * Use it through the nkx_tree macro, which keys the open state by the source line:
+     * Use it through the nkx_tree macro, which keys the open state by where it is written:
      * @code
      * nkx_tree(ctx, nkx::tree_kind::tab, "Widgets") {
      *     nkx_row(ctx, 25, 1) { ... }
@@ -201,7 +204,9 @@ namespace nkx {
 
             static bool begin_tree(context_ref ctx, tree_site site, tree_kind kind, const tree_options& options,
                                    detail::tree_title title) {
-                detail::check_tree(ctx);
+                if (!detail::check_tree(ctx)) {
+                    return false;
+                }
                 const auto text = detail::to_null_terminated(title.text);
                 const auto type = static_cast <nk_tree_type>(kind);
                 const nk_collapse_states initial = detail::collapse_state(options.open);
@@ -231,7 +236,9 @@ namespace nkx {
 
         private:
             static bool begin_tree(context_ref ctx, tree_kind kind, bool& open, detail::tree_title title) {
-                detail::check_tree(ctx);
+                if (!detail::check_tree(ctx)) {
+                    return false;
+                }
                 const auto text = detail::to_null_terminated(title.text);
                 const auto type = static_cast <nk_tree_type>(kind);
                 nk_collapse_states state = detail::collapse_state(open);
@@ -301,7 +308,9 @@ namespace nkx {
 
             static bool begin_tree(context_ref ctx, tree_site site, tree_kind kind, const tree_options& options,
                                    bool& selected, detail::tree_title title) {
-                detail::check_tree(ctx);
+                if (!detail::check_tree(ctx)) {
+                    return false;
+                }
                 const auto text = detail::to_null_terminated(title.text);
                 const auto type = static_cast <nk_tree_type>(kind);
                 const nk_collapse_states initial = detail::collapse_state(options.open);
@@ -319,22 +328,16 @@ namespace nkx {
     };
 }
 
-#define NKX_STRINGIFY_IMPL(x) #x
-#define NKX_STRINGIFY(x) NKX_STRINGIFY_IMPL(x)
-
-/// The source location as a tree identity: `"file:line"`
-#define NKX_TREE_SITE ::nkx::tree_site{__FILE__ ":" NKX_STRINGIFY(__LINE__)}
-
 /**
- * @brief A collapsible section, identified by this source line. The body runs only while it is open; an `else`
- * after the block doesn't compile.
+ * @brief A collapsible section, identified by where it is written (its file, line and column: two on one line are
+ * two, §31.14). The body runs only while it is open; an `else` after the block doesn't compile.
  *
  * Forms (`kind` = nkx::tree_kind::tab (framed header) or nkx::tree_kind::node (triangle and title)):
  * - `nkx_tree(ctx, kind, title...)`            the title's parts are joined as in nkx::label;
  *                                              an image (nk_image) first shows an icon
  * - `nkx_tree(ctx, options, kind, title...)`   nkx::tree_options{.open = true, .id = i}, first (as every widget's)
  *
- * Trees in a loop (same source line) need `{.id = i}` to tell them apart. `.open` is the state the first time.
+ * Trees in a loop (written once) need `{.id = i}` to tell them apart. `.open` is the state the first time.
  * @code
  * nkx_tree(ctx, nkx::tree_kind::tab, "Settings") { ... }
  * for (int i = 0; i < n; ++i) { nkx_tree(ctx, {.id = i}, nkx::tree_kind::node, "Item ", i) { ... } }
@@ -342,7 +345,7 @@ namespace nkx {
  * @see nkx::tree, nkx_bool_tree (open state in your bool)
  */
 #define nkx_tree(ctx, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::tree, nkx_tree_, (ctx), NKX_TREE_SITE, __VA_ARGS__)
+    NKX_SCOPE_IF_OPEN(::nkx::tree, nkx_tree_, (ctx), __VA_ARGS__)
 
 /**
  * @brief A collapsible section whose open state is your bool: clicking the header flips it, setting it opens or
@@ -359,8 +362,8 @@ namespace nkx {
     NKX_SCOPE_IF_OPEN(::nkx::bool_tree, nkx_bool_tree_, __VA_ARGS__)
 
 /**
- * @brief A collapsible section with a selectable title, identified by this source line. The body runs only while
- * it is open; an `else` after the block doesn't compile.
+ * @brief A collapsible section with a selectable title, identified by where it is written (as nkx_tree). The body
+ * runs only while it is open; an `else` after the block doesn't compile.
  *
  * Forms (`kind` = nkx::tree_kind::tab or ::node; `selected` = bool&, flipped by clicking the title):
  * - `nkx_tree_element(ctx, kind, selected, title...)`
@@ -371,4 +374,4 @@ namespace nkx {
  * @see nkx::tree_element
  */
 #define nkx_tree_element(ctx, ...) \
-    NKX_SCOPE_IF_OPEN(::nkx::tree_element, nkx_tree_element_, (ctx), NKX_TREE_SITE, __VA_ARGS__)
+    NKX_SCOPE_IF_OPEN(::nkx::tree_element, nkx_tree_element_, (ctx), __VA_ARGS__)

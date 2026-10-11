@@ -109,8 +109,20 @@ namespace nkx::sdlpp {
 
     font::~font() {
         if (m_impl && m_impl->owner != nullptr) {
-            auto& fonts = m_impl->owner->fonts;
+            context::impl& owner = *m_impl->owner;
+            auto& fonts = owner.fonts;
             fonts.erase(std::remove(fonts.begin(), fonts.end(), m_impl.get()), fonts.end());
+            // The context's font (Nuklear keeps its pointer): the default one again; one a font scope will put back
+            // can't be (§31.13)
+            struct nk_context& ctx = owner.ctx;
+            const struct nk_user_font* mine = &m_impl->user;
+            for (int i = 0; i < ctx.stacks.fonts.head; ++i) {
+                DEBUG_ENFORCE(ctx.stacks.fonts.elements[i].old_value != mine &&
+                              "nkx::sdlpp::font: destroyed while a font scope will put it back");
+            }
+            if (ctx.style.font == mine) {
+                ctx.style.font = owner.default_font != mine ? owner.default_font : nullptr;
+            }
         }
     }
 

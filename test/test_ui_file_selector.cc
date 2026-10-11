@@ -124,6 +124,59 @@ TEST_SUITE("ui::file_selector") {
         CHECK(f.where("b.png")->y < f.where("a.txt")->y);
     }
 
+    TEST_CASE("the name field follows the row the keyboard selects; a sort keeps the selection on its file; the "
+              "modified time is the local date and time (§31.9)") {
+        sandbox box;
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 800, 600));
+        bool open = true;
+        auto body = [&](nkx::ui::context& ui) {
+            (void)nkx::ui::file_selector(ui, "test", open, {.title = "Open", .filters = {{"All", "*"}}, .start = box.root});
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::file_selector_state& s = nkx::ui::file_selector_state_of(*f.ui, "test");
+        const auto a = f.where("a.txt");
+        REQUIRE(a.has_value());
+        f.run(at(*a), body);
+        f.run(press_at(*a), body);
+        f.run(release_at(*a), body);
+        f.run(move(0, 0), body);
+        CHECK(s.name == "a.txt");
+        f.ui->key_event(nkx::ui::key::down);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(s.name == "b.png");
+        REQUIRE(s.list.selection.size() == 1);
+        const int before = s.list.selection.front();
+        s.name = "typed.txt"; // (typed after: a sort doesn't put the file's name back)
+        s.list.sort_ascending = false; // [sub], b.png, a.txt
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(s.list.selection.size() == 1);
+        CHECK(s.list.selection.front() != before);
+        CHECK(s.list.focus_row == s.list.selection.front());
+        CHECK(f.where("b.png")->y < f.where("a.txt")->y);
+        CHECK(s.name == "typed.txt");
+        // The keyboard goes on from the file it is on: up to [sub], a directory, which leaves the name
+        f.ui->key_event(nkx::ui::key::up);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(s.name == "typed.txt");
+        // A row the application focuses without selecting it: the name stays
+        s.list.selection.clear();
+        s.list.focus_row = 2;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(s.name == "typed.txt");
+        // The time, as "YYYY-MM-DD HH:MM"
+        bool dated = false;
+        for (const auto& t : f.texts) {
+            dated = dated || (t.s.size() == 16 && t.s[4] == '-' && t.s[7] == '-' && t.s[10] == ' ' && t.s[13] == ':');
+        }
+        CHECK(dated);
+    }
+
     TEST_CASE("a pattern typed and OK lists its files; a folder picker chooses the directory shown") {
         sandbox box;
         menu_frames f;

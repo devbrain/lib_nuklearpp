@@ -34,7 +34,8 @@ namespace nkx::ui {
         std::optional<struct nk_color> popup_border{};        ///< <- window.menu_border_color
 
         // Tabs, lists, dividers
-        std::optional<struct nk_color> tab_active{};        ///< the current tab, joined to its page <- window.background
+        /// The current tab, joined to its page <- window.fixed_background (a color item, else window.background)
+        std::optional<struct nk_color> tab_active{};
         std::optional<struct nk_color> tab_inactive{};      ///< <- tab.background (a color item, else button.normal)
         std::optional<struct nk_color> tab_text{};          ///< <- tab.text
         std::optional<struct nk_color> selection{};         ///< selected list rows <- selectable.normal_active

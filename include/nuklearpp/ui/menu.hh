@@ -255,7 +255,10 @@ namespace nkx::ui {
         /// (window_options::menu_bar, §30.1), else a menu bar at the window's top (Nuklear's)
         nkx::optional<nkx::rect> bounds{};
         /// Its titles' group, shared with nkx_ui_menu_at titles of the same group (system menu boxes). Default:
-        /// the frame row's window_options::menu_group, else the window's own
+        /// the frame row's window_options::menu_group, else the window's name: `open_menu(ui, "&File", "Editor")` (a
+        /// framed window's whole name; a core window's as Nuklear keeps it, its first 63 bytes). In an MDI child, or
+        /// in a window whose frame row has a bar, the default is a group of its own, which has no name: give one to
+        /// reach it (§31.4)
         std::string_view group{};
         float indent{0}; ///< room before the first title, the painter's inset included (a maximized child's box)
     };

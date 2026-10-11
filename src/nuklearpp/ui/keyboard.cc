@@ -43,10 +43,7 @@ namespace nkx::ui {
         if (k == key::shift || k == key::ctrl) {
             return;
         }
-        m_queue.push_back({k, upper_case(ch), mods, false, upper_case(latin)});
-        if (k == key::f10 && mods == modifiers{}) {
-            m_queue.push_back({key::menu, 0, {}, false, 0});
-        }
+        m_queue.push_back({k, upper_case(ch), mods, false, upper_case(latin)}); // (F10: the menu key, §31.10)
     }
 
     void keyboard::begin_frame() {
@@ -165,7 +162,7 @@ namespace nkx::ui {
     }
 
     nk_hash keyboard::native_scope(context& ui) const {
-        // An open application popup (the innermost) opened over the top modal or with none, as Windows gives a
+        // An open application popup (the innermost; every one is over the top modal: §31.1), as Windows gives a
         // drop-down panel the keyboard; the window with the keyboard stays its owner, which gets it back when the
         // popup closes
         if (const nk_hash popup = internal::layer(ui).keyboard_popup(); popup != 0 && shown_window(ui.native(), popup) != nullptr) {
@@ -248,9 +245,16 @@ namespace nkx::ui {
                     // (not on the window's own open popup over it, nor under a modal: the area doesn't either)
                     const struct nk_window* own_popup = open_popup_of(top);
                     const bool on_popup = own_popup != nullptr && inside(own_popup->bounds, p);
-                    if (const nk_hash child = tr.child_at(now, p);
-                        child != 0 && !on_popup && !under_modal(ui, top)) {
+                    const nk_hash child = tr.child_at(now, p);
+                    if (child != 0 && !on_popup && !under_modal(ui, top)) {
                         hand_keyboard(ui, now, child);
+                        tr.own_keys(now, false);
+                    } else if (child == 0 && left_press && tr.active_child(now) != 0 &&
+                               std::ranges::any_of(m_prev_order, [&](const entry& e) {
+                                   return e.who.window == now && (e.options.tab_stop || e.options.focus_on_click) &&
+                                          inside(e.bounds, p);
+                               })) {
+                        tr.own_keys(now, true); // a focusable control of its own, beside its area (§31.5)
                     }
                     now_logical = tr.logical_of(now);
                     press_on_stop = left_press && std::ranges::any_of(m_prev_order, [&](const entry& e) {
@@ -453,7 +457,7 @@ namespace nkx::ui {
             m_remembered[window] = id;
             return;
         }
-        if (window == native && internal::windows(ui).active_child(native) != 0) {
+        if (window == native && internal::windows(ui).logical_of(native) != native) {
             // The window's own control while a child of it has the keyboard: only what it returns to (§27.5)
             m_remembered[window] = id;
             return;
@@ -462,8 +466,10 @@ namespace nkx::ui {
             m_remembered[m_focus.window] = m_focus.id;
         }
         m_focus = {window, id};
-        if (native != window && internal::windows(ui).active_child(native) != window) {
-            // A widget of an inactive child: the child becomes the active one (§27.5)
+        if (native != window && internal::windows(ui).logical_of(native) != window) {
+            // A widget of an inactive child (or of the active one while the window's own controls have the keyboard):
+            // the child becomes the active one, with the keyboard (§27.5)
+            internal::windows(ui).own_keys(native, false);
             hand_keyboard(ui, native, window);
             activate_building_child(ui, window);
         }
@@ -552,8 +558,20 @@ namespace nkx::ui {
         }
     }
 
+    namespace {
+        /// Asked while building a window a modal blocks: its keys are the modal's, not the application's (§21.5).
+        /// At the frame's top level, outside every window, keys stay global. An open application popup is over the
+        /// modal (§31.1)
+        [[nodiscard]] bool keys_blocked(const context& ui) noexcept {
+            const nk_hash modal = internal::layer(ui).top_modal_window();
+            const struct nk_window* root = building_window(ui.native());
+            return modal != 0 && root != nullptr && root->name != modal && !internal::layer(ui).open_popup_window(root->name);
+        }
+    }
+
     bool take_enter(context& ui) {
-        // Not for a control under its window's open Nuklear popup (§17.8)
+        // A control's Enter (every control that acts on it: §31.3), not for a control under its window's open
+        // Nuklear popup (§17.8)
         const nk_context* ctx = ui.native();
         const struct nk_window* root = building_window(ctx);
         const struct nk_window* popup = root != nullptr ? open_popup_of(root) : nullptr;
@@ -579,8 +597,8 @@ namespace nkx::ui {
         // Disabled: registered in order, but no Tab stop, mnemonic, click focus or default button; focus left on it
         // isn't reported (docs/design/toolkit.md §15.3)
         const bool off = effectively_disabled(ui.native());
-        // While a child of its window has the keyboard, the window's own controls (a toolbar beside its MDI area)
-        // take no focus from a click, as an MDI frame's don't (§27.5)
+        // While a child of its window has the keyboard, the window's own controls take no focus from a click: a
+        // press on one of them gives the window the keyboard first, when the frame begins (§31.5)
         const nk_hash me = logical_window(ui);
         const nk_hash scope = internal::keyboard_of(ui).scope(ui);
         const window_tracker& tr = internal::windows(ui);
@@ -596,17 +614,6 @@ namespace nkx::ui {
     void set_focus(context& ui, id ident) {
         DEBUG_ENFORCE(ui.native()->current != nullptr && "nkx::ui::set_focus must be used inside a window");
         internal::keyboard_of(ui).focus(ui, logical_window(ui), focus_key(ui, ident));
-    }
-
-    namespace {
-        /// Asked while building a window a modal blocks: its keys are the modal's, not the application's (§21.5).
-        /// At the frame's top level, outside every window, keys stay global. An application popup opened before
-        /// the modal is under it too (the mouse's rule admits every popup: §17.1)
-        [[nodiscard]] bool keys_blocked(const context& ui) noexcept {
-            const nk_hash modal = internal::layer(ui).top_modal_window();
-            const struct nk_window* root = building_window(ui.native());
-            return modal != 0 && root != nullptr && root->name != modal && !internal::layer(ui).popup_over_top_modal(root->name);
-        }
     }
 
     namespace {

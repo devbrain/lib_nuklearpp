@@ -27,15 +27,17 @@ namespace nkx::ui {
             return nk_rect(r.x + dx, r.y + dy, r.w, r.h);
         }
 
-        /// `win` is the active window: the top modal, else the toolkit's active framed window, else (a window the
-        /// toolkit doesn't frame) Nuklear's focused one
+        /// The logical window being built is the active one: its Nuklear window is the top modal, else the toolkit's
+        /// active framed window, else (a window the toolkit doesn't frame) Nuklear's focused one; in it, the logical
+        /// window with the keyboard (a child: its area's active one; the window's own controls otherwise, §31.5)
         [[nodiscard]] bool active_window(const context& ui, const struct nk_window* win) noexcept {
             const nk_hash top = internal::layer(ui).top_modal_window();
-            if (top != 0) {
-                return win->name == top;
-            }
-            return internal::windows(ui).find(win->name) != nullptr ? win->name == internal::windows(ui).active()
-                                                           : win == ui.native()->active;
+            const window_tracker& tr = internal::windows(ui);
+            const bool native = top != 0                        ? win->name == top
+                                : tr.find(win->name) != nullptr ? win->name == tr.active()
+                                                                : win == ui.native()->active;
+            // (the logical window with the keyboard there: the active child, else the window's own controls: §31.5)
+            return native && tr.logical_of(win->name) == logical_window(ui);
         }
     }
 
@@ -505,19 +507,13 @@ namespace nkx::ui {
             if (take_own_key(ui, key::up)) state.step(0, -1);
             if (take_own_key(ui, key::home)) state.step_to(0);
             if (take_own_key(ui, key::end)) state.step_to(static_cast<int>(items.size()) - 1);
-            if (take_own_key(ui, key::enter) && state.selected >= 0) {
+            if (take_enter(ui) && state.selected >= 0) {
                 ev.activated = state.selected;
             }
         }
         // The mouse, when the window takes it
         const icon_view_events mouse = state.update(ui);
-        const auto in = nkx::input(ui);
-        const struct nk_vec2 p = in.mouse_position();
         const struct nk_window* root = building_window(ctx);
-        const bool takes = !effectively_disabled(ctx) && hits(ctx, ctx->current->layout->clip, p);
-        if (takes && (in.mouse_pressed(mouse_button::left) || in.mouse_pressed(mouse_button::double_click)) && inside(bounds, p)) {
-            internal::keyboard_of(ui).focus(ui, logical_window(ui), id); // a press gives it the keyboard (`id`: its focus key)
-        }
         if (!ev.activated) {
             ev.activated = mouse.activated;
         }

@@ -299,7 +299,7 @@ namespace nkx {
             /// True if this scope disabled the widgets and must end it
             static bool begin_disabled(context_ref ctx, bool when) {
                 DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::disabled must be used inside a window");
-                if (!when || ctx.native()->current->widgets_disabled) {
+                if (!when || ctx.native()->current == nullptr || ctx.native()->current->widgets_disabled) {
                     return false;
                 }
                 nk_widget_disable_begin(ctx.native());
