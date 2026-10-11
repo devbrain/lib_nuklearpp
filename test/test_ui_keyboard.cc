@@ -49,6 +49,56 @@ namespace {
 }
 
 TEST_SUITE("ui::keyboard") {
+    TEST_CASE("any_modal_open answers as the frame goes: from where a modal opened this frame is built, and between "
+              "frames (§32.5)") {
+        menu_frames f;
+        bool open = false, before = false, after = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            before = nkx::ui::any_modal_open(ui);
+            nkx_ui_modal(ui, "M", open, {.size = {100, 60}}) {}
+            after = nkx::ui::any_modal_open(ui);
+        };
+        f.run(move(0, 0), body);
+        CHECK_FALSE(after);
+        CHECK_FALSE(nkx::ui::any_modal_open(*f.ui));
+        open = true;
+        f.run(move(0, 0), body);
+        CHECK_FALSE(before);
+        CHECK(after); // (the frame it opened)
+        CHECK(nkx::ui::any_modal_open(*f.ui));
+        f.run(move(0, 0), body);
+        CHECK(before);
+        open = false;
+        f.run(move(0, 0), body);
+        CHECK_FALSE(nkx::ui::any_modal_open(*f.ui)); // (between frames: the last frame's, none)
+    }
+
+    TEST_CASE("two labels with one text and their own identities are two focus targets (one would trap: §32.2); "
+              "the first's letter goes to its field") {
+        menu_frames f;
+        std::string first, second;
+        bool first_focused = false, second_focused = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 2) {
+                    nkx::ui::label(ui, "&Name:", {.identity = "name1"});
+                    first_focused = nkx::ui::edit(ui, "first", first).focused;
+                }
+                nkx_row(ui, 28, 2) {
+                    nkx::ui::label(ui, "&Name:", {.identity = "name2"});
+                    second_focused = nkx::ui::edit(ui, "second", second).focused;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::character, {.alt = true}, U'N');
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(first_focused);
+        CHECK_FALSE(second_focused);
+    }
+
     TEST_CASE("Tab and Shift+Tab move the focus in build order; Space and Enter press the focused button") {
         menu_frames f;
         form s;

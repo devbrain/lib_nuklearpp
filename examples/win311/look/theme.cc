@@ -159,7 +159,7 @@ namespace win311::look {
 
     struct nk_color theme::color(res::sys_color c) const noexcept {
         const res::rgb& v = m_settings.color(c);
-        return nk_rgb(v.r, v.g, v.b);
+        return nkx::color(v.r, v.g, v.b);
     }
 
     float theme::text_width(const nkx::sdlpp::font& font, std::string_view text) {

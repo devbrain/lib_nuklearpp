@@ -26,7 +26,7 @@ namespace win95::ui {
             explicit dialog_look(const look::theme& t) noexcept : m_theme(&t) {}
 
             [[nodiscard]] const nkx::sdlpp::font& font(const wincommon::res::dialog_template& tmpl) const override;
-            [[nodiscard]] struct nk_vec2 frame_size() const override;
+            [[nodiscard]] nkx::size frame_size() const override;
             [[nodiscard]] irect screen() const override;
             [[nodiscard]] bool system_box() const override { return false; }
             [[nodiscard]] struct nk_color static_color(int shade) const override;

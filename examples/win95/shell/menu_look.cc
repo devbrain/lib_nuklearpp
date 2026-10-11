@@ -34,7 +34,7 @@ namespace win95::shell {
         return {.item_height = 22, .icon_size = 16, .band = 0};
     }
 
-    nkx::ui::menu_metrics menu_look::metrics(const nkx::ui::resolved_theme& theme, const struct nk_user_font* font) const {
+    nkx::ui::menu_metrics menu_look::metrics(const nkx::ui::resolved_theme& theme, nkx::font_ref font) const {
         (void)theme;
         (void)font;
         return {.font = m_theme->font(),
@@ -83,7 +83,7 @@ namespace win95::shell {
             const int h = std::min(band.h, banner.height());
             c.image(nkx::rect(band.x, band.bottom() - h,
                             banner.width(), h),
-                    banner.sub_image(nk_rect(0, static_cast<float>(banner.height() - h),
+                    banner.sub_image(nkx::rect(0, static_cast<float>(banner.height() - h),
                                              static_cast<float>(banner.width()), static_cast<float>(h))));
         }
 
@@ -134,7 +134,7 @@ namespace win95::shell {
         }
     }
 
-    void menu_look::bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics&,
+    void menu_look::bar(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::menu_metrics&,
                         const nkx::ui::resolved_theme&) const {
         // The menu color, its last row too (Windows 95's bar has no line under it)
         look::fill(c, nkx::rect(bounds).to<irect>(), m_theme->color(sys_color::menu));

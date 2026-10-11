@@ -145,9 +145,9 @@ namespace wincommon::ui {
         const irect size = to_pixels(0, 0, m_template.width, m_template.height);
         m_client_w = size.w;
         m_client_h = size.h;
-        const struct nk_vec2 frame = look.frame_size();
-        const int outer_w = m_client_w + static_cast<int>(frame.x);
-        const int outer_h = m_client_h + static_cast<int>(frame.y);
+        const nkx::size frame = look.frame_size();
+        const int outer_w = m_client_w + static_cast<int>(frame.w);
+        const int outer_h = m_client_h + static_cast<int>(frame.h);
         const irect screen = look.screen();
         m_bounds = {screen.x + (screen.w - outer_w) / 2, screen.y + (screen.h - outer_h) / 2, outer_w, outer_h};
         const bool centered = (m_template.style & ds_center) != 0 || (m_template.x == 0 && m_template.y == 0) ||
@@ -218,7 +218,7 @@ namespace wincommon::ui {
                             if (type == 3) { // SS_ICON
                                 b = nkx::cell(ui).bounds;
                                 if (state.icon != nullptr) {
-                                    c.image(nk_rect(b.x, b.y, 32, 32), state.icon->image());
+                                    c.image(nkx::rect(b.x, b.y, 32, 32), state.icon->image());
                                 }
                             } else if (type >= 0x10 && type <= 0x12) { // SS_ETCHEDHORZ, VERT, FRAME
                                 b = nkx::cell(ui).bounds;
@@ -242,8 +242,11 @@ namespace wincommon::ui {
                                                          : type == 2 ? nkx::align::right
                                                                      : nkx::align::left;
                                 const bool wrap = type != 0x0B && type != 0x0C; // SS_SIMPLE, SS_LEFTNOWORDWRAP
+                                // (a static control's id is often IDC_STATIC, -1, for all of them: its place in the
+                                // template is its identity, its `&` letter's focus target)
                                 nkx::ui::label(ui, (ctl.style & ss_noprefix) != 0 ? nkx::ui::escape_mnemonics(text) /* SS_NOPREFIX */ : text,
-                                               {.wrap = wrap, .align = align});
+                                               {.wrap = wrap, .align = align,
+                                                .identity = nkx::id("##static." + std::to_string(index))});
                             }
                             break;
                         }

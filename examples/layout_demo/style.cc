@@ -89,11 +89,11 @@ namespace layout_demo {
         switch (std::exchange(skin_request, skin::none)) {
             case skin::retro:
                 apply_retro_skin(ctx);
-                accent = nk_rgb(0x00, 0x00, 0x80);
+                accent = nkx::color(0x00, 0x00, 0x80);
                 break;
             case skin::standard:
                 nkx::set_theme(ctx, nkx::theme_preset::standard);
-                accent = nk_rgb(255, 200, 90);
+                accent = nkx::color(255, 200, 90);
                 break;
             case skin::none:
                 break;
@@ -105,7 +105,7 @@ namespace layout_demo {
         frame.set(nkx::style(ctx).window.border_color, nk_rgb(255, 200, 90))
              .set(nkx::style(ctx).window.border, 2.0f);
 
-        nkx_window(ctx, "Style", nk_rect(860, 490, 410, 300), window_style) {
+        nkx_window(ctx, "Style", nkx::rect(860, 490, 410, 300), window_style) {
             heading(ctx, accent, "Skin: written once, lasts until changed");
             nkx_row(ctx, 25, 2) {
                 if (nkx::button(ctx, "Retro skin")) {

@@ -128,21 +128,20 @@ namespace win95::look {
         }
     }
 
-    void control_look::edit_style(struct nk_style_edit& s) const {
+    nkx::ui::edit_look control_look::edit_field(const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         // White inside the sunken edge (edit_frame's), the text 2 pixels in from it
-        s.normal = s.hover = s.active = nkx::item(t.color(sys_color::window));
-        s.border_color = t.color(sys_color::window_frame);
-        s.border = 0;
-        s.rounding = 0;
-        s.padding = nk_vec2(4, 3);
-        s.row_padding = 0;
-        s.text_normal = s.text_hover = s.text_active = t.color(sys_color::window_text);
-        s.cursor_normal = s.cursor_hover = t.color(sys_color::window_text);
-        s.cursor_text_normal = s.cursor_text_hover = t.color(sys_color::window);
-        s.selected_normal = s.selected_hover = t.color(sys_color::highlight);
-        s.selected_text_normal = s.selected_text_hover = t.color(sys_color::highlight_text);
-        s.cursor_size = 1;
+        return {.background = t.color(sys_color::window),
+                .border = t.color(sys_color::window_frame),
+                .border_width = 0.0f,
+                .rounding = 0.0f,
+                .padding = nkx::size{4, 3},
+                .text = t.color(sys_color::window_text),
+                .cursor = t.color(sys_color::window_text),
+                .cursor_text = t.color(sys_color::window),
+                .selection = t.color(sys_color::highlight),
+                .selection_text = t.color(sys_color::highlight_text),
+                .cursor_width = 1.0f};
     }
 
     void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
@@ -191,9 +190,9 @@ namespace win95::look {
              t.color(v.focused ? sys_color::highlight_text : sys_color::window_text));
     }
 
-    struct nk_rect control_look::edit_combo_field(struct nk_rect box) const {
+    nkx::rect control_look::edit_combo_field(nkx::rect box) const {
         // The button (16) and the edge after it take 18; the field's own sunken edge ends under the box's
-        return nk_rect(box.x, box.y, box.w - 16, box.h);
+        return {box.x, box.y, box.w - 16, box.h};
     }
 
     void control_look::edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {

@@ -97,10 +97,10 @@ class win311_app : public examples::app {
 
         void build(nkx::context_ref ctx) override {
             using nkx::window_flags;
-            const struct nk_rect screen = nk_rect(0, 0, win311::look::screen_width, win311::look::screen_height);
+            const struct nk_rect screen = nkx::rect(0, 0, win311::look::screen_width, win311::look::screen_height);
             if (!m_progman) {
                 nkx_window(ctx, "##error", screen, window_flags::no_scrollbar) {
-                    nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nk_rgb(255, 255, 255), m_error); }
+                    nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nkx::color(255, 255, 255), m_error); }
                 }
                 return;
             }

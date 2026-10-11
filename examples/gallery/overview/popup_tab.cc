@@ -102,7 +102,7 @@ namespace gallery::overview {
 
             // Custom tooltip editor
             nkx_row(ctx, 1, 1) {
-                nkx::rule(ctx, {.color = nk_rgb(255, 255, 255), .rounded = true});
+                nkx::rule(ctx, {.color = nkx::color(255, 255, 255), .rounded = true});
             }
             nkx_row(ctx, 30, 2) {
                 nkx::label(ctx, "custom tooltip text:");

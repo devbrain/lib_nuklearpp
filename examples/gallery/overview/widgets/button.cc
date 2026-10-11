@@ -17,7 +17,7 @@ namespace gallery::overview::widgets {
                 if (nkx::button(ctx, {.repeat = true}, "Repeater")) {
                     SDL_Log("Repeater is being pressed!");
                 }
-                (void)nkx::color_button(ctx, nk_rgb(0, 0, 255));
+                (void)nkx::color_button(ctx, nkx::color(0, 0, 255));
             }
 
             nkx_grid(ctx, 25, 8, 25.0f) {

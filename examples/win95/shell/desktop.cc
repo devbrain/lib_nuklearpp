@@ -19,7 +19,7 @@ namespace win95::shell {
         /// The text color for titles on the desktop's color: white on a dark one, black on a light one
         [[nodiscard]] struct nk_color title_ink(struct nk_color background) {
             const int luma = background.r * 30 + background.g * 59 + background.b * 11;
-            return luma < 128 * 100 ? nk_rgb(255, 255, 255) : nk_rgb(0, 0, 0);
+            return luma < 128 * 100 ? nkx::color(255, 255, 255) : nkx::color(0, 0, 0);
         }
     }
 
@@ -56,8 +56,8 @@ namespace win95::shell {
                         .text = title_ink(t.color(sys_color::background))});
         // The mouse, where no window covers the desktop (built before its window: by the window's name, §22.3); a
         // right press selects too
-        const nkx::ui::icon_view_events ev = m_view.update(ui, window_name, {.right_press = true});
-        return ev.activated ? std::optional(static_cast<std::size_t>(*ev.activated)) : std::nullopt;
+        m_view.update(ui, window_name, {.right_press = true});
+        return m_view.activated ? std::optional(static_cast<std::size_t>(*m_view.activated)) : std::nullopt;
     }
 
     void desktop::paint(const nkx::ui::context& ui) const {

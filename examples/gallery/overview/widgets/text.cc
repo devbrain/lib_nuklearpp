@@ -14,8 +14,8 @@ namespace gallery::overview::widgets {
                 nkx::label(ctx, "Label aligned left");
                 nkx::label(ctx, {.align = nkx::align::center | nkx::align::middle}, "Label aligned centered");
                 nkx::label(ctx, {.align = nkx::align::right}, "Label aligned right");
-                nkx::label(ctx, {.color = nk_rgb(0, 0, 255)}, "Blue text");
-                nkx::label(ctx, {.color = nk_rgb(255, 255, 0)}, "Yellow text");
+                nkx::label(ctx, {.color = nkx::color(0, 0, 255)}, "Blue text");
+                nkx::label(ctx, {.color = nkx::color(255, 255, 0)}, "Yellow text");
                 nkx::label(ctx, {.align = nkx::align::right}, std::string_view("Text without /0 terminator", 15));
             }
             nkx_row(ctx, 100, 1, 200.0f) {

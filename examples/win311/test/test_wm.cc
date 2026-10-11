@@ -94,7 +94,7 @@ TEST_SUITE("win311 wm") {
     TEST_CASE("scroll bar thumb: it overlaps the arrows' black edges at both ends; a drag to the end scrolls there") {
         // As in a Windows 3.1 screenshot: a 106-pixel vertical bar, its thumb at rows 16-32 at the top
         nkx::ui::scrollbar_state bar(nkx::ui::scroll_axis::vertical);
-        const struct nk_rect r = nk_rect(0, 0, scrollbar_look::thickness, 106);
+        const struct nk_rect r = nkx::rect(0, 0, scrollbar_look::thickness, 106);
         bar.set_range(0, 10, 3, 1);
         CHECK(bar.view(r, scroll_metrics).thumb.y == 16);
         bar.set_position(10);
@@ -121,7 +121,7 @@ TEST_SUITE("win311 wm") {
             {"&Close", "Alt+F4", menu_item_kind::command}, {"", "", menu_item_kind::separator},
             {"S&witch To...", "Ctrl+Esc", menu_item_kind::command},
         }};
-        const nkx::ui::popup_geometry g = nkx::ui::lay_out_popup(items, m, nk_vec2(97, 266));
+        const nkx::ui::popup_geometry g = nkx::ui::lay_out_popup(items, m, nkx::point(97, 266));
         const auto same = [](struct nk_rect r, irect e) {
             return r.x == static_cast<float>(e.x) && r.y == static_cast<float>(e.y) && r.w == static_cast<float>(e.w) &&
                    r.h == static_cast<float>(e.h);

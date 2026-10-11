@@ -52,7 +52,7 @@ namespace win311::look {
     struct nk_color inverse(struct nk_color color) {
         res::rgba_image one{1, 1, {color.r, color.g, color.b, 255}};
         const res::rgba_image out = vga_inverted(one);
-        return nk_rgb(out.pixels[0], out.pixels[1], out.pixels[2]);
+        return nkx::color(out.pixels[0], out.pixels[1], out.pixels[2]);
     }
 
     irect icon_title(const nkx::canvas& c, const theme& t, std::string_view title, int center_x, int top, int max_width,

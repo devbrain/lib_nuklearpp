@@ -34,7 +34,7 @@ namespace nkx {
 
     /// Options of nkx::combo
     struct combo_options {
-        nkx::size size{}; ///< the popup: 0 width = the header's width, 0 height = fit the items
+        nkx::size size{}; ///< the popup: 0 width = the header's width; the most height, 0 = as tall as the items (§32.4)
         float item_height = 0; ///< 0 = the automatic row height
     };
 
@@ -55,12 +55,6 @@ namespace nkx {
                                std::ranges::sized_range <const Range> &&
                                std::same_as <std::ranges::range_value_t <const Range>, combo_choice <T>>;
 
-        /// The automatic row height inside a combo popup (Nuklear's minimum row height)
-        [[nodiscard]] inline float automatic_row_height(const nk_context* ctx) noexcept {
-            return ctx->style.font->height + 2 * ctx->style.text.padding.y +
-                   2 * ctx->style.window.min_row_height_padding;
-        }
-
         /**
          * @brief A list combo: a header showing `header`, and a popup with `count` items from `text_at(i)`.
          * Returns the header's state and the item clicked this frame, if any.
@@ -71,19 +65,22 @@ namespace nkx {
                    TextAt&& text_at) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::combo must be used inside a window or group");
             DEBUG_ENFORCE(options.item_height >= 0 && "nkx::combo: item_height must not be negative");
+            DEBUG_ENFORCE(options.size.w >= 0 && options.size.h >= 0 && "nkx::combo: the popup size must not be negative");
             nk_context* native = ctx.native();
             const struct nk_vec2 spacing = native->style.window.spacing;
             const struct nk_vec2 padding = native->style.window.combo_padding;
-            const float item = options.item_height > 0 ? options.item_height : automatic_row_height(native);
-
-            struct nk_vec2 size = options.size;
-            if (size.x <= 0) {
-                size.x = next_widget_bounds(ctx).w;
+            if (current_panel(ctx) == nullptr || options.item_height < 0 || options.size.w < 0 || options.size.h < 0) {
+                if (current_panel(ctx) != nullptr) {
+                    nk_spacer(native); // (a release build: its cell left empty, §31.15)
+                }
+                return {};
             }
-            if (size.y <= 0) {
-                const auto items = static_cast <float>(count);
-                size.y = items * (item + spacing.y) + 2 * spacing.y + 2 * padding.y;
-            }
+            // (0: the header's width, as tall as the items: §32.4)
+            const float item = options.item_height > 0 ? options.item_height
+                                                       : native->style.font->height + 2 * native->style.text.padding.y +
+                                                             2 * native->style.window.min_row_height_padding;
+            const float fit = static_cast <float>(count) * (item + spacing.y) + 2 * spacing.y + 2 * padding.y;
+            const struct nk_vec2 size = popup_size(ctx, options.size, fit);
 
             std::optional <std::size_t> picked;
             const auto [unused, state] = observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
@@ -244,10 +241,10 @@ namespace nkx {
      * nkx_dropdown(ctx, {200, 200}, icons.image(), "Files") { ... } // an image works as a symbol does
      * @endcode
      *
-     * - `size` is the popup's width (0 = the header's width) and maximum height. It comes before the header, as
-     *   nkx_menu's comes before its title, because the header is any number of arguments, joined like a label's.
-     *   Inside, lay out rows as in a window; nkx::menu_item rows close it when clicked, and nkx::close_menu closes it
-     *   from code.
+     * - `size` is the popup's width (0 = the header's width) and maximum height (0 = down to its window's bottom:
+     *   §32.4). It comes before the header, as nkx_menu's comes before its title, because the header is any number
+     *   of arguments, joined like a label's. Inside, lay out rows as in a window; nkx::menu_item rows close it when
+     *   clicked, and nkx::close_menu closes it from code.
      * - The header can change every frame: dropdowns are told apart by their order in the window (shared with
      *   nkx::combo), so call them every frame in the same order. One popup per window at a time.
      * - The content runs only while it is open.
@@ -264,13 +261,11 @@ namespace nkx {
             template<typename... Args>
             static bool begin_dropdown(context_ref ctx, struct nk_vec2 size, const Args&... header) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::dropdown must be used inside a window or group");
-                DEBUG_ENFORCE(size.y > 0 && "nkx::dropdown: the popup height must be positive");
-                if (detail::current_panel(ctx) == nullptr || !(size.y > 0)) {
+                DEBUG_ENFORCE(size.x >= 0 && size.y >= 0 && "nkx::dropdown: the popup size must not be negative");
+                if (detail::current_panel(ctx) == nullptr || !(size.x >= 0 && size.y >= 0)) {
                     return false; // (a release build: it doesn't open, §31.15)
                 }
-                if (size.x <= 0) {
-                    size.x = next_widget_bounds(ctx).w;
-                }
+                size = detail::popup_size(ctx, size); // (0: the header's width, down to the window's bottom: §32.4)
                 nk_context* native = ctx.native();
                 constexpr std::size_t count = sizeof...(Args);
                 using first_type = std::remove_cvref_t <std::tuple_element_t <0, std::tuple <Args...>>>;

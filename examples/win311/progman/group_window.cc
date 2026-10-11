@@ -106,7 +106,7 @@ namespace win311::progman {
                        {.arrangement = nkx::ui::icon_arrangement::positioned,
                         .cell = nkx::size(s.icon_spacing, s.icon_vertical_spacing),
                         .icon_size = icon_size,
-                        .icon_offset = nk_vec2(icon_inset, icon_inset),
+                        .icon_offset = nkx::point(icon_inset, icon_inset),
                         .title_gap = title_gap,
                         .title_center = icon_size / 2,
                         .title_width = static_cast<float>(title_width(t)),

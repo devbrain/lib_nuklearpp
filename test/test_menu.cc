@@ -95,6 +95,55 @@ TEST_SUITE("nuklearpp_menu") {
         CHECK_FALSE(open);
     }
 
+    TEST_CASE("menu_options::id keeps a menu one while its title changes; a zero size is the header's width and no "
+              "height limit (§32.2, §32.4)") {
+        frames f;
+        struct nk_rect header{};
+        int count = 3;
+        bool open = false, other_open = false;
+        float popup_w = 0, popup_bottom = 0, window_bottom = 0;
+        auto body = [&](nkx::context_ref ctx) {
+            open = other_open = false;
+            window_bottom = ctx.native()->current->bounds.y + ctx.native()->current->bounds.h;
+            nkx_menubar(ctx) {
+                nkx_row(ctx, 25, 2) {
+                    header = nkx::next_widget_bounds(ctx);
+                    nkx_menu(ctx, {.id = "recent"}, {0, 0}, "Recent (" + std::to_string(count) + ")") {
+                        open = true;
+                        popup_w = ctx.native()->current->bounds.w;
+                        popup_bottom = ctx.native()->current->bounds.y + ctx.native()->current->bounds.h;
+                        nkx_row(ctx, 25, 1) { nkx::label(ctx, "item"); }
+                    }
+                    // A menu titled as the other's title was: another menu
+                    nkx_menu(ctx, {120, 200}, "Recent (3)") { other_open = true; }
+                }
+            }
+        };
+        f.run(no_input, body);
+        click(f, header, body);
+        f.run(no_input, body);
+        REQUIRE(open);
+        CHECK_FALSE(other_open);
+        CHECK(popup_w == doctest::Approx(header.w));
+        CHECK(popup_bottom <= window_bottom + 1); // (a zero height: down to the window's bottom, not unlimited)
+        ++count; // the title changes: still open
+        f.run(no_input, body);
+        f.run(no_input, body);
+        CHECK(open);
+        CHECK(f.drew("Recent (4)"));
+        CHECK_FALSE(other_open);
+        // The other one, titled as the first is now, opens as itself; the first stays shut
+        --count;
+        click(f, header, body); // (closes the first)
+        f.run(no_input, body);
+        REQUIRE_FALSE(open);
+        click(f, nk_rect(header.x + header.w + 4, header.y, header.w, header.h), body);
+        f.run(no_input, body);
+        f.run(no_input, body);
+        CHECK(other_open);
+        CHECK_FALSE(open);
+    }
+
     TEST_CASE("close_menu closes the menu from inside") {
         frames f;
         struct nk_rect header{};

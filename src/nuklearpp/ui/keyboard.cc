@@ -153,7 +153,7 @@ namespace nkx::ui {
     }
 
     bool any_modal_open(const context& ui) {
-        return internal::layer(ui).top_modal() != 0;
+        return internal::layer(ui).any_modal();
     }
 
     nk_hash keyboard::scope(context& ui) const {
@@ -522,6 +522,9 @@ namespace nkx::ui {
     focus_result keyboard::add(nk_hash window, std::uint64_t id, struct nk_rect bounds, const focus_options& options,
                                bool clicked, bool disabled) {
         const target who{window, id};
+        DEBUG_ENFORCE(std::ranges::none_of(m_order, [&](const entry& e) { return e.who == who; }) &&
+                      "nkx::ui: two controls of one window registered one focus target this frame; give one an "
+                      "identity (`.identity`, an id scope)");
         if (disabled) {
             focus_options o = options;
             o.mnemonic = 0;

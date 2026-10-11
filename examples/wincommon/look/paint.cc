@@ -41,7 +41,7 @@ namespace wincommon::look {
         }
         const auto dot = [&](int x, int y) {
             if (((x + y) & 1) == 0) {
-                c.fill_rect(nk_rect(static_cast<float>(x), static_cast<float>(y), 1, 1), color);
+                c.fill_rect(nkx::rect(static_cast<float>(x), static_cast<float>(y), 1, 1), color);
             }
         };
         const int skip = corners ? 0 : 1;
@@ -97,7 +97,7 @@ namespace wincommon::look {
     }
 
     void halftone_frame(const nkx::canvas& c, const nkx::sdlpp::texture& pattern, irect r, int thickness) {
-        const auto band = [&](irect b) { halftone(c, pattern, b, nk_rgb(0, 0, 0)); };
+        const auto band = [&](irect b) { halftone(c, pattern, b, nkx::color(0, 0, 0)); };
         band({r.x, r.y, r.w, thickness});
         band({r.x, r.bottom() - thickness, r.w, thickness});
         band({r.x, r.y + thickness, thickness, r.h - 2 * thickness});

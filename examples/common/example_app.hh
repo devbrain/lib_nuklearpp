@@ -12,7 +12,7 @@
  *         hello_app() : app({.title = "Hello", .width = 800, .height = 600}) {}
  *     protected:
  *         void build(nkx::context_ref ctx) override {
- *             nkx_window(ctx, "Hello", nk_rect(50, 50, 200, 100), nkx::window_flags::title) {
+ *             nkx_window(ctx, "Hello", nkx::rect(50, 50, 200, 100), nkx::window_flags::title) {
  *                 nkx_row(ctx, 30, 1) { nkx::label(ctx, "Hello, world"); }
  *             }
  *         }
@@ -128,7 +128,7 @@ namespace examples {
                     return;
                 }
                 if (m_toolkit) {
-                    nkx::sdlpp::toolkit_event(*m_toolkit, e.raw()); // the toolkit's keys
+                    (void)nkx::sdlpp::toolkit_event(*m_toolkit, e); // the toolkit's keys
                 }
                 m_ui->handle_sdl_event(e.raw()); // (in the renderer's coordinates: the backend converts)
             }
@@ -160,7 +160,7 @@ namespace examples {
                 // Popups stay on the screen
                 int w = 0, h = 0;
                 if (SDL_GetRenderOutputSize(get_renderer().get(), &w, &h)) {
-                    m_toolkit->set_viewport(nk_rect(0, 0, static_cast<float>(w) / m_config.scale,
+                    m_toolkit->set_viewport(nkx::rect(0, 0, static_cast<float>(w) / m_config.scale,
                                                     static_cast<float>(h) / m_config.scale));
                 }
                 nkx_ui_frame(*m_toolkit) {

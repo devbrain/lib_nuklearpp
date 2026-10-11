@@ -79,7 +79,8 @@ namespace nkx::ui {
         scrollbar_options bars{};         ///< its scroll bars' (live_thumb off: Program Manager's)
         bool scrollbars{true};            ///< scroll bars when the content doesn't fit (a desktop has none)
         float scroll_line{0};             ///< what an arrow scrolls (0: a quarter of the cell)
-        std::optional<struct nk_color> text{}; ///< the titles' color (a desktop's contrasts with its background)
+        std::optional<nkx::color> text{}; ///< the titles' color (a desktop's contrasts with its background)
+        float height{0};                  ///< the row form's height (0: the rest of the window), as a list's (§32.6)
     };
 
     /// What the painter says about an icon view's look
@@ -101,11 +102,12 @@ namespace nkx::ui {
         bool active{false};              ///< its view is the active one (a selection shows fully)
         bool focused{false};             ///< the keyboard's focus is on the item
         bool dragged{false};             ///< it is being dragged (drawn at the mouse)
-        std::optional<struct nk_color> text{};
-        const struct nk_user_font* font{nullptr};
+        std::optional<nkx::color> text{};
+        font_ref font{};
     };
 
-    /// What happened in an icon view this frame
+    /// What happened in an icon view: icon_view_state's events, set when it is updated (by icon_view, or its
+    /// update), lasting until the next update (§32.5)
     struct icon_view_events {
         std::optional<int> pressed{};    ///< an item pressed (and selected)
         std::optional<int> clicked{};    ///< pressed and released without moving
@@ -124,10 +126,11 @@ namespace nkx::ui {
     };
 
     /**
-     * @brief An icon view's state: its selection, its scroll bars, a drag, and its items' layout as last laid out.
-     * Plain data the caller keeps.
+     * @brief An icon view's state: its selection, its scroll bars, a drag, its items' layout as last laid out, and
+     * what happened when it was last updated (its icon_view_events: `state.activated`, ...). Plain data the caller
+     * keeps.
      */
-    class NKX_UI_EXPORT icon_view_state {
+    class NKX_UI_EXPORT icon_view_state : public icon_view_events {
         public:
             int selected{-1};
 
@@ -142,17 +145,17 @@ namespace nkx::ui {
                          const icon_view_options& options);
 
             /// The mouse: `pressed` and `double_click` this frame, `down` held, `wheel` notches; call it every frame
-            /// (held scroll arrows repeat by frames). A press while one is held ends the held one first
-            icon_view_events update(nkx::point mouse, bool pressed, bool double_click, bool down,
-                                    nkx::point wheel = {0, 0});
+            /// (held scroll arrows repeat by frames). A press while one is held ends the held one first. Its events
+            /// are the state's (`activated`, `clicked`, ...) until the next update
+            void update(nkx::point mouse, bool pressed, bool double_click, bool down, nkx::point wheel = {0, 0});
             /// The mouse through the toolkit's rules (docs/design/toolkit.md §22.3), inside the window being built:
             /// presses and the wheel where the window shows and nothing covers it; a held press cancelled under a
             /// modal or in a disabled scope (nkx::ui::icon_view is this, the keyboard and the paint)
-            icon_view_events update(context& ui, const icon_view_input& input = {});
+            void update(context& ui, const icon_view_input& input = {});
             /// For a view of window `window` updated outside it (a desktop, before its window is built): with no panel
             /// being built, the rules by the window's name (nkx::ui::covered, nkx::ui::blocked_by_modal), without the
             /// visible part or a disabled scope
-            icon_view_events update(context& ui, std::string_view window, const icon_view_input& input = {});
+            void update(context& ui, std::string_view window, const icon_view_input& input = {});
 
             /// The keyboard's moves: the arrows to the next cell that way on a grid (stopping at its edges), to the
             /// nearest item that way when positioned; Home and End; true if the selection moved (it scrolls into
@@ -182,6 +185,12 @@ namespace nkx::ui {
             [[nodiscard]] scrollbar_state& horizontal() noexcept { return m_hbar; }
 
         private:
+            /// update(mouse, ...)'s work: the events
+            [[nodiscard]] icon_view_events read(nkx::point mouse, bool pressed, bool double_click, bool down,
+                                                nkx::point wheel);
+            friend icon_view_events read_view_mouse(context& ui, icon_view_state& state, bool takes, bool bar_held,
+                                                    const icon_view_input& input);
+
             struct placed {
                 nkx::rect icon{};          ///< unscrolled, from the client's corner
                 nkx::rect title{};
@@ -222,12 +231,18 @@ namespace nkx::ui {
      * arrows, Home, End and Enter when focused, and paints its items and scroll bars (its background is the
      * application's): active when its window is the active one, focused when the keyboard's focus is on it.
      */
-    [[nodiscard]] NKX_UI_EXPORT icon_view_events icon_view(context& ui, id name, icon_view_state& state,
-                                             std::span<const icon_item> items, nkx::rect bounds,
-                                             const icon_view_options& options = {});
-    /// The same with its state kept under `name` in the current window (docs/design/toolkit.md §21.2)
-    [[nodiscard]] NKX_UI_EXPORT icon_view_events icon_view(context& ui, id name, std::span<const icon_item> items,
-                                             nkx::rect bounds, const icon_view_options& options = {});
+    NKX_UI_EXPORT void icon_view(context& ui, id name, icon_view_state& state, std::span<const icon_item> items,
+                                 nkx::rect bounds, const icon_view_options& options = {});
+    /// The same with its state kept under `name` in the current window (docs/design/toolkit.md §21.2): its events
+    /// are icon_view_state_of(ui, name)'s
+    NKX_UI_EXPORT void icon_view(context& ui, id name, std::span<const icon_item> items, nkx::rect bounds,
+                                 const icon_view_options& options = {});
+    /// The row forms, as lists, trees and property grids are laid out: in the next row, `options.height` tall (0: the
+    /// rest of the window) and as wide as the window's content (§32.6)
+    NKX_UI_EXPORT void icon_view(context& ui, id name, icon_view_state& state, std::span<const icon_item> items,
+                                 const icon_view_options& options = {});
+    NKX_UI_EXPORT void icon_view(context& ui, id name, std::span<const icon_item> items,
+                                 const icon_view_options& options = {});
     /// The kept state of icon view `name` in the current window (its selection, its scroll)
     [[nodiscard]] NKX_UI_EXPORT icon_view_state& icon_view_state_of(context& ui, id name);
 }

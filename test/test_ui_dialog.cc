@@ -249,7 +249,7 @@ TEST_SUITE("ui::dialog") {
         static_assert(!std::is_abstract_v<nkx::ui::menu_painter>);
         struct icons_only final : nkx::ui::message_box_painter {
             mutable int icons = 0;
-            void icon(const nkx::canvas& c, struct nk_rect b, nkx::ui::message_icon symbol,
+            void icon(const nkx::canvas& c, nkx::rect b, nkx::ui::message_icon symbol,
                       const nkx::ui::resolved_theme& t) const override {
                 ++icons;
                 message_box_painter::icon(c, b, symbol, t);
@@ -457,6 +457,25 @@ TEST_SUITE("ui::dialog") {
 }
 
 TEST_SUITE("ui::dialog") {
+    TEST_CASE("a message box's Yes, No and Retry have mnemonics: N answers No (§32.6)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        std::optional<nkx::ui::message_answer> answer;
+        const auto body = [&](nkx::ui::context& ui) {
+            if (const auto a = nkx::ui::message_box(ui, "q", "Save?", {.buttons = nkx::ui::message_buttons::yes_no})) {
+                answer = a;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(f.where("Yes").has_value()); // (the mark is an underline, not drawn as '&')
+        f.ui->key_event(nkx::ui::key::character, true, {}, U'n', 0);
+        f.ui->key_event(nkx::ui::key::character, false, {}, U'n', 0);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(answer == nkx::ui::message_answer::no);
+    }
+
     TEST_CASE("a message box draws its first button as the default (§31.8)") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 600, 400));

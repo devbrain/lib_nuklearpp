@@ -41,12 +41,12 @@ namespace nkx::ui {
 
     // ---------------------------------------------------------------------------------------------------- text
 
-    float mnemonic_text_width(const struct nk_user_font* font, std::string_view text) {
+    float mnemonic_text_width(font_ref font, std::string_view text) {
         return text_width(font, parse_mnemonic(text).plain);
     }
 
-    void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
-                            nkx::point at, struct nk_color color) {
+    void draw_mnemonic_text(const nkx::canvas& c, font_ref font, std::string_view text,
+                            nkx::point at, nkx::color color) {
         if (font == nullptr) {
             return;
         }
@@ -70,7 +70,7 @@ namespace nkx::ui {
         return mnemonic_text_width(m.font, text) + 2 * m.title_padding;
     }
 
-    void menu_painter::bar(const nkx::canvas&, struct nk_rect, const menu_metrics&, const resolved_theme&) const {}
+    void menu_painter::bar(const nkx::canvas&, nkx::rect, const menu_metrics&, const resolved_theme&) const {}
 
     menu_metrics menu_painter::popup_metrics(const menu_metrics& m, const popup_style& style) const {
         // What the style doesn't set stays the look's
@@ -86,7 +86,7 @@ namespace nkx::ui {
         return r;
     }
 
-    menu_metrics menu_painter::metrics(const resolved_theme& t, const struct nk_user_font* font) const {
+    menu_metrics menu_painter::metrics(const resolved_theme& t, font_ref font) const {
         const float fh = font != nullptr ? font->height : 13.0f;
         const float pad = t.menu_item_padding;
         return {.font = font,

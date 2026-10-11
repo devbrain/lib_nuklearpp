@@ -14,7 +14,7 @@ namespace gallery {
     void calculator_window::draw(nkx::context_ref ctx, bool& open) {
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::title |
                                nkx::window_flags::closable | nkx::window_flags::no_scrollbar;
-        nkx_window(ctx, open, "Calculator", nk_rect(440, 570, 180, 245), flags) {
+        nkx_window(ctx, open, "Calculator", nkx::rect(440, 570, 180, 245), flags) {
             // The display shows the current operand; typing into it replaces the operand
             nkx_row(ctx, 35, 1) {
                 const auto field = nkx::edit(ctx, {.flags = nkx::edit_simple, .filter = nkx::filter::floating},

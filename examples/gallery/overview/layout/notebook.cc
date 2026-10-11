@@ -43,12 +43,12 @@ namespace gallery::overview::layout {
             nkx_row(ctx, 140, 1) {
                 nkx_group(ctx, "Notebook", nkx::group_flags::border) {
                     nkx::style_override normal_spacing(style.window.spacing, spacing);
-                    const nkx::series_options red{.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
-                                                  .highlight = nk_rgb(150, 0, 0)};
-                    const nkx::series_options blue{.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
-                                                   .highlight = nk_rgb(0, 0, 150)};
-                    const nkx::series_options green{.min = 0, .max = 1, .color = nk_rgb(0, 255, 0),
-                                                    .highlight = nk_rgb(0, 150, 0)};
+                    const nkx::series_options red{.min = 0, .max = 1, .color = nkx::color(255, 0, 0),
+                                                  .highlight = nkx::color(150, 0, 0)};
+                    const nkx::series_options blue{.min = -1, .max = 1, .color = nkx::color(0, 0, 255),
+                                                   .highlight = nkx::color(0, 0, 150)};
+                    const nkx::series_options green{.min = 0, .max = 1, .color = nkx::color(0, 255, 0),
+                                                    .highlight = nkx::color(0, 150, 0)};
                     nkx_row(ctx, 100, 1) {
                         switch (current) {
                             case 0:

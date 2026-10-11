@@ -244,9 +244,9 @@ namespace nkx::ui {
     /// The same with the caller's current tab, identified by `name` (its keyboard focus: two bars with the same
     /// labels stay apart, and renaming a tab keeps the focus): changed when the user chose another tab
     NKX_UI_EXPORT nkx::widget_result tab_bar(context& ui, id name, int& current, string_list labels);
-    /// The caller's current tab, identified by its labels: two bars with the same labels share the focus, and
-    /// changing a label changes the identity (the named form above doesn't)
-    NKX_UI_EXPORT nkx::widget_result tab_bar(context& ui, string_list labels, int& current);
+    /// The caller's current tab, identified by its labels: two bars with the same labels in one window are one focus
+    /// target (a debug build traps: name them, the form above), and changing a label changes the identity
+    NKX_UI_EXPORT nkx::widget_result tab_bar(context& ui, int& current, string_list labels);
 
     struct tab_page_options {
         float height{0}; ///< 0: the rest of the window
@@ -410,7 +410,7 @@ namespace nkx::ui {
         bool selected{false};
         bool focused{false};                     ///< the list has the keyboard and this is its focus row
         bool hovered{false};
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     struct status_view {
@@ -429,21 +429,21 @@ namespace nkx::ui {
     struct tab_bar_view {
         nkx::rect bounds{};              ///< the whole row; the page's frame starts at its bottom
         std::span<const tab_view> tabs;
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     /// What a widget painter is told to draw a list's header
     struct list_header_view {
         nkx::rect bounds{};
         std::span<const header_view> cells;
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     /// What a widget painter is told to draw a status bar
     struct status_bar_view {
         nkx::rect bounds{};
         std::span<const status_view> sections;
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     /// What a widget painter is told to draw a property grid's name cell
@@ -451,7 +451,7 @@ namespace nkx::ui {
         nkx::rect bounds{};
         std::string_view name;
         int depth{0};                    ///< 1 inside a section
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     /// What a widget painter is told to draw a property grid's section header
@@ -459,7 +459,7 @@ namespace nkx::ui {
         nkx::rect bounds{};
         std::string_view title;
         bool open{false};
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     /**
@@ -473,7 +473,7 @@ namespace nkx::ui {
             virtual void tab_bar(const nkx::canvas& c, const tab_bar_view& bar, const resolved_theme& theme) const;
             virtual void splitter_gap(const nkx::canvas& c, const splitter_gap_view& gap,
                                       const resolved_theme& theme) const;
-            virtual void tool_separator(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
+            virtual void tool_separator(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& theme) const;
             virtual void list_header(const nkx::canvas& c, const list_header_view& header,
                                      const resolved_theme& theme) const;
             /// A row's background, its icon and its cells' text
@@ -487,14 +487,12 @@ namespace nkx::ui {
             virtual void property_section(const nkx::canvas& c, const property_section_view& row,
                                           const resolved_theme& theme) const;
             /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
-            virtual void focus_ring(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& theme) const;
+            virtual void focus_ring(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& theme) const;
             /// An icon view's look: its titles' font and padding
-            [[nodiscard]] virtual icon_view_metrics icon_metrics(const resolved_theme& theme,
-                                                              const struct nk_user_font* font) const;
+            [[nodiscard]] virtual icon_view_metrics icon_metrics(const resolved_theme& theme, font_ref font) const;
             /// A title's lines at most `width` wide (when `wrap`), broken at spaces
             [[nodiscard]] virtual std::vector<std::string> icon_title_lines(std::string_view title, float width,
-                                                                            bool wrap,
-                                                                            const struct nk_user_font* font) const;
+                                                                            bool wrap, font_ref font) const;
             /// An icon view's item: its icon, its overlay, its title (selected: highlighted when the view is active)
             virtual void icon_item(const nkx::canvas& c, const icon_item_view& item, const resolved_theme& theme) const;
     };

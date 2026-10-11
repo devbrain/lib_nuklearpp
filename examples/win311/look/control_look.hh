@@ -28,7 +28,7 @@ namespace win311::look {
             void radio(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             void label(const nkx::canvas& c, const nkx::ui::control_view& v,
                        const nkx::ui::resolved_theme&) const override;
-            void edit_style(struct nk_style_edit& style) const override;
+            [[nodiscard]] nkx::ui::edit_look edit_field(const nkx::ui::resolved_theme& theme) const override;
             void edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             [[nodiscard]] float combo_height(nkx::font_ref font) const override;
             [[nodiscard]] float drop_row_height(nkx::font_ref font) const override;

@@ -12,7 +12,7 @@ namespace gallery {
             flags &= ~(nkx::window_flags::minimizable | nkx::window_flags::closable);
         }
 
-        nkx_window(ctx, "Overview", nk_rect(10, 10, 420, 780), flags) {
+        nkx_window(ctx, "Overview", nkx::rect(10, 10, 420, 780), flags) {
             m_menubar.draw(ctx, m_settings);
             overview::about_popup(ctx, m_settings);
             overview::window_tab(ctx, m_settings, shown);

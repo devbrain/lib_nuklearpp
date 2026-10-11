@@ -18,8 +18,8 @@ namespace win95::ui {
         return m_theme->font();
     }
 
-    struct nk_vec2 dialog_look::frame_size() const {
-        return nk_vec2(2 * frame, static_cast<float>(2 * frame + m_theme->appearance().caption_height));
+    nkx::size dialog_look::frame_size() const {
+        return nkx::size(2 * frame, static_cast<float>(2 * frame + m_theme->appearance().caption_height));
     }
 
     irect dialog_look::screen() const {

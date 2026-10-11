@@ -66,8 +66,11 @@ namespace win311::progman {
             void layout(const look::theme& t, const nkx::ui::widget_painter& painter, irect client);
 
             /// The mouse on its items and scroll bars, as the toolkit reads it in its MDI child's body (wheel,
-            /// press, double click, a held bar; a modal cancels a held bar: §22.3, §30.5)
-            nkx::ui::icon_view_events update(nkx::ui::context& ui) { return m_view.update(ui); }
+            /// press, double click, a held bar; a modal cancels a held bar: §22.3, §30.5): what happened
+            const nkx::ui::icon_view_events& update(nkx::ui::context& ui) {
+                m_view.update(ui);
+                return m_view; // (its events: §32.5)
+            }
 
 
             /// Paints the client area: background, items (the selected title highlighted when `active`), scroll bars

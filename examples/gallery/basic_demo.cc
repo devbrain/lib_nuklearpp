@@ -28,7 +28,7 @@ namespace gallery {
              .set(window_style.spacing, {0, 0});
 
             const struct nk_rect content = win.content_region();
-            const struct nk_rect bounds = nk_rect(center.x - content.x - radius, center.y - content.y - radius,
+            const struct nk_rect bounds = nkx::rect(center.x - content.x - radius, center.y - content.y - radius,
                                                   2 * radius, 2 * radius);
             std::optional<int> picked;
             nkx_popup(ctx, {.flags = nkx::popup_flags::no_scrollbar}, active, "piemenu", bounds) {
@@ -36,7 +36,7 @@ namespace gallery {
                     const auto w = nkx::custom_widget(ctx);
                     const nkx::canvas c = w.canvas();
                     const float r = w.bounds.w / 2;
-                    const struct nk_vec2 mid = nk_vec2(r, w.bounds.h / 2);
+                    const nkx::point mid(r, w.bounds.h / 2);
                     const struct nk_vec2 mouse = nkx::input(ctx).mouse_position();
                     const float step = 2 * pi / static_cast<float>(icons.size());
                     float angle = std::atan2(mouse.y - (w.bounds.y + mid.y), mouse.x - (w.bounds.x + mid.x));
@@ -45,17 +45,17 @@ namespace gallery {
                     }
                     const auto hot = std::min(static_cast<std::size_t>(angle / step), icons.size() - 1);
 
-                    c.fill_circle(mid, r, nk_rgb(50, 50, 50));
+                    c.fill_circle(mid, r, nkx::color(50, 50, 50));
                     for (std::size_t i = 0; i < icons.size(); ++i) {
                         const float from = step * static_cast<float>(i);
-                        c.fill_arc(mid, r, from, from + step, i == hot ? nk_rgb(45, 100, 255) : nk_rgb(60, 60, 60));
-                        c.line(mid, nk_vec2(mid.x + r * std::cos(from), mid.y + r * std::sin(from)), nk_rgb(50, 50, 50));
+                        c.fill_arc(mid, r, from, from + step, i == hot ? nkx::color(45, 100, 255) : nkx::color(60, 60, 60));
+                        c.line(mid, nkx::point(mid.x + r * std::cos(from), mid.y + r * std::sin(from)), nkx::color(50, 50, 50));
                         const float a = from + step / 2;
-                        const struct nk_vec2 at = nk_vec2(mid.x + r / 1.25f * std::cos(a), mid.y + r / 1.25f * std::sin(a));
-                        c.image(nk_rect(at.x - 15, at.y - 15, 30, 30), icons[i].image());
+                        const nkx::point at(mid.x + r / 1.25f * std::cos(a), mid.y + r / 1.25f * std::sin(a));
+                        c.image(nkx::rect(at.x - 15, at.y - 15, 30, 30), icons[i].image());
                     }
-                    c.fill_circle(mid, r / 2, nk_rgb(45, 45, 45));
-                    c.image(nk_rect(mid.x - r / 4, mid.y - r / 4, r / 2, r / 2), icons[hot].image());
+                    c.fill_circle(mid, r / 2, nkx::color(45, 45, 45));
+                    c.image(nkx::rect(mid.x - r / 4, mid.y - r / 4, r / 2, r / 2), icons[hot].image());
 
                     if (!nkx::input(ctx).mouse_down(nkx::mouse_button::right)) {
                         picked = static_cast<int>(hot);
@@ -68,7 +68,7 @@ namespace gallery {
     }
 
     void basic_demo_window::draw(nkx::context_ref ctx, bool& open, const media& m) {
-        auto win = nkx::window(ctx, open, "Basic Demo", nk_rect(905, 270, 275, 610), extended::window_flags);
+        auto win = nkx::window(ctx, open, "Basic Demo", nkx::rect(905, 270, 275, 610), extended::window_flags);
         if (!win || media_missing(ctx, m)) {
             return;
         }

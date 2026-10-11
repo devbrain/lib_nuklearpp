@@ -142,7 +142,7 @@ namespace win311::wm {
                     {.title = v.title, .active = v.active, .maximized = v.maximized, .pressed = pressed});
     }
 
-    void window_look::outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme&) const {
+    void window_look::outline(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::resolved_theme&) const {
         look::halftone_frame(c, *m_theme, to_irect(bounds), m_metrics.frame);
     }
 

@@ -58,16 +58,16 @@ namespace win95::look {
         const int right = place_buttons(l, v.buttons, caption.right() - 2, caption.y + 2);
         int title_x = caption.x + 2;
         if (v.system_box) {
-            l.system_box = nk_rect(static_cast<float>(caption.x + 2), static_cast<float>(caption.y + 1), icon_size,
+            l.system_box = nkx::rect(static_cast<float>(caption.x + 2), static_cast<float>(caption.y + 1), icon_size,
                                    icon_size);
             title_x += icon_size + 2;
         }
         l.title = nkx::rect(title_x, caption.y,
                           std::max(0, right - 2 - title_x), ch);
         if (v.collapsed) {
-            l.client = nk_rect(static_cast<float>(b.x + f), static_cast<float>(caption.bottom()), static_cast<float>(b.w - 2 * f), 0);
+            l.client = nkx::rect(static_cast<float>(b.x + f), static_cast<float>(caption.bottom()), static_cast<float>(b.w - 2 * f), 0);
         } else {
-            l.client = nk_rect(static_cast<float>(b.x + f), static_cast<float>(caption.bottom()), static_cast<float>(b.w - 2 * f),
+            l.client = nkx::rect(static_cast<float>(b.x + f), static_cast<float>(caption.bottom()), static_cast<float>(b.w - 2 * f),
                                static_cast<float>(std::max(0, b.bottom() - f - caption.bottom())));
         }
         l.grip = v.sizable ? static_cast<float>(f) : 0;
@@ -185,15 +185,15 @@ namespace win95::look {
         button(l.close, nkx::ui::frame_part::close, 'r');
     }
 
-    void window_look::outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const {
+    void window_look::outline(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::resolved_theme& t) const {
         (void)t;
         // DrawDragRect: a halftone frame, 3 pixels wide (the dots screen-aligned)
         const irect r = nkx::rect(bounds).to<irect>();
-        const struct nk_color ink = nk_rgb(0, 0, 0);
+        const struct nk_color ink = nkx::color(0, 0, 0);
         const auto dots = [&](irect band) {
             for (int y = band.y; y < band.bottom(); ++y) {
                 for (int x = band.x + ((band.x + y) & 1); x < band.right(); x += 2) {
-                    c.fill_rect(nk_rect(static_cast<float>(x), static_cast<float>(y), 1, 1), ink);
+                    c.fill_rect(nkx::rect(static_cast<float>(x), static_cast<float>(y), 1, 1), ink);
                 }
             }
         };

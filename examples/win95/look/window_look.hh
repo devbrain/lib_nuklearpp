@@ -38,7 +38,7 @@ namespace win95::look {
                                                                      const nkx::ui::resolved_theme& t) const override;
             void bar_controls(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                               const nkx::ui::resolved_theme& t) const override;
-            void outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const override;
+            void outline(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::resolved_theme& t) const override;
             /// A minimized child's bar: 160 x 24, side by side
             [[nodiscard]] nkx::ui::icon_slot_metrics icon_slots(const nkx::ui::resolved_theme& t) const override;
 

@@ -97,7 +97,7 @@ namespace gallery {
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
                                nkx::window_flags::no_scrollbar | nkx::window_flags::closable |
                                nkx::window_flags::minimizable | nkx::window_flags::title;
-        auto win = nkx::window(ui, open, "File Browser", nk_rect(640, 100, 600, 400), flags);
+        auto win = nkx::window(ui, open, "File Browser", nkx::rect(640, 100, 600, 400), flags);
         if (!win || media_missing(ui, m)) {
             return;
         }

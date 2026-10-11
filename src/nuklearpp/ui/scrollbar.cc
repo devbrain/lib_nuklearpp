@@ -217,7 +217,7 @@ namespace nkx::ui {
         }
     }
 
-    void scrollbar_painter::corner(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const {
+    void scrollbar_painter::corner(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& t) const {
         c.fill_rect(bounds, t.scrollbar_thumb);
     }
 

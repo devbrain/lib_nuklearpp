@@ -50,6 +50,7 @@ namespace nkx {
             /// The same font (the same Nuklear font object)
             friend constexpr bool operator==(font_ref, font_ref) noexcept = default;
             friend constexpr bool operator==(font_ref f, std::nullptr_t) noexcept { return f.m_font == nullptr; }
+            friend constexpr bool operator==(font_ref f, const struct nk_user_font* p) noexcept { return f.m_font == p; }
 
         private:
             const struct nk_user_font* m_font{nullptr};

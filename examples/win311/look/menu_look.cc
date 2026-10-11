@@ -8,7 +8,7 @@
 #include "look/paint.hh"
 
 namespace win311::look {
-    nkx::ui::menu_metrics menu_look::metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
+    nkx::ui::menu_metrics menu_look::metrics(const nkx::ui::resolved_theme&, nkx::font_ref) const {
         const int check = m_theme->bitmap(obm::check).width();
         const int unit = average_char_width(m_theme->system_font());
         return {.font = m_theme->system_font(),
@@ -71,7 +71,7 @@ namespace win311::look {
         return static_cast<float>(((text_width(font, text) + unit / 2) / unit + 2) * unit);
     }
 
-    void menu_look::bar(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::menu_metrics& m,
+    void menu_look::bar(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::menu_metrics& m,
                         const nkx::ui::resolved_theme&) const {
         using res::sys_color;
         const irect r = nkx::rect(bounds).to<irect>();

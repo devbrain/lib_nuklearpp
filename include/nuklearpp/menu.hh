@@ -63,18 +63,60 @@ namespace nkx {
     /// Options of a menu with a text header
     struct menu_options {
         flags <nkx::align> align{}; ///< the header text; default: left, vertically centered
+        /// The menu's identity apart from its title: a title that changes ("Recent (3)") stays one menu (§32.2).
+        /// Default: the title
+        nkx::id id{};
     };
 
     namespace detail {
-        inline void check_menu([[maybe_unused]] context_ref ctx, [[maybe_unused]] struct nk_vec2 size,
-                               [[maybe_unused]] bool identified) {
-            DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::menu must be used inside a window or group");
-            DEBUG_ENFORCE(size.x > 0 && size.y > 0 && "nkx::menu: the popup size must be positive");
+        /// A menu's preconditions: a debug build traps on a broken one, a release build's menu doesn't open
+        /// (§31.15)
+        [[nodiscard]] inline bool check_menu(context_ref ctx, struct nk_vec2 size, bool identified) {
+            const bool in_panel = current_panel(ctx) != nullptr;
+            const bool sized = size.x >= 0 && size.y >= 0;
+            DEBUG_ENFORCE(in_panel && "nkx::menu must be used inside a window or group");
+            DEBUG_ENFORCE(sized && "nkx::menu: the popup size must not be negative (0: the rule of §32.4)");
             DEBUG_ENFORCE(identified && "nkx::menu: the title (or the nkx::id) identifies the menu; it must not be empty");
+            return in_panel && sized && identified;
         }
 
         template<typename Icon>
         concept icon = is_icon_v <Icon>;
+
+        /// Nuklear's key for a menu identified by `name` (it hashes the identity string with NK_PANEL_MENU)
+        [[nodiscard]] inline nk_hash menu_key(std::string_view name) noexcept {
+            return nk_murmur_hash(name.data(), static_cast <int>(name.size()), NK_PANEL_MENU);
+        }
+
+        /// Begins a menu Nuklear identifies by its title (`begin`, which shows the title) as the menu `id` instead:
+        /// the window's open menu is `id`'s, so it is the title's while Nuklear asks, then `id`'s again (§32.2)
+        template<typename Begin>
+        [[nodiscard]] bool begin_menu_as(context_ref ctx, nkx::id id, std::string_view title, Begin&& begin) {
+            struct nk_window* win = ctx.native()->current;
+            if (id.empty() || win == nullptr) {
+                return std::forward <Begin>(begin)();
+            }
+            const nk_hash mine = menu_key(id_text(id));
+            const nk_hash titled = menu_key(title);
+            const auto open_menu = [&] { return win->popup.win != nullptr && win->popup.type == NK_PANEL_MENU; };
+            // The open menu is this one's (then Nuklear is to see it as the title's), or another titled as this one
+            // is now (then Nuklear is to see it as no menu of this title: it stays the other's)
+            const bool ours = open_menu() && win->popup.name == mine;
+            const bool other = !ours && titled != mine && open_menu() && win->popup.name == titled;
+            const nk_hash elsewhere = titled + 1; // (any other key)
+            if (ours) {
+                win->popup.name = titled;
+            } else if (other) {
+                win->popup.name = elsewhere;
+            }
+            const bool open = std::forward <Begin>(begin)();
+            if (open_menu() && other && win->popup.name == elsewhere) {
+                win->popup.name = titled; // (back to the other's)
+            } else if (open_menu() && !other && win->popup.name == titled) {
+                win->popup.name = mine; // (this one's, opened or kept)
+            }
+            return open;
+        }
     }
 
     /**
@@ -89,10 +131,11 @@ namespace nkx {
      * nkx_menu(ctx, {150, 300}, nkx::id{"files"}, icons.image()) { ... }    // an image works as a symbol does
      * @endcode
      *
-     * - `size` is the popup's width and its maximum height. Inside it, lay out rows as in a window: the popup is
-     *   the current window there. Clicking a menu item, or outside the popup, closes it.
-     * - The title (or the nkx::id) is the menu's identity: it must be unique in the window and stable between
-     *   frames. A window shows one popup at a time; while one is open, other menu headers don't open.
+     * - `size` is the popup's width (0: the header's) and its maximum height (0: down to its window's bottom; the
+     *   popup is as tall as its content up to it, §32.4). Inside it, lay out rows as in a window: the popup is the current window there.
+     *   Clicking a menu item, or outside the popup, closes it.
+     * - The title (or `menu_options::id`, or the nkx::id of an icon alone) is the menu's identity: it must be unique
+     *   in the window and stable between frames ("Recent (3)": give an id). A window shows one popup at a time; while one is open, other menu headers don't open.
      * - The content runs only while the menu is open; nk_menu_end runs only then.
      * - It works in any row; in an nkx::menubar it stays at the top of the window.
      */
@@ -111,16 +154,26 @@ namespace nkx {
 
             /// Icon (symbol or image) left of the title
             template<detail::icon Icon, detail::text_like Title>
-            menu(context_ref ctx, nkx::size size, const Icon& icon, const Title& title)
-                : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
+            menu(context_ref ctx, const menu_options& options, nkx::size size, const Icon& icon, const Title& title)
+                : scope_guard(ctx, begin_icon_text(ctx, options, icon, detail::to_nk_text(title).view(),
                                                    detail::icon_position::first, size)) {
+            }
+
+            template<detail::icon Icon, detail::text_like Title>
+            menu(context_ref ctx, nkx::size size, const Icon& icon, const Title& title)
+                : menu(ctx, menu_options{}, size, icon, title) {
             }
 
             /// Icon (symbol or image) right of the title
             template<detail::text_like Title, detail::icon Icon>
-            menu(context_ref ctx, nkx::size size, const Title& title, const Icon& icon)
-                : scope_guard(ctx, begin_icon_text(ctx, icon, detail::to_nk_text(title).view(),
+            menu(context_ref ctx, const menu_options& options, nkx::size size, const Title& title, const Icon& icon)
+                : scope_guard(ctx, begin_icon_text(ctx, options, icon, detail::to_nk_text(title).view(),
                                                    detail::icon_position::last, size)) {
+            }
+
+            template<detail::text_like Title, detail::icon Icon>
+            menu(context_ref ctx, nkx::size size, const Title& title, const Icon& icon)
+                : menu(ctx, menu_options{}, size, title, icon) {
             }
 
             /// Only an icon; `id` identifies the menu and isn't shown
@@ -132,31 +185,44 @@ namespace nkx {
         private:
             static bool begin_text(context_ref ctx, const menu_options& options, std::string_view title,
                                    struct nk_vec2 size) {
-                detail::check_menu(ctx, size, !title.empty());
                 DEBUG_ENFORCE(detail::align_valid(options.align) && "nkx::menu: at most one horizontal and one vertical alignment");
+                if (!detail::check_menu(ctx, size, !title.empty() || !options.id.empty())) {
+                    return false;
+                }
+                size = detail::popup_size(ctx, size);
                 const auto text = detail::to_null_terminated(title); // the identity is hashed up to the terminator
-                return nk_menu_begin_text(ctx.native(), text.c_str(), detail::text_length(title),
-                                          detail::resolve_align(options.align), size) != 0;
+                return detail::begin_menu_as(ctx, options.id, title, [&] {
+                    return nk_menu_begin_text(ctx.native(), text.c_str(), detail::text_length(title),
+                                              detail::resolve_align(options.align), size) != 0;
+                });
             }
 
             template<typename Icon>
-            static bool begin_icon_text(context_ref ctx, const Icon& icon, std::string_view title,
-                                        detail::icon_position position, struct nk_vec2 size) {
-                detail::check_menu(ctx, size, !title.empty());
+            static bool begin_icon_text(context_ref ctx, const menu_options& options, const Icon& icon,
+                                        std::string_view title, detail::icon_position position, struct nk_vec2 size) {
+                if (!detail::check_menu(ctx, size, !title.empty() || !options.id.empty())) {
+                    return false;
+                }
+                size = detail::popup_size(ctx, size);
                 const auto text = detail::to_null_terminated(title);
                 const nk_flags side = detail::icon_side(position);
-                if constexpr (detail::is_symbol_v <Icon>) {
-                    return nk_menu_begin_symbol_text(ctx.native(), text.c_str(), detail::text_length(title), side,
-                                                     static_cast <nk_symbol_type>(icon), size) != 0;
-                } else {
-                    return nk_menu_begin_image_text(ctx.native(), text.c_str(), detail::text_length(title), side, icon,
-                                                    size) != 0;
-                }
+                return detail::begin_menu_as(ctx, options.id, title, [&] {
+                    if constexpr (detail::is_symbol_v <Icon>) {
+                        return nk_menu_begin_symbol_text(ctx.native(), text.c_str(), detail::text_length(title), side,
+                                                         static_cast <nk_symbol_type>(icon), size) != 0;
+                    } else {
+                        return nk_menu_begin_image_text(ctx.native(), text.c_str(), detail::text_length(title), side,
+                                                        icon, size) != 0;
+                    }
+                });
             }
 
             template<typename Icon>
             static bool begin_icon(context_ref ctx, nkx::id id, const Icon& icon, struct nk_vec2 size) {
-                detail::check_menu(ctx, size, !id.empty());
+                if (!detail::check_menu(ctx, size, !id.empty())) {
+                    return false;
+                }
+                size = detail::popup_size(ctx, size);
                 const std::string text = detail::id_text(id); // Nuklear identifies a menu by a string
                 if constexpr (detail::is_symbol_v <Icon>) {
                     return nk_menu_begin_symbol(ctx.native(), text.c_str(), static_cast <nk_symbol_type>(icon), size) != 0;

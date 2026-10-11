@@ -16,7 +16,7 @@ namespace gallery::overview::layout {
                 if (nkx::button(ctx, "End")) nkx::scroll_list_view_to(ctx, "rows", rows, options.row_height);
             }
             nkx_row(ctx, 200, 1) {
-                nkx::list_view view(ctx, "rows", rows, options);
+                nkx::list_view view(ctx, options, "rows", rows);
                 for (std::size_t i : view) {
                     const auto row = nkx::selectable(ctx, selected, i, "Row ", i);
                     if (nkx::clicked(ctx, row, nkx::mouse_button::double_click)) {

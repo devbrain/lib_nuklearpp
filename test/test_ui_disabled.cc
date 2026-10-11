@@ -130,7 +130,7 @@ TEST_SUITE("ui::disabled") {
                         combo = nkx::next_widget_bounds(ui);
                         nkx::ui::combo_box(ui, "kind", kind, kinds);
                     }
-                    (void)nkx::ui::tab_bar(ui, {"One", "Two"}, tab);
+                    (void)nkx::ui::tab_bar(ui, tab, {"One", "Two"});
                     nkx_ui_list(ui, "files", 3, {.height = 100}) {
                         for (const int i : nkx::ui::visible_rows(ui)) {
                             const auto r = nkx::ui::list_row(ui, i, {"row"});
@@ -206,8 +206,8 @@ TEST_SUITE("ui::disabled") {
         int off_tab = 0, on_tab = 0;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                nkx_disabled(ui) { (void)nkx::ui::tab_bar(ui, {"A", "B"}, off_tab); }
-                (void)nkx::ui::tab_bar(ui, {"C", "D"}, on_tab);
+                nkx_disabled(ui) { (void)nkx::ui::tab_bar(ui, off_tab, {"A", "B"}); }
+                (void)nkx::ui::tab_bar(ui, on_tab, {"C", "D"});
             }
         };
         f.run(move(0, 0), body);
@@ -309,15 +309,16 @@ TEST_SUITE("ui::disabled") {
         CHECK_FALSE(a);
     }
 
-    TEST_CASE("dialog buttons with OK disabled by its bit: Enter never presses it, Escape is still Cancel") {
+    TEST_CASE("dialog buttons with OK disabled (its own `disabled`, §32.6): Enter never presses it, Escape is still "
+              "Cancel") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 600, 400));
         bool open = true;
         int answer = -1;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D"}) {
-                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
-                                                          {.default_index = 0, .cancel_index = 1, .disabled_mask = 1u << 0})) {
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {{"OK", true}, {"Cancel"}},
+                                                          {.default_index = 0, .cancel_index = 1})) {
                     answer = *b;
                 }
             }
@@ -363,7 +364,7 @@ TEST_SUITE("ui::disabled") {
         CHECK_FALSE(c);
     }
 
-    TEST_CASE("the cancel button's bit stops Escape; a click on a disabled button does nothing") {
+    TEST_CASE("a disabled cancel button stops Escape; a click on a disabled button does nothing") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 600, 400));
         bool open = true;
@@ -372,8 +373,8 @@ TEST_SUITE("ui::disabled") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_dialog(ui, "D", open, {.size = {240, 120}, .title = "D", .position = nk_vec2(100, 100)}) {
                 area = nkx::next_widget_bounds(ui);
-                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"},
-                                                          {.default_index = 0, .cancel_index = 1, .disabled_mask = 0b11})) {
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {{"OK", true}, {"Cancel", true}},
+                                                          {.default_index = 0, .cancel_index = 1})) {
                     answer = *b;
                 }
             }

@@ -62,7 +62,7 @@ namespace {
             mutable std::vector<popup_rec> popups;
 
             [[nodiscard]] nkx::ui::menu_metrics metrics(const nkx::ui::resolved_theme& t,
-                                                        const struct nk_user_font* font) const override {
+                                                        nkx::font_ref font) const override {
                 return nkx::ui::default_menu_painter().metrics(t, font);
             }
             void popup(const nkx::canvas& c, const nkx::ui::menu_popup_view& v, const nkx::ui::menu_metrics& m,
@@ -87,7 +87,7 @@ TEST_SUITE("ui::menu") {
                 mutable std::vector<nkx::ui::menu_title_view> titles;
                 mutable std::vector<struct nk_rect> popups;
                 [[nodiscard]] nkx::ui::menu_metrics metrics(const nkx::ui::resolved_theme& t,
-                                                            const struct nk_user_font* font) const override {
+                                                            nkx::font_ref font) const override {
                     nkx::ui::menu_metrics m = nkx::ui::default_menu_painter().metrics(t, font);
                     m.bar_height = 20;
                     m.bar_line = 2;
@@ -106,7 +106,7 @@ TEST_SUITE("ui::menu") {
                 [[nodiscard]] float title_width(const nkx::ui::menu_metrics&, std::string_view text) const override {
                     return 10.0f * static_cast<float>(nkx::ui::without_mnemonic(text).size());
                 }
-                void bar(const nkx::canvas&, struct nk_rect bounds, const nkx::ui::menu_metrics&,
+                void bar(const nkx::canvas&, nkx::rect bounds, const nkx::ui::menu_metrics&,
                          const nkx::ui::resolved_theme&) const override {
                     bars.push_back(bounds);
                 }

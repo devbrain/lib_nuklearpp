@@ -9,7 +9,7 @@
 
 namespace gallery {
     void button_demo_window::draw(nkx::context_ref ctx, bool& open, const media& m) {
-        auto win = nkx::window(ctx, open, "Button Demo", nk_rect(640, 270, 255, 610), extended::window_flags);
+        auto win = nkx::window(ctx, open, "Button Demo", nkx::rect(640, 270, 255, 610), extended::window_flags);
         if (!win || media_missing(ctx, m)) {
             return;
         }

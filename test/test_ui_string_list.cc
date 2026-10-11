@@ -104,7 +104,7 @@ TEST_SUITE("ui::string_list") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 nkx_row(ui, 28, 1) { nkx::ui::combo_box(ui, "kind", selected, {"Integer", "Real"}); }
-                (void)nkx::ui::tab_bar(ui, pages, current);
+                (void)nkx::ui::tab_bar(ui, current, pages);
                 (void)nkx::ui::tab_bar(ui, "named", {"One", "Two"});
             }
         };

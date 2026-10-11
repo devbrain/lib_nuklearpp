@@ -17,7 +17,7 @@ namespace layout_demo {
     }
 
     void groups_window::draw(nkx::context_ref ctx, struct nk_color accent) {
-        nkx_window(ctx, "Groups", nk_rect(450, 10, 400, 450), window_style) {
+        nkx_window(ctx, "Groups", nkx::rect(450, 10, 400, 450), window_style) {
             heading(ctx, accent, "Sidebar and content: two groups in one row");
             nkx_row(ctx, 150, nkx::px(110), nkx::fill) {
                 nkx_group(ctx, "sidebar", nkx::group_flags::border) {
@@ -65,7 +65,7 @@ namespace layout_demo {
     }
 
     void cards_window::draw(nkx::context_ref ctx, struct nk_color accent) {
-        nkx_window(ctx, "Cards", nk_rect(450, 470, 400, 320), window_style) {
+        nkx_window(ctx, "Cards", nkx::rect(450, 470, 400, 320), window_style) {
             heading(ctx, accent, "A grid of groups: 2 rows of 3 cells");
             for (std::size_t r = 0; r < 2; ++r) {
                 nkx_row(ctx, 120, 3) {

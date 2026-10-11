@@ -70,7 +70,8 @@ TEST_SUITE("misuse") {
             nkx::ui::menu_separator(ui);
             nkx::ui::icon_view_state icons;
             const std::vector<nkx::ui::icon_item> items{{.title = "a"}};
-            CHECK_FALSE(nkx::ui::icon_view(ui, "iv", icons, items, {0, 0, 100, 100}).activated);
+            nkx::ui::icon_view(ui, "iv", icons, items, {0, 0, 100, 100});
+            CHECK_FALSE(icons.activated);
             CHECK(nkx::ui::list_row(ui, 0, {"a"}).bounds.w == 0);
             CHECK_FALSE(nkx::ui::property_row(ui, "p", s));
             CHECK_FALSE(nkx::ui::property_row(ui, "p", b));

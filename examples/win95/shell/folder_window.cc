@@ -52,7 +52,7 @@ namespace win95::shell {
           m_title(std::move(title)),
           m_icon(std::move(icon)),
           m_objects(std::move(objects)) {
-        m_state.bounds = nk_rect(60, 40, 420, 300);
+        m_state.bounds = nkx::rect(60, 40, 420, 300);
     }
 
     folder_window folder_window::my_computer(const res::installation& inst, std::string name) {
@@ -119,20 +119,20 @@ namespace win95::shell {
             nkx::ui::set_focus(ui, name);
         }
         const int fh = static_cast<int>(t.font().height());
-        const nkx::ui::icon_view_events ev = nkx::ui::icon_view(
+        nkx::ui::icon_view(
             ui, name, m_view, items, view.inset(2),
             {.arrangement = nkx::ui::icon_arrangement::rows,
              .cell = nkx::size(a.icon_spacing, a.icon_vertical_spacing),
              .icon_size = icon_size,
              .title_gap = 4,
              .scroll_line = static_cast<float>(fh + 3)});
-        return ev.activated ? std::optional(static_cast<std::size_t>(*ev.activated)) : std::nullopt;
+        return m_view.activated ? std::optional(static_cast<std::size_t>(*m_view.activated)) : std::nullopt;
     }
 
     folder_events folder_window::build(nkx::ui::context& ui, const look::theme& t, const res::installation& inst) {
         folder_events ev;
         const struct nk_image icon = t.icon(m_icon, 16).image();
-        const struct nk_rect work = nk_rect(0, 0, static_cast<float>(t.screen_width()),
+        const struct nk_rect work = nkx::rect(0, 0, static_cast<float>(t.screen_width()),
                                             static_cast<float>(t.appearance().taskbar_y));
         nkx_ui_window(ui, m_name, m_state,
                       {.title = m_title,
@@ -142,7 +142,7 @@ namespace win95::shell {
                        .icon = icon,
                        .menu_bar = true,
                        .sizable = true,
-                       .min_size = nk_vec2(160, 100),
+                       .min_size = nkx::size(160, 100),
                        .minimize = nkx::ui::on_minimize::hide,
                        .move = nkx::ui::move_mode::outline,
                        .maximize_area = work}) {

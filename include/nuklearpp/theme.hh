@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 
+#include <nuklearpp/color.hh>
 #include <nuklearpp/context.hh>
 
 namespace nkx {
@@ -48,16 +49,16 @@ namespace nkx {
 
     /**
      * @brief The 32 colors a whole style is built from, indexed by nkx::style_color:
-     * `colors[nkx::style_color::button] = nk_rgb(60, 60, 90);`
+     * `colors[nkx::style_color::button] = {60, 60, 90};`
      */
     struct color_table {
-        std::array <struct nk_color, NK_COLOR_COUNT> colors{};
+        std::array <nkx::color, NK_COLOR_COUNT> colors{};
 
-        [[nodiscard]] constexpr struct nk_color& operator[](style_color c) noexcept {
+        [[nodiscard]] constexpr nkx::color& operator[](style_color c) noexcept {
             return colors[static_cast <std::size_t>(c)];
         }
 
-        [[nodiscard]] constexpr const struct nk_color& operator[](style_color c) const noexcept {
+        [[nodiscard]] constexpr const nkx::color& operator[](style_color c) const noexcept {
             return colors[static_cast <std::size_t>(c)];
         }
     };
@@ -445,7 +446,11 @@ namespace nkx {
      * an nkx::style_scope or nkx_style_override is active (it would restore its saved values over the new style).
      */
     inline void set_style_colors(context_ref ctx, const color_table& colors) {
-        nk_style_from_table(ctx.native(), colors.colors.data());
+        std::array <struct nk_color, NK_COLOR_COUNT> table{};
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            table[i] = colors.colors[i];
+        }
+        nk_style_from_table(ctx.native(), table.data());
     }
 
     /// Applies a theme: nkx::set_style_colors with its table (theme_preset::standard is nk_style_default)

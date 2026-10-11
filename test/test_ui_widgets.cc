@@ -8,6 +8,7 @@
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/window.hh>
 
+#include <algorithm>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -542,7 +543,7 @@ TEST_SUITE("ui::widgets") {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
                 named = nkx::ui::tab_bar(ui, "tabs", current, {"One", "Two"});
                 int other = 0;
-                labelled = nkx::ui::tab_bar(ui, {"A", "B"}, other);
+                labelled = nkx::ui::tab_bar(ui, other, {"A", "B"});
             }
         };
         f.run(move(390, 290), body);
@@ -562,5 +563,31 @@ TEST_SUITE("ui::widgets") {
         CHECK(current == 1);
         f.run(release_at(*two), body);
         CHECK_FALSE(named.changed); // one frame
+    }
+
+    TEST_CASE("a control painter's edit_field look: what it sets draws the field, the rest is the style's; the style "
+              "is restored after (§32.1)") {
+        struct look final : nkx::ui::control_painter {
+            [[nodiscard]] nkx::ui::edit_look edit_field(const nkx::ui::resolved_theme&) const override {
+                return {.background = nkx::color(1, 2, 3)};
+            }
+        } painter;
+        menu_frames f;
+        f.ui->set_control_painter(&painter);
+        std::string text = "abc";
+        const struct nk_style_edit before = f.ctx.style.edit;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui.ref(), "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "e", text); }
+            }
+        };
+        f.run(move(0, 0), body);
+        const bool drawn = std::ranges::any_of(f.fill_colors, [](const struct nk_color& c) {
+            return c.r == 1 && c.g == 2 && c.b == 3;
+        });
+        CHECK(drawn);
+        CHECK(f.ctx.style.edit.normal.data.color.r == before.normal.data.color.r);
+        CHECK(f.ctx.style.edit.padding.x == before.padding.x);
+        f.ui->set_control_painter(nullptr);
     }
 }

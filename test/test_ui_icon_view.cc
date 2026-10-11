@@ -101,20 +101,24 @@ TEST_SUITE("ui::icon_view") {
         lay_out(s, items, nk_rect(0, 0, 200, 100), {.arrangement = icon_arrangement::rows, .cell = {80, 70}});
         const struct nk_rect b = s.icon_rect(1);
         const struct nk_vec2 on_b = nk_vec2(b.x + 5, b.y + 5);
-        auto ev = s.update(on_b, true, false, true);
+        s.update(on_b, true, false, true);
+        nkx::ui::icon_view_events ev = s;
         CHECK(ev.pressed == 1);
         CHECK(s.selected == 1);
         CHECK(s.captured());
-        ev = s.update(on_b, false, false, false);
+        s.update(on_b, false, false, false);
+        ev = s;
         CHECK(ev.clicked == 1);
         CHECK_FALSE(s.captured());
         // On its title too
         const struct nk_rect t = s.title_rect(0);
-        ev = s.update(nk_vec2(t.x + 1, t.y + 1), false, true, false);
+        s.update(nk_vec2(t.x + 1, t.y + 1), false, true, false);
+        ev = s;
         CHECK(ev.activated == 0);
         CHECK(s.selected == 0);
         // The bare view
-        ev = s.update(nk_vec2(190, 90), true, false, true);
+        s.update(nk_vec2(190, 90), true, false, true);
+        ev = s;
         CHECK(ev.bare);
         CHECK(s.selected == -1);
     }
@@ -125,10 +129,12 @@ TEST_SUITE("ui::icon_view") {
         items[0].position = nk_vec2(10, 10);
         lay_out(s, items, nk_rect(0, 0, 300, 300),
                 {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
-        (void)s.update(nk_vec2(20, 20), true, false, true);
-        auto ev = s.update(nk_vec2(60, 45), false, false, true);
+        s.update(nk_vec2(20, 20), true, false, true);
+        s.update(nk_vec2(60, 45), false, false, true);
+        nkx::ui::icon_view_events ev = s;
         CHECK_FALSE(ev.moved.has_value());
-        ev = s.update(nk_vec2(60, 45), false, false, false);
+        s.update(nk_vec2(60, 45), false, false, false);
+        ev = s;
         REQUIRE(ev.moved.has_value());
         CHECK(ev.moved->first == 0);
         CHECK(ev.moved->second.x == doctest::Approx(40));
@@ -176,19 +182,21 @@ TEST_SUITE("ui::icon_view") {
         const icon_view_options o{.arrangement = icon_arrangement::rows, .cell = {80, 70}};
         lay_out(s, items, nk_rect(0, 0, 200, 100), o);
         const struct nk_rect b = s.icon_rect(1);
-        (void)s.update(nk_vec2(b.x + 5, b.y + 5), true, false, true);
+        s.update(nk_vec2(b.x + 5, b.y + 5), true, false, true);
         REQUIRE(s.captured());
         items.resize(1);
         lay_out(s, items, nk_rect(0, 0, 200, 100), o);
         CHECK_FALSE(s.captured());
-        auto ev = s.update(nk_vec2(b.x + 5, b.y + 5), false, false, false);
+        s.update(nk_vec2(b.x + 5, b.y + 5), false, false, false);
+        nkx::ui::icon_view_events ev = s;
         CHECK_FALSE(ev.clicked.has_value());
 
         // The release missed: the next press (a double click) is still seen
         const struct nk_rect a = s.icon_rect(0);
         const struct nk_vec2 on_a = nk_vec2(a.x + 5, a.y + 5);
-        (void)s.update(on_a, true, false, true);
-        ev = s.update(on_a, false, true, true);
+        s.update(on_a, true, false, true);
+        s.update(on_a, false, true, true);
+        ev = s;
         CHECK(ev.clicked == 0);
         CHECK(ev.activated == 0);
     }
@@ -210,9 +218,10 @@ TEST_SUITE("ui::icon_view") {
         const icon_view_options o{.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0},
                                   .movable = true, .scrollbars = false};
         s.lay_out(painter, {}, &font, items, nk_rect(0, 0, 300, 300), o, bars);
-        (void)s.update(nk_vec2(20, 20), true, false, true);
-        (void)s.update(nk_vec2(60, 45), false, false, true);
-        const auto ev = s.update(nk_vec2(60, 45), false, false, false);
+        s.update(nk_vec2(20, 20), true, false, true);
+        s.update(nk_vec2(60, 45), false, false, true);
+        s.update(nk_vec2(60, 45), false, false, false);
+        nkx::ui::icon_view_events ev = s;
         REQUIRE(ev.moved.has_value());
         const auto paint = [&] {
             painter.icons.clear();
@@ -249,7 +258,8 @@ TEST_SUITE("ui::icon_view") {
         nkx::ui::icon_view_events got;
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
-                got = nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200), {.cell = {80, 70}});
+                nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200), {.cell = {80, 70}});
+                got = s;
             }
         };
         f.run(move(0, 0), body);
@@ -287,7 +297,7 @@ TEST_SUITE("ui::icon_view") {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
                 nk_layout_row_dynamic(ui.native(), 150, 1);
                 if (nk_group_begin(ui.native(), "g", NK_WINDOW_NO_SCROLLBAR) != 0) {
-                    (void)nkx::ui::icon_view(ui, "icons", s, items, nk_rect(10, 10, 200, 100), {.cell = {80, 70}});
+                    nkx::ui::icon_view(ui, "icons", s, items, nk_rect(10, 10, 200, 100), {.cell = {80, 70}});
                     nk_group_end(ui.native());
                 }
             }
@@ -305,12 +315,13 @@ TEST_SUITE("ui::icon_view") {
         items[0].position = nk_vec2(10, 10);
         lay_out(s, items, nk_rect(0, 0, 300, 300),
                 {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
-        (void)s.update(nk_vec2(20, 20), true, false, true);
-        (void)s.update(nk_vec2(60, 45), false, false, true);
+        s.update(nk_vec2(20, 20), true, false, true);
+        s.update(nk_vec2(60, 45), false, false, true);
         REQUIRE(s.captured());
         s.cancel();
         CHECK_FALSE(s.captured());
-        const auto ev = s.update(nk_vec2(60, 45), false, false, false);
+        s.update(nk_vec2(60, 45), false, false, false);
+        nkx::ui::icon_view_events ev = s;
         CHECK_FALSE(ev.moved.has_value());
         CHECK_FALSE(ev.clicked.has_value());
 
@@ -321,12 +332,12 @@ TEST_SUITE("ui::icon_view") {
         lay_out(t, many, nk_rect(0, 0, 200, 150), o);
         REQUIRE(t.vertical().enabled());
         const struct nk_rect bar = nk_rect(184, 0, 16, 150);
-        (void)t.update(nk_vec2(bar.x + 8, 24), true, false, true); // the thumb, under the up arrow
-        (void)t.update(nk_vec2(bar.x + 8, 120), false, false, true);
+        t.update(nk_vec2(bar.x + 8, 24), true, false, true); // the thumb, under the up arrow
+        t.update(nk_vec2(bar.x + 8, 120), false, false, true);
         REQUIRE(t.captured());
         t.cancel();
         CHECK_FALSE(t.captured());
-        (void)t.update(nk_vec2(bar.x + 8, 120), false, false, false);
+        t.update(nk_vec2(bar.x + 8, 120), false, false, false);
         CHECK(t.vertical().position() == 0);
     }
 
@@ -341,9 +352,10 @@ TEST_SUITE("ui::icon_view") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "w", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
                 const nkx::disabled scope(ui, off);
-                got = nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200),
+                nkx::ui::icon_view(ui, "icons", s, items, nk_rect(0, 0, 300, 200),
                                          {.arrangement = icon_arrangement::positioned, .icon_offset = {0, 0},
                                           .movable = true, .scrollbars = false});
+                got = s;
                 moved = moved || got.moved.has_value();
             }
         };
@@ -384,7 +396,8 @@ TEST_SUITE("ui::icon_view") {
         nkx::ui::icon_view_events ev;
         const auto body = [&](nkx::ui::context& ui) {
             lay_out(s, items, nk_rect(0, 0, 400, 100), {.arrangement = icon_arrangement::rows, .cell = {80, 70}});
-            ev = s.update(ui, "Desk", {.right_press = right}); // before its window, at the frame's top level
+            s.update(ui, "Desk", {.right_press = right}); // before its window, at the frame's top level
+            ev = s;
             nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
                        nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
             nkx_window(ui, "Over", nk_rect(c.x - 10, c.y - 10, 60, 60), nkx::window_flags::no_scrollbar) {}
@@ -422,7 +435,8 @@ TEST_SUITE("ui::icon_view") {
         const icon_view_options o{.arrangement = icon_arrangement::rows, .cell = {80, 70}, .movable = true};
         const auto body = [&](nkx::ui::context& ui) {
             lay_out(s, items, nk_rect(0, 0, 400, 100), o);
-            ev = s.update(ui, "Desk", {.right_press = right});
+            s.update(ui, "Desk", {.right_press = right});
+            ev = s;
             if (ev.moved) moved = ev.moved;
             if (ev.clicked) clicked = *ev.clicked;
             nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
@@ -465,7 +479,7 @@ TEST_SUITE("ui::icon_view") {
         const struct nk_rect client = nk_rect(0, 0, 200, 150); // 2 across, 20 rows: a vertical bar
         const auto body = [&](nkx::ui::context& ui) {
             lay_out(s, items, client, o);
-            (void)s.update(ui, "Desk", {.right_press = true});
+            s.update(ui, "Desk", {.right_press = true});
             nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
                        nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
         };
@@ -497,7 +511,7 @@ TEST_SUITE("ui::icon_view") {
         const icon_view_options o{.arrangement = icon_arrangement::positioned, .cell = {75, 75}};
         const auto body = [&](nkx::ui::context& ui) {
             lay_out(s, items, nk_rect(0, 0, 300, 200), o);
-            (void)s.update(ui, "Desk");
+            s.update(ui, "Desk");
             nkx_window(ui, "Desk", nk_rect(0, 0, 400, 300),
                        nkx::window_flags::background | nkx::window_flags::no_scrollbar) {}
         };
@@ -526,8 +540,32 @@ TEST_SUITE("ui::icon_view") {
         lay_out(s, items, nk_rect(0, 0, 200, 100),
                 {.arrangement = icon_arrangement::rows, .cell = {80, 70}, .bare_clears = false});
         s.selected = 1;
-        const auto ev = s.update(nk_vec2(190, 90), true, false, true);
+        s.update(nk_vec2(190, 90), true, false, true);
+        nkx::ui::icon_view_events ev = s;
         CHECK(ev.bare);
         CHECK(s.selected == 1);
+    }
+
+    TEST_CASE("the row form: the view in the next row, as tall as asked (0: the rest), as wide as the window's "
+              "content (§32.6)") {
+        menu_frames f;
+        icon_view_state s;
+        std::vector<icon_item> items{{.title = "A"}, {.title = "B"}};
+        struct nk_rect row{}, after{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "w", nk_rect(0, 0, 300, 300), nkx::window_flags::no_scrollbar) {
+                row = nkx::next_widget_bounds(ui);
+                nkx::ui::icon_view(ui, "icons", s, items, {.cell = {80, 70}, .height = 120});
+                nkx_row(ui, 20, 1) { after = nkx::next_widget_bounds(ui); }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK(s.view().y == doctest::Approx(row.y));
+        CHECK(s.view().h == doctest::Approx(120));
+        CHECK(s.view().w == doctest::Approx(after.w)); // (the content's width, as the next row's)
+        CHECK(after.y > row.y + 120);
+        f.run(press(s.view().x + 40, row.y + 10), body); // A's icon
+        f.run(release(s.view().x + 40, row.y + 10), body);
+        CHECK(s.selected == 0);
     }
 }

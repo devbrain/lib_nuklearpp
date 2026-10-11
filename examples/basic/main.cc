@@ -20,7 +20,7 @@ class basic_app : public examples::app {
                                    window_flags::minimizable | window_flags::title;
 
             // nk_end runs when the window block ends, on every path (including the early return below)
-            nkx_window(ctx, "Nuklear Modern App", nk_rect(50, 50, 340, 300), flags) {
+            nkx_window(ctx, "Nuklear Modern App", nkx::rect(50, 50, 340, 300), flags) {
                 nkx_row(ctx, 28, 1) {
                     nkx::label(ctx, {.align = nkx::align::center}, "Nuklear on lib_sdlpp");
                 }

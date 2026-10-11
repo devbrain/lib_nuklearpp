@@ -169,7 +169,7 @@ namespace win95::shell {
             }
             int x = r.x + 3 + d;
             if (k.icon != nullptr) {
-                c.image(nk_rect(static_cast<float>(r.x + 4 + d), static_cast<float>(r.y + 3 + d), 16, 16), k.icon->image());
+                c.image(nkx::rect(static_cast<float>(r.x + 4 + d), static_cast<float>(r.y + 3 + d), 16, 16), k.icon->image());
                 x = r.x + 22 + d;
             }
             const nkx::sdlpp::font& font = k.active ? t.bold_font() : t.font();

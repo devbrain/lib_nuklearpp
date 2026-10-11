@@ -70,7 +70,7 @@ namespace wincommon::ui {
             /// The font of `tmpl`'s controls (its base units are the dialog units')
             [[nodiscard]] virtual const nkx::sdlpp::font& font(const res::dialog_template& tmpl) const = 0;
             /// How much the frame adds to the client area's width and height
-            [[nodiscard]] virtual struct nk_vec2 frame_size() const = 0;
+            [[nodiscard]] virtual nkx::size frame_size() const = 0;
             /// The screen a dialog is kept on
             [[nodiscard]] virtual irect screen() const = 0;
             /// The caption has a system menu box

@@ -15,7 +15,7 @@ namespace gallery {
         constexpr nkx::ui::keys new_keys = "Ctrl+N", open_keys = "Ctrl+O", save_keys = "Ctrl+S";
         if (nkx::ui::take_key(ui, new_keys)) m_last = "New (Ctrl+N)";
         if (nkx::ui::take_key(ui, open_keys)) m_opening = true;
-        nkx_window(ui, open, "Toolkit", nk_rect(660, 440, 560, 440), flags) {
+        nkx_window(ui, open, "Toolkit", nkx::rect(660, 440, 560, 440), flags) {
             nkx_ui_menubar(ui) {
                 nkx_ui_menu(ui, "&File") {
                     if (nkx::ui::menu_item(ui, "&New", {.shortcut = new_keys})) m_last = "New";
@@ -259,7 +259,7 @@ namespace gallery {
                         if (nkx::ui::menu_item(ui, "&Arrange Icons")) m_mdi.arrange_icons();
                     }
                 }
-                nkx_ui_mdi(ui, "toolkit.documents.area", m_mdi, {.background = nk_rgb(128, 128, 128)}) {
+                nkx_ui_mdi(ui, "toolkit.documents.area", m_mdi, {.background = nkx::color(128, 128, 128)}) {
                     for (const std::string& name : m_documents_names) {
                         if (m_mdi.find(nkx::id(name)) == nullptr) {
                             m_mdi.open(nkx::id(name)); // (first shown)

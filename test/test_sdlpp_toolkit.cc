@@ -109,4 +109,14 @@ TEST_SUITE("sdlpp::toolkit") {
         f.run(ui_test::move(0, 0), body);
         CHECK_FALSE(f.ui->wants_escape());
     }
+
+    TEST_CASE("toolkit_event takes an sdlpp::event too, and says whether it was a key the toolkit reads (§32.6)") {
+        ui_test::menu_frames f;
+        CHECK(nkx::sdlpp::toolkit_event(*f.ui, ::sdlpp::event(key_event(SDLK_A, SDL_SCANCODE_A, SDL_KMOD_NONE, true))));
+        CHECK(nkx::sdlpp::toolkit_event(*f.ui, key_event(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, SDL_KMOD_NONE, true)));
+        SDL_Event motion{};
+        motion.type = SDL_EVENT_MOUSE_MOTION;
+        CHECK_FALSE(nkx::sdlpp::toolkit_event(*f.ui, motion));
+        CHECK_FALSE(nkx::sdlpp::toolkit_event(*f.ui, key_event(SDLK_CAPSLOCK, SDL_SCANCODE_CAPSLOCK, SDL_KMOD_NONE, true)));
+    }
 }

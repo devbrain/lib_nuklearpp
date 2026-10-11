@@ -28,7 +28,7 @@ namespace win95::look {
             void radio(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             void label(const nkx::canvas& c, const nkx::ui::control_view& v,
                        const nkx::ui::resolved_theme&) const override;
-            void edit_style(struct nk_style_edit& style) const override;
+            [[nodiscard]] nkx::ui::edit_look edit_field(const nkx::ui::resolved_theme& theme) const override;
             void edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const override;
             [[nodiscard]] float combo_height(nkx::font_ref font) const override;
             [[nodiscard]] float drop_row_height(nkx::font_ref font) const override;
@@ -37,7 +37,7 @@ namespace win95::look {
             void drop_list(const nkx::canvas& c, const nkx::ui::drop_list_view& v,
                            const nkx::ui::resolved_theme&) const override;
             /// An editable combo box: one sunken white box, the text field in it up to the button
-            [[nodiscard]] struct nk_rect edit_combo_field(struct nk_rect box) const override;
+            [[nodiscard]] nkx::rect edit_combo_field(nkx::rect box) const override;
             void edit_combo(const nkx::canvas& c, const nkx::ui::control_view& v,
                             const nkx::ui::resolved_theme&) const override;
 

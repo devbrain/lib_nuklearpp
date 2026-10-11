@@ -151,6 +151,11 @@ namespace nkx::ui {
             [[nodiscard]] std::uint64_t current_modal() const noexcept {
                 return m_modal_building.empty() ? 0 : m_modal_building.back();
             }
+            /// A modal is open as the frame goes: one shown so far this frame, else (none built yet) the last frame's;
+            /// between frames, the last frame's (§32.5)
+            [[nodiscard]] bool any_modal() const noexcept {
+                return !m_modals.empty() || (m_in_frame && !m_prev_modals.empty());
+            }
             /// The modal on top as the frame began (the one that gets input), or 0
             [[nodiscard]] std::uint64_t top_modal() const noexcept {
                 return m_prev_modals.empty() ? 0 : m_prev_modals.back().id;

@@ -167,7 +167,7 @@ namespace nkx::ui {
         frame_part hovered{frame_part::none};
         frame_part pressed{frame_part::none}; ///< a caption button held down with the mouse over it
         bool system_menu_open{false}; ///< its system menu is open
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
         const struct nk_image* icon{nullptr}; ///< window_options::icon
         /// A maximized child's: where its system box and caption buttons go (its parent's menu bar: §27.6); it has
         /// no frame then
@@ -223,7 +223,7 @@ namespace nkx::ui {
             virtual void bar_controls(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
                                       const resolved_theme& t) const;
             /// A move or size outline (move_mode::outline), drawn above every window
-            virtual void outline(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const;
+            virtual void outline(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& t) const;
             /// Icon slots: a child's in its area (§27.6), a window's on the desktop (§30.3)
             [[nodiscard]] virtual icon_slot_metrics icon_slots(const resolved_theme& t) const;
     };
@@ -236,6 +236,10 @@ namespace nkx::ui {
     /// The outer size a frame needs around a client area of `client` (the painter's insets)
     [[nodiscard]] NKX_UI_EXPORT nkx::size outer_size(const context& ui, nkx::size client,
                                                           const window_options& options = {});
+    /// The same for an MDI child of `options` (its frame a child's, whatever `options.kind` says, as nkx_ui_child
+    /// makes it): its window_state::bounds for a client area of `client` (§32.6)
+    [[nodiscard]] NKX_UI_EXPORT nkx::size child_outer_size(const context& ui, nkx::size client,
+                                                                const window_options& options = {});
 
     /**
      * @brief Where a new top-level window goes when the application has no place for it (as CW_USEDEFAULT): each

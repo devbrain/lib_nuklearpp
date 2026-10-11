@@ -7,7 +7,7 @@
 
 namespace layout_demo {
     void rows_window::draw(nkx::context_ref ctx, struct nk_color accent) {
-        nkx_window(ctx, "Rows & widths", nk_rect(10, 10, 430, 780), window_style) {
+        nkx_window(ctx, "Rows & widths", nkx::rect(10, 10, 430, 780), window_style) {
             heading(ctx, accent, "nkx_row(ctx, 25, 3): equal columns");
             nkx_row(ctx, 25, 3) {
                 (void)nkx::button(ctx, "One");
@@ -85,7 +85,7 @@ namespace layout_demo {
             heading(ctx, accent, "nkx::next_widget_bounds: outlined before drawing");
             nkx_row(ctx, 30, 1) {
                 const struct nk_rect next = nkx::next_widget_bounds(ctx);
-                nkx::canvas(ctx).stroke_rect(next, nk_rgb(255, 200, 90), {.thickness = 1.5f, .rounding = 3.0f});
+                nkx::canvas(ctx).stroke_rect(next, nkx::color(255, 200, 90), {.thickness = 1.5f, .rounding = 3.0f});
                 nkx::label(ctx, {.align = nkx::align::center},
                           "x=", next.x, " y=", next.y, " w=", next.w, " h=", next.h);
             }

@@ -16,6 +16,7 @@
 #include "window_frame.hh"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -173,63 +174,86 @@ namespace nkx::ui {
         return layer.take_escaped(layer.current_modal());
     }
 
-    std::optional<int> dialog_buttons(context& ui, string_list labels,
-                       const dialog_buttons_options& options) {
-        nk_context* ctx = ui.native();
-        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::dialog_buttons belongs inside nkx_ui_dialog");
-        if (ctx->current == nullptr || labels.size() == 0) {
-            return std::nullopt;
-        }
-        popup_layer& layer = internal::layer(ui);
-        const float bh = button_height(ctx, options.button_height);
-        const float bw = button_width(ctx, labels, std::max(80.0f, options.button_width));
-        const float spacing = ctx->style.window.spacing.x;
-        const float n = static_cast<float>(labels.size());
-        const float total = n * bw + (n - 1) * spacing;
-        const float lead = std::max(0.0f, (nkx::content_region(ui).w - total) / 2);
+    namespace {
+        /// dialog_buttons: `labels`, `disabled_at(i)` saying which are disabled
+        std::optional<int> buttons_row(context& ui, string_list labels, const std::function<bool(int)>& disabled_at,
+                                       const dialog_buttons_options& options);
+    }
 
-        DEBUG_ENFORCE((labels.size() <= 32 || options.disabled_mask == 0) &&
-                      "nkx::ui::dialog_buttons: disabled_mask covers the first 32 buttons");
-        const auto disabled_at = [&](int i) {
-            return i >= 0 && i < 32 && (options.disabled_mask & (1u << static_cast<unsigned>(i))) != 0;
-        };
-        // (last_button: the last one; an index past them is a misuse: no button)
-        const auto resolved = [&](int i) {
-            DEBUG_ENFORCE((i == no_button || i == last_button || (i >= 0 && static_cast<std::size_t>(i) < labels.size())) &&
-                          "nkx::ui::dialog_buttons: an index is a button's, last_button or no_button");
-            return i == last_button ? static_cast<int>(labels.size()) - 1
-                                    : i >= 0 && static_cast<std::size_t>(i) < labels.size() ? i : no_button;
-        };
-        const int default_index = resolved(options.default_index);
-        const int cancel_index = resolved(options.cancel_index);
-        std::optional<int> result;
-        nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
-        int i = 0;
-        for (const std::string_view label : labels) {
-            nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
-            // focusable: Space or Enter presses the focused one, its mnemonic too
-            // (the default one drawn so: §28.12)
-            if (button(ui, label, {.is_default = i == default_index, .disabled = disabled_at(i)})) {
-                result = i;
+    std::optional<int> dialog_buttons(context& ui, string_list labels, const dialog_buttons_options& options) {
+        return buttons_row(ui, labels, [](int) { return false; }, options);
+    }
+
+    std::optional<int> dialog_buttons(context& ui, std::span<const dialog_button> buttons,
+                                      const dialog_buttons_options& options) {
+        std::vector<std::string_view> labels;
+        for (const dialog_button& b : buttons) {
+            labels.push_back(b.label);
+        }
+        return buttons_row(ui, labels, [&](int i) {
+            return i >= 0 && static_cast<std::size_t>(i) < buttons.size() && buttons[static_cast<std::size_t>(i)].disabled;
+        }, options);
+    }
+
+    std::optional<int> dialog_buttons(context& ui, std::initializer_list<dialog_button> buttons,
+                                      const dialog_buttons_options& options) {
+        return dialog_buttons(ui, std::span<const dialog_button>(buttons.begin(), buttons.size()), options);
+    }
+
+    namespace {
+        std::optional<int> buttons_row(context& ui, string_list labels, const std::function<bool(int)>& disabled_at,
+                                       const dialog_buttons_options& options) {
+            nk_context* ctx = ui.native();
+            DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::dialog_buttons belongs inside nkx_ui_dialog");
+            if (ctx->current == nullptr || labels.size() == 0) {
+                return std::nullopt;
             }
-            ++i;
-        }
-        nk_layout_space_end(ctx);
+            popup_layer& layer = internal::layer(ui);
+            const float bh = button_height(ctx, options.button_height);
+            const float bw = button_width(ctx, labels, std::max(80.0f, options.button_width));
+            const float spacing = ctx->style.window.spacing.x;
+            const float n = static_cast<float>(labels.size());
+            const float total = n * bw + (n - 1) * spacing;
+            const float lead = std::max(0.0f, (nkx::content_region(ui).w - total) / 2);
 
-        // Enter and Escape answer for the default and cancel buttons, unless they are disabled (by `disabled`, or
-        // nkx_disabled around the buttons: docs/design/toolkit.md §15.3)
-        const std::uint64_t me = layer.current_modal();
-        const bool off = effectively_disabled(ctx);
-        if (!result && !off && default_index != no_button && !disabled_at(default_index) && me != 0 &&
-            me == layer.top_modal() && take_enter(ui)) {
-            result = default_index;
+            // (last_button: the last one; an index past them is a misuse: no button)
+            const auto resolved = [&](int i) {
+                DEBUG_ENFORCE((i == no_button || i == last_button || (i >= 0 && static_cast<std::size_t>(i) < labels.size())) &&
+                              "nkx::ui::dialog_buttons: an index is a button's, last_button or no_button");
+                return i == last_button ? static_cast<int>(labels.size()) - 1
+                                        : i >= 0 && static_cast<std::size_t>(i) < labels.size() ? i : no_button;
+            };
+            const int default_index = resolved(options.default_index);
+            const int cancel_index = resolved(options.cancel_index);
+            std::optional<int> result;
+            nk_layout_space_begin(ctx, NK_STATIC, bh, static_cast<int>(labels.size()));
+            int i = 0;
+            for (const std::string_view label : labels) {
+                nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
+                // focusable: Space or Enter presses the focused one, its mnemonic too
+                // (the default one drawn so: §28.12)
+                if (button(ui, label, {.is_default = i == default_index, .disabled = disabled_at(i)})) {
+                    result = i;
+                }
+                ++i;
+            }
+            nk_layout_space_end(ctx);
+
+            // Enter and Escape answer for the default and cancel buttons, unless they are disabled (by `disabled`, or
+            // nkx_disabled around the buttons: docs/design/toolkit.md §15.3)
+            const std::uint64_t me = layer.current_modal();
+            const bool off = effectively_disabled(ctx);
+            if (!result && !off && default_index != no_button && !disabled_at(default_index) && me != 0 &&
+                me == layer.top_modal() && take_enter(ui)) {
+                result = default_index;
+            }
+            // (a cancel button disabled still has Escape: it does nothing, the dialog doesn't close: §31.8)
+            const bool escaped = cancel_index != no_button && layer.take_escaped(me);
+            if (!result && escaped && !off && !disabled_at(cancel_index)) {
+                result = cancel_index;
+            }
+            return result;
         }
-        // (a cancel button disabled still has Escape: it does nothing, the dialog doesn't close: §31.8)
-        const bool escaped = cancel_index != no_button && layer.take_escaped(me);
-        if (!result && escaped && !off && !disabled_at(cancel_index)) {
-            result = cancel_index;
-        }
-        return result;
     }
 
     // ---------------------------------------------------------------------------------------------- message boxes
@@ -250,11 +274,12 @@ namespace nkx::ui {
         switch (options.buttons) {
             case message_buttons::ok: choices = {{"OK", message_answer::ok}}; break;
             case message_buttons::ok_cancel: choices = {{"OK", message_answer::ok}, {"Cancel", message_answer::cancel}}; break;
-            case message_buttons::yes_no: choices = {{"Yes", message_answer::yes}, {"No", message_answer::no}}; break;
+            // (Yes, No and Retry have mnemonics, as Windows' message boxes have; OK and Cancel none: §32.6)
+            case message_buttons::yes_no: choices = {{"&Yes", message_answer::yes}, {"&No", message_answer::no}}; break;
             case message_buttons::yes_no_cancel:
-                choices = {{"Yes", message_answer::yes}, {"No", message_answer::no}, {"Cancel", message_answer::cancel}};
+                choices = {{"&Yes", message_answer::yes}, {"&No", message_answer::no}, {"Cancel", message_answer::cancel}};
                 break;
-            case message_buttons::retry_cancel: choices = {{"Retry", message_answer::retry}, {"Cancel", message_answer::cancel}}; break;
+            case message_buttons::retry_cancel: choices = {{"&Retry", message_answer::retry}, {"Cancel", message_answer::cancel}}; break;
         }
         // Escape: Cancel, else No, else a lone OK
         std::optional<message_answer> on_escape;
@@ -278,7 +303,7 @@ namespace nkx::ui {
         const bool has_icon = options.icon != message_icon::none;
         float bw = std::max(m.button_width, 80.0f);
         for (const choice& c : choices) {
-            bw = std::max(bw, text_width(font, c.label) + 2 * ctx->style.button.padding.x + 16);
+            bw = std::max(bw, mnemonic_text_width(font, c.label) + 2 * ctx->style.button.padding.x + 16);
         }
         const float bh = button_height(ctx, m.button_height);
         const float spacing = ctx->style.window.spacing.x;
@@ -347,7 +372,7 @@ namespace nkx::ui {
 
     message_box_painter::~message_box_painter() = default;
 
-    message_box_metrics message_box_painter::metrics(const resolved_theme&, const struct nk_user_font* font) const {
+    message_box_metrics message_box_painter::metrics(const resolved_theme&, font_ref font) const {
         const float fh = font != nullptr ? font->height : 13.0f;
         return {.icon_size = std::max(32.0f, fh * 2),
                 .margin = std::max(8.0f, fh * 0.75f),
@@ -357,7 +382,7 @@ namespace nkx::ui {
                 .line_height = 0};
     }
 
-    void message_box_painter::icon(const nkx::canvas& c, struct nk_rect b, message_icon symbol, const resolved_theme& t) const {
+    void message_box_painter::icon(const nkx::canvas& c, nkx::rect b, message_icon symbol, const resolved_theme& t) const {
         const float cx = b.x + b.w / 2;
         const float cy = b.y + b.h / 2;
         const float r = std::min(b.w, b.h) / 2;

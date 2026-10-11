@@ -24,22 +24,22 @@ namespace gallery::overview::layout {
 
         nkx_tree(ctx, nkx::tree_kind::node, "Complex") {
             nkx_space(ctx, 500) {
-                nkx_at(ctx, nk_rect(0, 0, 150, 500)) {
+                nkx_at(ctx, nkx::rect(0, 0, 150, 500)) {
                     nkx_group(ctx, "Group_left", border) { selectables(left); }
                 }
-                nkx_at(ctx, nk_rect(160, 0, 150, 240)) {
+                nkx_at(ctx, nkx::rect(160, 0, 150, 240)) {
                     nkx_group(ctx, "Group_top", border) { buttons(); }
                 }
-                nkx_at(ctx, nk_rect(160, 250, 150, 250)) {
+                nkx_at(ctx, nkx::rect(160, 250, 150, 250)) {
                     nkx_group(ctx, "Group_buttom", border) { buttons(); }
                 }
-                nkx_at(ctx, nk_rect(320, 0, 150, 150)) {
+                nkx_at(ctx, nkx::rect(320, 0, 150, 150)) {
                     nkx_group(ctx, "Group_right_top", border) { selectables(top); }
                 }
-                nkx_at(ctx, nk_rect(320, 160, 150, 150)) {
+                nkx_at(ctx, nkx::rect(320, 160, 150, 150)) {
                     nkx_group(ctx, "Group_right_center", border) { selectables(center); }
                 }
-                nkx_at(ctx, nk_rect(320, 320, 150, 150)) {
+                nkx_at(ctx, nkx::rect(320, 320, 150, 150)) {
                     nkx_group(ctx, "Group_right_bottom", border) { selectables(bottom); }
                 }
             }

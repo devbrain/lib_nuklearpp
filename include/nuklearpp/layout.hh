@@ -13,6 +13,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <string>
 #include <utility>
 
 #include <failsafe/enforce.hh>
@@ -20,6 +21,7 @@
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/flags.hh>
 #include <nuklearpp/geometry.hh>
+#include <nuklearpp/id.hh>
 #include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/detail/string.hh>
 
@@ -624,6 +626,25 @@ namespace nkx {
         return nk_rect(whole(bounds.x), whole(bounds.y), whole(bounds.w), whole(bounds.h));
     }
 
+    namespace detail {
+        /// A popup's size by the one rule for combos, dropdowns and menus (§32.4): a zero width is the header's (the
+        /// next cell's); the height is the most it gets (Nuklear's popups are as tall as their content up to it), and
+        /// a zero height is `fit` (a combo's items), else (0) the room from the header down to its window's bottom.
+        /// (Finite: Nuklear takes a popup's whole height as its window's, for the mouse too)
+        [[nodiscard]] inline struct nk_vec2 popup_size(context_ref ctx, struct nk_vec2 size, float fit = 0) {
+            const struct nk_rect header = next_widget_bounds(ctx);
+            if (size.x == 0) {
+                size.x = header.w;
+            }
+            if (size.y == 0) {
+                const nk_window* win = ctx.native()->current;
+                const float room = win != nullptr ? win->bounds.y + win->bounds.h - (header.y + header.h) : 0;
+                size.y = fit > 0 ? fit : std::max(room, 1.0f);
+            }
+            return size;
+        }
+    }
+
     /**
      * @brief Minimum row height block: rows with automatic height that start inside it are at least `height` tall.
      *
@@ -974,23 +995,22 @@ namespace nkx {
      */
     class [[nodiscard]] group : public detail::scope_guard <detail::end_rule::if_open, nk_group_end> {
         public:
-            /// Plain group: `name` identifies its scroll state within the window
+            /// Plain group: `name` identifies its scroll state within the window (shown with group_flags::title)
             template<detail::text_like Name>
             group(context_ref ctx, const Name& name, flags <group_flags> gflags = {})
-                : scope_guard(ctx,
-                              begin_plain(ctx,
-                                          detail::to_null_terminated(name).c_str(),
-                                          gflags)) {
+                : scope_guard(ctx, begin_named(ctx, detail::to_null_terminated(name).c_str(), gflags)) {
             }
 
-            /// Titled group: stable `name` for the scroll state, `title` shown with group_flags::title
-            template<detail::text_like Name, detail::text_like Title>
-            group(context_ref ctx, const Name& name, const Title& title, flags <group_flags> gflags = {})
+            /// Plain group identified by a key (an integer: no title to show; the titled form gives one)
+            group(context_ref ctx, nkx::id key, flags <group_flags> gflags = {})
+                : scope_guard(ctx, begin_plain(ctx, key, gflags)) {
+            }
+
+            /// Titled group: stable `name` (a name or a key) for the scroll state, `title` shown with group_flags::title
+            template<detail::text_like Title>
+            group(context_ref ctx, nkx::id name, const Title& title, flags <group_flags> gflags = {})
                 : scope_guard(ctx,
-                              begin_titled(ctx,
-                                           detail::to_null_terminated(name).c_str(),
-                                           detail::to_null_terminated(title).c_str(),
-                                           gflags)) {
+                              begin_titled(ctx, name, detail::to_null_terminated(title).c_str(), gflags)) {
             }
 
             /// Scrolled group: the scroll position lives in `scroll`, which must persist across frames
@@ -1016,16 +1036,28 @@ namespace nkx {
             group(context_ref ctx, nk_scroll&& scroll, flags <group_flags> gflags = {}) = delete;
 
         private:
-            static bool begin_plain(context_ref ctx, const char* name, flags <group_flags> gflags) {
-                DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::group must be used inside a window or group");
-                DEBUG_ENFORCE(*name != '\0' && "nkx::group: name must not be empty (it identifies the group's scroll state)");
-                return is_open(nk_group_begin(ctx.native(), name, detail::to_nk(gflags)));
+            static bool begin_named(context_ref ctx, const char* name, flags <group_flags> gflags) {
+                DEBUG_ENFORCE(*name != '\0' && "nkx::group: a name or a key identifies the group's scroll state");
+                return begin_titled(ctx, nkx::id(std::string_view(name)), name, gflags);
             }
 
-            static bool begin_titled(context_ref ctx, const char* name, const char* title, flags <group_flags> gflags) {
+            static bool begin_plain(context_ref ctx, nkx::id key, flags <group_flags> gflags) {
+                DEBUG_ENFORCE(!gflags.has(group_flags::title) &&
+                              "nkx::group: a group identified by a key has no title to show; use group(ctx, key, title, flags)");
+                if (gflags.has(group_flags::title)) {
+                    return false; // (a release build: it doesn't open, §31.15)
+                }
+                return begin_titled(ctx, key, "", gflags);
+            }
+
+            static bool begin_titled(context_ref ctx, nkx::id name, const char* title, flags <group_flags> gflags) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::group must be used inside a window or group");
-                DEBUG_ENFORCE(*name != '\0' && "nkx::group: name must not be empty (it identifies the group's scroll state)");
-                return is_open(nk_group_begin_titled(ctx.native(), name, title, detail::to_nk(gflags)));
+                DEBUG_ENFORCE(!name.empty() && "nkx::group: a name or a key identifies the group's scroll state");
+                if (detail::current_panel(ctx) == nullptr || name.empty()) {
+                    return false;
+                }
+                return is_open(nk_group_begin_titled(ctx.native(), detail::id_text(name).c_str(), title,
+                                                     detail::to_nk(gflags)));
             }
 
             static bool begin_scrolled(context_ref ctx, nk_scroll& scroll, const char* title,
@@ -1050,20 +1082,24 @@ namespace nkx {
      * @brief The scroll offset of the group named `name` in the current window (a group opened by name, without an
      * nk_scroll of yours). Works before, inside or after the group, as long as its parent window is current.
      */
-    template<detail::text_like Name>
-    [[nodiscard]] nkx::point group_scroll(context_ref ctx, const Name& name) {
+    [[nodiscard]] inline nkx::point group_scroll(context_ref ctx, nkx::id name) {
         DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::group_scroll must be used inside the group's window");
         nk_scroll offset{};
-        nk_group_get_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), &offset.x, &offset.y);
+        if (ctx.native()->current == nullptr) {
+            return {};
+        }
+        nk_group_get_scroll(ctx.native(), detail::id_text(name).c_str(), &offset.x, &offset.y);
         return detail::from_scroll(offset.x, offset.y);
     }
 
     /// Scrolls the group named `name` in the current window (see nkx::group_scroll); takes effect when it is drawn
-    template<detail::text_like Name>
-    void set_group_scroll(context_ref ctx, const Name& name, nkx::point offset) {
+    inline void set_group_scroll(context_ref ctx, nkx::id name, nkx::point offset) {
         DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::set_group_scroll must be used inside the group's window");
+        if (ctx.native()->current == nullptr) {
+            return;
+        }
         const nk_scroll s = detail::to_scroll(offset);
-        nk_group_set_scroll(ctx.native(), detail::to_null_terminated(name).c_str(), s.x, s.y);
+        nk_group_set_scroll(ctx.native(), detail::id_text(name).c_str(), s.x, s.y);
     }
 
     // =========================================================================
@@ -1074,7 +1110,7 @@ namespace nkx {
     struct list_view_options {
         float row_height = 0;       ///< every row's height (required): rows can't differ, or the view would be wrong
         int columns = 1;            ///< cells per row: each index fills one row of this many widgets
-        nkx::flags <group_flags> flags{}; ///< as for a group
+        nkx::flags <group_flags> flags{}; ///< as for a group, but no title (its identity would show)
     };
 
     namespace detail {
@@ -1091,7 +1127,7 @@ namespace nkx {
      *
      * @code
      * nkx_row(ctx, 300, 1) {
-     *     for (std::size_t i : nkx::list_view(ctx, "log", app.lines.size(), {.row_height = 20})) {
+     *     for (std::size_t i : nkx::list_view(ctx, {.row_height = 20}, "log", app.lines.size())) {
      *         nkx::label(ctx, app.lines[i]);        // the row layout (row_height, columns) is already set
      *     }
      * }
@@ -1108,15 +1144,22 @@ namespace nkx {
      */
     class [[nodiscard]] list_view {
         public:
-            template<detail::text_like Name>
-            list_view(context_ref ctx, const Name& name, std::size_t count, const list_view_options& options)
+            /// Options first, as every widget's (§32.3); `name`: a name or a key
+            list_view(context_ref ctx, const list_view_options& options, nkx::id name, std::size_t count)
                 : m_total(count) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::list_view must be used inside a window or group");
                 DEBUG_ENFORCE(options.row_height > 0 && "nkx::list_view: row_height is required");
                 DEBUG_ENFORCE(options.columns > 0 && "nkx::list_view: columns must be positive");
                 DEBUG_ENFORCE(count <= static_cast <std::size_t>(std::numeric_limits <int>::max()) &&
                               "nkx::list_view: too many rows for Nuklear (int)");
-                const auto id = detail::to_null_terminated(name);
+                DEBUG_ENFORCE(!options.flags.has(group_flags::title) &&
+                              "nkx::list_view: no title (Nuklear would show its identity); put a label above it");
+                if (detail::current_panel(ctx) == nullptr || !(options.row_height > 0) || options.columns <= 0 ||
+                    count > static_cast <std::size_t>(std::numeric_limits <int>::max()) ||
+                    options.flags.has(group_flags::title)) {
+                    return; // (a release build: the view doesn't open, §31.15)
+                }
+                const std::string id = detail::id_text(name);
                 const int row_height = std::max(1, static_cast <int>(std::lround(options.row_height)));
                 const int columns = std::max(options.columns, 1);
                 m_open = nk_list_view_begin(ctx.native(), &m_view, id.c_str(), detail::to_nk(options.flags), row_height,
@@ -1161,8 +1204,7 @@ namespace nkx {
 
     /// Scrolls the list view `name` (in the current window) so that row `index` is the first one shown; `row_height`:
     /// the view's (list_view_options::row_height)
-    template<detail::text_like Name>
-    void scroll_list_view_to(context_ref ctx, const Name& name, std::size_t index, float row_height) {
+    inline void scroll_list_view_to(context_ref ctx, nkx::id name, std::size_t index, float row_height) {
         DEBUG_ENFORCE(row_height > 0 && "nkx::scroll_list_view_to: the view's row height is required");
         const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), {.row_height = row_height}));
         set_group_scroll(ctx, name, {0, static_cast <float>(index * stride)});

@@ -30,7 +30,7 @@ namespace win311::wm {
                                                                      const nkx::ui::resolved_theme& t) const override;
             void bar_controls(const nkx::canvas& c, const nkx::ui::frame_view& v, const nkx::ui::frame_layout& l,
                               const nkx::ui::resolved_theme& t) const override;
-            void outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const override;
+            void outline(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::resolved_theme& t) const override;
             /// Icon slots: IconSpacing by IconVerticalSpacing, the icon 32 pixels (2 in from its place)
             [[nodiscard]] nkx::ui::icon_slot_metrics icon_slots(const nkx::ui::resolved_theme& t) const override;
 

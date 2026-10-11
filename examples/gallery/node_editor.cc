@@ -20,14 +20,14 @@ namespace gallery {
 
         /// A link's curve: leaves the output to the right, enters the input from the left
         void draw_link(const nkx::canvas& c, nkx::point from, nkx::point to) {
-            c.curve(from, nkx::point(from.x + 50, from.y), nkx::point(to.x - 50, to.y), to, nk_rgb(100, 100, 100));
+            c.curve(from, nkx::point(from.x + 50, from.y), nkx::point(to.x - 50, to.y), to, nkx::color(100, 100, 100));
         }
     }
 
     node_editor_window::node_editor_window() {
-        add("Source", nkx::rect(40, 10, 180, 220), nk_rgb(255, 0, 0), 0, 1);
-        add("Source", nkx::rect(40, 260, 180, 220), nk_rgb(0, 255, 0), 0, 1);
-        add("Combine", nkx::rect(400, 100, 180, 220), nk_rgb(0, 0, 255), 2, 2);
+        add("Source", nkx::rect(40, 10, 180, 220), nkx::color(255, 0, 0), 0, 1);
+        add("Source", nkx::rect(40, 260, 180, 220), nkx::color(0, 255, 0), 0, 1);
+        add("Combine", nkx::rect(400, 100, 180, 220), nkx::color(0, 0, 255), 2, 2);
     }
 
     void node_editor_window::add(const char* name, nkx::rect bounds, struct nk_color color, int inputs,
@@ -53,7 +53,7 @@ namespace gallery {
         const auto in = nkx::input(ctx);
         const float header = nkx::group_header_height(ctx); // a group's title bar
         constexpr float connector_radius = 4.0f;
-        const struct nk_color connector_color = nk_rgb(100, 100, 100);
+        const struct nk_color connector_color = nkx::color(100, 100, 100);
 
         nkx::space space(ctx, win.content_region().h);
         const nkx::rect area = space.bounds();
@@ -64,7 +64,7 @@ namespace gallery {
 
         if (m_show_grid) {
             constexpr float grid = 32.0f;
-            const struct nk_color grid_color = nk_rgb(50, 50, 50);
+            const struct nk_color grid_color = nkx::color(50, 50, 50);
             const auto first = [](float pan) { const float o = std::fmod(-pan, grid); return o < 0 ? o + grid : o; };
             for (float x = first(m_panning.x); x < area.w; x += grid) {
                 c.line(nkx::point(x, 0), nkx::point(x, area.h), grid_color);
@@ -167,7 +167,7 @@ namespace gallery {
 
         nkx_ui_context_menu(ui, "node editor", area) {
             if (nkx::ui::menu_item(ui, "&New Node")) {
-                add("New", nkx::rect(400 + m_panning.x, 260 + m_panning.y, 180, 220), nk_rgb(255, 255, 255), 1, 2);
+                add("New", nkx::rect(400 + m_panning.x, 260 + m_panning.y, 180, 220), nkx::color(255, 255, 255), 1, 2);
             }
             nkx::ui::menu_separator(ui);
             if (nkx::ui::menu_item(ui, "Show &Grid", {.checked = m_show_grid})) {

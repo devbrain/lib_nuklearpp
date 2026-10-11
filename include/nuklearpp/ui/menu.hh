@@ -176,7 +176,7 @@ namespace nkx::ui {
         public:
             virtual ~menu_painter();
             /// The metrics, for the theme and the font in effect. By default: from the theme's menu values
-            [[nodiscard]] virtual menu_metrics metrics(const resolved_theme& theme, const struct nk_user_font* font) const;
+            [[nodiscard]] virtual menu_metrics metrics(const resolved_theme& theme, font_ref font) const;
             /// The metrics of a popup of `style`, from the usual ones `m`. By default: the style's band and icons (what
             /// it leaves at zero stays `m`'s); items as tall as the style says, else tall enough for the icons; the
             /// labels after the icons
@@ -190,7 +190,7 @@ namespace nkx::ui {
             /// A bar title's width for its text (with `&` marks): by default the text and `title_padding` on each side
             [[nodiscard]] virtual float title_width(const menu_metrics& m, std::string_view text) const;
             /// The bar under its titles (its background, its line): by default nothing (the window's background)
-            virtual void bar(const nkx::canvas& c, struct nk_rect bounds, const menu_metrics& m,
+            virtual void bar(const nkx::canvas& c, nkx::rect bounds, const menu_metrics& m,
                              const resolved_theme& theme) const;
     };
 
@@ -237,14 +237,14 @@ namespace nkx::ui {
     [[nodiscard]] NKX_UI_EXPORT std::string escape_mnemonics(std::string_view text);
 
     /// Draws text with `&` marks: the marked letter underlined, `&&` a literal `&`
-    NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, const struct nk_user_font* font, std::string_view text,
-                                          nkx::point at, struct nk_color color);
+    NKX_UI_EXPORT void draw_mnemonic_text(const nkx::canvas& c, font_ref font, std::string_view text,
+                                          nkx::point at, nkx::color color);
 
     /// A menu bar's height as the menu painter lays it out: its titles and the line under them (§30.1)
     [[nodiscard]] NKX_UI_EXPORT float menu_bar_height(const context& ui);
 
     /// The width of text with `&` marks (the marks don't count)
-    [[nodiscard]] NKX_UI_EXPORT float mnemonic_text_width(const struct nk_user_font* font, std::string_view text);
+    [[nodiscard]] NKX_UI_EXPORT float mnemonic_text_width(font_ref font, std::string_view text);
 
     // ===========================================================================================================
     // Scopes (use the macros)

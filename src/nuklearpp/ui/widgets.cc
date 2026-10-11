@@ -445,7 +445,7 @@ namespace nkx::ui {
         return tab_bar_result(ui, bar, current != before);
     }
 
-    nkx::widget_result tab_bar(context& ui, string_list labels, int& current) {
+    nkx::widget_result tab_bar(context& ui, int& current, string_list labels) {
         std::string all;
         for (const std::string_view l : labels) {
             all += l;
@@ -952,7 +952,7 @@ namespace nkx::ui {
         }
     }
 
-    void widget_painter::tool_separator(const nkx::canvas& c, struct nk_rect r, const resolved_theme& t) const {
+    void widget_painter::tool_separator(const nkx::canvas& c, nkx::rect r, const resolved_theme& t) const {
         const float x = r.x + std::floor(r.w / 2);
         c.line(nk_vec2(x, r.y + 4), nk_vec2(x, r.y + r.h - 4), t.divider);
     }
@@ -983,12 +983,12 @@ namespace nkx::ui {
         }
     }
 
-    icon_view_metrics widget_painter::icon_metrics(const resolved_theme&, const struct nk_user_font* font) const {
+    icon_view_metrics widget_painter::icon_metrics(const resolved_theme&, font_ref font) const {
         return {.font = font, .title_pad_x = 3, .title_pad_y = 0};
     }
 
     std::vector<std::string> widget_painter::icon_title_lines(std::string_view title, float width, bool wrap,
-                                                              const struct nk_user_font* font) const {
+                                                              font_ref font) const {
         const auto measure = [&](std::string_view s) { return text_width(font, s); };
         std::vector<std::string> out;
         if (!wrap) {
@@ -1085,7 +1085,7 @@ namespace nkx::ui {
         }
     }
 
-    void widget_painter::focus_ring(const nkx::canvas& c, struct nk_rect r, const resolved_theme& t) const {
+    void widget_painter::focus_ring(const nkx::canvas& c, nkx::rect r, const resolved_theme& t) const {
         c.stroke_rect(r, t.focus_ring, {.thickness = 1, .rounding = 0});
     }
 

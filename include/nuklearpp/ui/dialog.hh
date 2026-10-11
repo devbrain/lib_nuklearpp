@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -120,9 +121,6 @@ namespace nkx::ui {
         int cancel_index{last_button};    ///< Escape presses it (no_button: none, §31.8)
         float button_width{0};     ///< 0: the widest label's, at least 80
         float button_height{0};    ///< 0: from the font and the button style
-        /// Disabled buttons, a bit each (bit i: button i): `1u << 0` disables OK until the input is valid, leaving
-        /// Cancel and Escape. Enter and Escape don't answer for a disabled button
-        std::uint32_t disabled_mask{0};
     };
 
     /**
@@ -130,6 +128,20 @@ namespace nkx::ui {
      * default, Escape for the cancel button), if any. Inside nkx_ui_dialog.
      */
     [[nodiscard]] NKX_UI_EXPORT std::optional<int> dialog_buttons(context& ui, string_list labels,
+                                                   const dialog_buttons_options& options = {});
+
+    /// A dialog button with its own state: `{"OK", !valid}` is grayed until the input is valid (§32.6)
+    struct dialog_button {
+        std::string_view label;
+        bool disabled{false};
+    };
+
+    /// The same with buttons that may be disabled: `dialog_buttons(ui, {{"OK", !valid}, {"Cancel"}})`. Enter and
+    /// Escape don't answer for a disabled button
+    [[nodiscard]] NKX_UI_EXPORT std::optional<int> dialog_buttons(context& ui, std::span<const dialog_button> buttons,
+                                                   const dialog_buttons_options& options = {});
+    [[nodiscard]] NKX_UI_EXPORT std::optional<int> dialog_buttons(context& ui,
+                                                   std::initializer_list<dialog_button> buttons,
                                                    const dialog_buttons_options& options = {});
 
     // ===========================================================================================================
@@ -181,10 +193,9 @@ namespace nkx::ui {
         public:
             virtual ~message_box_painter();
             /// The sizes, for the theme and the font in effect. By default: from the font's height
-            [[nodiscard]] virtual message_box_metrics metrics(const resolved_theme& theme,
-                                                              const struct nk_user_font* font) const;
+            [[nodiscard]] virtual message_box_metrics metrics(const resolved_theme& theme, font_ref font) const;
             /// The icon in `bounds`. By default: vector icons in the theme's info, warning and error colors
-            virtual void icon(const nkx::canvas& c, struct nk_rect bounds, message_icon symbol,
+            virtual void icon(const nkx::canvas& c, nkx::rect bounds, message_icon symbol,
                               const resolved_theme& theme) const;
     };
 

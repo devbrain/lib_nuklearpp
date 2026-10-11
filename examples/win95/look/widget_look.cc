@@ -12,7 +12,7 @@
 namespace win95::look {
     using res::sys_color;
 
-    nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
+    nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, nkx::font_ref) const {
         return {.font = m_theme->font(), .title_pad_x = 3, .title_pad_y = 0};
     }
 
@@ -29,8 +29,8 @@ namespace win95::look {
         if (v.selected) {
             fill(c, title, t.color(v.active ? sys_color::highlight : sys_color::button_face));
         }
-        const struct nk_color ink = v.selected && v.active ? t.color(sys_color::highlight_text)
-                                                           : v.text.value_or(t.color(sys_color::window_text));
+        const nkx::color ink = v.selected && v.active ? nkx::color(t.color(sys_color::highlight_text))
+                                                      : v.text.value_or(t.color(sys_color::window_text));
         const nkx::sdlpp::font& font = t.font();
         const int fh = static_cast<int>(font.height());
         int y = title.y;

@@ -944,7 +944,7 @@ namespace win311::progman {
             const auto bar_title = [&](const std::string& title, irect hot, float below_y, bool system, const auto& body) {
                 nkx_ui_menu_at(ui, title, hot,
                                {.group = "progman",
-                                .below = nk_vec2(static_cast<float>(hot.x), below_y),
+                                .below = nkx::point(static_cast<float>(hot.x), below_y),
                                 .above_y = static_cast<float>(hot.y),
                                 .opens_on_press = true,
                                 .system_box = system}) {
@@ -1149,7 +1149,7 @@ namespace win311::progman {
         const irect client = nkx::content_region(ui).to<irect>();
         g.layout(t, painter, client);
         // The mouse: the toolkit's icon view in the group's body (the area gives it the mouse, or none)
-        if (const nkx::ui::icon_view_events ev = g.update(ui); ev.activated) {
+        if (const nkx::ui::icon_view_events& ev = g.update(ui); ev.activated) {
             launch(index, *ev.activated); // a double click (the press selected it)
         }
         g.layout(t, painter, client);

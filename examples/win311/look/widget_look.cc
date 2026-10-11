@@ -10,12 +10,12 @@
 namespace win311::look {
     using res::sys_color;
 
-    nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, const struct nk_user_font*) const {
+    nkx::ui::icon_view_metrics widget_look::icon_metrics(const nkx::ui::resolved_theme&, nkx::font_ref) const {
         return {.font = m_theme->icon_font(), .title_pad_x = 2, .title_pad_y = 2};
     }
 
     std::vector<std::string> widget_look::icon_title_lines(std::string_view title, float width, bool wrap,
-                                                           const struct nk_user_font*) const {
+                                                           nkx::font_ref) const {
         return wrap ? wrap_title(m_theme->icon_font(), title, static_cast<int>(width))
                     : std::vector<std::string>{std::string(title)};
     }
@@ -37,8 +37,8 @@ namespace win311::look {
         }
         const nkx::sdlpp::font& font = t.icon_font();
         const int line_height = static_cast<int>(font.height());
-        const struct nk_color ink = lit ? t.color(sys_color::highlight_text)
-                                        : v.text.value_or(t.color(sys_color::window_text));
+        const nkx::color ink = lit ? nkx::color(t.color(sys_color::highlight_text))
+                                   : v.text.value_or(t.color(sys_color::window_text));
         const int center = static_cast<int>(v.center_x);
         int y = static_cast<int>(v.title.y);
         for (const std::string& line : v.lines) {

@@ -109,7 +109,7 @@ namespace gallery {
     void fonts_window::draw(nkx::context_ref ctx, bool& open, nkx::sdlpp::context& ui) {
         constexpr auto flags = nkx::window_flags::border | nkx::window_flags::movable | nkx::window_flags::scalable |
                                nkx::window_flags::closable | nkx::window_flags::title;
-        nkx_window(ctx, open, "Fonts", nk_rect(440, 100, 600, 460), flags) {
+        nkx_window(ctx, open, "Fonts", nkx::rect(440, 100, 600, 460), flags) {
             nkx_row(ctx, 25, nkx::px(60), nkx::fill) {
                 nkx::label(ctx, "Font:");
                 nkx::combo(ctx, {.size = {0, 320}}, m_selected, m_labels);
@@ -127,11 +127,11 @@ namespace gallery {
             std::string error;
             const nkx::sdlpp::font* font = selected_font(ui, error);
             if (font == nullptr) {
-                nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nk_rgb(255, 120, 120), "Can't load it: ", error); }
+                nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nkx::color(255, 120, 120), "Can't load it: ", error); }
                 return;
             }
             nkx_row(ctx, 20, 1) {
-                nkx::label(ctx, nk_rgb(160, 200, 255), font->is_bitmap() ? "bitmap" : "scalable", " font, ",
+                nkx::label(ctx, nkx::color(160, 200, 255), font->is_bitmap() ? "bitmap" : "scalable", " font, ",
                            nkx::fixed(font->height(), 0), " px tall");
             }
             nkx_row(ctx, 6, 1) { nkx::rule(ctx); }

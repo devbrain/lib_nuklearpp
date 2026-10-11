@@ -45,10 +45,10 @@ namespace gallery::overview::layout {
 
             caption("Static free space with custom position and custom size:");
             nkx_space(ctx, 60) {
-                nkx_at(ctx, nk_rect(100, 0, 100, 30)) (void)nkx::button(ctx, "button");
-                nkx_at(ctx, nk_rect(0, 15, 100, 30)) (void)nkx::button(ctx, "button");
-                nkx_at(ctx, nk_rect(200, 15, 100, 30)) (void)nkx::button(ctx, "button");
-                nkx_at(ctx, nk_rect(100, 30, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nkx::rect(100, 0, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nkx::rect(0, 15, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nkx::rect(200, 15, 100, 30)) (void)nkx::button(ctx, "button");
+                nkx_at(ctx, nkx::rect(100, 30, 100, 30)) (void)nkx::button(ctx, "button");
             }
 
             caption("Row template:");

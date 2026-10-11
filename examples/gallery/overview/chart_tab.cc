@@ -56,12 +56,12 @@ namespace gallery::overview {
             // mixed colored chart
             nkx_row(ctx, 100, 1) {
                 nkx::chart(ctx, options,
-                          nkx::lines(32, abs_sine_at, {.min = 0, .max = 1, .color = nk_rgb(255, 0, 0),
-                                                      .highlight = nk_rgb(150, 0, 0)}),
-                          nkx::lines(32, cosine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 0, 255),
-                                                    .highlight = nk_rgb(0, 0, 150)}),
-                          nkx::lines(32, sine_at, {.min = -1, .max = 1, .color = nk_rgb(0, 255, 0),
-                                                  .highlight = nk_rgb(0, 150, 0)}));
+                          nkx::lines(32, abs_sine_at, {.min = 0, .max = 1, .color = nkx::color(255, 0, 0),
+                                                      .highlight = nkx::color(150, 0, 0)}),
+                          nkx::lines(32, cosine_at, {.min = -1, .max = 1, .color = nkx::color(0, 0, 255),
+                                                    .highlight = nkx::color(0, 0, 150)}),
+                          nkx::lines(32, sine_at, {.min = -1, .max = 1, .color = nkx::color(0, 255, 0),
+                                                  .highlight = nkx::color(0, 150, 0)}));
             }
         }
     }

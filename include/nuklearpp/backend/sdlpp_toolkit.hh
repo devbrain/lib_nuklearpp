@@ -21,6 +21,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 
 #include <sdlpp/core/sdl.hh> // SDL, quiet under strict warnings
+#include <sdlpp/events/events.hh>
 
 #include <cctype>
 
@@ -60,7 +61,7 @@ namespace nkx::sdlpp {
      * - Digits, shifted digits and symbol keys are the US layout's.
      * - Modifier keys are reported too (Alt alone opens the menu bar).
      */
-    inline void toolkit_key(nkx::ui::context& toolkit, const SDL_KeyboardEvent& k) {
+    inline bool toolkit_key(nkx::ui::context& toolkit, const SDL_KeyboardEvent& k) {
         using nkx::ui::key;
         const nkx::ui::modifiers mods{.shift = (k.mod & SDL_KMOD_SHIFT) != 0, .ctrl = (k.mod & SDL_KMOD_CTRL) != 0,
                                       .alt = (k.mod & SDL_KMOD_ALT) != 0};
@@ -68,7 +69,7 @@ namespace nkx::sdlpp {
             if (!k.repeat) {
                 toolkit.key_event(key::escape, k.down); // with any modifiers: Shift+Esc cancels too, as in Windows
             }
-            return;
+            return true;
         }
         key which = key::none;
         char32_t ch = 0;
@@ -122,13 +123,21 @@ namespace nkx::sdlpp {
         if (which != key::none) {
             toolkit.key_event(which, k.down, mods, ch, latin);
         }
+        return which != key::none;
     }
 
     /// The same for any SDL event: its keys go to the toolkit, other events are ignored (pass every event, and pass
-    /// it on to the backend's context)
-    inline void toolkit_event(nkx::ui::context& toolkit, const SDL_Event& e) {
+    /// it on to the backend's context). True for a key the toolkit reads, as handle_event is true for an event
+    /// Nuklear takes (not whether the UI used it: §31.16, §32.6)
+    inline bool toolkit_event(nkx::ui::context& toolkit, const SDL_Event& e) {
         if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
-            toolkit_key(toolkit, e.key);
+            return toolkit_key(toolkit, e.key);
         }
+        return false;
+    }
+
+    /// The same for an event from lib_sdlpp's queue, as context::handle_event takes it
+    inline bool toolkit_event(nkx::ui::context& toolkit, const ::sdlpp::event& e) {
+        return toolkit_event(toolkit, e.raw());
     }
 }

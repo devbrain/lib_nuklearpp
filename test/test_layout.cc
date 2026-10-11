@@ -111,7 +111,7 @@ TEST_SUITE("nuklearpp_layout") {
         std::size_t first = 1, shown = 0;
         nk_layout_row_dynamic(&t.ctx, 200, 1);
         {
-            nkx::list_view view(t.ref(), "huge", 200'000'000, {.row_height = 20});
+            nkx::list_view view(t.ref(), {.row_height = 20}, "huge", 200'000'000);
             REQUIRE(static_cast<bool>(view));
             first = view.first();
             shown = view.count();

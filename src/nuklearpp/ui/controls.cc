@@ -120,11 +120,51 @@ namespace nkx::ui {
     // ---------------------------------------------------------------------------------------- control painter
 
     control_painter::~control_painter() = default;
+    namespace {
+        /// A painter's edit_look over Nuklear's text field style: what it sets
+        void apply_edit_look(struct nk_style_edit& s, const edit_look& l) {
+            if (l.background) {
+                s.normal = s.hover = s.active = nkx::item(*l.background);
+            }
+            if (l.border) {
+                s.border_color = *l.border;
+            }
+            if (l.border_width) {
+                s.border = *l.border_width;
+            }
+            if (l.rounding) {
+                s.rounding = *l.rounding;
+            }
+            if (l.padding) {
+                s.padding = *l.padding;
+                s.row_padding = 0;
+            }
+            if (l.text) {
+                s.text_normal = s.text_hover = s.text_active = *l.text;
+            }
+            if (l.cursor) {
+                s.cursor_normal = s.cursor_hover = *l.cursor;
+            }
+            if (l.cursor_text) {
+                s.cursor_text_normal = s.cursor_text_hover = *l.cursor_text;
+            }
+            if (l.selection) {
+                s.selected_normal = s.selected_hover = *l.selection;
+            }
+            if (l.selection_text) {
+                s.selected_text_normal = s.selected_text_hover = *l.selection_text;
+            }
+            if (l.cursor_width) {
+                s.cursor_size = *l.cursor_width;
+            }
+        }
+    }
+
     void control_painter::button(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
     void control_painter::checkbox(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
     void control_painter::radio(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
     void control_painter::label(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
-    void control_painter::edit_style(struct nk_style_edit&) const {}
+    edit_look control_painter::edit_field(const resolved_theme&) const { return {}; }
     void control_painter::edit_frame(const nkx::canvas&, const control_view&, const resolved_theme&) const {}
 
     float control_painter::combo_height(font_ref font) const {
@@ -158,7 +198,7 @@ namespace nkx::ui {
         }
     }
 
-    struct nk_rect control_painter::edit_combo_field(struct nk_rect box) const {
+    nkx::rect control_painter::edit_combo_field(nkx::rect box) const {
         return nk_rect(box.x, box.y, std::max(0.0f, box.w - box.h), box.h);
     }
 
@@ -398,7 +438,7 @@ namespace nkx::ui {
                 e.cursor = glyphs;
             }
             const struct nk_style_edit saved = ctx->style.edit;
-            painter.edit_style(ctx->style.edit);
+            apply_edit_look(ctx->style.edit, painter.edit_field(ui.current_theme()));
             nkx::edit_result r = nkx::edit(ui, o, text);
             ctx->style.edit = saved;
             const focus_result f = register_focusable(ui, id, r.bounds,
@@ -726,9 +766,12 @@ namespace nkx::ui {
                           ui->style.text.color);
             }
         }
-        (void)register_focusable(ui, focus_key(ui, text), bounds,
-                        {.mnemonic = mnemonic_letter(text), .action = mnemonic_action::focus_next, .takes_text = false,
-                         .tab_stop = false, .push_button = false, .focus_on_click = false});
+        // A focus target for its `&` letter only (it focuses the next control); a label without one is none
+        if (const char32_t letter = mnemonic_letter(text); letter != 0) {
+            (void)register_focusable(ui, focus_key(ui, options.identity.empty() ? id(text) : options.identity), bounds,
+                            {.mnemonic = letter, .action = mnemonic_action::focus_next, .takes_text = false,
+                             .tab_stop = false, .push_button = false, .focus_on_click = false});
+        }
         const nkx::widget_result o = observed(ui, bounds, false); // a disabled label still reports hover, as core's
         return nkx::display_result{bounds, o.hovered, o.entered, o.exited};
     }

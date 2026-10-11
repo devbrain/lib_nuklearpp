@@ -368,8 +368,8 @@ namespace nkx::ui {
     void window_painter::icon(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
                               const resolved_theme& t) const {
         // The icon (its image, else a small frame), its title (highlighted while active)
-        const struct nk_color bar = v.active ? t.caption_active : t.caption_inactive;
-        const struct nk_color text = v.active ? t.caption_text_active : t.caption_text_inactive;
+        const nkx::color bar = v.active ? t.caption_active : t.caption_inactive;
+        const nkx::color text = v.active ? t.caption_text_active : t.caption_text_inactive;
         if (v.icon != nullptr) {
             c.image(v.bounds, *v.icon);
         } else {
@@ -413,7 +413,7 @@ namespace nkx::ui {
         }
     }
 
-    void window_painter::outline(const nkx::canvas& c, struct nk_rect bounds, const resolved_theme& t) const {
+    void window_painter::outline(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& t) const {
         c.stroke_rect(bounds, t.frame, {.thickness = 2, .rounding = 0});
     }
 
@@ -494,6 +494,15 @@ namespace nkx::ui {
         }
         const insets in = insets_of(l, v.bounds);
         return nk_vec2(client.x + in.left + in.right, client.y + in.top + in.bottom);
+    }
+
+    nkx::size child_outer_size(const context& ui, nkx::size client, const window_options& options) {
+        window_options o = options;
+        if (o.kind == frame_kind::window) {
+            o.kind = frame_kind::child; // (as nkx_ui_child frames it)
+        }
+        o.menu_bar = false;             // (a child has none)
+        return outer_size(ui, client, o);
     }
 
     nkx::point next_cascade_position(context& ui, nkx::optional<nkx::rect> area) {

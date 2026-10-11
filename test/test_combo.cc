@@ -35,7 +35,8 @@ namespace {
 
     /// The bounds of the n-th item of an open list combo: items fill rows below the header, inside the popup
     struct nk_rect item_bounds(const nk_context& ctx, struct nk_rect header, int n) {
-        const float item = nkx::detail::automatic_row_height(&ctx);
+        // (Nuklear's automatic row height in the popup)
+        const float item = ctx.style.font->height + 2 * ctx.style.text.padding.y + 2 * ctx.style.window.min_row_height_padding;
         const float spacing = ctx.style.window.spacing.y;
         const struct nk_vec2 padding = ctx.style.window.combo_padding;
         const float top = header.y + header.h + padding.y;

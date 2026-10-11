@@ -111,7 +111,7 @@ namespace win311::ui {
                     const irect line{area.x, area.y + (i - state.vbar.position()) * rh, area.w, rh};
                     int x = line.x + 4 + row.indent; // VGA: COMMDLG's directories, 4 pixels in
                     if (row.icon != nullptr) {
-                        c.image(nk_rect(static_cast<float>(x), static_cast<float>(line.y), 16, 16), row.icon->image());
+                        c.image(nkx::rect(static_cast<float>(x), static_cast<float>(line.y), 16, 16), row.icon->image());
                         x += 16 + 4;
                     }
                     // A list with icons (COMMDLG's directories) shows its selection only while it has the focus
@@ -181,7 +181,7 @@ namespace win311::ui {
                         }
                     }
                     if (const nkx::sdlpp::texture* icon = state.icons[static_cast<std::size_t>(i)]) {
-                        c.image(nk_rect(static_cast<float>(cell.x + (cell.w - 32) / 2),
+                        c.image(nkx::rect(static_cast<float>(cell.x + (cell.w - 32) / 2),
                                         static_cast<float>(cell.y + (cell.h - 32) / 2), 32, 32),
                                 icon->image());
                     }
@@ -199,7 +199,7 @@ namespace win311::ui {
         return tmpl.font_name.empty() ? m_theme->system_font() : m_theme->dialog_font();
     }
 
-    struct nk_vec2 dialog_look::frame_size() const {
+    nkx::size dialog_look::frame_size() const {
         const wm::dialog_layout l = wm::layout_dialog(wm::dialog_client_at(0, 0, 0, 0));
         return nkx::size(l.outer.w, l.outer.h);
     }

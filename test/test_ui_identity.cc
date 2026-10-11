@@ -52,16 +52,23 @@ TEST_SUITE("ui::identity") {
         int tab = -1, mine = -1;
         bool tree_ok = false;
         const auto body = [&](nkx::ui::context& ui) {
-            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+            // (one window each: a window's focus targets are one namespace, §32.2; the states are the context's)
+            nkx_window(ui, "T", nk_rect(400, 0, 200, 100), nkx::window_flags::no_scrollbar) {
                 tab = nkx::ui::tab_bar(ui, "files", labels);
+            }
+            nkx_window(ui, "L", nk_rect(400, 100, 200, 100), nkx::window_flags::no_scrollbar) {
                 nkx_ui_list(ui, "files", 3, {.height = 60, .columns = {{"Name", 0}}}) {
                     for (const int i : nkx::ui::visible_rows(ui)) {
                         nkx::ui::list_row(ui, i, {"row" + std::to_string(i)});
                     }
                 }
+            }
+            nkx_window(ui, "R", nk_rect(400, 200, 200, 100), nkx::window_flags::no_scrollbar) {
                 nkx_ui_tree(ui, "files", {.height = 60, .row_height = 20}) {
                     nkx_ui_tree_node(ui, "leaf", {.leaf = true}) {}
                 }
+            }
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
                 nkx_ui_splitter(ui, "files", {.height = 40}) {
                     nkx_ui_pane(ui) {}
                     nkx_ui_pane(ui) {}
@@ -215,7 +222,7 @@ TEST_SUITE("ui::identity") {
                     nkx_ui_pane(ui) { first = nk_window_get_content_region(ui.native()).w; }
                     nkx_ui_pane(ui) { second = nk_window_get_content_region(ui.native()).w; }
                 }
-                (void)nkx::ui::icon_view(ui, "icons", items, nk_rect(0, 200, 300, 100),
+                nkx::ui::icon_view(ui, "icons", items, nk_rect(0, 200, 300, 100),
                                          {.arrangement = nkx::ui::icon_arrangement::positioned,
                                           .icon_offset = {0, 0}, .scrollbars = false});
                 icon_a = nkx::ui::icon_view_state_of(ui, "icons").icon_rect(0);

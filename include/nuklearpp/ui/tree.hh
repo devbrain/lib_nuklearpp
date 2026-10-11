@@ -84,7 +84,7 @@ namespace nkx::ui {
         bool selected{false};
         bool focused{false};           ///< the tree has the keyboard and this row is selected
         bool hovered{false};
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
     };
 
     /// nkx_ui_tree's scope: the panel the nodes go in

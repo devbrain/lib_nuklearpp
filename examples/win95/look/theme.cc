@@ -144,7 +144,7 @@ namespace win95::look {
 
     struct nk_color theme::color(res::sys_color c) const noexcept {
         const res::rgb v = m_appearance.color(c);
-        return nk_rgb(v.r, v.g, v.b);
+        return nkx::color(v.r, v.g, v.b);
     }
 
     const nkx::sdlpp::texture& theme::cached(const res::icon_ref& ref, int size, variant v) const {

@@ -106,22 +106,21 @@ namespace win311::look {
         }
     }
 
-    void control_look::edit_style(struct nk_style_edit& s) const {
+    nkx::ui::edit_look control_look::edit_field(const nkx::ui::resolved_theme&) const {
         const theme& t = *m_theme;
         // White, the text three pixels in; the black border is edit_frame's (Nuklear's stroke falls outside the
         // field on its right and bottom at whole pixels)
-        s.normal = s.hover = s.active = nkx::item(t.color(sys_color::window));
-        s.border_color = t.color(sys_color::window_frame);
-        s.border = 0;
-        s.rounding = 0;
-        s.padding = nk_vec2(3, 3);
-        s.row_padding = 0;
-        s.text_normal = s.text_hover = s.text_active = t.color(sys_color::window_text);
-        s.cursor_normal = s.cursor_hover = t.color(sys_color::window_text);
-        s.cursor_text_normal = s.cursor_text_hover = t.color(sys_color::window);
-        s.selected_normal = s.selected_hover = t.color(sys_color::highlight);
-        s.selected_text_normal = s.selected_text_hover = t.color(sys_color::highlight_text);
-        s.cursor_size = 1;
+        return {.background = t.color(sys_color::window),
+                .border = t.color(sys_color::window_frame),
+                .border_width = 0.0f,
+                .rounding = 0.0f,
+                .padding = nkx::size{3, 3},
+                .text = t.color(sys_color::window_text),
+                .cursor = t.color(sys_color::window_text),
+                .cursor_text = t.color(sys_color::window),
+                .selection = t.color(sys_color::highlight),
+                .selection_text = t.color(sys_color::highlight_text),
+                .cursor_width = 1.0f};
     }
 
     void control_look::edit_frame(const nkx::canvas& c, const nkx::ui::control_view& v, const nkx::ui::resolved_theme&) const {
@@ -159,7 +158,7 @@ namespace win311::look {
         fill(c, {b.x, b.bottom() - 1, b.w, 1}, shadow);
         fill(c, {b.x + 1, b.bottom() - 2, b.w - 1, 1}, shadow);
         const nkx::sdlpp::texture& arrow = t.combo_mask();
-        c.image(nk_rect(static_cast<float>(b.x + 4), static_cast<float>(b.y + (b.h - 9) / 2), 7, 9), arrow.image(),
+        c.image(nkx::rect(static_cast<float>(b.x + 4), static_cast<float>(b.y + (b.h - 9) / 2), 7, 9), arrow.image(),
                 t.color(sys_color::btn_text));
         // The chosen item; focused, highlighted (not measured)
         const nkx::sdlpp::font& font = font_of(v);

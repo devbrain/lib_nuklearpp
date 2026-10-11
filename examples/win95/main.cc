@@ -109,8 +109,8 @@ class win95_app : public examples::app {
         void build(nkx::context_ref ctx) override {
             using nkx::window_flags;
             if (!m_theme) {
-                nkx_window(ctx, "##error", nk_rect(0, 0, 800, 600), window_flags::no_scrollbar) {
-                    nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nk_rgb(255, 255, 255), m_error); }
+                nkx_window(ctx, "##error", nkx::rect(0, 0, 800, 600), window_flags::no_scrollbar) {
+                    nkx_row(ctx, 60, 1) { nkx::label_wrap(ctx, nkx::color(255, 255, 255), m_error); }
                 }
                 return;
             }
@@ -120,7 +120,7 @@ class win95_app : public examples::app {
             if (const auto opened = m_desktop->update(ui)) {
                 open_object(*opened);
             }
-            nkx_window(ctx, win95::shell::desktop::window_name, nk_rect(0, 0, sw, sh),
+            nkx_window(ctx, win95::shell::desktop::window_name, nkx::rect(0, 0, sw, sh),
                        window_flags::background | window_flags::no_scrollbar) {
                 m_desktop->paint(ui);
             }
@@ -179,8 +179,8 @@ class win95_app : public examples::app {
 
             // Shut Down shades the screen under it, the taskbar too
             if (m_dialogs->shading()) {
-                nkx_ui_bar(ui, "##win95.shade", nk_rect(0, 0, sw, sh), {.on_top = true, .activates = false, .input = false}) {
-                    nkx::canvas(ctx).image(nk_rect(0, 0, sw, sh), m_theme->halftone().image(), nk_rgb(0, 0, 0));
+                nkx_ui_bar(ui, "##win95.shade", nkx::rect(0, 0, sw, sh), {.on_top = true, .activates = false, .input = false}) {
+                    nkx::canvas(ctx).image(nkx::rect(0, 0, sw, sh), m_theme->halftone().image(), nkx::color(0, 0, 0));
                 }
             }
             const win95::shell::dialog_result r = m_dialogs->run(ui);

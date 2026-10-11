@@ -114,7 +114,7 @@ TEST_SUITE("nuklearpp_scroll") {
         const auto body = [&](nkx::context_ref ctx) {
             built = 0;
             nkx_row(ctx, 200, 1) {
-                for (std::size_t i : nkx::list_view(ctx, "big", 100000, {.row_height = 20})) {
+                for (std::size_t i : nkx::list_view(ctx, {.row_height = 20}, "big", 100000)) {
                     if (built == 0) {
                         first = i;
                     }
@@ -142,7 +142,7 @@ TEST_SUITE("nuklearpp_scroll") {
                 jump = false;
             }
             nkx_row(ctx, 200, 1) {
-                nkx::list_view view(ctx, "big", 100000, options);
+                nkx::list_view view(ctx, options, "big", 100000);
                 for (std::size_t i : view) {
                     nkx::label(ctx, "row ", i);
                 }
@@ -172,7 +172,7 @@ TEST_SUITE("nuklearpp_scroll") {
             }
             nkx_row(ctx, 200, 1) {
                 built = 0;
-                for (std::size_t i : nkx::list_view(ctx, "list", rows, options)) {
+                for (std::size_t i : nkx::list_view(ctx, options, "list", rows)) {
                     nkx::label(ctx, "row ", i);
                     ++built;
                 }
@@ -197,7 +197,7 @@ TEST_SUITE("nuklearpp_scroll") {
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 2000, 1) { nkx::label(ctx, "tall"); } // pushes the list below the 600 px window
             nkx_row(ctx, 200, 1) {
-                for (std::size_t i : nkx::list_view(ctx, "hidden", 50, {.row_height = 20})) {
+                for (std::size_t i : nkx::list_view(ctx, {.row_height = 20}, "hidden", 50)) {
                     (void)i;
                     ++built;
                 }
@@ -213,7 +213,7 @@ TEST_SUITE("nuklearpp_scroll") {
         frames f;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx_row(ctx, 200, 1) {
-                for (std::size_t i : nkx::list_view(ctx, "table", 100, {.row_height = 20, .columns = 3})) {
+                for (std::size_t i : nkx::list_view(ctx, {.row_height = 20, .columns = 3}, "table", 100)) {
                     nkx::label(ctx, "a", i);
                     nkx::label(ctx, "b", i);
                     nkx::label(ctx, "c", i);
@@ -229,5 +229,47 @@ TEST_SUITE("nuklearpp_scroll") {
         CHECK(bx > ax);
         CHECK(by == doctest::Approx(ay));
         CHECK(a1y > ay);
+    }
+
+    TEST_CASE("groups are named or keyed: two keys are two scroll states; group_scroll takes the key (§32.2)") {
+        frames f;
+        nkx::point first{}, second{};
+        auto body = [&](nkx::context_ref ctx) {
+            for (int key : {1, 2}) {
+                nkx_row(ctx, 100, 1) {
+                    nkx_group(ctx, key) {
+                        for (int i = 0; i < 30; ++i) {
+                            nkx_row(ctx, 20, 1) { nkx::label(ctx, "row"); }
+                        }
+                    }
+                }
+            }
+            first = nkx::group_scroll(ctx, 1);
+            second = nkx::group_scroll(ctx, 2);
+        };
+        f.run(no_input, body);
+        f.run([](nk_context*) {}, [&](nkx::context_ref ctx) {
+            nkx::set_group_scroll(ctx, 2, {0, 40});
+            body(ctx);
+        });
+        f.run(no_input, body);
+        CHECK(first.y == 0);
+        CHECK(second.y == 40);
+    }
+
+    TEST_CASE("a named group shows its name as its title; a keyed one opens without a title (§32.2)") {
+        frames f;
+        bool keyed = false;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 100, 2) {
+                nkx_group(ctx, "Card", nkx::group_flags::border | nkx::group_flags::title) {}
+                nkx_group(ctx, 7, nkx::group_flags::border) { keyed = true; }
+            }
+        });
+        CHECK(f.drew("Card"));
+        CHECK(keyed);
+        for (const auto& t : f.texts) {
+            CHECK(t.text.find("##") == std::string::npos);
+        }
     }
 }

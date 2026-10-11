@@ -119,7 +119,7 @@ TEST_SUITE("ui::geometry") {
                     (void)nkx::ui::menu_item(ui, "&Delete");
                 }
                 nkx::ui::scrollbar(ui, bar, {380, 0, 16, 200});
-                (void)nkx::ui::icon_view(ui, "icons", icons, {}, {0, 100, 300, 100});
+                nkx::ui::icon_view(ui, "icons", icons, {}, {0, 100, 300, 100});
                 (void)nkx::ui::focusable(ui, "custom", {x, 220, w, h});
             }
             nkx_ui_bar(ui, "Strip", {0, 300, 400, 20}, {.on_top = true, .activates = false, .input = true}) {}

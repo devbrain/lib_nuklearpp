@@ -1017,9 +1017,10 @@ TEST_SUITE("ui::hit") {
         const auto body = [&](nkx::ui::context& ui) {
             nkx_ui_window(ui, "F", state) {
                 const struct nk_rect client = nk_window_get_content_region(ui.native());
-                const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, client,
+                nkx::ui::icon_view(ui, "icons", icons, items, client,
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
                                                     .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
+                const nkx::ui::icon_view_events ev = icons;
                 if (ev.moved) moved = ev.moved;
                 icon = icons.icon_rect(0);
             }
@@ -1178,9 +1179,10 @@ TEST_SUITE("ui::hit") {
         struct nk_rect icon{};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
+                nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
                                                     .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
+                const nkx::ui::icon_view_events ev = icons;
                 moved = moved || ev.moved.has_value();
                 icon = icons.icon_rect(0);
             }
@@ -1355,9 +1357,10 @@ TEST_SUITE("ui::hit") {
         struct nk_rect icon{};
         const auto body = [&](nkx::ui::context& ui) {
             nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
-                const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
+                nkx::ui::icon_view(ui, "icons", icons, items, nk_rect(0, 0, 400, 300),
                                                    {.arrangement = nkx::ui::icon_arrangement::positioned,
                                                     .icon_offset = {0, 0}, .movable = true, .scrollbars = false});
+                const nkx::ui::icon_view_events ev = icons;
                 moved = moved || ev.moved.has_value();
                 icon = icons.icon_rect(0);
             }
@@ -1678,8 +1681,9 @@ TEST_SUITE("ui::hit") {
                         }
                     } else {
                         nkx_row(ui, 120, 1) {
-                            const auto ev = nkx::ui::icon_view(ui, "icons", icons, items, nkx::next_widget_bounds(ui),
+                            nkx::ui::icon_view(ui, "icons", icons, items, nkx::next_widget_bounds(ui),
                                                                {.cell = {80, 70}});
+                            const nkx::ui::icon_view_events ev = icons;
                             if (ev.activated) {
                                 activated_icon = ev.activated;
                             }

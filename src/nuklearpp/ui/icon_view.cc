@@ -23,7 +23,7 @@
 
 namespace nkx::ui {
     namespace {
-        [[nodiscard]] struct nk_rect moved(struct nk_rect r, float dx, float dy) noexcept {
+        [[nodiscard]] struct nk_rect shifted(struct nk_rect r, float dx, float dy) noexcept {
             return nk_rect(r.x + dx, r.y + dy, r.w, r.h);
         }
 
@@ -182,7 +182,7 @@ namespace nkx::ui {
             return nk_rect(0, 0, 0, 0);
         }
         const struct nk_vec2 s = scroll();
-        return moved(m_items[static_cast<std::size_t>(i)].icon, m_view.x - s.x, m_view.y - s.y);
+        return shifted(m_items[static_cast<std::size_t>(i)].icon, m_view.x - s.x, m_view.y - s.y);
     }
 
     nkx::rect icon_view_state::title_rect(int i) const {
@@ -190,7 +190,7 @@ namespace nkx::ui {
             return nk_rect(0, 0, 0, 0);
         }
         const struct nk_vec2 s = scroll();
-        return moved(m_items[static_cast<std::size_t>(i)].title, m_view.x - s.x, m_view.y - s.y);
+        return shifted(m_items[static_cast<std::size_t>(i)].title, m_view.x - s.x, m_view.y - s.y);
     }
 
     int icon_view_state::item_at(nkx::point p) const {
@@ -226,18 +226,22 @@ namespace nkx::ui {
 
     // --------------------------------------------------------------------------------------------- the mouse
 
-    icon_view_events icon_view_state::update(nkx::point mouse, bool pressed, bool double_click, bool down,
-                                             nkx::point wheel) {
+    void icon_view_state::update(nkx::point mouse, bool press, bool double_click, bool down, nkx::point wheel) {
+        static_cast<icon_view_events&>(*this) = read(mouse, press, double_click, down, wheel);
+    }
+
+    icon_view_events icon_view_state::read(nkx::point mouse, bool press, bool double_click, bool down,
+                                           nkx::point wheel) {
         icon_view_events ev;
         const scrollbar_options& bar_options = m_options.bars;
         // The scroll bars: a press on one, or one held
-        if (m_on_bar || (pressed && on_scrollbar(mouse))) {
+        if (m_on_bar || (press && on_scrollbar(mouse))) {
             bool changed = false;
             if (m_vbar_rect.w > 0) {
-                changed = m_vbar.update(m_vbar_rect, m_bars, mouse, pressed, down, bar_options) || changed;
+                changed = m_vbar.update(m_vbar_rect, m_bars, mouse, press, down, bar_options) || changed;
             }
             if (m_hbar_rect.w > 0) {
-                changed = m_hbar.update(m_hbar_rect, m_bars, mouse, pressed, down, bar_options) || changed;
+                changed = m_hbar.update(m_hbar_rect, m_bars, mouse, press, down, bar_options) || changed;
             }
             m_on_bar = m_vbar.captured() || m_hbar.captured();
             ev.scrolled = changed;
@@ -245,7 +249,7 @@ namespace nkx::ui {
         }
         // A held item: dragged when movable; released, a click or a move. A new press while one is held (its release
         // missed) lets it go first
-        if (m_pressed >= 0 && (pressed || double_click)) {
+        if (m_pressed >= 0 && (press || double_click)) {
             down = false;
         }
         if (m_pressed >= 0) {
@@ -267,7 +271,7 @@ namespace nkx::ui {
                     m_drag = nk_vec2(0, 0);
                 }
             }
-            if (!pressed && !double_click) {
+            if (!press && !double_click) {
                 return ev;
             }
         }
@@ -282,7 +286,7 @@ namespace nkx::ui {
             }
             ev.scrolled = m_vbar.position() != before_v || m_hbar.position() != before_h;
         }
-        if (!pressed && !double_click) {
+        if (!press && !double_click) {
             return ev;
         }
         if (!inside(m_view, mouse)) {
@@ -405,12 +409,12 @@ namespace nkx::ui {
                 const struct nk_vec2 s = scroll();
                 const float ox = m_view.x - s.x + dx, oy = m_view.y - s.y + dy;
                 painter.icon_item(c,
-                                  {.icon = moved(p.icon, ox, oy),
+                                  {.icon = shifted(p.icon, ox, oy),
                                    .image = sel && active && p.selected_image ? &*p.selected_image
                                             : p.image                         ? &*p.image
                                                                               : nullptr,
                                    .overlay = p.overlay ? &*p.overlay : nullptr,
-                                   .title = moved(p.title, ox, oy),
+                                   .title = shifted(p.title, ox, oy),
                                    .lines = p.lines,
                                    .center_x = p.center_x + ox,
                                    .selected = sel,
@@ -433,10 +437,9 @@ namespace nkx::ui {
         }
     }
 
-    namespace {
-        /// The mouse for update(ui, ...): `takes` the presses and the wheel
-        [[nodiscard]] icon_view_events read_mouse(context& ui, icon_view_state& state, bool takes, bool bar_held,
-                                                  const icon_view_input& input) {
+    /// The mouse for update(ui, ...): `takes` the presses and the wheel
+    icon_view_events read_view_mouse(context& ui, icon_view_state& state, bool takes, bool bar_held,
+                                     const icon_view_input& input) {
             const auto in = nkx::input(ui);
             const struct nk_vec2 p = in.mouse_position();
             // A right press selects as a left one, held while the right button is; the scroll bars are the left's
@@ -450,15 +453,15 @@ namespace nkx::ui {
             if (in.key_down(nkx::input_key::shift) && wheel.y != 0) {
                 wheel = {wheel.x - wheel.y, 0};
             }
-            return state.update(p, takes && press, takes && in.mouse_pressed(mouse_button::double_click), down, wheel);
-        }
+            return state.read(p, takes && press, takes && in.mouse_pressed(mouse_button::double_click), down, wheel);
     }
 
-    icon_view_events icon_view_state::update(context& ui, const icon_view_input& input) {
+    void icon_view_state::update(context& ui, const icon_view_input& input) {
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "icon_view_state::update(ui) must be used inside a window");
+        static_cast<icon_view_events&>(*this) = {};
         if (ctx->current == nullptr) {
-            return {};
+            return;
         }
         // The mouse is the view's where its window shows and no window above covers it (an inactive window's view
         // takes the wheel, and a press, which activates the window too). (Nuklear makes every window under the top
@@ -469,31 +472,32 @@ namespace nkx::ui {
             cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
         }
         const bool takes = !off && hits(ctx, ctx->current->layout->clip, ctx->input.mouse.pos); // (§16.1)
-        return read_mouse(ui, *this, takes, m_on_bar, input);
+        static_cast<icon_view_events&>(*this) = read_view_mouse(ui, *this, takes, m_on_bar, input);
     }
 
-    icon_view_events icon_view_state::update(context& ui, std::string_view window, const icon_view_input& input) {
+    void icon_view_state::update(context& ui, std::string_view window, const icon_view_input& input) {
         const struct nk_vec2 p = ui.native()->input.mouse.pos;
         const bool blocked = blocked_by_modal(ui, window);
         if (blocked) {
             cancel(); // §17.6
         }
-        return read_mouse(ui, *this, !blocked && !covered(ui, window, p), m_on_bar, input);
+        static_cast<icon_view_events&>(*this) = read_view_mouse(ui, *this, !blocked && !covered(ui, window, p), m_on_bar,
+                                                                input);
     }
 
     // ------------------------------------------------------------------------------------------------ widget
 
-    icon_view_events icon_view(context& ui, id name, icon_view_state& state,
-                               std::span<const icon_item> items, nkx::rect bounds_arg,
-                               const icon_view_options& options) {
+    void icon_view(context& ui, id name, icon_view_state& state, std::span<const icon_item> items,
+                   nkx::rect bounds_arg, const icon_view_options& options) {
         const struct nk_rect bounds = bounds_arg;
         nk_context* ctx = ui.native();
         DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::icon_view must be used inside a window");
+        static_cast<icon_view_events&>(state) = {};
         if (ctx->current == nullptr) {
-            return {};
+            return;
         }
         state.lay_out(ui, items, bounds, options);
-        icon_view_events ev;
+        std::optional<int> entered;
         // The keyboard, when focused: the arrows, Home, End, Enter
         const std::uint64_t id = focus_key(ui, name);
         const bool focused = register_focusable(ui, id, bounds,
@@ -508,27 +512,40 @@ namespace nkx::ui {
             if (take_own_key(ui, key::home)) state.step_to(0);
             if (take_own_key(ui, key::end)) state.step_to(static_cast<int>(items.size()) - 1);
             if (take_enter(ui) && state.selected >= 0) {
-                ev.activated = state.selected;
+                entered = state.selected;
             }
         }
-        // The mouse, when the window takes it
-        const icon_view_events mouse = state.update(ui);
-        const struct nk_window* root = building_window(ctx);
-        if (!ev.activated) {
-            ev.activated = mouse.activated;
+        // The mouse, when the window takes it: the state's events (Enter's activation first)
+        state.update(ui);
+        if (entered) {
+            state.activated = entered;
         }
-        ev.pressed = mouse.pressed;
-        ev.clicked = mouse.clicked;
-        ev.bare = mouse.bare;
-        ev.moved = mouse.moved;
-        ev.scrolled = mouse.scrolled;
+        const struct nk_window* root = building_window(ctx);
         state.paint(ui, nkx::canvas(ui.ref()), {.active = active_window(ui, root), .focused = focused});
-        return ev;
     }
 
-    icon_view_events icon_view(context& ui, id name, std::span<const icon_item> items, nkx::rect bounds,
-                               const icon_view_options& options) {
-        return icon_view(ui, name, icon_view_state_of(ui, name), items, bounds, options);
+    void icon_view(context& ui, id name, std::span<const icon_item> items, nkx::rect bounds,
+                   const icon_view_options& options) {
+        icon_view(ui, name, icon_view_state_of(ui, name), items, bounds, options);
+    }
+
+    void icon_view(context& ui, id name, icon_view_state& state, std::span<const icon_item> items,
+                   const icon_view_options& options) {
+        nk_context* ctx = ui.native();
+        DEBUG_ENFORCE(ctx->current != nullptr && "nkx::ui::icon_view must be used inside a window");
+        DEBUG_ENFORCE(options.height >= 0 && "nkx::ui::icon_view: the height must not be negative");
+        if (ctx->current == nullptr || options.height < 0) {
+            static_cast<icon_view_events&>(state) = {};
+            return;
+        }
+        nk_layout_row_dynamic(ctx, options.height > 0 ? options.height : remaining_height(ui), 1);
+        struct nk_rect cell{};
+        (void)nk_widget(&cell, ctx); // (the view's cell, taken)
+        icon_view(ui, name, state, items, cell, options);
+    }
+
+    void icon_view(context& ui, id name, std::span<const icon_item> items, const icon_view_options& options) {
+        icon_view(ui, name, icon_view_state_of(ui, name), items, options);
     }
 
     icon_view_state& icon_view_state_of(context& ui, id name) {

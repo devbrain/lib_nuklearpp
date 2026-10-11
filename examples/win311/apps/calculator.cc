@@ -116,7 +116,7 @@ namespace win311::apps {
         }
         // The frame: a one-pixel border, the caption and its line; the client area: the menu bar, its line, the body
         constexpr int frame_h = 1 + 18 + 1 + 1;
-        calc->m_state.bounds = nk_rect(190, 105, client_w + 2, frame_h + menu_h + 1 + body_h);
+        calc->m_state.bounds = nkx::rect(190, 105, client_w + 2, frame_h + menu_h + 1 + body_h);
         return calc;
     }
 
@@ -252,7 +252,7 @@ namespace win311::apps {
                 const int cx = static_cast<int>(region.x);
                 const int cy = static_cast<int>(region.y);
                 const nkx::canvas c(ui.ref());
-                const auto clip = c.clip(nk_rect(static_cast<float>(cx), static_cast<float>(cy), client_w, body_h));
+                const auto clip = c.clip(nkx::rect(static_cast<float>(cx), static_cast<float>(cy), client_w, body_h));
                 const nkx::sdlpp::font& font = t.system_font();
                 const int fh = static_cast<int>(font.height());
 

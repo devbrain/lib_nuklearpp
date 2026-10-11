@@ -873,7 +873,7 @@ focus ring. A `control_painter` whose `draws_controls()` is true takes over: Nuk
 invisibly (its styles hidden for the call: every style item hidden, every color transparent), and the painter
 draws the button, check box, radio
 button, label and the text field's frame, focus included (the text field's text, cursor and selection stay
-Nuklear's, in the style `edit_style` gives). The context holds it: `ui.set_control_painter(p)`.
+Nuklear's, in the look `edit_field` gives, §32.1). The context holds it: `ui.set_control_painter(p)`.
 - **List view:** Up/Down move the focus row and select; Shift extends from the anchor; Ctrl moves only; Space
   toggles (with `.multi`); Home/End and the page keys jump; Enter activates; the list scrolls the row into view.
 - **Tab bar:** Left/Right when it has the focus; Ctrl+Tab and Ctrl+Shift+Tab anywhere in its window.
@@ -3243,3 +3243,76 @@ panel and crashed. The contract is chosen once and applied everywhere:
 say child-only (`icon_clicked`, `frame_view::iconic`, `lay_out_icon`, `icon_slots`); `theme.hh`'s `tab_active` source;
 `combo.hh`'s size order; `edit.hh`'s note on `nkx::ui::edit_options`; README's "What's wrapped" (`nkx::align` in
 geometry.hh, `color.hh`, `id.hh`) and its identity rules (menus).
+
+## 32. Consistency from the fourth API review
+
+The fourth review's consistency findings, minus the two that were defects (§31.2, §31.3). The rule for each is chosen
+here, then applied across its family; a family keeps its own mechanism where the families differ (events below).
+Each subsection is implemented on its own, with its test; the step is reviewed as a whole.
+
+### 32.1 Our own types on the public surface
+
+Views, options and theme slots mostly hold `nkx::rect`, `nkx::color` and `font_ref` (§30.6); some still hold
+Nuklear's. The rule: what an application or a painter writes or reads is ours; Nuklear's types stay inside, and where
+the call is Nuklear's own (raw `nk_*` calls, `nkx::style(ctx)`). So:
+
+- The painters' virtual functions take `nkx::rect`, `nkx::color` and `font_ref` (`tool_separator`, `focus_ring`,
+  scroll bar `corner`, the menu `bar` and `metrics`, the message box `metrics` and `icon`, the window `outline`,
+  `edit_combo_field`, ...), and the views' `font` fields are `font_ref`.
+- `theme` and `resolved_theme` hold `nkx::color`; so do `mdi_options::background`, `icon_view_options::text`, the
+  icon item view's text and `draw_mnemonic_text`. Core's `color_table` holds `nkx::color`.
+- `control_painter::edit_style(nk_style_edit&)` becomes `edit_look edit_field(const resolved_theme&)`: the field's
+  background, text, cursor and selection colors, its padding and cursor width, each optional (unset: the style's).
+- The examples' calls into our API pass braces or our types, not `nk_rect`, `nk_vec2`, `nk_rgb` (raw Nuklear calls
+  keep Nuklear's).
+
+`nkx::color` and `font_ref` convert both ways, so a painter's own code changes only in its signatures.
+
+### 32.2 Identities
+
+- Core's groups, list views and their scroll functions take `nkx::id` (a name or a key), as the toolkit does.
+- A core menu's identity was its title, so "Recent (3)" became another menu as its count changed: `menu_options::id`
+  gives one apart from the title (the forms with an icon take the options too).
+- The toolkit's `label` registered its `&` letter under its text, so two labels with one text were one focus target:
+  `label_options::identity`. A label without an `&` letter is no focus target at all (it has nothing to focus). A
+  debug check traps two controls registering one focus target in one window in a frame: a window's focus targets are
+  one namespace, whatever their kinds (a list and a tab bar named alike are one target; their kept states stay
+  apart, §19.3).
+
+### 32.3 Argument order
+
+Options come right after the context, as every widget's: `list_view(ctx, options, name, count)`. The toolkit's
+`tab_bar(ui, labels, current)` becomes `tab_bar(ui, current, labels)`, as its named form `tab_bar(ui, name, current,
+labels)`.
+
+### 32.4 A popup's size
+
+Core's combo, dropdown and menu each read a zero size differently (the combo fits its items, the dropdown traps on a
+zero height, the menu on either). One rule: a zero width is the header's width; the height is the most the popup
+gets, as tall as its content up to it (Nuklear's popups grow to their content), and a zero height is as much as is
+known to be needed: a combo's items, else the room from the header down to its window's bottom. (Not unlimited:
+Nuklear takes a popup's whole height as its window's, so an outsized one would take the mouse below its content.) A
+negative size is a misuse (§31.15).
+
+### 32.5 Events, by family
+
+Stateful controls (list views, trees, icon views, windows and MDI children) keep their events as fields of their state,
+set when they are built and lasting until the next build; stateless calls (buttons, fields, combo boxes, scroll bars,
+tab bars, dialogs, message boxes, the file selector) return them. The icon view returned its events from a stateful
+call: they become `icon_view_state` fields (`pressed`, `clicked`, `activated`, `bare`, `moved`, `scrolled`), set by
+`icon_view` and `icon_view_state::update`, which return nothing.
+
+`any_modal_open` answered from the frame before (a modal opened this frame read as closed): it answers as the frame
+goes, the modals shown so far this frame or, before they are built, the last frame's; between frames, the last
+frame's.
+
+### 32.6 Smaller ones
+
+- `dialog_buttons` takes buttons with their own `disabled` (`{{"OK", !valid}, {"Cancel"}}`); `disabled_mask` goes.
+- A message box's Yes, No and Retry have mnemonics (&Yes, &No, &Retry), as Windows' have; OK and Cancel have none.
+- `child_outer_size(ui, client, options)`: a child's outer size for a client size (its frame is a child's whatever
+  `options.kind` says, as `nkx_ui_child` makes it).
+- `icon_view` has a row form, as lists, trees and property grids have: `options.height` (0: the rest of the window)
+  in the next row, no rectangle.
+- The backend: `nkx::sdlpp::toolkit_event` takes an `sdlpp::event` too, and returns whether it was a key the toolkit
+  reads, as `handle_event` returns whether Nuklear took the event (§31.16).

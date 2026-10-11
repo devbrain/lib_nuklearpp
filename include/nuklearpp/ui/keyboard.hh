@@ -284,7 +284,8 @@ namespace nkx::ui {
     /// window's), it isn't an icon on the desktop, and no menu is open: for a window's keys taken at the frame's top
     /// level (§30.7)
     [[nodiscard]] NKX_UI_EXPORT bool has_keyboard(context& ui, std::string_view name);
-    /// A modal (a dialog, a message box) is open
+    /// A modal (a dialog, a message box) is open, as the frame goes: one shown so far this frame, else the last
+    /// frame's; between frames, the last frame's (§32.5)
     [[nodiscard]] NKX_UI_EXPORT bool any_modal_open(const context& ui);
     /// The control `ident` of the window being built has the keyboard's focus (§30.7)
     [[nodiscard]] NKX_UI_EXPORT bool has_focus(context& ui, id ident);
@@ -432,6 +433,9 @@ namespace nkx::ui {
     struct label_options {
         bool wrap{false};   ///< word-wrap within the cell (else one line)
         nkx::flags<nkx::align> align{}; ///< as core's (an axis left out: left, middle): `.align = nkx::align::right`
+        /// Its identity as a focus target (a label with an `&` letter is one), when its text repeats in the window;
+        /// default: the text (§32.2)
+        id identity{};
     };
 
     /// A check box: true when it changed
@@ -469,7 +473,8 @@ namespace nkx::ui {
         bool password = false;                    ///< show one '*' per character (single line)
     };
 
-    /// A text field, focusable by Tab (`name`: its identity in the window, e.g. its label)
+    /// A text field, focusable by Tab (`name`: its identity in the window, as a focus target: not the text of the label
+    /// before it when that label has an `&` letter, which is one too, §32.2)
     NKX_UI_EXPORT nkx::edit_result edit(context& ui, id name, std::string& text,
                                         const edit_options& options = {});
 
@@ -535,7 +540,7 @@ namespace nkx::ui {
         bool disabled{false};
         bool is_default{false}; ///< a button drawn as the default one
         bool checked{false};    ///< a check box or radio button that is on
-        const struct nk_user_font* font{nullptr}; ///< the font in effect (the style's)
+        font_ref font{}; ///< the font in effect (the style's)
         nkx::flags<nkx::align> align{}; ///< a label's (both axes said)
         bool wrap{false};               ///< a label's: word-wrapped within its bounds
         const struct nk_style* style{nullptr}; ///< the style in effect (a combo box's: its combo colors)
@@ -549,8 +554,23 @@ namespace nkx::ui {
         int rows{0};                           ///< how many show
         int highlighted{-1};
         float row_height{0};
-        const struct nk_user_font* font{nullptr};
+        font_ref font{};
         const struct nk_style* style{nullptr}; ///< the style in effect (the default draws with its menu colors)
+    };
+
+    /// A text field's look (control_painter::edit_field): what is set replaces the style's
+    struct edit_look {
+        std::optional<nkx::color> background{};     ///< inside the field
+        std::optional<nkx::color> border{};
+        std::optional<float> border_width{};
+        std::optional<float> rounding{};
+        std::optional<nkx::size> padding{};         ///< from the field's edge to the text (no row padding then)
+        std::optional<nkx::color> text{};
+        std::optional<nkx::color> cursor{};
+        std::optional<nkx::color> cursor_text{};    ///< the character under a block cursor
+        std::optional<nkx::color> selection{};
+        std::optional<nkx::color> selection_text{};
+        std::optional<float> cursor_width{};
     };
 
     /**
@@ -568,8 +588,9 @@ namespace nkx::ui {
             virtual void radio(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// A label (v.align, v.wrap: how it is set)
             virtual void label(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
-            /// The style text fields get (Nuklear draws them: their text, cursor and selection)
-            virtual void edit_style(struct nk_style_edit& style) const;
+            /// How text fields look (Nuklear draws them: their text, cursor and selection); unset parts keep the
+            /// style's (§32.1)
+            [[nodiscard]] virtual edit_look edit_field(const resolved_theme& theme) const;
             /// Drawn over a text field, after it (a frame, a focus mark)
             virtual void edit_frame(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// A combo box's height for its font, and its rows' in the list
@@ -582,7 +603,7 @@ namespace nkx::ui {
             virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const resolved_theme& theme) const;
             /// Where an editable combo box's text field goes in its `box` (the default: all but a square button at
             /// the right)
-            [[nodiscard]] virtual struct nk_rect edit_combo_field(struct nk_rect box) const;
+            [[nodiscard]] virtual nkx::rect edit_combo_field(nkx::rect box) const;
             /// An editable combo box, drawn over its text field (v.bounds: the box; v.pressed: its list is down): the
             /// default draws a frame and the button's arrow
             virtual void edit_combo(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;

@@ -34,7 +34,7 @@ namespace win311::wm {
             void paint(const nkx::canvas& c, const nkx::ui::scrollbar_view& v,
                        const nkx::ui::resolved_theme& theme) const override;
             /// The corner between two bars: the button face
-            void corner(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& theme) const override;
+            void corner(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::resolved_theme& theme) const override;
 
         private:
             const look::theme* m_theme;

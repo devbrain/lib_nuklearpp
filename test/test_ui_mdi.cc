@@ -347,7 +347,7 @@ TEST_SUITE("ui::mdi") {
         struct recorder final : nkx::ui::window_painter {
             nk_context* ctx{nullptr};
             mutable std::vector<struct nk_rect> clips;
-            void outline(const nkx::canvas& c, struct nk_rect bounds, const nkx::ui::resolved_theme& t) const override {
+            void outline(const nkx::canvas& c, nkx::rect bounds, const nkx::ui::resolved_theme& t) const override {
                 clips.push_back(ctx->current->buffer.clip);
                 nkx::ui::default_window_painter().outline(c, bounds, t);
             }
@@ -3717,7 +3717,7 @@ TEST_SUITE("ui::mdi") {
                             nkx_row(ui, 100, 1) {
                                 where[n] = nk_widget_bounds(ui.native());
                                 painter.items.clear();
-                                (void)nkx::ui::icon_view(ui, "icons", views[n], items, where[n], {.cell = {80, 70}});
+                                nkx::ui::icon_view(ui, "icons", views[n], items, where[n], {.cell = {80, 70}});
                                 REQUIRE(painter.items.size() == 1);
                                 active[n] = painter.items[0].active;
                                 focused[n] = painter.items[0].focused;
@@ -3775,7 +3775,7 @@ TEST_SUITE("ui::mdi") {
                 nkx_row(ui, 90, 1) {
                     where = nk_widget_bounds(ui.native());
                     painter.items.clear();
-                    (void)nkx::ui::icon_view(ui, "own", view, items, where, {.cell = {80, 70}});
+                    nkx::ui::icon_view(ui, "own", view, items, where, {.cell = {80, 70}});
                     active = !painter.items.empty() && painter.items[0].active;
                 }
                 nkx_ui_mdi(ui, "area", mdi) {
@@ -3794,5 +3794,38 @@ TEST_SUITE("ui::mdi") {
         CHECK(active);
         CHECK(mdi.active() == id("A"));
         f.ui->set_widget_painter(nullptr);
+    }
+
+    TEST_CASE("child_outer_size: a child's frame around a client area, as the child is laid out (§32.6)") {
+        // A look whose children's frames are thicker than its windows'
+        struct look final : nkx::ui::window_painter {
+            [[nodiscard]] nkx::ui::frame_layout lay_out(const nkx::ui::frame_view& v,
+                                                         const nkx::ui::resolved_theme& t) const override {
+                nkx::ui::frame_layout l = nkx::ui::window_painter::lay_out(v, t);
+                if (v.kind == nkx::ui::frame_kind::child) {
+                    l.client = l.client.inset(6);
+                }
+                return l;
+            }
+        } painter;
+        menu_frames f;
+        f.ui->set_window_painter(&painter);
+        mdi_app app;
+        app.options.buttons = nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize;
+        const nkx::size outer = nkx::ui::child_outer_size(*f.ui, {200, 100}, app.options);
+        CHECK(outer.w == doctest::Approx(nkx::ui::outer_size(*f.ui, {200, 100}, app.options).w + 12));
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, outer.w, outer.h)});
+        f.run(move(590, 410), std::ref(app));
+        f.run(move(590, 410), std::ref(app));
+        nkx::ui::frame_view v{};
+        const nkx::ui::window_state& st = app.mdi.window(id("A"));
+        v.bounds = nk_rect(0, 0, st.bounds.w, st.bounds.h);
+        v.kind = nkx::ui::frame_kind::child;
+        v.buttons = app.options.buttons;
+        v.font = f.ctx.style.font;
+        const nkx::ui::frame_layout l = painter.lay_out(v, f.ui->current_theme());
+        CHECK(l.client.w == doctest::Approx(200));
+        CHECK(l.client.h == doctest::Approx(100));
+        f.ui->set_window_painter(nullptr);
     }
 }

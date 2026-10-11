@@ -34,7 +34,7 @@ namespace nkx::ui {
         /// The area's rectangle (screen coordinates, in the window being built): for a window that lays out its own
         /// frame (Program Manager's, under its menu bar); not with `height`. Default: from the next row
         nkx::optional<nkx::rect> bounds{};
-        nkx::optional<struct nk_color> background{};  ///< the workspace's color (default: none, the window's shows)
+        nkx::optional<nkx::color> background{};  ///< the workspace's color (default: none, the window's shows)
         /// The window's menu bar (screen coordinates): a maximized child's system box and caption buttons go there
         /// (§27.6). Default: the window's frame row (window_options::menu_bar, §30.1); without one, a maximized child
         /// keeps them in its own frame
