@@ -4,6 +4,8 @@
  */
 
 #include <doctest/doctest.h>
+
+#include <array>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/window.hh>
 
@@ -80,6 +82,22 @@ namespace {
 }
 
 TEST_SUITE("ui::window") {
+    TEST_CASE("the default painter wraps an icon's title under it, on two lines at most, the second cut with dots") {
+        const nk_user_font font = test_support::make_font(); // (8 pixels a byte)
+        const nkx::ui::window_painter& p = nkx::ui::default_window_painter();
+        nkx::ui::frame_view v{};
+        v.bounds = nk_rect(100, 100, 32, 32);
+        v.iconic = true;
+        v.font = &font;
+        const nkx::ui::resolved_theme t{};
+        v.title = "Notes";
+        const float one = p.lay_out_icon(v, t).title.h;
+        v.title = "Untitled 1"; // (80 pixels: wider than the slot)
+        CHECK(p.lay_out_icon(v, t).title.h == doctest::Approx(one + font.height));
+        v.title = "A very long title for an icon indeed";
+        CHECK(p.lay_out_icon(v, t).title.h == doctest::Approx(one + font.height)); // (two lines, no more)
+    }
+
     TEST_CASE("a window's icon reaches its painter") {
         menu_frames f;
         view_recorder painter;
@@ -703,6 +721,366 @@ TEST_SUITE("ui::window") {
         CHECK(f.where("Pane item").has_value());
     }
 
+    TEST_CASE("nkx_ui_window with the caller's open flag: hidden while false, its close clears it; initial_focus "
+              "takes the keyboard when first shown and shown again (§33.4)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state st{.bounds = nk_rect(50, 50, 300, 200)};
+        bool open = false, built = false;
+        std::string one, two;
+        bool two_focused = false, focus_one = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            built = false;
+            nkx_ui_window(ui, "N", open, st, {.buttons = caption_buttons::close, .initial_focus = "two"}) {
+                built = true;
+                if (focus_one) {
+                    nkx::ui::set_focus(ui, "one");
+                    focus_one = false;
+                }
+                nkx_row(ui, 24, 1) { (void)nkx::ui::edit(ui, "one", one); }
+                nkx_row(ui, 24, 1) { two_focused = nkx::ui::edit(ui, "two", two).focused; }
+            }
+        };
+        f.run(move(0, 0), body);
+        CHECK_FALSE(built);
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(built);
+        CHECK(two_focused);
+        focus_one = true; // (the keyboard moves on: shown again, it is back on the initial control)
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(two_focused);
+        // Its close: the flag cleared, hidden from the next frame, its bounds kept
+        const struct nk_vec2 close = center(layout_of(f, st.bounds, {.buttons = caption_buttons::close}).close);
+        f.run(at(close), body);
+        f.run(press_at(close), body);
+        f.run(release_at(close), body);
+        CHECK_FALSE(open);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(built);
+        CHECK(st.bounds.x == doctest::Approx(50));
+        CHECK(st.show == show_state::normal);
+        // Shown again: the initial focus again
+        two_focused = false;
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(built);
+        CHECK(two_focused);
+    }
+
+    TEST_CASE("the work area: a maximized window fills it, the cascade starts at its corner, desktop icons go at its "
+              "bottom, a modal is centered in it (§33.4)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        f.ui->set_work_area(nkx::rect(0, 0, 640, 440)); // (a taskbar below)
+        nkx::ui::window_state big{.bounds = nk_rect(50, 50, 300, 200), .show = show_state::maximized};
+        nkx::ui::window_state icon{.bounds = nk_rect(50, 50, 300, 200), .show = show_state::minimized};
+        bool modal = true;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "Big", big, {.buttons = caption_buttons::maximize}) {}
+            nkx_ui_window(ui, "Icon", icon, {.minimize = nkx::ui::on_minimize::icon}) {}
+            nkx_ui_modal(ui, "M", modal, {.size = {100, 60}}) {}
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto l = nkx::ui::window_frame_layout(*f.ui, "Big");
+        REQUIRE(l.has_value());
+        CHECK(l->client.y + l->client.h <= 440);
+        REQUIRE(icon.icon_at.has_value());
+        CHECK(icon.icon_at->y < 440 - 40);
+        CHECK(icon.icon_at->y > 300);
+        CHECK(nkx::ui::modal_state_of(*f.ui, "M").bounds.y == doctest::Approx((440 - 60) / 2));
+        // An icon dragged below it stays in it
+        modal = false;
+        f.run(move(0, 0), body);
+        const struct nk_vec2 grab = nk_vec2(icon.icon_at->x + 16, icon.icon_at->y + 16);
+        drag(f, grab, nk_vec2(grab.x, 478), body);
+        CHECK(icon.icon_at->y + 32 <= 440.5f);
+        f.ui->set_work_area(nkx::rect(40, 30, 600, 400));
+        CHECK(nkx::ui::next_cascade_position(*f.ui).x >= 40);
+        CHECK(f.ui->work_area().y == doctest::Approx(30));
+        f.ui->set_work_area(std::nullopt);
+        CHECK(f.ui->work_area().h == doctest::Approx(480));
+    }
+
+    TEST_CASE("window_list: the application's framed windows in the order first built, hidden ones too, the active "
+              "one marked; dialogs aren't listed; a window no longer built drops out (§33.3)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state a{.bounds = nk_rect(0, 0, 200, 150)}, b{.bounds = nk_rect(250, 0, 200, 150)};
+        bool with_a = true, dialog = true;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "B", b, {.title = "Bee"}) {}
+            if (with_a) {
+                nkx_ui_window(ui, "A", a) {}
+            }
+            nkx_ui_dialog(ui, "D", dialog, {.size = {100, 60}}) {}
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "A");
+        f.run(move(0, 0), body);
+        auto list = nkx::ui::window_list(*f.ui);
+        REQUIRE(list.size() == 2);
+        CHECK(list[0].name == "B");
+        CHECK(list[0].title == "Bee");
+        CHECK(list[1].title == "A"); // (no title: the name)
+        CHECK(list[1].active);
+        CHECK_FALSE(list[0].active);
+        a.show = show_state::hidden;
+        f.run(move(0, 0), body);
+        list = nkx::ui::window_list(*f.ui);
+        REQUIRE(list.size() == 2);
+        CHECK(list[1].show == show_state::hidden);
+        CHECK_FALSE(list[1].active); // (hidden: no button pressed for it)
+        with_a = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        list = nkx::ui::window_list(*f.ui);
+        REQUIRE(list.size() == 1);
+        CHECK(list[0].name == "B");
+    }
+
+    TEST_CASE("the open form: a window its flag hides isn't listed; shown again by it, it comes up active, on top, "
+              "its initial focus taken; restored from minimized, the keyboard stays where it was (§33.3, §33.4)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state a{.bounds = nk_rect(0, 0, 300, 200)}, b{.bounds = nk_rect(100, 50, 300, 200)};
+        bool open = true, focus_one = false, two_focused = false;
+        std::string one, two;
+        std::size_t listed = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", open, a,
+                          {.buttons = caption_buttons::close | caption_buttons::minimize,
+                           .minimize = nkx::ui::on_minimize::hide, .initial_focus = "two"}) {
+                if (focus_one) {
+                    nkx::ui::set_focus(ui, "one");
+                    focus_one = false;
+                }
+                nkx_row(ui, 24, 1) { (void)nkx::ui::edit(ui, "one", one); }
+                nkx_row(ui, 24, 1) { two_focused = nkx::ui::edit(ui, "two", two).focused; }
+            }
+            nkx_ui_window(ui, "B", b) {}
+            listed = nkx::ui::window_list(ui).size();
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(two_focused);
+        // Minimized (hidden) and restored: the keyboard where it was
+        focus_one = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(two_focused);
+        a.show = show_state::minimized;
+        f.run(move(0, 0), body);
+        CHECK(listed == 2); // (minimized: listed, hidden)
+        nkx::ui::restore(a);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(two_focused);
+        // Closed by its flag: not listed; B active
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(listed == 1);
+        nkx::ui::activate_window(*f.ui, "B");
+        f.run(move(0, 0), body);
+        REQUIRE(nkx::ui::is_window_active(*f.ui, "B"));
+        // Shown again: active, on top, the initial focus
+        open = true;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(listed == 2);
+        CHECK(nkx::ui::is_window_active(*f.ui, "A"));
+        CHECK(two_focused);
+        REQUIRE(f.ctx.end != nullptr);
+        CHECK(std::string_view(f.ctx.end->name_string) == "A"); // (Nuklear's topmost window)
+    }
+
+    TEST_CASE("initial_focus: a window that comes up inactive keeps it for when it has the keyboard; the keyboard "
+              "stays with the active one (§33.4)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state a{.bounds = nk_rect(0, 0, 300, 200)}, b{.bounds = nk_rect(320, 0, 300, 200)};
+        bool with_b = false, two_focused = false, a_keys = false, b_keys = false;
+        std::string one, two;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a) {
+                nkx_row(ui, 24, 1) { (void)nkx::ui::edit(ui, "one", one); }
+            }
+            two_focused = false;
+            if (with_b) {
+                nkx_ui_window(ui, "B", b, {.initial_focus = "two"}) {
+                    nkx_row(ui, 24, 1) { two_focused = nkx::ui::edit(ui, "two", two).focused; }
+                }
+            }
+            a_keys = nkx::ui::has_keyboard(ui, "A");
+            b_keys = with_b && nkx::ui::has_keyboard(ui, "B");
+        };
+        f.run(move(0, 0), body);
+        with_b = true;
+        nkx::ui::activate_window(*f.ui, "A"); // (B, new this frame, comes up under it)
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(nkx::ui::is_window_active(*f.ui, "A"));
+        CHECK_FALSE(two_focused);
+        CHECK(a_keys);
+        CHECK_FALSE(b_keys);
+        nkx::ui::activate_window(*f.ui, "B");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(b_keys);
+        CHECK(two_focused); // (what it was to give the focus to)
+    }
+
+    TEST_CASE("a window with a menu bar row: its system menu in the bar's group, Left from the first title reaches "
+              "it (§33.1)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state st{.bounds = nk_rect(50, 50, 300, 200)};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "W", st, {.system_box = true, .menu_bar = true}) {
+                nkx_ui_menubar(ui) {
+                    nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Open"); }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_menu(*f.ui, "&File", "W");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(f.where("Open").has_value());
+        f.ui->key_event(nkx::ui::key::left);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(f.where("Open").has_value());
+        CHECK(f.where("Close").has_value()); // (the system menu)
+    }
+
+    TEST_CASE("window_list: a window its frame closes leaves the list in that frame, for a taskbar built after it "
+              "(§33.3)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        nkx::ui::window_state a{.bounds = nk_rect(0, 0, 200, 150)}, b{.bounds = nk_rect(250, 0, 200, 150)};
+        std::size_t listed = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "A", a, {.buttons = caption_buttons::close}) {}
+            if (!b.closed) {
+                nkx_ui_window(ui, "B", b, {.buttons = caption_buttons::close}) {}
+            }
+            listed = nkx::ui::window_list(ui).size(); // (the taskbar: after the windows)
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "B");
+        f.run(move(0, 0), body);
+        REQUIRE(listed == 2);
+        f.ui->key_event(nkx::ui::key::f4, true, {.alt = true});
+        f.ui->key_event(nkx::ui::key::f4, false, {.alt = true});
+        f.run(move(0, 0), body);
+        REQUIRE(b.closed);
+        CHECK(listed == 1);
+    }
+
+    TEST_CASE("window_frame_layout: the frame as laid out, on the screen; none for a window not shown (§33.2)") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        one_window w;
+        w.state.bounds = nk_rect(50, 60, 300, 200);
+        w.options.system_box = true;
+        w.options.menu_bar = true;
+        CHECK_FALSE(nkx::ui::window_frame_layout(*f.ui, "W").has_value());
+        f.run(move(0, 0), std::ref(w));
+        const auto l = nkx::ui::window_frame_layout(*f.ui, "W");
+        REQUIRE(l.has_value());
+        const nkx::ui::frame_layout expected = layout_of(f, w.state.bounds, w.options);
+        CHECK(l->system_box.x == doctest::Approx(expected.system_box.x));
+        CHECK(l->caption.y == doctest::Approx(expected.caption.y));
+        CHECK(l->menu_bar.h > 0); // (the row: the toolkit's own, under the caption)
+        CHECK(l->client.y >= l->menu_bar.y + l->menu_bar.h);
+        CHECK(l->client.y == doctest::Approx(w.button_bounds.y - f.ctx.style.window.padding.y));
+        w.state.show = show_state::hidden;
+        f.run(move(0, 0), std::ref(w));
+        CHECK_FALSE(nkx::ui::window_frame_layout(*f.ui, "W").has_value()); // (in the frame it is hidden)
+    }
+
+    TEST_CASE("a system menu of the application's items: its texts, the toolkit's graying and commands, its own "
+              "items reported (§33.1)") {
+        using nkx::ui::system_command;
+        const std::array<nkx::ui::system_menu_item, 6> items{{
+            {.text = "&Restore\tF5", .command = system_command::restore},
+            {.text = "Mi&nimize\tF9", .command = system_command::minimize},
+            {.text = "Ma&ximize\tF10", .command = system_command::maximize},
+            {.separator = true},
+            {.text = "S&witch To...", .id = 42},
+            {.text = "&Later", .id = 43, .disabled = true},
+        }};
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 640, 480));
+        one_window w;
+        w.state.bounds = nk_rect(50, 50, 300, 200);
+        w.options.buttons = caption_buttons::minimize | caption_buttons::maximize;
+        w.options.system_box = true;
+        w.options.system_menu_items = items;
+        const auto click = [&](struct nk_vec2 p) {
+            f.run(at(p), std::ref(w));
+            f.run(press_at(p), std::ref(w));
+            f.run(release_at(p), std::ref(w));
+            f.run(at(p), std::ref(w));
+        };
+        f.run(move(0, 0), std::ref(w));
+        f.run(move(0, 0), std::ref(w));
+        const struct nk_vec2 box = center(layout_of(f, w.state.bounds, w.options).system_box);
+        click(box);
+        REQUIRE(f.where("Switch To...").has_value());
+        CHECK_FALSE(f.where("Close").has_value()); // (the application's items only)
+        const struct nk_vec2 sw = *f.where("Switch To...");
+        f.run(at(sw), std::ref(w));
+        f.run(press_at(sw), std::ref(w));
+        f.run(release_at(sw), std::ref(w));
+        CHECK(w.state.menu_command == 42);
+        f.run(move(0, 0), std::ref(w));
+        CHECK_FALSE(w.state.menu_command.has_value()); // (an event: until the next build)
+        click(box);
+        click(*f.where("Later")); // grayed: nothing
+        CHECK_FALSE(w.state.menu_command.has_value());
+        f.ui->key_event(nkx::ui::key::escape);
+        f.run(move(0, 0), std::ref(w));
+        click(box);
+        click(*f.where("Restore")); // grayed while normal: nothing
+        CHECK(w.state.show == show_state::normal);
+        f.ui->key_event(nkx::ui::key::escape);
+        f.run(move(0, 0), std::ref(w));
+        click(box);
+        click(*f.where("Maximize"));
+        CHECK(w.state.show == show_state::maximized);
+        CHECK(nkx::ui::system_command_enabled(w.state, w.options, system_command::restore));
+        CHECK_FALSE(nkx::ui::system_command_enabled(w.state, w.options, system_command::maximize));
+        CHECK_FALSE(nkx::ui::system_command_enabled(w.state, w.options, system_command::close));
+        CHECK_FALSE(nkx::ui::system_command_enabled(w.state, w.options, system_command::next));
+        CHECK_FALSE(nkx::ui::system_command_enabled(w.state, w.options, system_command::move)); // (maximized)
+        nkx::ui::window_state icon{.show = show_state::minimized};
+        CHECK(nkx::ui::system_command_enabled(icon, w.options, system_command::move)); // (an icon moves)
+        CHECK_FALSE(nkx::ui::system_command_enabled(icon, w.options, system_command::size));
+        // Each command's rule (§33.1)
+        const nkx::ui::window_options o{.buttons = caption_buttons::minimize | caption_buttons::maximize,
+                                        .sizable = true};
+        const nkx::ui::window_state normal{};
+        CHECK_FALSE(nkx::ui::system_command_enabled(normal, o, system_command::restore));
+        CHECK(nkx::ui::system_command_enabled(normal, o, system_command::size));
+        CHECK(nkx::ui::system_command_enabled(normal, o, system_command::minimize));
+        CHECK(nkx::ui::system_command_enabled(normal, o, system_command::maximize));
+        CHECK_FALSE(nkx::ui::system_command_enabled(normal, o, system_command::next));
+        CHECK(nkx::ui::system_command_enabled(normal, o, system_command::next, true));
+        CHECK(nkx::ui::system_command_enabled(normal, o, system_command::none));
+        CHECK_FALSE(nkx::ui::system_command_enabled(icon, o, system_command::minimize));
+        CHECK(nkx::ui::system_command_enabled(icon, o, system_command::restore));
+        const nkx::ui::window_state big{.show = show_state::maximized};
+        CHECK_FALSE(nkx::ui::system_command_enabled(big, o, system_command::size));
+    }
+
     TEST_CASE("a double click on a collapsed window's caption restores it, though it has a maximize button (§31.7)") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));
@@ -870,7 +1248,7 @@ TEST_SUITE("ui::window") {
         // The first slot from the viewport's bottom left (the default painter's: 80 by 64 cells, 32-pixel icons)
         REQUIRE(w.state.icon_at.has_value());
         CHECK(w.state.icon_at->x == doctest::Approx(24));
-        CHECK(w.state.icon_at->y == doctest::Approx(480 - 64));
+        CHECK(w.state.icon_at->y == doctest::Approx(480 - 72));
         const nkx::rect icon = nkx::ui::window_system_box(*f.ui, "W");
         CHECK(icon.x == doctest::Approx(24));
         CHECK(icon.w == doctest::Approx(32));
@@ -892,7 +1270,7 @@ TEST_SUITE("ui::window") {
         // A drag moves it
         drag(f, c, nk_vec2(c.x + 100, c.y - 50), w);
         CHECK(w.state.icon_at->x == doctest::Approx(124));
-        CHECK(w.state.icon_at->y == doctest::Approx(480 - 64 - 50));
+        CHECK(w.state.icon_at->y == doctest::Approx(480 - 72 - 50));
         // A double click restores it
         const struct nk_vec2 moved = center(nkx::ui::window_system_box(*f.ui, "W"));
         f.run(at(moved), std::ref(w));
@@ -923,15 +1301,15 @@ TEST_SUITE("ui::window") {
         REQUIRE(b.icon_at.has_value());
         CHECK(a.icon_at->x == doctest::Approx(24));
         CHECK(b.icon_at->x == doctest::Approx(80 + 24));
-        CHECK(b.icon_at->y == doctest::Approx(480 - 64));
+        CHECK(b.icon_at->y == doctest::Approx(480 - 72));
         // One placed on another's slot moves to the first free one; one placed elsewhere stays
-        b.icon_at = nkx::point(24, 480 - 64); // (A's)
+        b.icon_at = nkx::point(24, 480 - 72); // (A's)
         f.run(move(0, 0), body);
         CHECK(a.icon_at->x == doctest::Approx(24));
         CHECK(b.icon_at->x == doctest::Approx(80 + 24));
         // A slot left this frame is free to a window built after it
         a.icon_at = nkx::point(300, 200);
-        b.icon_at = nkx::point(24, 480 - 64);
+        b.icon_at = nkx::point(24, 480 - 72);
         f.run(move(0, 0), body);
         CHECK(a.icon_at->x == doctest::Approx(300));
         CHECK(b.icon_at->x == doctest::Approx(24));
@@ -942,7 +1320,7 @@ TEST_SUITE("ui::window") {
         nkx::ui::arrange_window_icons(*f.ui);
         f.run(move(0, 0), body);
         CHECK(a.icon_at->x == doctest::Approx(24));
-        CHECK(a.icon_at->y == doctest::Approx(480 - 64));
+        CHECK(a.icon_at->y == doctest::Approx(480 - 72));
         CHECK(b.icon_at->x == doctest::Approx(80 + 24));
         a.icon_at = nkx::point(300, 200); // (arranged once: a move afterwards stays)
         f.run(move(0, 0), body);

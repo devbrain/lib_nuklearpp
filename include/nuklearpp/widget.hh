@@ -4,6 +4,12 @@
 
 #pragma once
 
+/**
+ * @file widget.hh
+ * @brief nkx::widget_result, the result of the value widgets (sliders, checkboxes, edits, ...), and the machinery
+ * that observes a widget's hover and press state.
+ */
+
 #include <utility>
 
 #include <nuklearpp/geometry.hh>
@@ -12,28 +18,32 @@
 
 namespace nkx {
     /**
-     * @brief What happened to a value widget this frame. Tests as `changed`:
-     * `if (nkx::slider(ctx, volume, 0.0f, 100.0f, 1.0f)) save_settings();`
+     * @brief What happened to a value widget this frame; tests as `changed`.
+     *
+     * @code
+     * if (nkx::slider(ctx, volume, 0.0f, 100.0f, 1.0f)) save_settings();
+     * @endcode
      *
      * The value itself is updated through the reference the widget was given, so ignoring the result is fine.
-     * A widget scrolled out of view reports nothing (all false); a disabled or read-only one never changes and
-     * reports no hover state.
+     * A widget scrolled or clipped out of view reports no change and no mouse state (only `bounds` is set); a
+     * disabled one, or one in a read-only window, never changes and reports no mouse state.
      */
     struct widget_result {
-        bool changed = false; ///< the user changed the value this frame
-        bool hovered = false; ///< the mouse is over it
-        bool active = false;  ///< pressed: the left button went down over it and is still held
-        bool entered = false; ///< the mouse moved onto it this frame
-        bool exited = false;    ///< the mouse moved off it this frame
-        nkx::rect bounds{}; ///< the widget's cell, e.g. to anchor a context menu (also set when clipped)
+        bool changed = false; ///< The user changed the value this frame.
+        bool hovered = false; ///< The mouse is over the widget.
+        bool active = false;  ///< Pressed: the left button went down over the widget and is still held.
+        bool entered = false; ///< The mouse moved onto the widget this frame.
+        bool exited = false;    ///< The mouse moved off the widget this frame.
+        nkx::rect bounds{}; ///< The widget's cell on the screen, e.g. to anchor a context menu (set when clipped too).
 
+        /// True if the value changed this frame (`changed`).
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return changed;
         }
     };
 
     namespace detail {
-        /// Hover state of the widget a Nuklear call just placed
+        /// Hover and press state of the widget a Nuklear call just placed (the fields as in nkx::widget_result).
         struct widget_state {
             bool hovered = false;
             bool active = false;
@@ -55,7 +65,8 @@ namespace nkx {
         [[nodiscard]] auto observe_widget(context_ref ctx, struct nk_vec2 touch_padding, Call&& call) {
             nk_context* native = ctx.native();
             if (current_panel(native) == nullptr) {
-                // Outside a window (a debug build traps at the widget): nothing done, the empty result (§31.15)
+                // Outside a window (a debug build traps at the widget): nothing is done and the result is empty, as
+                // for every misused call in a release build
                 return std::pair{decltype(std::forward <Call>(call)(native)){}, widget_state{}};
             }
             const struct nk_rect cell = next_widget_bounds(ctx);
@@ -71,9 +82,9 @@ namespace nkx {
             const bool interactive = state != 0 && takes_input; // visible, and not disabled or read-only
             const struct nk_input* in = &native->input;
             const widget_state observed{
-                (state & NK_WIDGET_STATE_HOVER) != 0,
+                interactive && (state & NK_WIDGET_STATE_HOVER) != 0,
                 interactive && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, area, nk_true),
-                (state & NK_WIDGET_STATE_ENTERED) != 0,
+                interactive && (state & NK_WIDGET_STATE_ENTERED) != 0,
                 interactive && nk_input_is_mouse_prev_hovering_rect(in, area) &&
                 !nk_input_is_mouse_hovering_rect(in, area),
                 cell
@@ -94,6 +105,7 @@ namespace nkx {
 #endif
         }
 
+        /// Combines a widget's change flag and its observed state into the public result.
         [[nodiscard]] constexpr widget_result make_result(bool changed, const widget_state& s) noexcept {
             return widget_result{changed, s.hovered, s.active, s.entered, s.exited, s.bounds};
         }

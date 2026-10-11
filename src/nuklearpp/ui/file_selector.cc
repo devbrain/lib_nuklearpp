@@ -57,7 +57,7 @@ namespace nkx::ui {
             if (ec) {
                 return {"", 0};
             }
-            // In the local time zone (std::chrono's: §31.9); without a time zone database, in UTC
+            // In the local time zone (by std::chrono); without a time zone database, in UTC
             const auto sys = std::chrono::floor<std::chrono::minutes>(std::chrono::file_clock::to_sys(ft));
             const long long t = std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
             try {
@@ -107,7 +107,7 @@ namespace nkx::ui {
             const bool up = s.list.sort_ascending;
             internal_access::sorted_column(s) = s.list.sort_column;
             internal_access::sorted_ascending(s) = up;
-            // The selection and the focused row stay on their entries, by name (§31.9)
+            // The selection and the focused row stay on their entries, by name
             auto& entries = internal_access::entries(s);
             const auto name_at = [&](int i) {
                 return i >= 0 && static_cast<std::size_t>(i) < entries.size() ? entries[static_cast<std::size_t>(i)].name
@@ -197,7 +197,7 @@ namespace nkx::ui {
             enter(s, *o.root);
         }
         // Read again (then sorted), or sorted again when the sort changed: a header click, or the application set
-        // `list.sort_column` / `sort_ascending` (§30.7)
+        // `list.sort_column` / `sort_ascending`
         if (internal_access::stale(s)) {
             read(s, o);
             sort(s);
@@ -209,11 +209,8 @@ namespace nkx::ui {
         std::optional<std::filesystem::path> chosen;
         const std::string window = "##nkx.files." + std::string(name);
         nk_context* ctx = ui.native();
-        const bool opening = nk_window_find(ctx, window.c_str()) == nullptr;
-        nkx_ui_dialog(ui, window, open, {.size = o.size, .title = o.title}) {
-            if (opening) {
-                set_focus(ui, window + ".name"); // it starts in the name field, as Windows' do
-            }
+        // (it starts in the name field, as Windows' do)
+        nkx_ui_dialog(ui, window, open, {.size = o.size, .title = o.title, .initial_focus = window + ".name"}) {
             // The path bar: Up, and where it is
             const bool at_root = o.root && s.directory.lexically_normal() == o.root->lexically_normal();
             const float ratios[2] = {0.18f, 0.82f};
@@ -228,9 +225,12 @@ namespace nkx::ui {
 
             // The directory: a sortable list, directories first
             const float below = 3 * (28 + ctx->style.window.spacing.y) + ctx->style.window.padding.y;
+            // (the size and time columns as wide as their widest texts in the font, with room around them)
+            const float size_w = std::max(80.0f, nkx::text_width(ui.ref(), "1023 MB") + 16);
+            const float time_w = nkx::text_width(ui.ref(), "0000-00-00 00:00") + 16;
             nkx_ui_list(ui, window + ".list", s.list, static_cast<int>(internal_access::entries(s).size()),
                         {.height = std::max(60.0f, remaining_height(ui) - below), .row_height = 0,
-                         .columns = {{"Name", 0}, {"Size", 80}, {"Modified", 130}}, .multi = false}) {
+                         .columns = {{"Name", 0}, {"Size", size_w}, {"Modified", time_w}}, .multi = false}) {
                 for (const int i : visible_rows(ui)) {
                     const auto& e = internal_access::entries(s)[static_cast<std::size_t>(i)];
                     const std::string label = e.directory ? "[" + e.name + "]" : e.name;
@@ -241,7 +241,7 @@ namespace nkx::ui {
                     }
                 }
             }
-            // The name field follows the row the keyboard (or the mouse) moves to and selects: a file's name (§31.9)
+            // The name field follows the row the keyboard (or the mouse) moves to and selects: a file's name
             if (const int row = s.list.focus_row; row != internal_access::named_row(s)) {
                 internal_access::named_row(s) = row;
                 if (row >= 0 && static_cast<std::size_t>(row) < internal_access::entries(s).size() &&

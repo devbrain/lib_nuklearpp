@@ -4,6 +4,31 @@
 
 #pragma once
 
+/**
+ * @file canvas.hh
+ * @brief Free drawing on a window (nkx::canvas, nkx::clip_scope) and nkx::custom_widget, a cell drawn by the program.
+ *
+ * nkx::canvas draws shapes, text and images into the current window's command buffer, in screen coordinates or
+ * relative to an origin. It takes no layout cell: it draws wherever it is told, clipped to the window (or group)
+ * being built. To draw inside a cell of the layout, reserve the cell with nkx::custom_widget, which also reports the
+ * mouse over it (hover, press, click, drag) and hands out a canvas whose origin is the cell's corner.
+ *
+ * Points, rectangles and colors are taken as nkx::point, nkx::rect and any color type, so braces work:
+ * `c.fill_rect({0, 0, 10, 10}, nkx::color{255, 0, 0})`. Shape options come last: rectangles take
+ * nkx::shape_options (thickness and rounding), every other stroke nkx::stroke_options (thickness).
+ *
+ * @code
+ * const auto w = nkx::custom_widget(ctx);
+ * if (w.visible) {
+ *     auto c = w.canvas();
+ *     c.fill_rect({0, 0, w.bounds.w, w.bounds.h}, nkx::color{230, 230, 230}, {.rounding = 4});
+ *     c.text({.align = nkx::align::center | nkx::align::middle}, {0, 0, w.bounds.w, w.bounds.h},
+ *            nkx::color{0, 0, 0}, "Clicks: ", clicks);
+ * }
+ * if (w) ++clicks;
+ * @endcode
+ */
+
 #include <algorithm>
 #include <cstddef>
 #include <ranges>
@@ -23,58 +48,84 @@
 #include <nuklearpp/widget.hh>
 
 namespace nkx {
-    /// Options of rectangles: `c.stroke_rect(r, blue, {.thickness = 3, .rounding = 10})`
+    /// Options of the canvas's rectangles: `c.stroke_rect(r, blue, {.thickness = 3, .rounding = 10})`.
     struct shape_options {
-        float thickness = 1.0f; ///< outlines only
-        float rounding = 0.0f;  ///< corner radius
+        float thickness = 1.0f; ///< Line width of an outline, in pixels; fills ignore it.
+        float rounding = 0.0f;  ///< Corner radius, in pixels; 0 (the default) gives square corners.
     };
 
-    /// Options of the strokes that aren't rectangles (lines, curves, circles, arcs, triangles, polylines): as
-    /// shape_options without the rounding (§25.5)
+    /// Options of the canvas's strokes other than rectangles (lines, curves, circles, ellipses, arcs, triangles,
+    /// polylines, polygons): as nkx::shape_options without the rounding.
     struct stroke_options {
-        float thickness = 1.0f;
+        float thickness = 1.0f; ///< Line width, in pixels.
     };
 
-    /// Options of nkx::canvas::text
+    /// Options of nkx::canvas::text.
     struct canvas_text_options {
-        font_ref font{}; ///< default: the style's font (Nuklear's, by reference or pointer, or a backend's)
-        nkx::optional<nkx::color> background{};   ///< default: transparent
-        /// Where in `rect` the text goes (an axis left out: left, top: as Nuklear draws it); §30.6
+        /// The font; by default (empty) the style's font. Takes Nuklear's font by reference or pointer, or a
+        /// backend's font.
+        font_ref font{};
+        nkx::optional<nkx::color> background{};   ///< A color filled behind the text; transparent by default.
+        /**
+         * Where in the rectangle the text goes: any of left, center, right and top, middle, bottom. An axis left
+         * out is left or top, as Nuklear draws. Text wider or taller than the rectangle starts at its left or top
+         * and is cut at its right; it is never drawn outside.
+         */
         flags<nkx::align> align{};
     };
 
     namespace detail {
-        /// A reused buffer of x, y pairs for polylines and polygons
+        /// A per-thread buffer of x, y pairs, reused by polylines and polygons.
         [[nodiscard]] inline std::vector <float>& point_buffer() {
             thread_local std::vector <float> points;
             return points;
         }
 
-        /// A range of points (any point type; not rectangles: §23.1)
+        /// An input range whose elements convert to nkx::point (rectangles don't).
         template<typename Range>
         concept point_range = std::ranges::input_range <const Range> &&
                               std::convertible_to <std::ranges::range_value_t <const Range>, nkx::point>;
     }
 
     /**
-     * @brief A scissor that limits the canvas's drawing to a rectangle, restoring the previous one at the end of the scope.
+     * @brief A scissor that limits a command buffer's drawing to a rectangle until the end of the scope, then
+     * restores the previous one.
      *
-     * The rectangle replaces the current clip: it can be smaller than the panel, or larger (to draw over a panel's edge).
+     * The rectangle replaces the current clip rather than intersecting with it: it can be smaller than the panel, or
+     * larger (to draw over a panel's edge). Usually made by nkx::canvas::clip.
+     *
+     * @code
+     * {
+     *     const auto clipped = c.clip({0, 0, 100, 20});
+     *     c.text({0, 0, 400, 20}, black, long_text);  // drawn only within the first 100 pixels
+     * }
+     * @endcode
      */
     class [[nodiscard]] clip_scope {
         public:
+            /**
+             * @brief Sets `clip` as the buffer's scissor, remembering the current one.
+             * @param buffer The command buffer to clip (a window's canvas); it must outlive the scope. Null (a canvas
+             *        made outside a window): the scope does nothing.
+             * @param clip The new clip rectangle, in screen coordinates.
+             */
             clip_scope(struct nk_command_buffer* buffer, struct nk_rect clip)
                 : m_buffer(buffer),
-                  m_saved(buffer->clip) {
-                nk_push_scissor(m_buffer, clip);
+                  m_saved(buffer != nullptr ? buffer->clip : nk_rect(0, 0, 0, 0)) {
+                if (m_buffer != nullptr) {
+                    nk_push_scissor(m_buffer, clip);
+                }
             }
 
+            /// Restores the clip that was current when the scope began.
             ~clip_scope() {
-                nk_push_scissor(m_buffer, m_saved);
+                if (m_buffer != nullptr) {
+                    nk_push_scissor(m_buffer, m_saved);
+                }
             }
 
-            clip_scope(const clip_scope&) = delete;
-            clip_scope& operator =(const clip_scope&) = delete;
+            clip_scope(const clip_scope&) = delete;            ///< Not copyable: one scope restores the clip once.
+            clip_scope& operator =(const clip_scope&) = delete; ///< Not copyable.
 
         private:
             struct nk_command_buffer* m_buffer;
@@ -85,89 +136,172 @@ namespace nkx {
      * @brief Draws shapes, text and images on the current window (or the group being built, which clips them).
      *
      * @code
-     * nkx::canvas c(ctx, origin);                 // coordinates relative to `origin`; nkx::canvas(ctx): screen coordinates
+     * nkx::canvas c(ctx, origin);   // coordinates relative to `origin`; nkx::canvas(ctx): screen coordinates
      * c.fill_rect({15, 15, 210, 210}, nk_rgb(247, 230, 154), {.rounding = 5});
      * c.fill_circle({70, 300}, 50, nk_rgb(255, 0, 0));
      * c.line({15, 10}, {200, 10}, nk_rgb(189, 45, 75), {.thickness = 2});
      * c.text({30, 30, 150, 20}, nk_rgb(0, 0, 0), "Score: ", score);
      * @endcode
      *
-     * A light handle: copy it freely. Points, rectangles and colors are any geometry or color type. Drawing doesn't
-     * take a layout cell; to draw inside a cell use nkx::custom_widget, or nkx_space for free placement. Shapes entirely
-     * outside the clip are skipped.
+     * A light handle: copy it freely, but use it only during the frame (and inside the window) it was made in.
+     * Points, rectangles and colors are any geometry or color type. Drawing doesn't take a layout cell; to draw
+     * inside a cell use nkx::custom_widget, or nkx_space for free placement. Shapes entirely outside the clip are
+     * skipped.
+     *
+     * Angles are in radians. Every `color` parameter takes any color type.
      */
     class canvas {
         public:
-            /// Screen coordinates
+            /**
+             * @brief A canvas on the current window, in screen coordinates.
+             * @param ctx The context.
+             * @pre Called inside a window. A debug build traps otherwise; in a release build the canvas
+             *      draws nothing.
+             */
             explicit canvas(context_ref ctx)
                 : canvas(ctx, nk_vec2(0, 0)) {
             }
 
-            /// Coordinates relative to `origin`
+            /**
+             * @brief A canvas on the current window, with coordinates relative to `origin`.
+             * @param ctx The context.
+             * @param origin The screen position that the canvas's (0, 0) maps to.
+             * @pre Called inside a window. A debug build traps otherwise; in a release build the canvas
+             *      draws nothing.
+             */
             canvas(context_ref ctx, nkx::point origin)
                 : m_ctx(ctx),
                   m_buffer(begin_canvas(ctx)),
                   m_origin(origin) {
             }
 
-            /// Coordinates relative to a rectangle's top-left corner (a cell's, a space's)
+            /**
+             * @brief A canvas on the current window, with coordinates relative to a rectangle's top-left corner (a
+             * cell's, a space's). The rectangle doesn't clip.
+             * @param ctx The context.
+             * @param area The rectangle, in screen coordinates; only its position is used.
+             * @pre Called inside a window. A debug build traps otherwise; in a release build the canvas
+             *      draws nothing.
+             */
             canvas(context_ref ctx, nkx::rect area)
                 : canvas(ctx, area.position()) {
             }
 
+            /// Returns the window's Nuklear command buffer, for drawing calls the canvas doesn't wrap.
             [[nodiscard]] struct nk_command_buffer* native() const noexcept { return m_buffer; }
+            /// Returns the screen position of the canvas's (0, 0).
             [[nodiscard]] nkx::point origin() const noexcept { return m_origin; }
 
             // ---------------------------------------------------------------- rectangles
 
+            /**
+             * @brief Fills a rectangle.
+             * @param rect The rectangle, in canvas coordinates.
+             * @param color The fill color.
+             * @param options The corner rounding (the thickness is ignored).
+             */
             template<detail::color_like C>
             void fill_rect(nkx::rect rect, const C& color, const shape_options& options = {}) const {
                 nk_fill_rect(m_buffer, screen(rect), options.rounding, detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Outlines a rectangle.
+             * @param rect The rectangle, in canvas coordinates.
+             * @param color The line color.
+             * @param options The line thickness and corner rounding.
+             */
             template<detail::color_like C>
             void stroke_rect(nkx::rect rect, const C& color, const shape_options& options = {}) const {
                 nk_stroke_rect(m_buffer, screen(rect), options.rounding, options.thickness, detail::to_nk_color(color));
             }
 
-            /// A rectangle shaded between a color for each side
+            /**
+             * @brief Fills a rectangle with a gradient between four colors (Nuklear's multi-color rectangle).
+             * @param rect The rectangle, in canvas coordinates.
+             * @param top_left The top-left corner's color.
+             * @param top_right The top-right corner's color.
+             * @param bottom_right The bottom-right corner's color.
+             * @param bottom_left The bottom-left corner's color.
+             */
             template<detail::color_like C1, detail::color_like C2, detail::color_like C3, detail::color_like C4>
-            void fill_rect_gradient(nkx::rect rect, const C1& left, const C2& top, const C3& right,
-                                    const C4& bottom) const {
-                nk_fill_rect_multi_color(m_buffer, screen(rect), detail::to_nk_color(left), detail::to_nk_color(top),
-                                         detail::to_nk_color(right), detail::to_nk_color(bottom));
+            void fill_rect_gradient(nkx::rect rect, const C1& top_left, const C2& top_right, const C3& bottom_right,
+                                    const C4& bottom_left) const {
+                // (Nuklear names its corners left, top, right, bottom, clockwise from the top left)
+                nk_fill_rect_multi_color(m_buffer, screen(rect), detail::to_nk_color(top_left),
+                                         detail::to_nk_color(top_right), detail::to_nk_color(bottom_right),
+                                         detail::to_nk_color(bottom_left));
             }
 
             // ---------------------------------------------------------------- circles and ellipses
 
+            /**
+             * @brief Fills a circle.
+             * @param center The center, in canvas coordinates.
+             * @param radius The radius, in pixels.
+             * @param color The fill color.
+             */
             template<detail::color_like C>
             void fill_circle(nkx::point center, float radius, const C& color) const {
                 nk_fill_circle(m_buffer, circle_box(center, radius), detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Outlines a circle.
+             * @param center The center, in canvas coordinates.
+             * @param radius The radius, in pixels.
+             * @param color The line color.
+             * @param options The line thickness.
+             */
             template<detail::color_like C>
             void stroke_circle(nkx::point center, float radius, const C& color, const stroke_options& options = {}) const {
                 nk_stroke_circle(m_buffer, circle_box(center, radius), options.thickness, detail::to_nk_color(color));
             }
 
-            /// The ellipse inside `rect` (Nuklear's own form of a circle)
+            /**
+             * @brief Fills the ellipse inscribed in `rect` (Nuklear's own form of a circle).
+             * @param rect The bounding rectangle, in canvas coordinates.
+             * @param color The fill color.
+             */
             template<detail::color_like C>
             void fill_ellipse(nkx::rect rect, const C& color) const {
                 nk_fill_circle(m_buffer, screen(rect), detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Outlines the ellipse inscribed in `rect`.
+             * @param rect The bounding rectangle, in canvas coordinates.
+             * @param color The line color.
+             * @param options The line thickness.
+             */
             template<detail::color_like C>
             void stroke_ellipse(nkx::rect rect, const C& color, const stroke_options& options = {}) const {
                 nk_stroke_circle(m_buffer, screen(rect), options.thickness, detail::to_nk_color(color));
             }
 
-            /// A pie slice from angle `from` to `to`, in radians
+            /**
+             * @brief Fills a pie slice.
+             * @param center The center, in canvas coordinates.
+             * @param radius The radius, in pixels.
+             * @param from The start angle, in radians (0 points right; angles grow clockwise on screen, y down).
+             * @param to The end angle, in radians.
+             * @param color The fill color.
+             */
             template<detail::color_like C>
             void fill_arc(nkx::point center, float radius, float from, float to, const C& color) const {
                 const struct nk_vec2 c = screen_point(center);
                 nk_fill_arc(m_buffer, c.x, c.y, radius, from, to, detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Strokes an arc: the outline of the pie slice that fill_arc fills.
+             * @param center The center, in canvas coordinates.
+             * @param radius The radius, in pixels.
+             * @param from The start angle, in radians.
+             * @param to The end angle, in radians.
+             * @param color The line color.
+             * @param options The line thickness.
+             */
             template<detail::color_like C>
             void stroke_arc(nkx::point center, float radius, float from, float to, const C& color,
                             const stroke_options& options = {}) const {
@@ -177,6 +311,13 @@ namespace nkx {
 
             // ---------------------------------------------------------------- lines and triangles
 
+            /**
+             * @brief Draws a straight line.
+             * @param from The start point, in canvas coordinates.
+             * @param to The end point, in canvas coordinates.
+             * @param color The line color.
+             * @param options The line thickness.
+             */
             template<detail::color_like C>
             void line(nkx::point from, nkx::point to, const C& color, const stroke_options& options = {}) const {
                 const struct nk_vec2 a = screen_point(from);
@@ -184,7 +325,15 @@ namespace nkx {
                 nk_stroke_line(m_buffer, a.x, a.y, b.x, b.y, options.thickness, detail::to_nk_color(color));
             }
 
-            /// A Bezier curve from `from` to `to`, shaped by two control points
+            /**
+             * @brief Draws a cubic Bezier curve from `from` to `to`, shaped by two control points.
+             * @param from The start point, in canvas coordinates.
+             * @param control0 The first control point.
+             * @param control1 The second control point.
+             * @param to The end point.
+             * @param color The line color.
+             * @param options The line thickness.
+             */
             template<detail::color_like C>
             void curve(nkx::point from, nkx::point control0, nkx::point control1, nkx::point to, const C& color,
                        const stroke_options& options = {}) const {
@@ -196,6 +345,13 @@ namespace nkx {
                                 detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Fills a triangle.
+             * @param a The first corner, in canvas coordinates.
+             * @param b The second corner.
+             * @param c The third corner.
+             * @param color The fill color.
+             */
             template<detail::color_like C>
             void fill_triangle(nkx::point a, nkx::point b, nkx::point c, const C& color) const {
                 const struct nk_vec2 p0 = screen_point(a);
@@ -204,6 +360,14 @@ namespace nkx {
                 nk_fill_triangle(m_buffer, p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Outlines a triangle.
+             * @param a The first corner, in canvas coordinates.
+             * @param b The second corner.
+             * @param c The third corner.
+             * @param color The line color.
+             * @param options The line thickness.
+             */
             template<detail::color_like C>
             void stroke_triangle(nkx::point a, nkx::point b, nkx::point c, const C& color, const stroke_options& options = {}) const {
                 const struct nk_vec2 p0 = screen_point(a);
@@ -214,7 +378,13 @@ namespace nkx {
 
             // ---------------------------------------------------------------- polylines and polygons
 
-            /// Connected lines through `points` (any range of points)
+            /**
+             * @brief Draws connected lines through `points`, open at the ends.
+             * @param points Any input range of points (in canvas coordinates); at least two.
+             * @param color The line color.
+             * @param options The line thickness.
+             * @pre At least two points (a debug build traps otherwise).
+             */
             template<detail::point_range Points, detail::color_like C>
             void polyline(const Points& points, const C& color, const stroke_options& options = {}) const {
                 const auto& xy = flatten(points);
@@ -222,7 +392,13 @@ namespace nkx {
                                    detail::to_nk_color(color));
             }
 
-            /// The closed outline through `points`
+            /**
+             * @brief Outlines the closed polygon through `points`.
+             * @param points Any input range of points (in canvas coordinates); at least two.
+             * @param color The line color.
+             * @param options The line thickness.
+             * @pre At least two points (a debug build traps otherwise).
+             */
             template<detail::point_range Points, detail::color_like C>
             void stroke_polygon(const Points& points, const C& color, const stroke_options& options = {}) const {
                 const auto& xy = flatten(points);
@@ -230,6 +406,12 @@ namespace nkx {
                                   detail::to_nk_color(color));
             }
 
+            /**
+             * @brief Fills the polygon through `points` (Nuklear fills convex polygons correctly).
+             * @param points Any input range of points (in canvas coordinates); at least two.
+             * @param color The fill color.
+             * @pre At least two points (a debug build traps otherwise).
+             */
             template<detail::point_range Points, detail::color_like C>
             void fill_polygon(const Points& points, const C& color) const {
                 const auto& xy = flatten(points);
@@ -238,12 +420,26 @@ namespace nkx {
 
             // ---------------------------------------------------------------- text and images
 
-            /// Text in `rect`, joined as in nkx::label (no wrapping; cut at the rectangle's width)
+            /**
+             * @brief Draws text in `rect`: the arguments joined as in nkx::label, on one line.
+             *
+             * The text isn't wrapped: it is cut at the rectangle's width. Without an alignment it starts at the
+             * rectangle's top-left corner.
+             * @param options The font, background and alignment.
+             * @param rect The rectangle, in canvas coordinates.
+             * @param color The text color.
+             * @param args One or more text parts (strings, numbers, formatters), joined.
+             * @pre A font: the style's or `options.font`. A debug build traps otherwise; a release build draws
+             *      nothing.
+             */
             template<detail::color_like C, typename... Args>
                 requires (sizeof...(Args) > 0)
             void text(const canvas_text_options& options, nkx::rect rect, const C& color, const Args&... args) const {
                 const struct nk_user_font* font = options.font != nullptr ? options.font.native() : m_ctx.native()->style.font;
                 DEBUG_ENFORCE(font != nullptr && "nkx::canvas::text needs a font (the style's, or options.font)");
+                if (m_buffer == nullptr || font == nullptr || font->width == nullptr) {
+                    return; // (a canvas made outside a window, or no font: nothing drawn)
+                }
                 const std::string_view content = detail::to_text(args...);
                 struct nk_rect at = screen(rect);
                 if (!options.align.empty()) {
@@ -266,19 +462,36 @@ namespace nkx {
                              options.background.value_or(nk_rgba(0, 0, 0, 0)), detail::to_nk_color(color));
             }
 
+            /**
+             * @brief As above, with the default options: the style's font, no background, top-left.
+             * @param rect The rectangle, in canvas coordinates.
+             * @param color The text color.
+             * @param args One or more text parts, joined as in nkx::label.
+             */
             template<detail::color_like C, typename... Args>
                 requires (sizeof...(Args) > 0)
             void text(nkx::rect rect, const C& color, const Args&... args) const {
                 text(canvas_text_options{}, rect, color, args...);
             }
 
-            /// An image stretched to `rect`, tinted by any color (white = as is)
+            /**
+             * @brief Draws an image stretched to `rect`.
+             * @param rect The rectangle, in canvas coordinates.
+             * @param img The image (or its sub-region, as Nuklear's image describes).
+             * @param tint A color multiplied into the image; white (the default) draws it as it is.
+             */
             template<detail::color_like C = struct nk_color>
             void image(nkx::rect rect, const struct nk_image& img, const C& tint = nk_rgb(255, 255, 255)) const {
                 nk_draw_image(m_buffer, screen(rect), &img, detail::to_nk_color(tint));
             }
 
-            /// A nine-slice image stretched to `rect`, tinted by any color (white = as is)
+            /**
+             * @brief Draws a nine-slice image stretched to `rect`: the corners keep their size, the edges and
+             * center stretch.
+             * @param rect The rectangle, in canvas coordinates.
+             * @param slice The nine-slice image.
+             * @param tint A color multiplied into the image; white (the default) draws it as it is.
+             */
             template<detail::color_like C = struct nk_color>
             void nine_slice(nkx::rect rect, const struct nk_nine_slice& slice, const C& tint = nk_rgb(255, 255, 255)) const {
                 nk_draw_nine_slice(m_buffer, screen(rect), &slice, detail::to_nk_color(tint));
@@ -286,18 +499,32 @@ namespace nkx {
 
             // ---------------------------------------------------------------- clipping and coordinates
 
-            /// Limits drawing to `rect` until the returned scope ends
+            /**
+             * @brief Limits drawing to `rect` until the returned scope ends.
+             *
+             * The rectangle replaces the current clip (it isn't intersected with the window's).
+             * @param rect The clip rectangle, in canvas coordinates.
+             * @return The scope; keep it in a named variable for as long as the clip should last.
+             */
             [[nodiscard]] clip_scope clip(nkx::rect rect) const {
                 return clip_scope(m_buffer, screen(rect));
             }
 
-            /// A rectangle in this canvas's coordinates, in screen coordinates
+            /**
+             * @brief Converts a rectangle from this canvas's coordinates to screen coordinates.
+             * @param rect The rectangle, relative to origin().
+             * @return The same rectangle in screen coordinates.
+             */
             [[nodiscard]] nkx::rect screen(nkx::rect rect) const noexcept {
                 const struct nk_rect r = detail::to_nk_rect(rect);
                 return nk_rect(r.x + m_origin.x, r.y + m_origin.y, r.w, r.h);
             }
 
-            /// A point in this canvas's coordinates, in screen coordinates
+            /**
+             * @brief Converts a point from this canvas's coordinates to screen coordinates.
+             * @param point The point, relative to origin().
+             * @return The same point in screen coordinates.
+             */
             [[nodiscard]] nkx::point screen_point(nkx::point point) const noexcept {
                 return nk_vec2(point.x + m_origin.x, point.y + m_origin.y);
             }
@@ -337,7 +564,7 @@ namespace nkx {
 
     namespace detail {
         /// Moves the left button's press position (and, in release-trigger builds, the down position) by `offset`,
-        /// so a widget moved by `offset` still has the press inside it
+        /// so a widget moved by `offset` still has the press inside it.
         inline void move_press(nk_context* ctx, struct nk_vec2 offset) noexcept {
             struct nk_mouse& mouse = ctx->input.mouse;
             mouse.buttons[NK_BUTTON_LEFT].clicked_pos.x += offset.x;
@@ -349,19 +576,33 @@ namespace nkx {
         }
     }
 
-    /// A cell reserved for drawing, and the mouse's interaction with it this frame. Tests as `clicked`.
+    /**
+     * @brief A cell reserved for drawing by nkx::custom_widget, and the mouse's interaction with it this frame.
+     *
+     * Tests as `clicked`. The mouse fields stay false (and `drag` zero) when the cell isn't visible, or its widgets
+     * are disabled, or its window is read-only.
+     */
     struct custom_widget_result {
-        nkx::rect bounds{};  ///< the cell
-        bool visible = false;     ///< false when the cell is scrolled out of view: skip drawing
-        bool hovered = false;     ///< the mouse is over the visible part of the cell
-        bool entered = false;     ///< the mouse moved onto it this frame
-        bool exited = false;        ///< the mouse moved off it this frame
-        bool active = false;      ///< pressed: the left button went down over it and is still held
-        bool clicked = false;     ///< a click completed this frame (following the button trigger)
-        nkx::point drag{};    ///< the mouse movement this frame while active (e.g. for splitters, dragging)
+        nkx::rect bounds{};  ///< The cell, in screen coordinates (also set when it is scrolled out of view).
+        bool visible = false;     ///< False when the cell is scrolled out of view: skip drawing.
+        bool hovered = false;     ///< The mouse is over the visible part of the cell.
+        bool entered = false;     ///< The mouse moved onto the visible part of the cell this frame.
+        bool exited = false;        ///< The mouse moved off the visible part of the cell this frame.
+        /// Pressed: the left button went down over the cell and is still held (wherever the mouse is now).
+        bool active = false;
+        /// A left click on the cell completed this frame: on release after a press inside, or on the press,
+        /// following the build's button trigger.
+        bool clicked = false;
+        /// The mouse movement this frame, in pixels, while `active` (zero otherwise); e.g. for splitters, dragging.
+        nkx::point drag{};
+        /// The context the widget was placed in; null in a default-constructed result.
         nk_context* context = nullptr;
 
-        /// A canvas with its origin at the cell's top-left corner
+        /**
+         * @brief A canvas with its origin at the cell's top-left corner.
+         * @return The canvas; valid during this frame.
+         * @pre The result came from nkx::custom_widget (a debug build traps otherwise).
+         */
         [[nodiscard]] nkx::canvas canvas() const {
             DEBUG_ENFORCE(context != nullptr && "nkx::custom_widget_result::canvas: no widget was placed");
             return nkx::canvas(context_ref(context), bounds);
@@ -381,6 +622,9 @@ namespace nkx {
          * @endcode
          *
          * For a move that is always exactly `drag`, {.drag_moves = true} does this for you; don't combine the two.
+         *
+         * @param offset How far the program moved the widget this frame, in pixels.
+         * @pre The result came from nkx::custom_widget (a debug build traps otherwise).
          */
         void moved_by(nkx::point offset) const {
             DEBUG_ENFORCE(context != nullptr && "nkx::custom_widget_result::moved_by: no widget was placed");
@@ -389,16 +633,17 @@ namespace nkx {
             }
         }
 
+        /// True when the cell was clicked this frame (`clicked`).
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
             return clicked;
         }
     };
 
-    /// Options of nkx::custom_widget
+    /// Options of nkx::custom_widget.
     struct custom_widget_options {
-        /// The widget follows the mouse while dragged (you move it by `drag` each frame): its press position moves
-        /// with it, so the drag keeps hold however far it goes, as Nuklear does for movable windows. For a
-        /// constrained move (clamped, snapped), call moved_by on the result instead.
+        /// The widget follows the mouse while dragged (the program moves it by `drag` each frame): its press
+        /// position moves with it, so the drag keeps hold however far it goes, as Nuklear does for movable windows.
+        /// For a constrained move (clamped, snapped), call custom_widget_result::moved_by instead. False by default.
         bool drag_moves = false;
     };
 
@@ -419,6 +664,12 @@ namespace nkx {
      * press, per the build), and a disabled or read-only window gives no input. `active` and `drag` keep tracking while
      * the button is held, even when the mouse leaves the cell; for a widget that moves with the mouse (a drag handle),
      * use {.drag_moves = true}, or report a constrained move with moved_by.
+     *
+     * @param ctx The context.
+     * @param options Whether the press position follows the drag.
+     * @return The cell and the mouse's interaction with it.
+     * @pre Called inside a window or group. A debug build traps otherwise; a release build places nothing and
+     *      returns a result that isn't visible.
      */
     [[nodiscard]] inline custom_widget_result custom_widget(context_ref ctx, const custom_widget_options& options) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::custom_widget must be used inside a window or group");
@@ -426,7 +677,7 @@ namespace nkx {
         custom_widget_result widget;
         widget.context = native;
         if (detail::current_panel(ctx) == nullptr) {
-            return widget; // (a release build: not visible, nothing done, §31.15)
+            return widget; // (a release build: not visible, nothing done)
         }
         const struct nk_rect panel_clip = detail::current_panel(ctx)->clip;
         struct nk_rect cell{};
@@ -441,7 +692,8 @@ namespace nkx {
         }
         const struct nk_input* in = &native->input;
         const bool over = nk_input_is_mouse_hovering_rect(in, widget.bounds) && nk_input_is_mouse_hovering_rect(in, panel_clip);
-        // The visible part on both frames, as labels test it (§24.7)
+        // The visible part on both frames, as labels test it, so `entered` and `exited` come in pairs even when the
+        // cell is partly scrolled out
         const bool was_over = nk_input_is_mouse_prev_hovering_rect(in, widget.bounds) &&
                               nk_input_is_mouse_prev_hovering_rect(in, panel_clip);
         widget.hovered = over;
@@ -458,7 +710,11 @@ namespace nkx {
         return widget;
     }
 
-    /// nkx::custom_widget with the default options
+    /**
+     * @brief nkx::custom_widget with the default options (the press position doesn't follow drags).
+     * @param ctx The context.
+     * @return The cell and the mouse's interaction with it.
+     */
     [[nodiscard]] inline custom_widget_result custom_widget(context_ref ctx) {
         return custom_widget(ctx, custom_widget_options{});
     }

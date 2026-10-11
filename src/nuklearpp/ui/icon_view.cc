@@ -29,14 +29,14 @@ namespace nkx::ui {
 
         /// The logical window being built is the active one: its Nuklear window is the top modal, else the toolkit's
         /// active framed window, else (a window the toolkit doesn't frame) Nuklear's focused one; in it, the logical
-        /// window with the keyboard (a child: its area's active one; the window's own controls otherwise, §31.5)
+        /// window with the keyboard (a child: its area's active one; the window's own controls otherwise)
         [[nodiscard]] bool active_window(const context& ui, const struct nk_window* win) noexcept {
             const nk_hash top = internal::layer(ui).top_modal_window();
             const window_tracker& tr = internal::windows(ui);
             const bool native = top != 0                        ? win->name == top
                                 : tr.find(win->name) != nullptr ? win->name == tr.active()
                                                                 : win == ui.native()->active;
-            // (the logical window with the keyboard there: the active child, else the window's own controls: §31.5)
+            // (the logical window with the keyboard there: the active child, else the window's own controls)
             return native && tr.logical_of(win->name) == logical_window(ui);
         }
     }
@@ -469,9 +469,9 @@ namespace nkx::ui {
         // when released after
         const bool off = effectively_disabled(ctx);
         if (off || under_modal(ui, building_window(ctx))) {
-            cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
+            cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then)
         }
-        const bool takes = !off && hits(ctx, ctx->current->layout->clip, ctx->input.mouse.pos); // (§16.1)
+        const bool takes = !off && hits(ctx, ctx->current->layout->clip, ctx->input.mouse.pos); // (the hit test)
         static_cast<icon_view_events&>(*this) = read_view_mouse(ui, *this, takes, m_on_bar, input);
     }
 
@@ -479,7 +479,7 @@ namespace nkx::ui {
         const struct nk_vec2 p = ui.native()->input.mouse.pos;
         const bool blocked = blocked_by_modal(ui, window);
         if (blocked) {
-            cancel(); // §17.6
+            cancel(); // (as Windows cancels a capture when a modal comes up)
         }
         static_cast<icon_view_events&>(*this) = read_view_mouse(ui, *this, !blocked && !covered(ui, window, p), m_on_bar,
                                                                 input);

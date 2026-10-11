@@ -281,7 +281,7 @@ namespace nkx::ui {
         if (ctx->current == nullptr) {
             return;
         }
-        // Default: the frame's row, declared in the window's own body (not a child's, nor a group's: §30.1)
+        // Default: the frame's row, declared in the window's own body (not a child's, nor a group's)
         const building_scopes& b = internal::building(ui);
         const bool frame_row = !options.bounds && b.frame_menu_bar && b.child_window == 0 &&
                                ctx->current->layout != nullptr && ctx->current->layout->type == NK_PANEL_WINDOW;
@@ -305,7 +305,7 @@ namespace nkx::ui {
         }
         painter.bar(nkx::canvas(ui.ref()), bar, m, ui.current_theme());
         // Default: the frame row's group; else the window's name (a framed window's whole, a core window's as Nuklear
-        // keeps it); in a child, or beside the frame's row, a group of its own, unnamed (§31.4)
+        // keeps it); in a child, or beside the frame's row, a group of its own, unnamed
         const std::string_view window_name = !b.frame_name.empty() ? std::string_view(b.frame_name)
                                                                    : std::string_view(building_window(ctx)->name_string);
         std::uint64_t group = 0;
@@ -419,7 +419,7 @@ namespace nkx::ui {
     }
 
     namespace {
-        /// A context menu's identity: the window's, within the identity scopes (§24.1): two windows' menus of one
+        /// A context menu's identity: the window's, within the identity scopes: two windows' menus of one
         /// name are two menus
         [[nodiscard]] std::uint64_t context_menu_id(const context& ui, id name) {
             return identity::mix(identity::mix(identity::hash("##nkx.context"), logical_window(ui)),
@@ -447,7 +447,7 @@ namespace nkx::ui {
             const float x1 = std::min(r.x + r.w, clip.x + clip.w), y1 = std::min(r.y + r.h, clip.y + clip.h);
             r = nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
         }
-        // Shift+F10: the focused control in the trigger opens it, under that control (§30.7, §25.10)
+        // Shift+F10: the focused control in the trigger opens it, under that control
         if (r.w > 0 && r.h > 0 && has_keyboard(ui)) {
             if (const auto fb = internal::keyboard_of(ui).focused_bounds(logical_window(ui));
                 fb && inside(r, nk_vec2(fb->x + fb->w / 2, fb->y + fb->h / 2)) &&

@@ -1,6 +1,6 @@
 /**
  * @file text.cc
- * @brief Text for the keyboard: upper case in several scripts, a label's mnemonic (docs/design/toolkit.md §20.4)
+ * @brief Text for the keyboard: upper case in several scripts, a label's mnemonic
  */
 
 #include <nuklearpp/ui/keyboard.hh>

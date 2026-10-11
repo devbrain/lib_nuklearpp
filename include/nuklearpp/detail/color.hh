@@ -4,6 +4,16 @@
 
 #pragma once
 
+/**
+ * @file color.hh
+ * @brief Conversion of any color type to and from Nuklear's nk_color and nk_colorf.
+ *
+ * Functions that take a color accept any type whose channels are named r, g, b[, a] or red, green, blue[, alpha],
+ * either as data members or as getter methods: Nuklear's own structs, SDL_Color, glm vectors and the like.
+ * Floating-point channels are taken as 0.0 to 1.0, integer channels as 0 to 255 (clamped); a type without an alpha
+ * channel is opaque. Widgets that edit a color in place need a type whose channels are writable data members.
+ */
+
 #include <concepts>
 #include <type_traits>
 #include <limits>
@@ -16,6 +26,7 @@ namespace nkx::detail {
     // Color Concepts
     // =========================================================================
 
+    /// Has data members r, g, b and a.
     template<typename T>
     concept color_rgba_members_like = requires(const T& t) {
         { t.r } -> std::convertible_to<float>;
@@ -24,6 +35,7 @@ namespace nkx::detail {
         { t.a } -> std::convertible_to<float>;
     };
 
+    /// Has data members r, g and b.
     template<typename T>
     concept color_rgb_members_like = requires(const T& t) {
         { t.r } -> std::convertible_to<float>;
@@ -31,6 +43,7 @@ namespace nkx::detail {
         { t.b } -> std::convertible_to<float>;
     };
 
+    /// Has data members red, green, blue and alpha.
     template<typename T>
     concept color_full_rgba_members_like = requires(const T& t) {
         { t.red } -> std::convertible_to<float>;
@@ -39,6 +52,7 @@ namespace nkx::detail {
         { t.alpha } -> std::convertible_to<float>;
     };
 
+    /// Has data members red, green and blue.
     template<typename T>
     concept color_full_rgb_members_like = requires(const T& t) {
         { t.red } -> std::convertible_to<float>;
@@ -46,6 +60,7 @@ namespace nkx::detail {
         { t.blue } -> std::convertible_to<float>;
     };
 
+    /// Has getters r(), g(), b() and a().
     template<typename T>
     concept color_rgba_methods_like = requires(const T& t) {
         { t.r() } -> std::convertible_to<float>;
@@ -54,6 +69,7 @@ namespace nkx::detail {
         { t.a() } -> std::convertible_to<float>;
     };
 
+    /// Has getters r(), g() and b().
     template<typename T>
     concept color_rgb_methods_like = requires(const T& t) {
         { t.r() } -> std::convertible_to<float>;
@@ -61,6 +77,7 @@ namespace nkx::detail {
         { t.b() } -> std::convertible_to<float>;
     };
 
+    /// Has getters red(), green(), blue() and alpha().
     template<typename T>
     concept color_full_rgba_methods_like = requires(const T& t) {
         { t.red() } -> std::convertible_to<float>;
@@ -69,6 +86,7 @@ namespace nkx::detail {
         { t.alpha() } -> std::convertible_to<float>;
     };
 
+    /// Has getters red(), green() and blue().
     template<typename T>
     concept color_full_rgb_methods_like = requires(const T& t) {
         { t.red() } -> std::convertible_to<float>;
@@ -76,18 +94,21 @@ namespace nkx::detail {
         { t.blue() } -> std::convertible_to<float>;
     };
 
+    /// Has its channels as data members, in either naming.
     template<typename T>
     concept color_members_like = color_rgba_members_like<T> ||
                                 color_full_rgba_members_like<T> ||
                                 color_rgb_members_like<T> ||
                                 color_full_rgb_members_like<T>;
 
+    /// Has its channels as getter methods, in either naming.
     template<typename T>
     concept color_methods_like = color_rgba_methods_like<T> ||
                                 color_full_rgba_methods_like<T> ||
                                 color_rgb_methods_like<T> ||
                                 color_full_rgb_methods_like<T>;
 
+    /// Any type accepted as a color.
     template<typename T>
     concept color_like = color_members_like<T> || color_methods_like<T>;
 
@@ -95,6 +116,7 @@ namespace nkx::detail {
     // Component Extraction Helpers
     // =========================================================================
 
+    /// True if the color type has an alpha channel.
     template<color_like T>
     inline constexpr bool color_has_alpha_v =
         color_rgba_members_like<T> ||
@@ -102,6 +124,7 @@ namespace nkx::detail {
         color_rgba_methods_like<T> ||
         color_full_rgba_methods_like<T>;
 
+    /// The red channel, whatever its spelling.
     template<color_like T>
     [[nodiscard]] constexpr decltype(auto) get_color_r(const T& c) noexcept {
         if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
@@ -115,6 +138,7 @@ namespace nkx::detail {
         }
     }
 
+    /// The green channel, whatever its spelling.
     template<color_like T>
     [[nodiscard]] constexpr decltype(auto) get_color_g(const T& c) noexcept {
         if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
@@ -128,6 +152,7 @@ namespace nkx::detail {
         }
     }
 
+    /// The blue channel, whatever its spelling.
     template<color_like T>
     [[nodiscard]] constexpr decltype(auto) get_color_b(const T& c) noexcept {
         if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {
@@ -141,6 +166,7 @@ namespace nkx::detail {
         }
     }
 
+    /// The alpha channel; for a type without one, opaque in the red channel's type (1.0 or 255).
     template<color_like T>
     [[nodiscard]] constexpr auto get_color_a(const T& c) noexcept {
         if constexpr (color_rgba_members_like<T>) {
@@ -162,9 +188,10 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Convert a single channel to a byte.
-     *        Floating channels are normalized (0.0..1.0 -> 0..255, rounded, NaN -> 0);
-     *        integer channels are clamped to 0..255.
+     * @brief Converts a single channel to a byte.
+     *
+     * Floating-point channels are scaled from 0.0..1.0 to 0..255, rounded and clamped (NaN gives 0);
+     * integer channels are clamped to 0..255.
      */
     template<typename T>
     [[nodiscard]] constexpr nk_byte color_channel_to_byte(T v) noexcept {
@@ -191,7 +218,7 @@ namespace nkx::detail {
     // =========================================================================
 
     /**
-     * @brief Convert any color-like type to Nuklear's byte struct nk_color (0..255)
+     * @brief Converts any color-like type to Nuklear's byte struct nk_color (0..255).
      */
     template<color_like T>
     [[nodiscard]] constexpr struct nk_color to_nk(const T& c) noexcept {
@@ -212,7 +239,10 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Convert any color-like type to Nuklear's float struct nk_colorf (0.0f..1.0f)
+     * @brief Converts any color-like type to Nuklear's float struct nk_colorf (0.0f..1.0f).
+     *
+     * Floating-point channels are copied without clamping; integer channels are clamped to 0..255 and divided by
+     * 255.
      */
     template<color_like T>
     [[nodiscard]] constexpr struct nk_colorf to_nk_f(const T& c) noexcept {
@@ -251,11 +281,13 @@ namespace nkx::detail {
     // Explicit Named Aliases
     // =========================================================================
 
+    /// Same as to_nk(c) for a color.
     template<color_like T>
     [[nodiscard]] constexpr struct nk_color to_nk_color(const T& c) noexcept {
         return to_nk(c);
     }
 
+    /// Same as to_nk_f(c).
     template<color_like T>
     [[nodiscard]] constexpr struct nk_colorf to_nk_colorf(const T& c) noexcept {
         return to_nk_f(c);
@@ -266,15 +298,16 @@ namespace nkx::detail {
     // =========================================================================
 
     /**
-     * @brief Color types whose channels are assignable data members (r, g, b[, a] or red, green, blue[, alpha]),
-     *        so a widget can write an edited color back; types with only getter methods can't be written.
+     * @brief Color types whose channels are assignable data members (r, g, b[, a] or red, green, blue[, alpha]).
+     *
+     * A widget can write an edited color back into such a type; types with only getter methods can't be written.
      */
     template<typename T>
     concept writable_color = color_members_like<T> && !std::is_const_v<T> &&
         (requires(T& t) { t.r = t.r; t.g = t.g; t.b = t.b; } ||
          requires(T& t) { t.red = t.red; t.green = t.green; t.blue = t.blue; });
 
-    /// One channel from 0.0..1.0: floating channels keep the value, integer channels get 0..255
+    /// Writes one channel from 0.0..1.0: floating-point channels keep the value, integer channels get 0..255.
     template<typename Channel>
     constexpr void assign_channel(Channel& channel, float value) noexcept {
         if constexpr (std::is_floating_point_v<Channel>) {
@@ -293,7 +326,7 @@ namespace nkx::detail {
         }
     }
 
-    /// Writes `f` into `c`; the alpha channel only if `c` has one
+    /// Writes `f` into `c`; the alpha channel only if `c` has one.
     template<writable_color T>
     constexpr void assign_color(T& c, const struct nk_colorf& f) noexcept {
         if constexpr (color_rgba_members_like<T> || color_rgb_members_like<T>) {

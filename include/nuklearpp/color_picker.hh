@@ -4,6 +4,21 @@
 
 #pragma once
 
+/**
+ * @file color_picker.hh
+ * @brief nkx::color_picker: Nuklear's color picker over any writable color type.
+ *
+ * The picker edits a color in place: a saturation/value square, a hue bar and, when the color has an alpha channel
+ * (or the options ask for it), an alpha bar. It works on any color type whose channels are writable data members,
+ * with byte or floating point channels; it converts to Nuklear's float color for the call and writes back only when
+ * the user changed something.
+ *
+ * @code
+ * nk_colorf background{0.1f, 0.2f, 0.3f, 1.0f};
+ * nkx_row(ctx, 120, 1) { nkx::color_picker(ctx, background); }
+ * @endcode
+ */
+
 #include <optional>
 
 #include <failsafe/enforce.hh>
@@ -13,9 +28,10 @@
 #include <nuklearpp/widget.hh>
 
 namespace nkx {
-    /// Options of nkx::color_picker
+    /// Options of nkx::color_picker.
     struct color_picker_options {
-        std::optional <bool> alpha{}; ///< show the alpha bar; default: when the color type has an alpha channel
+        /// Whether to show the alpha bar; by default, when the color type has an alpha channel.
+        std::optional <bool> alpha{};
     };
 
     /**
@@ -26,8 +42,18 @@ namespace nkx {
      * @endcode
      *
      * The picker fills its cell, so give its row a height (around 120 pixels). `color` is any color type whose
-     * channels are writable members: nk_color, nk_colorf, or your own (byte or float channels). `changed` is true
-     * while the user drags.
+     * channels are writable data members: nk_color, nk_colorf, or a program's own (byte or float channels). A byte
+     * color is rounded to whole bytes every time it is written, so for smooth dragging prefer a float color.
+     *
+     * @tparam Color The color type: `r`, `g`, `b` (optionally `a`) or `red`, `green`, `blue` (optionally `alpha`)
+     *         assignable members.
+     * @param ctx The context.
+     * @param options Whether to show the alpha bar.
+     * @param[in,out] color The color; written only in a frame where the user changes it. Without an alpha bar the
+     *        alpha channel is left as it is.
+     * @return The picker's result: `changed` is true in each frame the user changes the color (while dragging).
+     * @pre Called inside a window or group. A debug build traps otherwise; a release build does nothing and returns
+     *      an empty result.
      */
     template<detail::writable_color Color>
     widget_result color_picker(context_ref ctx, const color_picker_options& options, Color& color) {
@@ -43,7 +69,12 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::color_picker with the default options
+    /**
+     * @brief nkx::color_picker with the default options: the alpha bar is shown when the color has an alpha channel.
+     * @param ctx The context.
+     * @param[in,out] color The color; written only in a frame where the user changes it.
+     * @return The picker's result: `changed` is true in each frame the user changes the color.
+     */
     template<detail::writable_color Color>
     widget_result color_picker(context_ref ctx, Color& color) {
         return color_picker(ctx, color_picker_options{}, color);

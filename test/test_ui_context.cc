@@ -9,6 +9,8 @@
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
+#include <algorithm>
+#include <cstdlib>
 #include <memory>
 #include <string>
 
@@ -203,5 +205,27 @@ TEST_SUITE("ui::context") {
         CHECK(same(o.scrollbar_thumb, nk_rgb(1, 2, 3)));
         CHECK(same(o.header_background, r.header_background)); // list headers stay
         nk_free(&ctx);
+    }
+}
+
+TEST_SUITE("ui::context") {
+    TEST_CASE("the theme from Nuklear's default style: highlights and the active caption stand out from what they sit "
+              "on; inside a framed window the captions are the style's, not the frame's hidden header") {
+        ui_frames f;
+        const auto apart = [](struct nk_color a, struct nk_color b) {
+            const auto d = [](int x, int y) { return std::abs(x - y); };
+            return std::max({d(a.r, b.r), d(a.g, b.g), d(a.b, b.b)}) >= 24;
+        };
+        const nkx::ui::resolved_theme t = f.ui->current_theme();
+        CHECK(apart(t.menu_highlight, t.menu_background));
+        CHECK(apart(t.selection, f.ctx.style.window.fixed_background.data.color));
+        CHECK(apart(t.caption_active, t.caption_inactive));
+        nkx::ui::resolved_theme in{};
+        f.run([&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "F", {.title = "Frame"}) { in = ui.current_theme(); }
+        });
+        CHECK(in.caption_inactive.a == 255);
+        CHECK(nk_color_u32(in.caption_inactive) == nk_color_u32(t.caption_inactive));
+        CHECK(nk_color_u32(in.caption_active) == nk_color_u32(t.caption_active));
     }
 }

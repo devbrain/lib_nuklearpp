@@ -181,7 +181,10 @@ namespace nkx::ui {
     }
 
     resolved_theme context::current_theme() const {
-        return resolve(m_themes.back(), m_ctx);
+        // (inside a framed window, from the style as it was before the frame hid Nuklear's header for its own)
+        struct nk_style style = m_ctx->style;
+        windows().unframed_style(style);
+        return resolve_style(m_themes.back(), style);
     }
 
     void context::push_theme(const theme& over) {

@@ -256,15 +256,15 @@ namespace nkx::ui {
             return false;
         }
         // The window's input: none under a popup or modal (read-only), none outside its visible part. Disabled, it
-        // lets a held press go (docs/design/toolkit.md §16.2)
+        // lets a held press go
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
         const bool off = effectively_disabled(ctx);
         if (off || under_modal(ui, building_window(ctx))) {
-            cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
+            cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then)
         }
         const bool takes = !off && (ctx->current->layout->flags & NK_WINDOW_ROM) == 0 &&
-                           hits(ctx, ctx->current->layout->clip, p); // (the hit test: §17.1)
+                           hits(ctx, ctx->current->layout->clip, p); // (the toolkit's hit test)
         return update(bounds_arg, m, p, takes && in.mouse_pressed(nkx::mouse_button::left),
                       in.mouse_down(nkx::mouse_button::left), options);
     }
@@ -283,7 +283,15 @@ namespace nkx::ui {
         // Up the wheel is back along a vertical bar; a horizontal one takes the wheel's x, else its y
         const float notches = m_axis == scroll_axis::vertical ? -w.y : (w.x != 0 ? w.x : -w.y);
         const int before = m_position;
-        scroll_lines(static_cast<int>(notches * static_cast<float>(lines))); // (a touchpad's half notch: a line)
+        // (fractions of a line add up across frames; a turn the other way drops the rest)
+        const float turned = notches * static_cast<float>(lines);
+        if ((turned > 0) != (m_wheel_rest > 0) && m_wheel_rest != 0) {
+            m_wheel_rest = 0;
+        }
+        const float total = turned + m_wheel_rest;
+        const auto whole = static_cast<int>(total);
+        m_wheel_rest = total - static_cast<float>(whole);
+        scroll_lines(whole);
         return m_position != before;
     }
 

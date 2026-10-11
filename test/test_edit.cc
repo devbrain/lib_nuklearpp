@@ -4,6 +4,7 @@
  */
 
 #include <doctest/doctest.h>
+#include <nuklearpp/window.hh>
 #include <nuklearpp/edit.hh>
 
 #include "widget_frames.hh"
@@ -292,6 +293,8 @@ TEST_SUITE("nuklearpp_edit") {
     TEST_CASE("text_editor: text from code and from typing, and undo") {
         nkx::text_editor editor{"hello"};
         CHECK(editor.text() == "hello");
+        editor.undo(); // (the initial text isn't in the history)
+        CHECK(editor.text() == "hello");
         editor.set_text("start");
         CHECK(editor.text() == "start");
 
@@ -312,6 +315,68 @@ TEST_SUITE("nuklearpp_edit") {
         CHECK(editor.text().empty());
         CHECK(editor.paste("again"));
         CHECK(editor.text() == "again");
+    }
+
+    TEST_CASE("text_editor: typing before the end is undone; the history survives the field losing and regaining "
+              "the keyboard") {
+        nkx::text_editor editor{"ad"};
+        auto t = make_typing([&editor](nkx::context_ref ctx) { return nkx::edit(ctx, editor); });
+        t.click();
+        t.key(NK_KEY_TEXT_START);
+        t.key(NK_KEY_RIGHT);
+        t.type("bc"); // (between 'a' and 'd')
+        CHECK(editor.text() == "abcd");
+        editor.undo();
+        CHECK(editor.text() == "ad");
+        editor.redo();
+        CHECK(editor.text() == "abcd");
+        t.key(NK_KEY_TEXT_END);
+        t.type("e");
+        CHECK(editor.text() == "abcde");
+        // A click elsewhere takes the keyboard away; a click on the field gives it back
+        t.frame([](nk_context* c) {
+            nk_input_motion(c, 5, 200);
+            nk_input_button(c, NK_BUTTON_LEFT, 5, 200, nk_true);
+        });
+        t.frame([](nk_context* c) { nk_input_button(c, NK_BUTTON_LEFT, 5, 200, nk_false); });
+        CHECK_FALSE(t.frame(no_input).focused);
+        t.click();
+        CHECK(t.frame(no_input).focused);
+        editor.undo();
+        CHECK(editor.text() == "abcd");
+        editor.undo();
+        CHECK(editor.text() == "ad");
+    }
+
+    TEST_CASE("a focus request with focus_window for a window under another: the typing reaches it") {
+        test_support::frames f; // (its context only: two windows of our own)
+        std::string under = "u", over = "o";
+        bool focus = false;
+        const auto frame = [&](auto&& input) {
+            nk_input_begin(&f.ctx);
+            input(&f.ctx);
+            nk_input_end(&f.ctx);
+            const nkx::context_ref ctx(&f.ctx);
+            if (focus) {
+                (void)nkx::focus_window(ctx, "Under"); // (typing goes to the active window: Under, on top)
+            }
+            nkx_window(ctx, "Under", nkx::rect(0, 0, 200, 100), nkx::window_flags::title) {
+                nkx_row(ctx, 30, 1) { (void)nkx::edit(ctx, {.focus = focus}, under); }
+            }
+            nkx_window(ctx, "Over", nkx::rect(50, 50, 200, 100), nkx::window_flags::title) {
+                nkx_row(ctx, 30, 1) { (void)nkx::edit(ctx, over); }
+            }
+            nk_clear(&f.ctx);
+        };
+        frame(no_input);
+        frame(no_input);
+        focus = true;
+        frame(no_input);
+        focus = false;
+        frame([](nk_context* c) { nk_input_char(c, 'x'); });
+        frame(no_input);
+        CHECK(under == "xu"); // (Nuklear starts a requested field with the cursor at the start)
+        CHECK(over == "o");
     }
 
     TEST_CASE("a field without the keyboard still reports hover and entered") {

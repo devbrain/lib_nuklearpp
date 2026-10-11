@@ -4,6 +4,22 @@
 
 #pragma once
 
+/**
+ * @file context.hh
+ * @brief nkx::context_ref, the handle to a Nuklear context that every nuklearpp function takes.
+ *
+ * The wrapper never owns a context: the application (or a backend such as nkx::sdlpp::context) creates and frees
+ * the nk_context, and passes it to the wrapper's functions, where it converts to an nkx::context_ref implicitly.
+ *
+ * @code
+ * nk_context* ctx = backend.native();
+ * nkx_window(ctx, "Demo", {10, 10, 200, 100}, nkx::window_flags::title) {
+ *     nkx_row(ctx, 30, 1) { (void)nkx::button(ctx, "OK"); }
+ *     nk_label(ctx, "raw Nuklear call", NK_TEXT_LEFT);   // works with the same context
+ * }
+ * @endcode
+ */
+
 #include <cstddef>
 #include <type_traits>
 
@@ -22,8 +38,15 @@ namespace nkx {
      */
     class context_ref {
         public:
-            /// @param ctx Initialized context; must be non-null and outlive this handle. Implicit: a raw Nuklear
-            /// program passes its context to the wrapper's functions as it is (`nkx::button(ctx, "OK")`, §25.4)
+            /**
+             * @brief Wraps a pointer to an initialized context.
+             *
+             * Implicit, so a program written against raw Nuklear passes its context to the wrapper's functions as
+             * it is: `nkx::button(ctx, "OK")`.
+             *
+             * @param ctx The context; it must be initialized (nk_init*) and outlive this handle.
+             * @pre `ctx` is not null (checked by DEBUG_ENFORCE in a debug build, except in constant evaluation).
+             */
             constexpr context_ref(nk_context* ctx) noexcept // NOLINT(google-explicit-constructor)
                 : m_ctx(ctx) {
                 if (!std::is_constant_evaluated()) { // DEBUG_ENFORCE isn't usable in constant expressions
@@ -31,22 +54,27 @@ namespace nkx {
                 }
             }
 
-            context_ref(std::nullptr_t) = delete; ///< a null context is never one
+            context_ref(std::nullptr_t) = delete; ///< Deleted: a literal null pointer is never a context.
 
-            /// From a context object (on the stack, a member, ...)
+            /// Wraps a context object (on the stack, a member, ...); the object must outlive this handle.
             constexpr context_ref(nk_context& ctx) noexcept // NOLINT(google-explicit-constructor)
                 : m_ctx(&ctx) {
             }
 
+            /// Returns the wrapped context, for raw Nuklear calls; never null.
             [[nodiscard]] constexpr nk_context* native() const noexcept { return m_ctx; }
 
-            /// Nuklear's fields, as through the pointer: `ctx->style`, `ctx->input`
+            /// Accesses Nuklear's fields as through the pointer: `ctx->style`, `ctx->input`.
             [[nodiscard]] constexpr nk_context* operator->() const noexcept { return m_ctx; }
+            /// Converts to the raw pointer implicitly, so a context_ref can be passed to `nk_*` functions directly.
             constexpr operator nk_context*() const noexcept { return m_ctx; }
 
+            /// True if both handles refer to the same context.
             friend constexpr bool operator==(context_ref, context_ref) noexcept = default;
-            /// Against a raw context (each converts to the other: this picks one)
+            /// True if the handle refers to `b`. (Without these overloads the comparison with a raw pointer would be
+            /// ambiguous, since each type converts to the other.)
             friend constexpr bool operator==(context_ref a, const nk_context* b) noexcept { return a.m_ctx == b; }
+            /// As above, for a non-const pointer.
             friend constexpr bool operator==(context_ref a, nk_context* b) noexcept { return a.m_ctx == b; }
 
         private:

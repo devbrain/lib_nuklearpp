@@ -119,8 +119,7 @@ class win311_app : public examples::app {
             if (m_calc) {
                 m_calc->build(toolkit());
             }
-            // The menus: the toolkit draws them above every window, with Windows 3.1's painter
-            m_progman->declare_menus(toolkit());
+            // (the menus: the toolkit draws them above every window, with Windows 3.1's painter)
             m_progman->dialogs(toolkit());
             // The cursor: a framed window's or a group window's sizing border (the toolkit's), else the arrow
             if (m_cursors) {

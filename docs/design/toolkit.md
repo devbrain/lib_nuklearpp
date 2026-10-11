@@ -3316,3 +3316,75 @@ frame's.
   in the next row, no rectangle.
 - The backend: `nkx::sdlpp::toolkit_event` takes an `sdlpp::event` too, and returns whether it was a key the toolkit
   reads, as `handle_event` returns whether Nuklear took the event (§31.16).
+
+## 33. Building blocks from the fourth API review: windows and MDI
+
+The fourth review's building blocks, narrowed to windows and MDI; the cursor and look bundle, owner-drawn list glue,
+menus from data, a backend host and the small core additions are later steps, each on its own. Each block ships with
+the playground code it replaces: Program Manager's system menus, frame geometry and Window menu, the win95 shell's
+taskbar list and work area, the gallery's windows and documents. Each subsection is implemented on its own, with its
+test; the step is reviewed as a whole.
+
+### 33.1 System menus the application supplies
+
+Program Manager draws USER.EXE's system menus (its texts, `Alt+F4` and all): it declares each menu itself, at the
+system box, an icon or a maximized group's box in the bar, by show state, grays the items by state, and runs the
+commands, about 120 lines. The toolkit's own system menu does all of that with its own texts. So the application
+gives the items and the toolkit does the rest:
+
+- `window_options::system_menu_items`, a span of `system_menu_item{text, command, id, disabled, separator}`;
+  `command` is a `system_command` (restore, move, size, minimize, maximize, close, next, or none: the
+  application's).
+- Given, they replace the toolkit's items wherever its system menu goes (the box, an icon, a maximized child's box in
+  the bar, in the bar's group), in their order. The standard commands are grayed by the frame's state and options as
+  the toolkit's own are (`system_command_enabled(state, options, command)`, public, the same rule) and run as they
+  are; an application item is reported as `window_state::menu_command` (its `id`), an event that lasts until the
+  window is next built.
+- `window_options::system_menu` (a menu of the application's own, declared by it) stays for a menu the toolkit
+  doesn't know at all; set, it is the box's, and `system_menu_items` isn't used.
+- A top-level window with a menu bar row has its system menu in the bar's group (`menu_group`, else its name), as a
+  maximized child's is: Left from the first title reaches it, and a drag goes between them (Program Manager declared
+  its box menu in the "progman" group for this). A group's keyboard order puts the system boxes first, as Windows
+  orders a menu bar: the window's, a maximized child's, then the titles. Program Manager declared its menus in that
+  order; the toolkit's boxes are declared where their frames are built (the child's after the bar, in the area), so
+  the order is the group's, not the declarations'.
+- `begin_keyboard_move` and `begin_keyboard_size` (and the children's) follow the same rule as the menu: an icon
+  moves by the keyboard.
+- Program Manager's measured icon menu shows two things the toolkit's own got wrong: an icon's system menu has Move
+  (Windows moves an icon by the keyboard; it is grayed only maximized), and the menu opens at the icon's place (its
+  left, below or above it), not at the icon's picture inset in it. The toolkit's menus follow, for every icon.
+
+### 33.2 The frame as laid out
+
+`window_frame_layout(ui, name)`: framed window `name`'s frame_layout as last laid out (this frame once it is built,
+else the last), on the screen; none when it isn't shown. Program Manager re-derives its frame (`wm::layout_frame`)
+for its client area and its boxes; it reads the toolkit's instead, and its MDI area takes the window's body.
+
+### 33.3 MDI
+
+- `mdi_state::sync(children)`: the children an application keeps (its documents, in its order): those the state
+  doesn't know are opened, those it knows and the list lacks are forgotten. Between frames or in the area's scope
+  (applied when it ends), as the commands are; in the scope the list is copied and compared when it is applied, with
+  the state the commands before it left (two syncs in a frame: the second one's list is what stays).
+- `mdi_window_list(ui, state)`: in a menu being built (a Window menu), a separator and the children as MDI lists
+  them: numbered in the order they were made, at most nine, the active one checked; choosing one activates it (an
+  icon is restored). The titles are the children's as last built, `&` escaped.
+- `window_list(ui)`: the framed windows the toolkit knows (built this frame or the last, hidden ones too), in the
+  order they were first built: each one's name, title, icon, show state and whether it is the active one, for a
+  taskbar; their strings are the entries' own. Tool windows, dialogs and bars aren't listed. A window its frame
+  closes (its close button, Alt+F4, the system menu's Close) leaves the list in that frame, so a taskbar built after
+  it shows no button for it; one the `bool& open` form hides isn't listed (closed, it isn't a minimized window).
+
+### 33.4 Windows
+
+- `nkx_ui_window(ui, name, open, state, options)`: shown while the caller's `open` is true; its close sets it false
+  (and `closed`, as now); while false the window is hidden, its state kept. Gallery windows track it by hand today.
+  Shown again by the flag, it comes up as a new window does: active, on top.
+- `window_options::initial_focus` (and `modal_options::initial_focus`): the control focused when the window is first
+  shown, and when the open form shows it again (the file selector's name field, a dialog's first field). Restored
+  from hidden or minimized, the keyboard is where it was, as Windows keeps a window's focus. A window that comes up
+  inactive (another activated in that frame, a modal open) doesn't take the keyboard: the control is what it gives
+  the focus to once it has it. A top-level window's and a modal's; an MDI child doesn't take it.
+- `context::set_work_area(rect)`: the part of the viewport windows live in (the desktop less a taskbar); default the
+  viewport. Maximizing (without `maximize_area`), `next_cascade_position`, desktop icons (their slots, and where one
+  can be moved) and centering a modal use it.

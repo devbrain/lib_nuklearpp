@@ -4,6 +4,25 @@
 
 #pragma once
 
+/**
+ * @file toggle.hh
+ * @brief Toggle widgets: checkboxes, radio buttons and selectable rows.
+ *
+ * Each widget takes the variable it shows by reference and writes it when the user clicks, so there is no
+ * separate state to keep: nkx::checkbox() flips a bool (or one bit of an nkx::flags value), nkx::radio() assigns
+ * its value to a shared selection, and nkx::selectable() does either for a full-width highlighted row. The label
+ * arguments are joined as in nkx::label. Every call returns an nkx::widget_result whose `changed` (also its bool
+ * value) is true on the frame the user changed the variable.
+ *
+ * @code
+ * nkx_row(ctx, 22, 1) {
+ *     nkx::checkbox(ctx, app.autosave, "Save automatically");
+ *     nkx::radio(ctx, app.difficulty, difficulty::easy, "Easy");
+ *     nkx::radio(ctx, app.difficulty, difficulty::hard, "Hard");
+ * }
+ * @endcode
+ */
+
 #include <concepts>
 #include <cstddef>
 #include <string_view>
@@ -20,28 +39,32 @@
 #include <nuklearpp/widget.hh>
 
 namespace nkx {
-    /// Options of nkx::checkbox and nkx::radio: `nkx::checkbox(ctx, {.box_right = true}, value, "Label")`
+    /// Options of nkx::checkbox and nkx::radio: `nkx::checkbox(ctx, {.box_right = true}, value, "Label")`.
     struct toggle_options {
-        flags <nkx::align> align{}; ///< the text; default: left, vertically centered
-        bool box_right = false;    ///< put the box after the text instead of before it
+        flags <nkx::align> align{}; ///< The text's alignment; empty (the default) means left, vertically centered.
+        bool box_right = false;    ///< Put the box after the text instead of before it.
     };
 
-    /// Options of nkx::selectable
+    /// Options of nkx::selectable.
     struct selectable_options {
-        flags <nkx::align> align{}; ///< the text; default: left, vertically centered
+        /// The text's alignment; empty (the default) means left, vertically centered, or right-aligned when an
+        /// icon comes first (see nkx::selectable).
+        flags <nkx::align> align{};
     };
 
     namespace detail {
+        /// Nuklear's flag for the side the box is drawn on.
         [[nodiscard]] constexpr nk_flags box_side(const toggle_options& options) noexcept {
             return options.box_right ? NK_WIDGET_RIGHT : NK_WIDGET_LEFT;
         }
 
+        /// Debug checks shared by the toggles: inside a window, and a valid alignment.
         inline void check_toggle_options([[maybe_unused]] context_ref ctx, [[maybe_unused]] flags <nkx::align> align) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk toggles must be used inside a window or group");
             DEBUG_ENFORCE(align_valid(align) && "nk toggles: at most one horizontal and one vertical alignment");
         }
 
-        /// Nuklear's selectables assert on empty text: an empty label becomes one space, which draws nothing
+        /// Nuklear's selectables assert on empty text: an empty label becomes one space, which draws nothing.
         [[nodiscard]] constexpr std::string_view selectable_label(std::string_view label) noexcept {
             return label.empty() ? std::string_view{" "} : label;
         }
@@ -75,9 +98,18 @@ namespace nkx {
     // =========================================================================
 
     /**
-     * @brief A checkbox for `value`, with text joined as in nkx::label: `nkx::checkbox(ctx, can_save, "Allow saving")`.
+     * @brief A checkbox for `value`, with text joined as in nkx::label:
+     * `nkx::checkbox(ctx, can_save, "Allow saving")`.
      *
      * Clicking flips `value`; the result's `changed` says it did.
+     *
+     * @param ctx The context.
+     * @param options The text alignment and the box's side.
+     * @param[in,out] value The state shown; written when the user clicks.
+     * @param text The label pieces, joined as in nkx::label; may be empty.
+     * @return The widget's state this frame; `changed` (and the bool value) is true when `value` was flipped.
+     * @pre Inside a window or group, and `options.align` has at most one horizontal and one vertical alignment.
+     *      Checked by DEBUG_ENFORCE; outside a window, release builds place nothing and leave `value` unchanged.
      */
     template<typename... Args>
     widget_result checkbox(context_ref ctx, const toggle_options& options, bool& value, const Args&... text) {
@@ -93,13 +125,26 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::checkbox with the default options
+    /**
+     * @brief As above, with the default options.
+     * @param ctx The context.
+     * @param[in,out] value The state shown; written when the user clicks.
+     * @param text The label pieces.
+     * @return The widget's state this frame; tests true when `value` was flipped.
+     */
     template<typename... Args>
     widget_result checkbox(context_ref ctx, bool& value, const Args&... text) {
         return checkbox(ctx, toggle_options{}, value, text...);
     }
 
-    /// nkx::checkbox with only an alignment, as nkx::button has: `nkx::checkbox(ctx, nkx::align::right, on, "x")`
+    /**
+     * @brief As above, with only a text alignment: `nkx::checkbox(ctx, nkx::align::right, on, "x")`.
+     * @param ctx The context.
+     * @param align The text alignment.
+     * @param[in,out] value The state shown; written when the user clicks.
+     * @param text The label pieces.
+     * @return The widget's state this frame; tests true when `value` was flipped.
+     */
     template<detail::alignment_like Alignment, typename... Args>
     widget_result checkbox(context_ref ctx, const Alignment& align, bool& value, const Args&... text) {
         return checkbox(ctx, toggle_options{.align = align}, value, text...);
@@ -108,7 +153,15 @@ namespace nkx {
     /**
      * @brief A checkbox for one bit of a flags value: `nkx::checkbox(ctx, wflags, window_flags::border, "Border")`.
      *
-     * The box shows whether `value` has all the bits of `bit`; clicking sets or clears them.
+     * The box shows whether `value` has all the bits of `bit`; clicking sets or clears them, leaving the other bits
+     * alone.
+     *
+     * @param ctx The context.
+     * @param options The text alignment and the box's side.
+     * @param[in,out] value The flags; only the bits of `bit` are written, when the user clicks.
+     * @param bit The flag (or flags) the box controls.
+     * @param text The label pieces.
+     * @return The widget's state this frame; tests true when the bits were changed.
      */
     template<flags_enum E, typename... Args>
     widget_result checkbox(context_ref ctx, const toggle_options& options, flags <E>& value, E bit,
@@ -121,7 +174,14 @@ namespace nkx {
         return toggled;
     }
 
-    /// nkx::checkbox for a flag, with the default options
+    /**
+     * @brief As above, for a flag, with the default options.
+     * @param ctx The context.
+     * @param[in,out] value The flags; only the bits of `bit` are written.
+     * @param bit The flag (or flags) the box controls.
+     * @param text The label pieces.
+     * @return The widget's state this frame; tests true when the bits were changed.
+     */
     template<flags_enum E, typename... Args>
     widget_result checkbox(context_ref ctx, flags <E>& value, E bit, const Args&... text) {
         return checkbox(ctx, toggle_options{}, value, bit, text...);
@@ -141,6 +201,15 @@ namespace nkx {
      *
      * Clicking the selected option keeps it selected (Nuklear's own option would deselect it). `changed` is true
      * only when the selection moved to this option.
+     *
+     * @tparam T The selection's type: anything comparable with `==` and copy-assignable (an enum, an int, a string).
+     * @param ctx The context.
+     * @param options The text alignment and the box's side.
+     * @param[in,out] selected The current selection, shared by all options of the choice; set to `value` on click.
+     * @param value The value this option stands for.
+     * @param text The label pieces, joined as in nkx::label.
+     * @return The widget's state this frame; tests true when the selection moved to this option.
+     * @pre As for nkx::checkbox.
      */
     template<typename T, typename... Args>
         requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -162,7 +231,14 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::radio with the default options
+    /**
+     * @brief As above, with the default options.
+     * @param ctx The context.
+     * @param[in,out] selected The current selection; set to `value` on click.
+     * @param value The value this option stands for.
+     * @param text The label pieces.
+     * @return The widget's state this frame; tests true when the selection moved to this option.
+     */
     template<typename T, typename... Args>
         requires (!std::same_as <std::remove_cvref_t <T>, toggle_options>) &&
                  std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -170,7 +246,15 @@ namespace nkx {
         return radio(ctx, toggle_options{}, selected, value, text...);
     }
 
-    /// nkx::radio with only an alignment, as nkx::button has
+    /**
+     * @brief As above, with only a text alignment.
+     * @param ctx The context.
+     * @param align The text alignment.
+     * @param[in,out] selected The current selection; set to `value` on click.
+     * @param value The value this option stands for.
+     * @param text The label pieces.
+     * @return The widget's state this frame; tests true when the selection moved to this option.
+     */
     template<detail::alignment_like Alignment, typename T, typename... Args>
         requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
     widget_result radio(context_ref ctx, const Alignment& align, T& selected, const std::type_identity_t <T>& value,
@@ -186,11 +270,22 @@ namespace nkx {
      * @brief A full-width row that is highlighted while `value` is true; clicking flips `value`.
      * Text is joined as in nkx::label.
      *
-     * An icon (nkx::symbol or nk_image) among the arguments is drawn in the row, as with nkx::button: first puts it on
-     * the left (the text then defaults to right-aligned), last on the right (the text stays left-aligned).
+     * An icon (nkx::symbol or nk_image) among the arguments is drawn in the row, as with nkx::button: first puts
+     * it on the left (the text then defaults to right-aligned), last on the right (the text stays left-aligned).
+     * With the icon first the text can't be left-aligned, and with the icon last it must be: Nuklear picks the
+     * icon's side from the text alignment. An empty label is allowed.
      * @code
      * nkx::selectable(ctx, selected, nkx::symbol::circle_solid, selected ? "Selected" : "Unselected");
      * @endcode
+     *
+     * @param ctx The context.
+     * @param options The text alignment.
+     * @param[in,out] value Whether the row is highlighted; flipped when the user clicks.
+     * @param args The label: text pieces and at most one icon, first or last.
+     * @return The widget's state this frame; tests true when `value` was flipped.
+     * @pre Inside a window or group, with a valid alignment that respects the icon rule above. Checked by
+     *      DEBUG_ENFORCE; release builds place nothing outside a window, and with an icon may draw it on the other
+     *      side.
      */
     template<typename... Args>
     widget_result selectable(context_ref ctx, const selectable_options& options, bool& value, const Args&... args) {
@@ -223,13 +318,26 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::selectable for a bool, with the default options
+    /**
+     * @brief As above, with the default options.
+     * @param ctx The context.
+     * @param[in,out] value Whether the row is highlighted; flipped when the user clicks.
+     * @param text The label: text pieces and at most one icon.
+     * @return The widget's state this frame; tests true when `value` was flipped.
+     */
     template<typename... Args>
     widget_result selectable(context_ref ctx, bool& value, const Args&... text) {
         return selectable(ctx, selectable_options{}, value, text...);
     }
 
-    /// nkx::selectable for a bool with only an alignment, as nkx::button has
+    /**
+     * @brief As above, with only a text alignment.
+     * @param ctx The context.
+     * @param align The text alignment.
+     * @param[in,out] value Whether the row is highlighted; flipped when the user clicks.
+     * @param text The label: text pieces and at most one icon.
+     * @return The widget's state this frame; tests true when `value` was flipped.
+     */
     template<detail::alignment_like Alignment, typename... Args>
     widget_result selectable(context_ref ctx, const Alignment& align, bool& value, const Args&... text) {
         return selectable(ctx, selectable_options{.align = align}, value, text...);
@@ -244,7 +352,16 @@ namespace nkx {
      * }
      * @endcode
      *
-     * Like nkx::radio, clicking the selected row keeps it selected.
+     * Like nkx::radio, clicking the selected row keeps it selected. The label may hold an icon, as for the bool
+     * form.
+     *
+     * @tparam T The selection's type: anything but bool, comparable with `==` and copy-assignable.
+     * @param ctx The context.
+     * @param options The text alignment.
+     * @param[in,out] selected The current selection, shared by all rows; set to `value` on click.
+     * @param value The value this row stands for.
+     * @param text The label: text pieces and at most one icon.
+     * @return The widget's state this frame; tests true when the selection moved to this row.
      */
     template<typename T, typename... Args>
         requires (!std::same_as <T, bool>) && std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -260,7 +377,14 @@ namespace nkx {
         return row;
     }
 
-    /// nkx::selectable for a single-selection list, with the default options
+    /**
+     * @brief As above, for a single-selection list, with the default options.
+     * @param ctx The context.
+     * @param[in,out] selected The current selection; set to `value` on click.
+     * @param value The value this row stands for.
+     * @param text The label: text pieces and at most one icon.
+     * @return The widget's state this frame; tests true when the selection moved to this row.
+     */
     template<typename T, typename... Args>
         requires (!std::same_as <std::remove_cvref_t <T>, selectable_options>) && (!std::same_as <T, bool>) &&
                  std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -269,7 +393,15 @@ namespace nkx {
         return selectable(ctx, selectable_options{}, selected, value, text...);
     }
 
-    /// nkx::selectable for a single-selection list with only an alignment, as nkx::button has
+    /**
+     * @brief As above, for a single-selection list, with only a text alignment.
+     * @param ctx The context.
+     * @param align The text alignment.
+     * @param[in,out] selected The current selection; set to `value` on click.
+     * @param value The value this row stands for.
+     * @param text The label: text pieces and at most one icon.
+     * @return The widget's state this frame; tests true when the selection moved to this row.
+     */
     template<detail::alignment_like Alignment, typename T, typename... Args>
         requires (!std::same_as <T, bool>) && std::equality_comparable <T> && std::assignable_from <T&, const T&>
     widget_result selectable(context_ref ctx, const Alignment& align, T& selected,

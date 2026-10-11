@@ -1,0 +1,57 @@
+# Doxygen configuration for nuklearpp's public API (configured by CMake: the `docs` target)
+
+PROJECT_NAME           = "nuklearpp"
+PROJECT_NUMBER         = @PROJECT_VERSION@
+PROJECT_BRIEF          = "Modern C++20 wrapper for Nuklear, with an application toolkit"
+OUTPUT_DIRECTORY       = @NUKLEARPP_DOCS_OUTPUT@
+
+INPUT                  = @PROJECT_SOURCE_DIR@/include/nuklearpp @PROJECT_SOURCE_DIR@/README.md \
+                         @PROJECT_SOURCE_DIR@/docs/tutorial
+EXCLUDE_PATTERNS       = */docs/tutorial/screenshots/*
+IMAGE_PATH             = @PROJECT_SOURCE_DIR@/docs/tutorial/images
+USE_MDFILE_AS_MAINPAGE = @PROJECT_SOURCE_DIR@/README.md
+FILE_PATTERNS          = *.hh *.md
+RECURSIVE              = YES
+STRIP_FROM_PATH        = @PROJECT_SOURCE_DIR@/include
+STRIP_FROM_INC_PATH    = @PROJECT_SOURCE_DIR@/include
+FULL_PATH_NAMES        = YES
+
+# The implementation's namespaces aren't part of the API
+EXCLUDE_SYMBOLS        = *::detail *::detail::* *::internal *::internal::*
+
+# The export macros and attributes, so the declarations parse as plain C++
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = NUKLEARPP_EXPORT= \
+                         NKX_UI_EXPORT= \
+                         NKX_UI_LIFETIMEBOUND= \
+                         NKX_DOXYGEN
+SEARCH_INCLUDES        = YES
+INCLUDE_PATH           = @PROJECT_SOURCE_DIR@/include
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+HIDE_UNDOC_MEMBERS     = NO
+JAVADOC_AUTOBRIEF      = YES
+QT_AUTOBRIEF           = NO
+MARKDOWN_SUPPORT       = YES
+BUILTIN_STL_SUPPORT    = YES
+INLINE_INHERITED_MEMB  = NO
+SORT_MEMBER_DOCS       = NO
+SHOW_USED_FILES        = NO
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = NO
+WARN_NO_PARAMDOC       = NO
+WARN_LOGFILE           = @NUKLEARPP_DOCS_OUTPUT@/warnings.log
+
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+HAVE_DOT               = NO

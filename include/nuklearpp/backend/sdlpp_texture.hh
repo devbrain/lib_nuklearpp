@@ -2,7 +2,8 @@
 
 /**
  * @file sdlpp_texture.hh
- * @brief nkx::sdlpp::texture: an owned lib_sdlpp texture that makes the nk_image / nk_nine_slice values Nuklear draws
+ * @brief nkx::sdlpp::texture: an owned lib_sdlpp texture that makes the nk_image and nk_nine_slice values Nuklear
+ * draws.
  */
 
 #include <cstdint>
@@ -23,18 +24,19 @@
 #include <sdlpp/video/texture.hh>
 
 namespace nkx::sdlpp {
-    /// How a texture is sampled when drawn at another size
+    /// How a texture is sampled when drawn at another size.
     enum class scale_mode {
-        linear = SDL_SCALEMODE_LINEAR,  ///< smooth
-        nearest = SDL_SCALEMODE_NEAREST ///< sharp pixels (pixel art)
+        linear = SDL_SCALEMODE_LINEAR,  ///< Smooth.
+        nearest = SDL_SCALEMODE_NEAREST ///< Sharp pixels (pixel art).
     };
 
-    /// Options of the nkx::sdlpp::texture factories
+    /// Options of the nkx::sdlpp::texture factories.
     struct texture_options {
-        scale_mode scaling = scale_mode::linear;
+        scale_mode scaling = scale_mode::linear; ///< How the texture is sampled when drawn at another size.
     };
 
     namespace detail {
+        /// An error result whose message starts with "nkx::sdlpp::texture: ".
         template<typename... Args>
         [[nodiscard]] auto texture_error(const Args&... args) {
             return make_unexpected(std::string(nkx::detail::format_text("nkx::sdlpp::texture: ", args...)));
@@ -53,13 +55,15 @@ namespace nkx::sdlpp {
      *
      * The images carry the texture's size, so sub-images and nine-slices address its pixels. Nuklear keeps only
      * the handle until the frame is rendered: keep the texture alive while frames use its images. Moving it keeps
-     * them valid; destroying it doesn't.
+     * them valid; destroying it doesn't. Textures made by the factories blend with their alpha channel. A texture is
+     * movable, not copyable; a default-constructed one is empty.
      */
     class texture {
         public:
+            /// An empty texture.
             texture() = default;
 
-            /// Takes ownership of a lib_sdlpp texture
+            /// Takes ownership of a lib_sdlpp texture, keeping its blend and scale modes as they are.
             explicit texture(::sdlpp::texture owned)
                 : m_texture(std::move(owned)) {
                 if (m_texture) {
@@ -70,7 +74,13 @@ namespace nkx::sdlpp {
                 }
             }
 
-            /// An image file, in any format lib_sdlpp's image loader reads
+            /**
+             * @brief Loads an image file, in any format lib_sdlpp's image loader reads.
+             * @param renderer The renderer the texture is for.
+             * @param path     The file.
+             * @param options  How the texture is sampled.
+             * @return The texture, or an error message.
+             */
             [[nodiscard]] static expected <texture, std::string> load(::sdlpp::renderer& renderer,
                                                                      const std::filesystem::path& path,
                                                                      const texture_options& options = {}) {
@@ -81,7 +91,13 @@ namespace nkx::sdlpp {
                 return from_surface(renderer, *surface, options);
             }
 
-            /// A texture with the pixels of `surface` (the surface stays yours)
+            /**
+             * @brief Makes a texture with the pixels of `surface` (the surface stays yours).
+             * @param renderer The renderer the texture is for.
+             * @param surface  The pixels.
+             * @param options  How the texture is sampled.
+             * @return The texture, or an error message.
+             */
             [[nodiscard]] static expected <texture, std::string> from_surface(::sdlpp::renderer& renderer,
                                                                              const ::sdlpp::surface& surface,
                                                                              const texture_options& options = {}) {
@@ -92,7 +108,15 @@ namespace nkx::sdlpp {
                 return finish(std::move(*made), options);
             }
 
-            /// A texture from `width` x `height` RGBA pixels, 4 bytes each (R, G, B, A in memory order), row by row
+            /**
+             * @brief Makes a texture from RGBA pixels, 4 bytes each (R, G, B, A in memory order), row by row.
+             * @param renderer The renderer the texture is for.
+             * @param width    The width in pixels; positive (a debug build checks).
+             * @param height   The height in pixels; positive (a debug build checks).
+             * @param rgba     Exactly `width * height * 4` bytes; another size returns an error.
+             * @param options  How the texture is sampled.
+             * @return The texture, or an error message.
+             */
             [[nodiscard]] static expected <texture, std::string> from_pixels(::sdlpp::renderer& renderer, int width,
                                                                             int height,
                                                                             std::span <const std::uint8_t> rgba,
@@ -114,33 +138,63 @@ namespace nkx::sdlpp {
                 return finish(std::move(*made), options);
             }
 
+            /// Returns the SDL texture (null when empty).
             [[nodiscard]] SDL_Texture* native() const noexcept { return m_texture.get(); }
+            /// Returns the owned lib_sdlpp texture.
             [[nodiscard]] const ::sdlpp::texture& sdlpp_texture() const noexcept { return m_texture; }
+            /// Returns the width in pixels (0 when empty).
             [[nodiscard]] int width() const noexcept { return m_width; }
+            /// Returns the height in pixels (0 when empty).
             [[nodiscard]] int height() const noexcept { return m_height; }
+            /// Returns the size in pixels.
             [[nodiscard]] nkx::size size() const noexcept { return {m_width, m_height}; }
+            /// Returns true unless the texture is empty.
             [[nodiscard]] explicit operator bool() const noexcept { return static_cast <bool>(m_texture); }
 
-            /// The whole texture
+            /**
+             * @brief Returns the whole texture as an image.
+             * @pre The texture isn't empty and is at most 65535 pixels on each side (debug builds check).
+             */
             [[nodiscard]] struct nk_image image() const {
                 return sub_image(nk_rect(0, 0, static_cast <float>(m_width), static_cast <float>(m_height)));
             }
 
-            /// A region of the texture, in pixels (e.g. one icon of an atlas)
+            /**
+             * @brief Returns a region of the texture as an image (e.g. one icon of an atlas).
+             * @param region The region in the texture's pixels; it must have a positive size and lie inside the
+             *               texture (debug builds check).
+             */
             [[nodiscard]] struct nk_image sub_image(nkx::rect region) const {
                 const struct nk_rect r = checked_region(region);
                 return nk_subimage_ptr(native(), size_u16(m_width), size_u16(m_height), r);
             }
 
-            /// The whole texture as a nine-slice: borders of `left`, `top`, `right`, `bottom` pixels keep their size,
-            /// the edges stretch along them and the center fills the rest (for skinning windows and buttons)
+            /**
+             * @brief Returns the whole texture as a nine-slice, for skinning windows and buttons.
+             *
+             * The corners keep their size, the edges stretch along their length and the center fills the rest.
+             *
+             * @param left   The left border's width, in pixels.
+             * @param top    The top border's height, in pixels.
+             * @param right  The right border's width, in pixels.
+             * @param bottom The bottom border's height, in pixels.
+             * @pre The borders fit in the texture (debug builds check).
+             */
             [[nodiscard]] struct nk_nine_slice nine_slice(nk_ushort left, nk_ushort top, nk_ushort right,
                                                           nk_ushort bottom) const {
                 return sub_nine_slice(nk_rect(0, 0, static_cast <float>(m_width), static_cast <float>(m_height)), left,
                                       top, right, bottom);
             }
 
-            /// A region of the texture as a nine-slice (see nine_slice)
+            /**
+             * @brief Returns a region of the texture as a nine-slice (see nine_slice()).
+             * @param region The region in the texture's pixels; it must lie inside the texture.
+             * @param left   The left border's width, in pixels.
+             * @param top    The top border's height, in pixels.
+             * @param right  The right border's width, in pixels.
+             * @param bottom The bottom border's height, in pixels.
+             * @pre The borders fit in the region (debug builds check).
+             */
             [[nodiscard]] struct nk_nine_slice sub_nine_slice(nkx::rect region, nk_ushort left, nk_ushort top,
                                                               nk_ushort right, nk_ushort bottom) const {
                 const struct nk_rect r = checked_region(region);
@@ -164,7 +218,7 @@ namespace nkx::sdlpp {
                 return r;
             }
 
-            /// Nuklear stores image sizes in 16 bits
+            /// Nuklear stores image sizes in 16 bits.
             [[nodiscard]] static nk_ushort size_u16(int size) {
                 DEBUG_ENFORCE(size <= 0xFFFF && "nkx::sdlpp::texture: Nuklear images are at most 65535 pixels wide");
                 return static_cast <nk_ushort>(size);

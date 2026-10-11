@@ -4,6 +4,16 @@
 
 #pragma once
 
+/**
+ * @file string.hh
+ * @brief Conversion of any string type to the forms Nuklear's C API takes.
+ *
+ * Functions that take text accept anything convertible to std::string_view (std::string, string literals,
+ * const char*) and any type with `data()` and `size()` returning characters. Nuklear takes text either as a pointer
+ * and an int length or as a null-terminated C string; the helpers here produce both, copying only when a string
+ * without a terminator has to be terminated.
+ */
+
 #include <concepts>
 #include <type_traits>
 #include <string_view>
@@ -21,13 +31,13 @@ namespace nkx::detail {
     // =========================================================================
 
     /**
-     * @brief Types implicitly convertible to std::string_view (std::string, std::string_view, const char*, literals)
+     * @brief Types implicitly convertible to std::string_view (std::string, std::string_view, const char*, literals).
      */
     template<typename T>
     concept string_like = std::convertible_to<T, std::string_view>;
 
     /**
-     * @brief Custom string-like types providing .data() and .size() (e.g. std::span<const char>)
+     * @brief Custom string-like types providing .data() and .size() (e.g. std::span<const char>).
      */
     template<typename T>
     concept string_custom_like = (!string_like<T>) && requires(const T& t) {
@@ -36,16 +46,17 @@ namespace nkx::detail {
     };
 
     /**
-     * @brief Any string or text-view type
+     * @brief Any string or text-view type.
      */
     template<typename T>
     concept text_like = string_like<T> || string_custom_like<T>;
 
     /**
-     * @brief A random-access, sized range of texts that can be read in place: its elements are lvalues of a text
-     * type, or values of std::string_view or const char* (a range making strings on the fly, such as a transform
-     * returning std::string, would leave a view of a destroyed temporary). Core's combos and the toolkit's
-     * string_list take these (docs/design/toolkit.md §15.1).
+     * @brief A random-access, sized range of texts that can be read in place.
+     *
+     * Its elements are lvalues of a text type, or values of std::string_view or const char*. A range making strings
+     * on the fly, such as a transform returning std::string, is rejected: it would leave a view of a destroyed
+     * temporary. Core's combos and the toolkit's string_list take these.
      */
     template<typename R>
     concept in_place_text_range =
@@ -56,7 +67,7 @@ namespace nkx::detail {
                 std::same_as<std::remove_cv_t<std::ranges::range_reference_t<const R>>, const char*>));
 
     /**
-     * @brief Types guaranteed to be null-terminated C-strings (const char*, char arrays, std::string)
+     * @brief Types guaranteed to be null-terminated C strings (const char*, char arrays, std::string).
      */
     template<typename T>
     concept c_string_like = (std::is_pointer_v<std::decay_t<T>> &&
@@ -70,20 +81,23 @@ namespace nkx::detail {
     // =========================================================================
 
     /**
-     * @brief Non-owning string slice with integer length matching Nuklear's C API signatures
+     * @brief Non-owning string slice with an int length, matching Nuklear's C API signatures.
      */
     struct string_span {
-        const char* data{nullptr};
-        int length{0};
+        const char* data{nullptr}; ///< First character; may be null for an empty span.
+        int length{0};             ///< Length in bytes.
 
+        /// True if the span has no characters.
         [[nodiscard]] constexpr bool empty() const noexcept { return length <= 0; }
 
+        /// The span as a string_view (empty for a null or empty span).
         [[nodiscard]] constexpr std::string_view view() const noexcept {
             return (data && length > 0)
                 ? std::string_view(data, static_cast<std::size_t>(length))
                 : std::string_view{};
         }
 
+        /// Same as view().
         [[nodiscard]] constexpr operator std::string_view() const noexcept {
             return view();
         }
@@ -94,7 +108,9 @@ namespace nkx::detail {
     // =========================================================================
 
     /**
-     * @brief Convert any text-like type to a Nuklear string_span (data + integer length)
+     * @brief Converts any text-like type to a string_span (data and int length).
+     *
+     * A null const char* gives an empty span; lengths beyond INT_MAX are clamped.
      */
     template<text_like T>
     [[nodiscard]] constexpr string_span to_nk(const T& s) noexcept {
@@ -115,7 +131,7 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Explicit alias for converting text to string_span
+     * @brief Same as to_nk(s) for text.
      */
     template<text_like T>
     [[nodiscard]] constexpr string_span to_nk_text(const T& s) noexcept {
@@ -123,7 +139,7 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Extract raw null-terminated pointer from any guaranteed c_string_like type
+     * @brief Returns the null-terminated pointer of a c_string_like value.
      */
     template<c_string_like T>
     [[nodiscard]] constexpr const char* to_c_str(const T& s) noexcept {
@@ -152,12 +168,15 @@ namespace nkx::detail {
         /// Longest string_view stored without allocating (excludes the terminator)
         static constexpr std::size_t inline_capacity = 127;
 
+        /// An empty string.
         constexpr null_terminated_string() noexcept = default;
 
+        /// Borrows the pointer of a null-terminated source, which must outlive this object.
         template<c_string_like T>
         constexpr null_terminated_string(const T& s) noexcept
             : ptr_(to_c_str(s)) {}
 
+        /// Copies `sv` (inline up to inline_capacity characters, on the heap beyond).
         constexpr explicit null_terminated_string(std::string_view sv) {
             if (sv.size() <= inline_capacity) {
                 std::char_traits<char>::copy(inline_, sv.data(), sv.size());
@@ -169,6 +188,7 @@ namespace nkx::detail {
             }
         }
 
+        /// The null-terminated string; "" for a default-constructed object or a null borrowed pointer.
         [[nodiscard]] constexpr const char* c_str() const noexcept {
             // Resolved on access so copies/moves never point into another object's storage
             switch (storage_) {
@@ -182,6 +202,7 @@ namespace nkx::detail {
             return ptr_ ? ptr_ : "";
         }
 
+        /// Same as c_str().
         [[nodiscard]] constexpr operator const char*() const noexcept {
             return c_str();
         }
@@ -196,7 +217,7 @@ namespace nkx::detail {
     };
 
     /**
-     * @brief Ensure any text-like type is null-terminated
+     * @brief Makes any text-like value null-terminated, borrowing it when it already is and copying otherwise.
      */
     template<text_like T>
     [[nodiscard]] inline null_terminated_string to_null_terminated(const T& s) {
@@ -212,20 +233,23 @@ namespace nkx::detail {
     // UTF-8 Helpers wrapping Nuklear's native UTF routines
     // =========================================================================
 
+    /// One rune encoded as UTF-8, null-terminated.
     struct utf8_encoded {
-        char data[5]{0, 0, 0, 0, 0};
-        int length{0};
+        char data[5]{0, 0, 0, 0, 0}; ///< Up to 4 bytes and the terminator.
+        int length{0};               ///< Number of bytes.
 
+        /// The encoded bytes as a string_view.
         [[nodiscard]] constexpr std::string_view view() const noexcept {
             return (length > 0)
                 ? std::string_view(data, static_cast<std::size_t>(length))
                 : std::string_view{};
         }
+        /// The encoded bytes as a C string.
         [[nodiscard]] constexpr const char* c_str() const noexcept { return data; }
     };
 
     /**
-     * @brief Count Unicode runes/glyphs in a UTF-8 string
+     * @brief Counts the Unicode runes in a UTF-8 string.
      */
     [[nodiscard]] inline int utf8_rune_count(std::string_view sv) noexcept {
         if (sv.empty()) return 0; // data() may be null; Nuklear asserts on null input
@@ -234,8 +258,8 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Decode the first Unicode rune from a UTF-8 string
-     * @return std::pair<rune, bytes_consumed>
+     * @brief Decodes the first Unicode rune of a UTF-8 string.
+     * @return The rune and the number of bytes it took (0 for an empty string).
      */
     [[nodiscard]] inline std::pair<nk_rune, int> utf8_decode(std::string_view sv) noexcept {
         nk_rune rune = 0;
@@ -246,7 +270,7 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Encode a Unicode rune into a UTF-8 character buffer
+     * @brief Encodes a Unicode rune as UTF-8 (an invalid rune becomes U+FFFD, the replacement character).
      */
     [[nodiscard]] inline utf8_encoded utf8_encode(nk_rune rune) noexcept {
         utf8_encoded enc{};

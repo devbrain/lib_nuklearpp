@@ -112,6 +112,25 @@ TEST_SUITE("nuklearpp_popup") {
         CHECK(runs == 3);
     }
 
+    TEST_CASE("Escape (the backend's text reset key) closes an open popup and clears its bool; any_popup_open says "
+              "whether one is open") {
+        frames f;
+        bool open = true;
+        bool any = false;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_popup(ctx, open, "Ask", {20, 100, 220, 90}) {
+                nkx_row(ctx, 25, 1) { nkx::label(ctx, "Sure?"); }
+            }
+        };
+        f.run(no_input, body);
+        any = nkx::any_popup_open(nkx::context_ref(&f.ctx));
+        CHECK(any);
+        f.run([](nk_context* c) { nk_input_key(c, NK_KEY_TEXT_RESET_MODE, nk_true); }, body);
+        f.run([](nk_context* c) { nk_input_key(c, NK_KEY_TEXT_RESET_MODE, nk_false); }, body);
+        CHECK_FALSE(open);
+        CHECK_FALSE(nkx::any_popup_open(nkx::context_ref(&f.ctx)));
+    }
+
     TEST_CASE("closing from inside by other means also resets the bool") {
         frames f;
         bool open = true;

@@ -75,6 +75,9 @@ TEST_SUITE("geometry") {
         static_assert(area.moved(nkx::point(1, 2)) == nkx::rect(11, 22, 100, 50));
         static_assert(-nkx::point(1, -2) == nkx::point(-1, 2));
         static_assert(nkx::rect(0, 0, 0, 5).empty() && !area.empty());
+        // A centering offset rounds down, also when the inner rectangle is the bigger (it overhangs evenly)
+        static_assert(nkx::rect(0, 0, 10, 10).centered({15, 15}) == nkx::rect(-3, -3, 15, 15));
+        static_assert(nkx::rect(0, 0, 10, 10).centered({5, 5}) == nkx::rect(2, 2, 5, 5));
         CHECK(true);
     }
 }

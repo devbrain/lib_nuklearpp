@@ -35,9 +35,9 @@ namespace win95::shell {
 
             /// A window's button
             struct task {
-                std::string title;
-                const nkx::sdlpp::texture* icon{nullptr}; ///< 16 x 16
-                bool active{false};                         ///< pressed, its text bold
+                std::string_view title;
+                nkx::optional<struct nk_image> icon{}; ///< 16 x 16
+                bool active{false};                    ///< pressed, its text bold
             };
             /// Button `i` of `count`: after the Start button, 160 pixels wide or the room divided among them (they
             /// narrow without limit: Windows' second row isn't done)

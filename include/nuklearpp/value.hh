@@ -4,6 +4,28 @@
 
 #pragma once
 
+/**
+ * @file value.hh
+ * @brief Number widgets: nkx::slider, nkx::knob, nkx::property and nkx::progress.
+ *
+ * Each widget edits (or, for a progress bar, shows) a variable of any arithmetic type but bool, in the next cell of
+ * the current row. The range and step take their type from the variable, so `nkx::slider(ctx, volume, 0, 100, 1)`
+ * works whatever number type `volume` is. Nuklear itself works on int and float (properties on double too): other
+ * integer types must stay within int's range, and other floating point types move with float precision. The
+ * variable is written only in a frame where the user changes it, so a value Nuklear can't represent exactly isn't
+ * rounded on frames where nothing happened.
+ *
+ * Each returns an nkx::widget_result, whose `changed` reports the user's change in this frame.
+ *
+ * @code
+ * nkx_row(ctx, 25, 2) {
+ *     nkx::slider(ctx, app.volume, 0.0f, 1.0f, 0.01f);
+ *     nkx::property(ctx, "#Width", app.width, 1, 4096, 1);
+ * }
+ * nkx_row(ctx, 20, 1) { nkx::progress(ctx, app.done, app.total); }
+ * @endcode
+ */
+
 #include <algorithm>
 #include <cmath>
 #include <concepts>
@@ -19,7 +41,7 @@
 
 namespace nkx {
     namespace detail {
-        /// Value types of sliders, knobs and properties: any arithmetic type but bool
+        /// Value types of sliders, knobs, properties and progress bars: any arithmetic type but bool.
         template<typename T>
         concept number_value = (std::integral <T> && !std::same_as <T, bool>) || std::floating_point <T>;
 
@@ -31,6 +53,7 @@ namespace nkx {
         using native_number_t = std::conditional_t <std::integral <T>, int,
                                 std::conditional_t <with_double && !std::same_as <T, float>, double, float>>;
 
+        /// `v` converted to Nuklear's type `N` (no conversion when it already is one).
         template<typename N, typename T>
         [[nodiscard]] constexpr N to_native_number(T v) noexcept {
             if constexpr (std::same_as <N, T>) {
@@ -40,16 +63,28 @@ namespace nkx {
             }
         }
 
+        /// The checks shared by the value widgets: inside a window or group, `min <= max`, a positive `step`, and,
+        /// for integer types other than int, a range that fits in an int. A debug build traps on a broken one; the
+        /// result says whether the widget can be built (`extra`: the widget's own conditions).
         template<typename T>
-        void check_range([[maybe_unused]] context_ref ctx, [[maybe_unused]] T min, [[maybe_unused]] T max,
-                         [[maybe_unused]] T step) {
+        [[nodiscard]] bool check_range(context_ref ctx, T min, T max, T step, bool extra = true) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nk value widgets must be used inside a window or group");
             DEBUG_ENFORCE(min <= max && "nk value widgets: min must not exceed max");
             DEBUG_ENFORCE(step > T{} && "nk value widgets: step must be positive");
+            bool fits = true;
             if constexpr (std::integral <T> && !std::same_as <T, int>) {
-                DEBUG_ENFORCE(std::in_range <int>(min) && std::in_range <int>(max) && std::in_range <int>(step) &&
-                              "nk value widgets: Nuklear works on int: the range must fit in an int");
+                fits = std::in_range <int>(min) && std::in_range <int>(max) && std::in_range <int>(step);
+                DEBUG_ENFORCE(fits && "nk value widgets: Nuklear works on int: the range must fit in an int");
             }
+            return current_panel(ctx) != nullptr && min <= max && step > T{} && fits && extra;
+        }
+
+        /// A value widget that can't be built: inside a window its cell is left empty, so the layout doesn't shift
+        [[nodiscard]] inline widget_result skip_value_widget(context_ref ctx) {
+            if (current_panel(ctx) != nullptr) {
+                nk_spacer(ctx.native());
+            }
+            return {};
         }
 
         /**
@@ -83,11 +118,24 @@ namespace nkx {
      * The range takes its type from `value`, so `nkx::slider(ctx, volume, 0, 100, 1)` works for a float volume.
      * Nuklear slides an int or a float: integers must stay within int's range, and other floating point types
      * (double) move with float precision; `value` is written only when it changes.
+     *
+     * @tparam T The value's type: any arithmetic type but bool.
+     * @param ctx The context.
+     * @param[in,out] value The value; written only in a frame where the user moves the slider.
+     * @param min The left end of the range.
+     * @param max The right end of the range.
+     * @param step The amount one notch of the slider moves the value; positive.
+     * @return The slider's result: `changed` is true in a frame where the user changed the value.
+     * @pre Called inside a window or group, `min <= max`, `step > 0`, and for integer types other than int, all
+     *      three within int's range. A debug build traps otherwise; a release build does nothing (inside a window
+     *      the cell is left empty), leaves `value` as it is and returns an empty result.
      */
     template<detail::number_value T>
     widget_result slider(context_ref ctx, T& value, std::type_identity_t <T> min, std::type_identity_t <T> max,
                          std::type_identity_t <T> step) {
-        detail::check_range(ctx, min, max, step);
+        if (!detail::check_range(ctx, min, max, step)) {
+            return detail::skip_value_widget(ctx);
+        }
         using N = detail::native_number_t <T, false>;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
             return detail::edit_number <N>(value, min, max, step, [c](N lo, N* v, N hi, N st) {
@@ -105,28 +153,53 @@ namespace nkx {
     // nkx::knob
     // =========================================================================
 
-    /// Where a knob's minimum points
+    /// A direction on the dial of a knob: where its minimum (and maximum) points.
     enum class heading {
-        up    = NK_UP,
-        right = NK_RIGHT,
-        down  = NK_DOWN,
-        left  = NK_LEFT
+        up    = NK_UP,    ///< Towards the top of the screen.
+        right = NK_RIGHT, ///< Towards the right.
+        down  = NK_DOWN,  ///< Towards the bottom of the screen.
+        left  = NK_LEFT   ///< Towards the left.
     };
 
-    /// Options of nkx::knob: `nkx::knob(ctx, {.zero = nkx::heading::down, .dead_zone = 60.0f}, angle, 0.0f, 360.0f, 1.0f)`
+    /**
+     * @brief Options of nkx::knob.
+     *
+     * @code
+     * nkx::knob(ctx, {.zero = nkx::heading::down, .dead_zone = 60.0f}, angle, 0.0f, 360.0f, 1.0f);
+     * @endcode
+     */
     struct knob_options {
-        heading zero = heading::up; ///< where the minimum points
-        float dead_zone = 0.0f;     ///< degrees of the dial, around `zero`, that the knob doesn't cover
+        heading zero = heading::up; ///< Where the dial's minimum and maximum meet; up by default.
+        /// Degrees of the dial, centered on `zero`, that the knob doesn't cover; 0..360 (excluding 360), 0 by default.
+        float dead_zone = 0.0f;
     };
 
-    /// A round knob for `value` (any number type, as nkx::slider) between `min` and `max`, moving in `step`s; drag
-    /// to turn it
+    /**
+     * @brief A round knob for `value` (any number type, as nkx::slider takes) between `min` and `max`, moving in
+     * `step`s.
+     *
+     * Press the left button on the knob and move the mouse around its center: the value follows the mouse's angle,
+     * rounded to the nearest step, with `min` and `max` on either side of `options.zero`.
+     *
+     * @tparam T The value's type: any arithmetic type but bool.
+     * @param ctx The context.
+     * @param options The dial's orientation and dead zone.
+     * @param[in,out] value The value; written only in a frame where the user turns the knob.
+     * @param min The value at the start of the dial.
+     * @param max The value at the end of the dial.
+     * @param step The amount the value moves in; positive.
+     * @return The knob's result: `changed` is true in a frame where the user changed the value.
+     * @pre As nkx::slider's, and `options.dead_zone` in [0, 360). A debug build traps otherwise; a release build
+     *      does nothing (inside a window the cell is left empty) and returns an empty result.
+     */
     template<detail::number_value T>
     widget_result knob(context_ref ctx, const knob_options& options, T& value, std::type_identity_t <T> min,
                        std::type_identity_t <T> max, std::type_identity_t <T> step) {
-        detail::check_range(ctx, min, max, step);
-        DEBUG_ENFORCE(options.dead_zone >= 0.0f && options.dead_zone < 360.0f &&
-                      "nkx::knob: the dead zone must be in [0, 360) degrees");
+        const bool zone = options.dead_zone >= 0.0f && options.dead_zone < 360.0f;
+        DEBUG_ENFORCE(zone && "nkx::knob: the dead zone must be in [0, 360) degrees");
+        if (!detail::check_range(ctx, min, max, step, zone)) {
+            return detail::skip_value_widget(ctx);
+        }
         const auto zero = static_cast <nk_heading>(options.zero);
         using N = detail::native_number_t <T, false>;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
@@ -141,7 +214,15 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::knob with the default options
+    /**
+     * @brief nkx::knob with the default options: the minimum up, no dead zone.
+     * @param ctx The context.
+     * @param[in,out] value The value; written only in a frame where the user turns the knob.
+     * @param min The value at the start of the dial.
+     * @param max The value at the end of the dial.
+     * @param step The amount the value moves in; positive.
+     * @return The knob's result: `changed` is true in a frame where the user changed the value.
+     */
     template<detail::number_value T>
     widget_result knob(context_ref ctx, T& value, std::type_identity_t <T> min, std::type_identity_t <T> max,
                        std::type_identity_t <T> step) {
@@ -152,9 +233,9 @@ namespace nkx {
     // nkx::property
     // =========================================================================
 
-    /// Options of nkx::property
+    /// Options of nkx::property.
     struct property_options {
-        float drag_speed = 0.0f; ///< value change per pixel dragged; 0 = one step per pixel
+        float drag_speed = 0.0f; ///< Value change per pixel dragged; 0 (the default) means one step per pixel.
     };
 
     /**
@@ -165,14 +246,30 @@ namespace nkx {
      * window and must not change between frames (use a label next to it for changing text). Nuklear's convention:
      * a leading '#' is not shown and makes the field's identity its position among the window's '#' properties
      * instead, so "#Width" shows "Width" and may repeat; "##Width" shows no label at all.
+     *
+     * @tparam T The value's type: any arithmetic type but bool.
+     * @tparam Name Any text type (a string literal, std::string, std::string_view, ...).
+     * @param ctx The context.
+     * @param options The drag speed.
+     * @param name The label and identity, as above; not empty.
+     * @param[in,out] value The value; written only in a frame where the user changes it.
+     * @param min The smallest value.
+     * @param max The largest value.
+     * @param step The amount an arrow click moves the value; positive. Also the default drag speed.
+     * @return The field's result: `changed` is true in a frame where the user changed the value.
+     * @pre As nkx::slider's, a non-negative `options.drag_speed` and a non-empty `name`. A debug build traps
+     *      otherwise; a release build does nothing (inside a window the cell is left empty) and returns an empty
+     *      result.
      */
     template<detail::number_value T, detail::text_like Name>
     widget_result property(context_ref ctx, const property_options& options, const Name& name, T& value,
                            std::type_identity_t <T> min, std::type_identity_t <T> max, std::type_identity_t <T> step) {
-        detail::check_range(ctx, min, max, step);
         DEBUG_ENFORCE(options.drag_speed >= 0.0f && "nkx::property: drag_speed must not be negative");
         const auto text = detail::to_null_terminated(name);
         DEBUG_ENFORCE(*text.c_str() != '\0' && "nkx::property: the name must not be empty (it identifies the field)");
+        if (!detail::check_range(ctx, min, max, step, options.drag_speed >= 0.0f && *text.c_str() != '\0')) {
+            return detail::skip_value_widget(ctx);
+        }
         float per_pixel = options.drag_speed;
         if (per_pixel <= 0.0f) {
             per_pixel = static_cast <float>(step);
@@ -192,7 +289,16 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::property with the default options
+    /**
+     * @brief nkx::property with the default options: dragging moves one step per pixel.
+     * @param ctx The context.
+     * @param name The label and identity (see the full overload).
+     * @param[in,out] value The value; written only in a frame where the user changes it.
+     * @param min The smallest value.
+     * @param max The largest value.
+     * @param step The amount an arrow click, or one pixel dragged, moves the value; positive.
+     * @return The field's result: `changed` is true in a frame where the user changed the value.
+     */
     template<detail::number_value T, detail::text_like Name>
     widget_result property(context_ref ctx, const Name& name, T& value, std::type_identity_t <T> min,
                            std::type_identity_t <T> max, std::type_identity_t <T> step) {
@@ -203,9 +309,10 @@ namespace nkx {
     // nkx::progress
     // =========================================================================
 
-    /// Options of nkx::progress
+    /// Options of nkx::progress.
     struct progress_options {
-        bool editable = false; ///< the user can drag the bar; needs a variable, not a temporary or const value
+        /// The user can drag the bar to change the value; this needs a non-const variable, not a temporary.
+        bool editable = false;
     };
 
     /**
@@ -216,6 +323,20 @@ namespace nkx {
      * nkx::progress(ctx, done, total);                          // display
      * nkx::progress(ctx, {.editable = true}, app.level, 100);   // the user can drag it
      * @endcode
+     *
+     * A bar whose `max` is 0 (or, for floating point, not finite) is drawn empty and can't be changed. A floating
+     * point value is clamped to 0..`max` for drawing; NaN draws as 0.
+     *
+     * @tparam V The value's type, possibly a const or rvalue reference for a display: any arithmetic type but bool.
+     * @param ctx The context.
+     * @param options Whether the user can drag the bar.
+     * @param value The value: a variable (written in a frame where the user drags the bar) or, for a display, any
+     *        expression.
+     * @param max The value of a full bar.
+     * @return The bar's result: `changed` is true in a frame where the bar's value changed.
+     * @pre Called inside a window or group; `value` and `max` not negative; `options.editable` only with a
+     *      non-const variable. A debug build traps otherwise; a release build does nothing (inside a window the
+     *      cell is left empty) and returns an empty result.
      */
     template<typename V>
         requires detail::number_value <std::remove_cvref_t <V>>
@@ -227,7 +348,7 @@ namespace nkx {
         DEBUG_ENFORCE((writable || !options.editable) && "nkx::progress: an editable bar needs a variable to change");
         DEBUG_ENFORCE(!(value < T{}) && !(max < T{}) && "nkx::progress: value and max must not be negative"); // (NaN: empty)
 
-        // (a release build's misuse does nothing, its cell left empty: §31.15)
+        // (a release build's misuse does nothing: inside a window its cell is left empty so the layout doesn't shift)
         if (detail::current_panel(ctx) == nullptr || (!writable && options.editable) || value < T{} || max < T{}) {
             if (detail::current_panel(ctx) != nullptr) {
                 nk_spacer(ctx.native());
@@ -251,7 +372,8 @@ namespace nkx {
                 current = static_cast <nk_size>(std::lround(static_cast <double>(clamped / max) * steps));
                 limit = steps;
             } else {
-                current = static_cast <nk_size>(std::max(static_cast <T>(value), T{}));
+                // (clamped here: Nuklear would clamp a value past `max` and report it changed every frame)
+                current = static_cast <nk_size>(std::clamp(static_cast <T>(value), T{}, max));
                 limit = static_cast <nk_size>(max);
             }
         }
@@ -271,7 +393,13 @@ namespace nkx {
         return detail::make_result(changed, state);
     }
 
-    /// nkx::progress with the default options: a display
+    /**
+     * @brief nkx::progress with the default options: a display the user can't change.
+     * @param ctx The context.
+     * @param value The value: any expression.
+     * @param max The value of a full bar.
+     * @return The bar's result (hover and bounds).
+     */
     template<typename V>
         requires detail::number_value <std::remove_cvref_t <V>>
     widget_result progress(context_ref ctx, V&& value, std::type_identity_t <std::remove_cvref_t <V>> max) {

@@ -4,6 +4,29 @@
 
 #pragma once
 
+/**
+ * @file menu.hh
+ * @brief Drop-down menus: the menubar, menu headers with their popups, menu items, and closing a menu from code.
+ *
+ * A menu is a header placed in the next cell of a row; clicking it opens a popup under it, in which rows of
+ * nkx::menu_item (or any other widgets) are laid out. nkx_menubar keeps the rows of menu headers at the top of the
+ * window while the rest scrolls. Each scope class has a macro form that runs its body only while the scope is open.
+ *
+ * @code
+ * nkx_menubar(ctx) {
+ *     nkx_row(ctx, 25, nkx::px(45), nkx::px(45)) {
+ *         nkx_menu(ctx, {120, 0}, "File") {
+ *             nkx_row(ctx, 25, 1) {
+ *                 if (nkx::menu_item(ctx, "Open")) { open(); }
+ *                 if (nkx::menu_item(ctx, "Exit")) { quit(); }
+ *             }
+ *         }
+ *         nkx_menu(ctx, {120, 0}, "Help") { ... }
+ *     }
+ * }
+ * @endcode
+ */
+
 #include <cstddef>
 #include <string_view>
 #include <tuple>
@@ -41,9 +64,17 @@ namespace nkx {
      * @endcode
      *
      * It must be the first content of its window (or group): when it ends, Nuklear moves the panel's top below it.
+     *
+     * @see nkx_menubar, nkx::menu
      */
     class [[nodiscard]] menubar : public detail::scope_guard <detail::end_rule::always, nk_menubar_end> {
         public:
+            /**
+             * @brief Begins the menubar (nk_menubar_begin); the destructor ends it (nk_menubar_end).
+             * @param ctx The context.
+             * @pre Inside a window or group. Checked by DEBUG_ENFORCE; in release builds Nuklear's calls do nothing
+             *      outside a window.
+             */
             explicit menubar(context_ref ctx)
                 : scope_guard(ctx, begin_menubar(ctx)) {
             }
@@ -60,36 +91,39 @@ namespace nkx {
     // nkx::menu
     // =========================================================================
 
-    /// Options of a menu with a text header
+    /// Options of a menu with a text header (with or without an icon).
     struct menu_options {
-        flags <nkx::align> align{}; ///< the header text; default: left, vertically centered
-        /// The menu's identity apart from its title: a title that changes ("Recent (3)") stays one menu (§32.2).
-        /// Default: the title
+        /// The header text's alignment, for a text-only header; empty (the default) means left, vertically centered.
+        flags <nkx::align> align{};
+        /// The menu's identity apart from its title, so a title that changes ("Recent (3)") stays one menu.
+        /// Empty (the default): the title is the identity.
         nkx::id id{};
     };
 
     namespace detail {
-        /// A menu's preconditions: a debug build traps on a broken one, a release build's menu doesn't open
-        /// (§31.15)
+        /// A menu's preconditions (inside a window, a non-negative size, an identity): a debug build traps on a broken
+        /// one, a release build's menu doesn't open.
         [[nodiscard]] inline bool check_menu(context_ref ctx, struct nk_vec2 size, bool identified) {
             const bool in_panel = current_panel(ctx) != nullptr;
             const bool sized = size.x >= 0 && size.y >= 0;
             DEBUG_ENFORCE(in_panel && "nkx::menu must be used inside a window or group");
-            DEBUG_ENFORCE(sized && "nkx::menu: the popup size must not be negative (0: the rule of §32.4)");
+            DEBUG_ENFORCE(sized && "nkx::menu: the popup size must not be negative (0 fits it)");
             DEBUG_ENFORCE(identified && "nkx::menu: the title (or the nkx::id) identifies the menu; it must not be empty");
             return in_panel && sized && identified;
         }
 
+        /// A menu header's icon: an nkx::symbol or an nk_image.
         template<typename Icon>
         concept icon = is_icon_v <Icon>;
 
-        /// Nuklear's key for a menu identified by `name` (it hashes the identity string with NK_PANEL_MENU)
+        /// Nuklear's key for a menu identified by `name` (it hashes the identity string with NK_PANEL_MENU).
         [[nodiscard]] inline nk_hash menu_key(std::string_view name) noexcept {
             return nk_murmur_hash(name.data(), static_cast <int>(name.size()), NK_PANEL_MENU);
         }
 
         /// Begins a menu Nuklear identifies by its title (`begin`, which shows the title) as the menu `id` instead:
-        /// the window's open menu is `id`'s, so it is the title's while Nuklear asks, then `id`'s again (§32.2)
+        /// the window's open menu is recorded under `id`'s key, switched to the title's key while Nuklear checks it,
+        /// then back to `id`'s.
         template<typename Begin>
         [[nodiscard]] bool begin_menu_as(context_ref ctx, nkx::id id, std::string_view title, Begin&& begin) {
             struct nk_window* win = ctx.native()->current;
@@ -131,52 +165,106 @@ namespace nkx {
      * nkx_menu(ctx, {150, 300}, nkx::id{"files"}, icons.image()) { ... }    // an image works as a symbol does
      * @endcode
      *
-     * - `size` is the popup's width (0: the header's) and its maximum height (0: down to its window's bottom; the
-     *   popup is as tall as its content up to it, §32.4). Inside it, lay out rows as in a window: the popup is the current window there.
-     *   Clicking a menu item, or outside the popup, closes it.
+     * - `size` is the popup's width (0: the header's width) and its maximum height (0: the room from the header down
+     *   to its window's bottom); the popup is as tall as its content, up to that height. Inside it, lay out rows as
+     *   in a window: the popup is the current window there. Clicking a menu item, or outside the popup, closes it.
      * - The title (or `menu_options::id`, or the nkx::id of an icon alone) is the menu's identity: it must be unique
-     *   in the window and stable between frames ("Recent (3)": give an id). A window shows one popup at a time; while one is open, other menu headers don't open.
+     *   in the window and stable between frames ("Recent (3)": give an id). A window shows one popup at a time;
+     *   while one is open, other menu headers don't open.
      * - The content runs only while the menu is open; nk_menu_end runs only then.
      * - It works in any row; in an nkx::menubar it stays at the top of the window.
+     * - Test it as a named object (`if (nkx::menu m(...); m)`) or use nkx_menu: testing a temporary doesn't compile.
+     *
+     * Misuse (outside a window, a negative size, no identity: an empty title without an id) is caught by
+     * DEBUG_ENFORCE; in release builds the menu doesn't open and nothing is placed.
+     *
+     * @see nkx_menu, nkx::menu_item, nkx::close_menu
      */
-    class [[nodiscard]] menu : public detail::scope_guard <detail::end_rule::if_open, nk_menu_end> {
+    class [[nodiscard]] menu : public detail::scope_guard <detail::end_rule::if_open, detail::end_menu> {
         public:
-            /// Text header
+            /**
+             * @brief A menu with a text header.
+             * @param ctx The context.
+             * @param options Header alignment and identity.
+             * @param size The popup's width and maximum height in pixels; 0 picks the defaults described above.
+             * @param title The header text; also the identity unless `options.id` is set.
+             * @pre The header alignment has at most one horizontal and one vertical alignment (DEBUG_ENFORCE).
+             */
             template<detail::text_like Title>
             menu(context_ref ctx, const menu_options& options, nkx::size size, const Title& title)
                 : scope_guard(ctx, begin_text(ctx, options, detail::to_nk_text(title).view(), size)) {
             }
 
+            /**
+             * @brief As above, with the default options.
+             * @param ctx The context.
+             * @param size The popup's width and maximum height in pixels.
+             * @param title The header text and the menu's identity.
+             */
             template<detail::text_like Title>
             menu(context_ref ctx, nkx::size size, const Title& title)
                 : menu(ctx, menu_options{}, size, title) {
             }
 
-            /// Icon (symbol or image) left of the title
+            /**
+             * @brief A menu with an icon (nkx::symbol or nk_image) left of the title.
+             * @param ctx The context.
+             * @param options The identity; `align` doesn't apply to a header with an icon.
+             * @param size The popup's width and maximum height in pixels.
+             * @param icon The icon.
+             * @param title The header text; also the identity unless `options.id` is set.
+             */
             template<detail::icon Icon, detail::text_like Title>
             menu(context_ref ctx, const menu_options& options, nkx::size size, const Icon& icon, const Title& title)
                 : scope_guard(ctx, begin_icon_text(ctx, options, icon, detail::to_nk_text(title).view(),
                                                    detail::icon_position::first, size)) {
             }
 
+            /**
+             * @brief As above, with the default options.
+             * @param ctx The context.
+             * @param size The popup's width and maximum height in pixels.
+             * @param icon The icon.
+             * @param title The header text and the menu's identity.
+             */
             template<detail::icon Icon, detail::text_like Title>
             menu(context_ref ctx, nkx::size size, const Icon& icon, const Title& title)
                 : menu(ctx, menu_options{}, size, icon, title) {
             }
 
-            /// Icon (symbol or image) right of the title
+            /**
+             * @brief A menu with an icon (nkx::symbol or nk_image) right of the title.
+             * @param ctx The context.
+             * @param options The identity; `align` doesn't apply to a header with an icon.
+             * @param size The popup's width and maximum height in pixels.
+             * @param title The header text; also the identity unless `options.id` is set.
+             * @param icon The icon.
+             */
             template<detail::text_like Title, detail::icon Icon>
             menu(context_ref ctx, const menu_options& options, nkx::size size, const Title& title, const Icon& icon)
                 : scope_guard(ctx, begin_icon_text(ctx, options, icon, detail::to_nk_text(title).view(),
                                                    detail::icon_position::last, size)) {
             }
 
+            /**
+             * @brief As above, with the default options.
+             * @param ctx The context.
+             * @param size The popup's width and maximum height in pixels.
+             * @param title The header text and the menu's identity.
+             * @param icon The icon.
+             */
             template<detail::text_like Title, detail::icon Icon>
             menu(context_ref ctx, nkx::size size, const Title& title, const Icon& icon)
                 : menu(ctx, menu_options{}, size, title, icon) {
             }
 
-            /// Only an icon; `id` identifies the menu and isn't shown
+            /**
+             * @brief A menu whose header is only an icon.
+             * @param ctx The context.
+             * @param size The popup's width and maximum height in pixels.
+             * @param id The menu's identity; not shown, and must not be empty.
+             * @param icon The icon (nkx::symbol or nk_image).
+             */
             template<detail::icon Icon>
             menu(context_ref ctx, nkx::size size, nkx::id id, const Icon& icon)
                 : scope_guard(ctx, begin_icon(ctx, id, icon, size)) {
@@ -236,12 +324,14 @@ namespace nkx {
     // nkx::menu_item, nkx::close_menu
     // =========================================================================
 
-    /// Options of nkx::menu_item
+    /// Options of nkx::menu_item.
     struct menu_item_options {
-        flags <nkx::align> align{}; ///< text-only items; default: left, vertically centered
+        /// The text's alignment, for text-only items; empty (the default) means left, vertically centered.
+        flags <nkx::align> align{};
     };
 
     namespace detail {
+        /// The implementation of nkx::menu_item: picks the Nuklear call from the icon's presence and position.
         template<typename... Args>
         [[nodiscard]] button_result menu_item(context_ref ctx, const menu_item_options& options, const Args&... args) {
             DEBUG_ENFORCE(current_panel(ctx) != nullptr && "nkx::menu_item must be used inside a menu or popup");
@@ -278,8 +368,16 @@ namespace nkx {
     /**
      * @brief An item of a menu (or context menu): fires when clicked, and closes the menu.
      *
-     * Text is joined as in nkx::label; an icon (symbol or image) goes first (left of the text) or last (right of it),
-     * as in nkx::button. Use it inside nkx_menu, in a row: `nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Open")) open(); }`
+     * Text is joined as in nkx::label; an icon (symbol or image) goes first (left of the text) or last (right of
+     * it), as in nkx::button, and needs text next to it (an icon alone doesn't compile). Use it inside nkx_menu or
+     * nkx_context_menu, in a row: `nkx_row(ctx, 25, 1) { if (nkx::menu_item(ctx, "Open")) open(); }`
+     *
+     * @param ctx The context.
+     * @param options The text alignment, for text-only items.
+     * @param args The label: text pieces and at most one icon.
+     * @return The item's state this frame; tests true when it was clicked.
+     * @pre Inside a menu or popup, with a valid alignment (none for an item with an icon). Checked by
+     *      DEBUG_ENFORCE; outside a window, release builds place nothing and return an empty result.
      */
     template<typename... Args>
         requires (sizeof...(Args) > 0)
@@ -287,27 +385,51 @@ namespace nkx {
         return detail::menu_item(ctx, options, args...);
     }
 
-    /// nkx::menu_item with the default options
+    /**
+     * @brief As above, with the default options.
+     * @param ctx The context.
+     * @param first The first piece of the label (text or an icon).
+     * @param rest The rest of the label.
+     * @return The item's state this frame; tests true when it was clicked.
+     */
     template<typename First, typename... Rest>
         requires (!std::same_as <std::remove_cvref_t <First>, menu_item_options>) && (!detail::alignment_like <First>)
     [[nodiscard]] button_result menu_item(context_ref ctx, const First& first, const Rest&... rest) {
         return detail::menu_item(ctx, menu_item_options{}, first, rest...);
     }
 
-    /// nkx::menu_item with only an alignment (text-only items)
+    /**
+     * @brief As above, with only a text alignment (text-only items).
+     * @param ctx The context.
+     * @param align The text alignment.
+     * @param args The pieces of text.
+     * @return The item's state this frame; tests true when it was clicked.
+     */
     template<detail::alignment_like Alignment, typename... Args>
         requires (sizeof...(Args) > 0)
     [[nodiscard]] button_result menu_item(context_ref ctx, const Alignment& align, const Args&... args) {
         return detail::menu_item(ctx, menu_item_options{.align = align}, args...);
     }
 
-    /// Closes the open menu from inside it (e.g. after a checkbox in the menu changed); it disappears next frame
+    /**
+     * @brief Closes the open menu from inside it (e.g. after a checkbox in the menu changed); it disappears on the
+     * next frame.
+     *
+     * It closes the popup being built, so inside an nkx_context_menu or nkx_popup it closes that one (an nkx::popup
+     * then sets its `open` flag to false).
+     *
+     * @param ctx The context.
+     * @pre Called inside an open menu or other popup. A debug build traps otherwise; a release build does
+     *      nothing.
+     */
     inline void close_menu(context_ref ctx) {
-        [[maybe_unused]] const nk_window* current = ctx.native()->current;
-        DEBUG_ENFORCE(current != nullptr && current->layout != nullptr && current->parent != nullptr &&
-                      (static_cast <int>(current->layout->type) & static_cast <int>(NK_PANEL_SET_POPUP)) != 0 &&
-                      "nkx::close_menu must be called inside an open menu");
-        nk_menu_close(ctx.native());
+        const nk_window* current = ctx.native()->current;
+        const bool in_popup = current != nullptr && current->layout != nullptr && current->parent != nullptr &&
+                              (static_cast <int>(current->layout->type) & static_cast <int>(NK_PANEL_SET_POPUP)) != 0;
+        DEBUG_ENFORCE(in_popup && "nkx::close_menu must be called inside an open menu");
+        if (in_popup) { // (outside a popup Nuklear would hide the current window)
+            nk_menu_close(ctx.native());
+        }
     }
 }
 
@@ -333,12 +455,13 @@ namespace nkx {
  * @brief A menu: a header in the current row that opens a popup. The body runs only while the menu is open; an
  * `else` after the block doesn't compile.
  *
- * Forms (`size` = {width, max_height} of the popup, first: geometry before text, §29.4; the title is the menu's
- * identity, unique in the window):
+ * Forms (`size` = {width, max_height} of the popup in pixels, 0 for the defaults of nkx::menu; it comes before the
+ * text. The title, or the options' id, is the menu's identity, unique in the window):
  * - `nkx_menu(ctx, size, title)`
- * - `nkx_menu(ctx, options, size, title)`   nkx::menu_options{.align = ...} for the header text
+ * - `nkx_menu(ctx, options, size, title)`   nkx::menu_options{.align = ..., .id = ...}
  * - `nkx_menu(ctx, size, icon, title)`      an icon (nkx::symbol or nk_image) left of the title
  * - `nkx_menu(ctx, size, title, icon)`      the icon right of the title
+ * - `nkx_menu(ctx, options, size, icon, title)` and `nkx_menu(ctx, options, size, title, icon)`: with an id
  * - `nkx_menu(ctx, size, nkx::id{"id"}, icon)`   only an icon; the id identifies the menu
  *
  * Inside, lay out rows; clicking an nkx::menu_item closes the menu, nkx::close_menu closes it from code.

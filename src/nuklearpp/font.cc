@@ -1,6 +1,6 @@
 /**
  * @file font.cc
- * @brief Text measured in a font: ellipsizing and wrapping (docs/design/toolkit.md §30.6)
+ * @brief Text measured in a font: ellipsizing and wrapping
  */
 
 #include <nuklearpp/font.hh>
@@ -15,7 +15,7 @@ namespace nkx {
         constexpr std::string_view dots = "...";
         const float dots_w = text_width(font, dots);
         if (dots_w > max_width) {
-            // Not even "...": as many dots as fit, or nothing (§31.16)
+            // Not even "...": as many dots as fit, or nothing
             std::size_t n = dots.size();
             while (n > 0 && text_width(font, dots.substr(0, n)) > max_width) {
                 --n;
@@ -68,7 +68,7 @@ namespace nkx {
                     end = next;
                 }
                 if (fit == from) {
-                    fit = paragraph.size(); // nothing fits: one long line
+                    fit = paragraph.size(); // (an empty paragraph: one empty line; a word too wide is taken whole)
                 }
                 lines.push_back(paragraph.substr(from, fit - from));
                 from = fit;

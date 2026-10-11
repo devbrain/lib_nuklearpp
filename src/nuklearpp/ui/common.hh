@@ -3,7 +3,7 @@
 /**
  * @file common.hh
  * @brief Small helpers the toolkit's sources share (internal): the top-level window being built, a point in a
- * rectangle, UTF-8 (docs/design/toolkit.md §20.1); a text's width is core's nkx::text_width (§22.2)
+ * rectangle, UTF-8; a text's width is core's nkx::text_width
  */
 
 #include <nuklearpp/font.hh>

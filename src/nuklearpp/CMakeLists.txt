@@ -156,7 +156,7 @@ set_target_properties(nuklearpp PROPERTIES
 )
 
 # =============================================================================
-# Optional toolkit Target (docs/design/toolkit.md)
+# Optional toolkit Target (nuklearpp_ui: framed windows, menus, dialogs, MDI, keyboard focus)
 # =============================================================================
 
 if (NUKLEARPP_BUILD_UI)
@@ -283,7 +283,7 @@ if (NUKLEARPP_BUILD_SDLPP_BACKEND)
             backend/sdlpp_font.cc
     )
     if (TARGET nuklearpp_ui)
-        # Header-only; using it requires nuklearpp_ui too (docs/design/toolkit.md §15.5)
+        # Header-only; using it requires nuklearpp_ui too
         target_sources(nuklearpp_sdlpp PUBLIC ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_toolkit.hh)
     endif ()
 
@@ -309,7 +309,7 @@ if (NUKLEARPP_BUILD_SDLPP_BACKEND)
             neutrino::sdlpp
     )
 
-    # The built-in default font (see docs/design/sdlpp_backend.md)
+    # The built-in default font
     string(TOUPPER "${NUKLEARPP_SDLPP_DEFAULT_FONT}" _nuklearpp_default_font)
     if (NOT _nuklearpp_default_font MATCHES "^(BIOS8X16|BIOS8X14|BIOS8X8|PROGGY|NONE)$")
         message(FATAL_ERROR "NUKLEARPP_SDLPP_DEFAULT_FONT: unknown font '${NUKLEARPP_SDLPP_DEFAULT_FONT}'")

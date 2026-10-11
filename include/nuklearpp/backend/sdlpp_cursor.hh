@@ -2,7 +2,8 @@
 
 /**
  * @file sdlpp_cursor.hh
- * @brief nkx::sdlpp::system_cursors: the system cursor Nuklear asks for (I-beam over text fields, move, resize)
+ * @brief nkx::sdlpp::system_cursors: shows the system cursor Nuklear asks for (I-beam over text fields, move,
+ * resize).
  */
 
 #include <array>
@@ -26,11 +27,12 @@ namespace nkx::sdlpp {
      * @endcode
      *
      * It loads placeholder cursors into the context so nkx::wanted_cursor can tell the requests apart (Nuklear never
-     * draws them unless nkx::set_cursor_visible is turned on). The context keeps pointers to them, so the object can't be
-     * moved, and must be destroyed before the context (which unloads them).
+     * draws them unless nkx::set_cursor_visible is turned on). The context keeps pointers to them, so the object can't
+     * be copied or moved, and it must be destroyed before the context: its destructor unloads them.
      */
     class system_cursors {
         public:
+            /// Loads placeholder cursors for every nkx::cursor kind into `ctx`, replacing any loaded before.
             explicit system_cursors(context_ref ctx)
                 : m_ctx(ctx) {
                 for (std::size_t i = 0; i < cursor_count; ++i) {
@@ -38,6 +40,7 @@ namespace nkx::sdlpp {
                 }
             }
 
+            /// Unloads the placeholders from the context (cursors loaded by others since are left alone).
             ~system_cursors() {
                 struct nk_style& style = m_ctx->style;
                 for (std::size_t i = 0; i < cursor_count; ++i) {
@@ -53,7 +56,9 @@ namespace nkx::sdlpp {
             system_cursors(const system_cursors&) = delete;
             system_cursors& operator=(const system_cursors&) = delete;
 
-            /// Sets the system cursor for nkx::wanted_cursor of the context it was made for (only when it changed)
+            /// Sets the system cursor matching nkx::wanted_cursor of the context it was made for. Call it after
+            /// building the UI, before rendering; it does nothing while the wanted cursor is unchanged. System
+            /// cursors are created on first use; if one can't be created or set, the shown cursor stays as it was.
             void apply() {
                 const cursor wanted = wanted_cursor(m_ctx);
                 if (m_current && *m_current == wanted) {
@@ -70,7 +75,7 @@ namespace nkx::sdlpp {
                 }
             }
 
-            /// The lib_sdlpp system cursor shown for `kind`
+            /// Returns the lib_sdlpp system cursor shown for `kind` (the default cursor for arrow).
             [[nodiscard]] static constexpr ::sdlpp::system_cursor system_kind(cursor kind) noexcept {
                 switch (kind) {
                     case cursor::text: return ::sdlpp::system_cursor::text;

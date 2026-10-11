@@ -42,6 +42,50 @@ namespace {
 }
 
 TEST_SUITE("ui::property_grid") {
+    TEST_CASE("sections with the same title open and close on their own; a section in a section: its rows indented "
+              "further, the outer section's rows after it still the outer's") {
+        menu_frames f;
+        std::string top_twin = "top", outer_twin = "outer";
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx_ui_property_grid(ui, "props", {.height = 350, .row_height = 24}) {
+                    nkx_ui_property_section(ui, "Same") { (void)nkx::ui::property_text(ui, "First", "1"); }
+                    nkx_ui_property_section(ui, "Same") { (void)nkx::ui::property_text(ui, "Second", "2"); }
+                    (void)nkx::ui::property_text(ui, "Top", "t");
+                    (void)nkx::ui::property_row(ui, "Twin", top_twin);
+                    nkx_ui_property_section(ui, "Outer") {
+                        nkx_ui_property_section(ui, "Inner") { (void)nkx::ui::property_text(ui, "Deep", "d"); }
+                        (void)nkx::ui::property_text(ui, "After", "a");
+                        (void)nkx::ui::property_row(ui, "Twin", outer_twin); // (Outer's: not the top one)
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(f.where("Top").has_value());
+        REQUIRE(f.where("After").has_value());
+        REQUIRE(f.where("Deep").has_value());
+        CHECK(f.where("After")->x > f.where("Top")->x);  // (in Outer)
+        CHECK(f.where("Deep")->x > f.where("After")->x); // (in Inner, in Outer)
+        // Typed into Outer's "Twin", the top one keeps its text: the rows after Inner are Outer's
+        const auto outer = f.where("outer");
+        REQUIRE(outer.has_value());
+        f.run(press_at(*outer), body);
+        f.run(release_at(*outer), body);
+        f.run([](nk_context* c) { nk_input_char(c, 'X'); }, body);
+        f.run(move(0, 0), body);
+        CHECK(outer_twin.find('X') != std::string::npos);
+        CHECK(top_twin == "top");
+        const auto header = f.where("Same");
+        REQUIRE(header.has_value());
+        f.run(press_at(*header), body);
+        f.run(release_at(*header), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(f.where("First").has_value());
+        CHECK(f.where("Second").has_value()); // (the other "Same": still open)
+    }
+
     TEST_CASE("rows are keyed by mixed identities: section A's row B/C and section A/B's row C are two; property_text "
               "reports hover (§31.10)") {
         menu_frames f;

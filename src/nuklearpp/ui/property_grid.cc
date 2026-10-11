@@ -35,21 +35,21 @@ namespace nkx::ui {
             if (nk_widget(&cell, ctx) != NK_WIDGET_INVALID) {
                 ui.current_widget_painter().property_name(
                     nkx::canvas(ui.ref()),
-                    {.bounds = cell, .name = name, .depth = internal_access::section(*grid).empty() ? 0 : 1, .font = ctx->style.font},
+                    {.bounds = cell, .name = name, .depth = internal_access::section_depth(*grid), .font = ctx->style.font},
                     ui.current_theme());
             }
             return grid;
         }
 
         /// The value's identity in the window: the grid's, the section's and the row's, mixed (joined names would make
-        /// "A/B" and "C" one with "A" and "B/C": §31.10)
+        /// "A/B" and "C" one with "A" and "B/C")
         [[nodiscard]] id field_id(const property_grid& grid, std::string_view name) {
             const std::uint64_t section = identity::mix(internal_access::identity(grid).value,
-                                                        identity::hash(internal_access::section(grid)));
+                                                        internal_access::section_key(grid));
             return id(identity::mix(section, identity::hash(name)));
         }
 
-        /// A number row (§24.3): core's number field, with the focus the other rows have (Tab, a click, the ring);
+        /// A number row: core's number field, with the focus the other rows have (Tab, a click, the ring);
         /// focused, the arrow keys step it within its range (Up and Right forward, Down and Left back)
         template<typename T>
         [[nodiscard]] nkx::widget_result number_row(context& ui, const property_grid& grid, std::string_view name,
@@ -62,7 +62,7 @@ namespace nkx::ui {
                                      .focused;
             // Nuklear's field while its text is typed: the arrows are its cursor's then, and the focus leaving it
             // (Tab) hands its text over as Nuklear does when another field takes over: saved, then committed as the
-            // field is built (§24.3). A "##" name is keyed by its place among the window's fields
+            // field is built. A "##" name is keyed by its place among the window's fields
             nk_window* win = ui.native()->current;
             const std::string label = nkx::detail::id_text(field); // ("##" and its digits: no label shown)
             const nk_hash hash = nk_murmur_hash(label.c_str(), static_cast<int>(label.size()), win->property.seq);
@@ -138,6 +138,7 @@ namespace nkx::ui {
             return;
         }
         m_id = name;
+        m_section_key = identity::hash(std::string_view{}); // (no section: the empty title's)
         m_ratios[0] = std::clamp(options.name_ratio, 0.1f, 0.9f);
         m_ratios[1] = 1.0f - m_ratios[0];
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
@@ -168,7 +169,10 @@ namespace nkx::ui {
             return;
         }
         nk_context* ctx = ui.native();
-        const std::uint64_t id = identity::hash(title);
+        // Its key: the title's hash; a title repeated in the grid, mixed with how many came before
+        const std::uint64_t hash = identity::hash(title);
+        const int before = m_grid->m_titles[hash]++;
+        const std::uint64_t id = before == 0 ? hash : identity::mix(hash, static_cast<std::uint64_t>(before));
         nk_layout_row_dynamic(ctx, m_grid->row_height(), 1);
         struct nk_rect row{};
         const enum nk_widget_layout_states visible = nk_widget(&row, ctx);
@@ -176,7 +180,7 @@ namespace nkx::ui {
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
         if (visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && in.mouse_pressed(nkx::mouse_button::left) &&
-            hits(ctx, row, p)) { // (the hit test: §17.1)
+            hits(ctx, row, p)) { // (the toolkit's hit test)
             auto& closed = m_grid->state().closed;
             if (!closed.erase(id)) {
                 closed.insert(id);
@@ -189,13 +193,16 @@ namespace nkx::ui {
                 ui.current_theme());
         }
         if (m_open) {
-            m_grid->section() = std::string(title);
+            m_outer_key = m_grid->m_section_key;
+            m_grid->m_section_key = id;
+            ++m_grid->m_section_depth;
         }
     }
 
     property_section::~property_section() {
         if (m_open && m_grid != nullptr) {
-            m_grid->section().clear();
+            m_grid->m_section_key = m_outer_key;
+            --m_grid->m_section_depth;
         }
     }
 
@@ -255,7 +262,7 @@ namespace nkx::ui {
         if (begin_row(ui, name) == nullptr) {
             return {};
         }
-        // (a label: hovered, entered and exited as it reports them, §31.10)
+        // (a label: hovered, entered and exited as it reports them)
         const nkx::display_result l = nkx::label(ui, text);
         return nkx::widget_result{false, l.hovered, false, l.entered, l.exited, l.bounds};
     }

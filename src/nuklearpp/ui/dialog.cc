@@ -72,7 +72,7 @@ namespace nkx::ui {
         popup_layer& layer = internal::layer(m_ui);
         const std::uint64_t id = identity::hash(name);
         if (!dialog && layer.take_escaped(id)) {
-            // Escape closes a closable modal (the layer escapes only those: §24.2); a dialog takes it as its cancel
+            // Escape closes a closable modal (the layer escapes only those); a dialog takes it as its cancel
             // button (dialog_buttons)
             open = false;
             return;
@@ -85,7 +85,8 @@ namespace nkx::ui {
                                 .system_box = options.system_box,
                                 .movable = options.movable,
                                 .move = options.move,
-                                .close_keys = options.closable};
+                                .close_keys = options.closable,
+                                .initial_focus = options.initial_focus};
         if (nk_window_find(ctx, window.c_str()) == nullptr) {
             // Opening: the click that opened it (this frame's) isn't its own; a button under the mouse stays up
             for (std::size_t b = 0; b < m_saved_buttons.size(); ++b) {
@@ -101,7 +102,7 @@ namespace nkx::ui {
                 r.x = options.position->x;
                 r.y = options.position->y;
             } else {
-                const struct nk_rect vp = m_ui.viewport();
+                const struct nk_rect vp = m_ui.work_area(); // (centered in the work area)
                 const bool known = vp.w < 1.0e5f && vp.h < 1.0e5f;
                 r.x = known ? vp.x + std::max(0.0f, (vp.w - r.w) / 2) : 40;
                 r.y = known ? vp.y + std::max(0.0f, (vp.h - r.h) / 2) : 40;
@@ -135,7 +136,7 @@ namespace nkx::ui {
             popup_layer& layer = internal::layer(m_ui);
             layer.pop_modal();
             if (m_closes_on_escape != nullptr && layer.take_escaped(m_id)) {
-                *m_closes_on_escape = false; // Escape nothing in it answered: a closable dialog closes (§31.8)
+                *m_closes_on_escape = false; // Escape nothing in it answered: a closable dialog closes
             }
         }
         end_window_frame(m_ui, frame_begin{.begun = m_begun, .pushed = m_pushed, .shown = m_shown, .bounds = {}});
@@ -231,7 +232,7 @@ namespace nkx::ui {
             for (const std::string_view label : labels) {
                 nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), 0, bw, bh));
                 // focusable: Space or Enter presses the focused one, its mnemonic too
-                // (the default one drawn so: §28.12)
+                // (the default one drawn as the default)
                 if (button(ui, label, {.is_default = i == default_index, .disabled = disabled_at(i)})) {
                     result = i;
                 }
@@ -240,14 +241,14 @@ namespace nkx::ui {
             nk_layout_space_end(ctx);
 
             // Enter and Escape answer for the default and cancel buttons, unless they are disabled (by `disabled`, or
-            // nkx_disabled around the buttons: docs/design/toolkit.md §15.3)
+            // an enclosing nkx_disabled scope, however deep: it nests)
             const std::uint64_t me = layer.current_modal();
             const bool off = effectively_disabled(ctx);
             if (!result && !off && default_index != no_button && !disabled_at(default_index) && me != 0 &&
                 me == layer.top_modal() && take_enter(ui)) {
                 result = default_index;
             }
-            // (a cancel button disabled still has Escape: it does nothing, the dialog doesn't close: §31.8)
+            // (a cancel button disabled still has Escape: it does nothing, the dialog doesn't close)
             const bool escaped = cancel_index != no_button && layer.take_escaped(me);
             if (!result && escaped && !off && !disabled_at(cancel_index)) {
                 result = cancel_index;
@@ -274,7 +275,7 @@ namespace nkx::ui {
         switch (options.buttons) {
             case message_buttons::ok: choices = {{"OK", message_answer::ok}}; break;
             case message_buttons::ok_cancel: choices = {{"OK", message_answer::ok}, {"Cancel", message_answer::cancel}}; break;
-            // (Yes, No and Retry have mnemonics, as Windows' message boxes have; OK and Cancel none: §32.6)
+            // (Yes, No and Retry have mnemonics, as Windows' message boxes have; OK and Cancel none)
             case message_buttons::yes_no: choices = {{"&Yes", message_answer::yes}, {"&No", message_answer::no}}; break;
             case message_buttons::yes_no_cancel:
                 choices = {{"&Yes", message_answer::yes}, {"&No", message_answer::no}, {"Cancel", message_answer::cancel}};
@@ -348,7 +349,7 @@ namespace nkx::ui {
                 const float by = m.margin + body_h + m.margin;
                 for (std::size_t i = 0; i < choices.size(); ++i) {
                     nk_layout_space_push(ctx, nk_rect(lead + static_cast<float>(i) * (bw + spacing), by, bw, bh));
-                    // (the first is the default one: Enter presses it, it is drawn so, §28.12 and §31.8)
+                    // (the first is the default one: Enter presses it, it is drawn so)
                     if (button(ui, choices[i].label, {.is_default = i == 0})) {
                         result = choices[i].value;
                     }

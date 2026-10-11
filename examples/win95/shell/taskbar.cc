@@ -168,8 +168,8 @@ namespace win95::shell {
                 c.image(face, t.halftone().sub_image(face), t.color(sys_color::button_highlight));
             }
             int x = r.x + 3 + d;
-            if (k.icon != nullptr) {
-                c.image(nkx::rect(static_cast<float>(r.x + 4 + d), static_cast<float>(r.y + 3 + d), 16, 16), k.icon->image());
+            if (k.icon) {
+                c.image(nkx::rect(static_cast<float>(r.x + 4 + d), static_cast<float>(r.y + 3 + d), 16, 16), *k.icon);
                 x = r.x + 22 + d;
             }
             const nkx::sdlpp::font& font = k.active ? t.bold_font() : t.font();

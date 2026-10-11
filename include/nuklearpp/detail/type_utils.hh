@@ -2,7 +2,7 @@
 
 /**
  * @file type_utils.hh
- * @brief Type conversion utilities for nuklearpp
+ * @brief Internal type conversion helpers.
  */
 
 #include <nuklearpp/detail/expected.hh>
@@ -12,6 +12,8 @@
 #include <string>
 
 namespace nkx::detail {
+    /// Converts `from` to To with static_cast, or passes it through unchanged when it already is a To (so neither
+    /// -Wconversion nor -Wuseless-cast fires in generic code).
     template<typename To, typename From>
     [[nodiscard]] constexpr To cast_to(From&& from) noexcept {
         if constexpr (std::is_same_v<std::remove_cvref_t<From>, To>) {

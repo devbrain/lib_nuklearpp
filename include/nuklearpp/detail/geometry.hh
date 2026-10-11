@@ -4,11 +4,22 @@
 
 #pragma once
 
+/**
+ * @file detail/geometry.hh
+ * @brief Conversion of any point, size and rectangle type to Nuklear's nk_vec2, nk_rect and their integer forms.
+ *
+ * Functions that take a position, size or rectangle accept any type with the right members or getters: x and y for
+ * a point; w and h, or width and height, for a size; both for a rectangle. Nuklear's structs, nkx::point, nkx::size
+ * and nkx::rect, SDL_FRect, glm vectors and the like all qualify. Values are converted to float (or to short for the
+ * integer forms).
+ */
+
 #include <concepts>
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/detail/type_utils.hh>
 
 namespace nkx::detail {
+    /// Has data members x and y.
     template<typename T>
     concept vector2_members_like = requires(const T& t)
     {
@@ -16,6 +27,7 @@ namespace nkx::detail {
         { t.y } -> std::convertible_to <float>;
     };
 
+    /// Has getters x() and y().
     template<typename T>
     concept vector2_methods_like = requires(const T& t)
     {
@@ -23,9 +35,11 @@ namespace nkx::detail {
         { t.y() } -> std::convertible_to <float>;
     };
 
+    /// Any type accepted as a point or vector.
     template<typename T>
     concept vector2_like = vector2_members_like <T> || vector2_methods_like <T>;
 
+    /// Converts a point to nk_vec2.
     template<vector2_like T>
     [[nodiscard]] constexpr struct nk_vec2 to_nk(const T& v) noexcept {
         if constexpr (std::is_same_v <std::remove_cvref_t <T>, struct nk_vec2>) {
@@ -43,6 +57,7 @@ namespace nkx::detail {
         }
     }
 
+    /// Converts a point to nk_vec2i (coordinates cast to short).
     template<vector2_like T>
     [[nodiscard]] constexpr struct nk_vec2i to_nk_i(const T& v) noexcept {
         if constexpr (std::is_same_v <std::remove_cvref_t <T>, struct nk_vec2i>) {
@@ -64,6 +79,7 @@ namespace nkx::detail {
     // Rectangle Concepts & Converters
     // =========================================================================
 
+    /// Has data members w and h, or width and height.
     template<typename T>
     concept rect_extents_members_like = requires(const T& t) {
         { t.w } -> std::convertible_to <float>;
@@ -73,6 +89,7 @@ namespace nkx::detail {
         { t.height } -> std::convertible_to <float>;
     };
 
+    /// Has getters w() and h(), or width() and height().
     template<typename T>
     concept rect_extents_methods_like = requires(const T& t) {
         { t.w() } -> std::convertible_to <float>;
@@ -82,12 +99,15 @@ namespace nkx::detail {
         { t.height() } -> std::convertible_to <float>;
     };
 
+    /// Has a width and a height, in any spelling.
     template<typename T>
     concept rect_extents_like = rect_extents_members_like <T> || rect_extents_methods_like <T>;
 
+    /// Any type accepted as a rectangle: a position and a size.
     template<typename T>
     concept rect_like = vector2_like <T> && rect_extents_like <T>;
 
+    /// Converts a rectangle to nk_rect.
     template<rect_like T>
     [[nodiscard]] constexpr struct nk_rect to_nk(const T& r) noexcept {
         if constexpr (std::is_same_v <std::remove_cvref_t <T>, struct nk_rect>) {
@@ -119,6 +139,7 @@ namespace nkx::detail {
         }
     }
 
+    /// Converts a rectangle to nk_recti (values cast to short).
     template<rect_like T>
     [[nodiscard]] constexpr struct nk_recti to_nk_i(const T& r) noexcept {
         if constexpr (std::is_same_v <std::remove_cvref_t <T>, struct nk_recti>) {
@@ -150,12 +171,13 @@ namespace nkx::detail {
         }
     }
 
-    // Explicit named aliases
+    /// Same as to_nk(v) for a point.
     template<vector2_like T>
     [[nodiscard]] constexpr struct nk_vec2 to_nk_vec2(const T& v) noexcept {
         return to_nk(v);
     }
 
+    /// Same as to_nk(r) for a rectangle.
     template<rect_like T>
     [[nodiscard]] constexpr struct nk_rect to_nk_rect(const T& r) noexcept {
         return to_nk(r);
@@ -166,21 +188,22 @@ namespace nkx::detail {
     // =========================================================================
 
     /**
-     * @brief Concept for pure 2D size/dimension types (width/height or w/h without position x/y)
+     * @brief Pure 2D size types: width/height or w/h, without a position x/y.
      */
     template<typename T>
     concept size_like = (!vector2_like<T>) && rect_extents_like<T>;
 
     /**
-     * @brief Concept for any type representing 2D dimensions: either size_like ({width, height})
-     *        or vector2_like ({x, y}, including Nuklear's native struct nk_vec2).
-     *        Rects are excluded: they are vector2_like by position, but to_nk(rect) yields nk_rect.
+     * @brief Any type representing 2D dimensions: either size_like ({width, height}) or vector2_like ({x, y},
+     * including Nuklear's native struct nk_vec2).
+     *
+     * Rectangles are excluded: they are vector2_like by position, but to_nk(rect) yields nk_rect.
      */
     template<typename T>
     concept dimension2_like = size_like<T> || (vector2_like<T> && !rect_like<T>);
 
     /**
-     * @brief Convert any pure size-like type to Nuklear's float struct nk_vec2 (width -> x, height -> y)
+     * @brief Converts any pure size-like type to Nuklear's float struct nk_vec2 (width -> x, height -> y).
      */
     template<size_like T>
     [[nodiscard]] constexpr struct nk_vec2 to_nk(const T& s) noexcept {
@@ -202,7 +225,7 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Convert any pure size-like type to Nuklear's integer struct nk_vec2i (width -> x, height -> y)
+     * @brief Converts any pure size-like type to Nuklear's integer struct nk_vec2i (width -> x, height -> y).
      */
     template<size_like T>
     [[nodiscard]] constexpr struct nk_vec2i to_nk_i(const T& s) noexcept {
@@ -224,19 +247,15 @@ namespace nkx::detail {
     }
 
     /**
-     * @brief Convert any 2D dimension (size_like or vector2_like) to float struct nk_vec2
+     * @brief Converts any 2D dimension (size_like or vector2_like) to float struct nk_vec2.
      */
     template<dimension2_like T>
     [[nodiscard]] constexpr struct nk_vec2 to_nk_size(const T& d) noexcept {
         return to_nk(d);
     }
 
-    /**
-     * @brief Convert any 2D dimension (size_like or vector2_like) to integer struct nk_vec2i
-     */
-
     /// A coordinate written in place, converted to float: an integral or floating-point type, or an unscoped enum
-    /// (its constants); not bool, not a character type
+    /// (its constants); not bool, not a character type.
     template<typename T>
     concept coordinate =
         ((std::integral<T> || std::floating_point<T>) && !std::same_as<T, bool> && !std::same_as<T, char> &&

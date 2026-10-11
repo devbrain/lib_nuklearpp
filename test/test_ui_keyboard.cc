@@ -49,6 +49,78 @@ namespace {
 }
 
 TEST_SUITE("ui::keyboard") {
+    TEST_CASE("a click on a part of the window that takes no focus leaves the focused field as it was: typing goes "
+              "on at its caret, its text not selected") {
+        menu_frames f;
+        std::string text = "hello";
+        bool focused = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { focused = nkx::ui::edit(ui, "name", text).focused; }
+                nkx_row(ui, 28, 1) { nkx::label(ui, "nothing to focus here"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        const auto at_text = f.where("hello");
+        REQUIRE(at_text.has_value());
+        const struct nk_vec2 end{at_text->x + 200, at_text->y}; // (past the text: the caret at its end)
+        f.run(at(end), body);
+        f.run(press_at(end), body);
+        f.run(release_at(end), body);
+        f.run(move(0, 0), body);
+        REQUIRE(focused);
+        const struct nk_vec2 empty{200, 150};
+        f.run(at(empty), body);
+        f.run(press_at(empty), body);
+        f.run(release_at(empty), body);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run([](nk_context* c) { nk_input_char(c, 'X'); }, body);
+        f.run(move(0, 0), body);
+        CHECK(text == "helloX");
+    }
+
+    TEST_CASE("a window's default button takes Enter while no push button has the focus; a focused multi-line field "
+              "keeps Enter for its new line") {
+        menu_frames f;
+        std::string name = "n", notes = "a";
+        bool saved = false, other = false, multi = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            saved = other = false;
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit(ui, "name", name); }
+                nkx_row(ui, 80, 1) {
+                    if (multi) {
+                        (void)nkx::ui::edit(ui, "notes", notes, {.flags = nkx::edit_box});
+                    }
+                }
+                nkx_row(ui, 28, 2) {
+                    other = static_cast<bool>(nkx::ui::button(ui, "Other"));
+                    saved = static_cast<bool>(nkx::ui::button(ui, "Save", {.is_default = true}));
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::enter);
+        f.run(move(0, 0), body);
+        CHECK(saved);
+        CHECK_FALSE(other);
+        // A multi-line field focused: Enter is its own
+        multi = true;
+        f.run(move(0, 0), body);
+        const auto notes_at = f.where("a");
+        REQUIRE(notes_at.has_value());
+        f.run(press_at(*notes_at), body);
+        f.run(release_at(*notes_at), body);
+        hit(*f.ui, K::enter);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(saved);
+    }
+
     TEST_CASE("any_modal_open answers as the frame goes: from where a modal opened this frame is built, and between "
               "frames (§32.5)") {
         menu_frames f;

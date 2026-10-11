@@ -3,7 +3,7 @@
 /**
  * @file internals.hh
  * @brief The toolkit context's parts, for the toolkit's own sources (and white-box tests): the containers being
- * built, the keyboard, the framed windows' tracker, the popup layer (docs/design/toolkit.md §29.7)
+ * built, the keyboard, the framed windows' tracker, the popup layer
  */
 
 #include <nuklearpp/ui/context.hh>
@@ -39,7 +39,8 @@ namespace nkx::ui {
         static float row_height(const property_grid& g) noexcept { return g.row_height(); }
         static const float* ratios(const property_grid& g) noexcept { return g.ratios(); }
         static id identity(const property_grid& g) noexcept { return g.identity(); }
-        static const std::string& section(const property_grid& g) noexcept { return g.section(); }
+        static std::uint64_t section_key(const property_grid& g) noexcept { return g.section_key(); }
+        static int section_depth(const property_grid& g) noexcept { return g.section_depth(); }
 
         // A file selector's directory as last read
         using file_entry = file_selector_state::entry;

@@ -4,6 +4,22 @@
 
 #pragma once
 
+/**
+ * @file theme.hh
+ * @brief Color themes: Nuklear's style colors as a table, the themes of Nuklear's demo, and applying them.
+ *
+ * Nuklear can build a complete style from 32 colors (nk_style_from_table). nkx::color_table holds those colors,
+ * indexed by nkx::style_color; nkx::theme_colors() returns the table of one of the demo's themes
+ * (nkx::theme_preset), and nkx::set_style_colors() / nkx::set_theme() rebuild the context's style from a table.
+ *
+ * @code
+ * nkx::color_table colors = nkx::theme_colors(nkx::theme_preset::dark);
+ * colors[nkx::style_color::button] = {60, 60, 90};
+ * nkx::set_style_colors(ctx, colors);
+ * nkx::style(ctx).button.rounding = 0.0f;   // individual changes after the theme
+ * @endcode
+ */
+
 #include <array>
 #include <cstddef>
 
@@ -11,74 +27,78 @@
 #include <nuklearpp/context.hh>
 
 namespace nkx {
-    /// Nuklear's style colors (nk_style_colors): the entries of an nkx::color_table
+    /// Nuklear's style colors (nk_style_colors): the entries of an nkx::color_table.
     enum class style_color : std::size_t {
-        text                         = NK_COLOR_TEXT,
-        window                       = NK_COLOR_WINDOW,
-        header                       = NK_COLOR_HEADER,
-        border                       = NK_COLOR_BORDER,
-        button                       = NK_COLOR_BUTTON,
-        button_hover                 = NK_COLOR_BUTTON_HOVER,
-        button_active                = NK_COLOR_BUTTON_ACTIVE,
-        toggle                       = NK_COLOR_TOGGLE,
-        toggle_hover                 = NK_COLOR_TOGGLE_HOVER,
-        toggle_cursor                = NK_COLOR_TOGGLE_CURSOR,
-        select                       = NK_COLOR_SELECT,
-        select_active                = NK_COLOR_SELECT_ACTIVE,
-        slider                       = NK_COLOR_SLIDER,
-        slider_cursor                = NK_COLOR_SLIDER_CURSOR,
-        slider_cursor_hover          = NK_COLOR_SLIDER_CURSOR_HOVER,
-        slider_cursor_active         = NK_COLOR_SLIDER_CURSOR_ACTIVE,
-        property                     = NK_COLOR_PROPERTY,
-        edit                         = NK_COLOR_EDIT,
-        edit_cursor                  = NK_COLOR_EDIT_CURSOR,
-        combo                        = NK_COLOR_COMBO,
-        chart                        = NK_COLOR_CHART,
-        chart_color                  = NK_COLOR_CHART_COLOR,
-        chart_color_highlight        = NK_COLOR_CHART_COLOR_HIGHLIGHT,
-        scrollbar                    = NK_COLOR_SCROLLBAR,
-        scrollbar_cursor             = NK_COLOR_SCROLLBAR_CURSOR,
-        scrollbar_cursor_hover       = NK_COLOR_SCROLLBAR_CURSOR_HOVER,
-        scrollbar_cursor_active      = NK_COLOR_SCROLLBAR_CURSOR_ACTIVE,
-        tab_header                   = NK_COLOR_TAB_HEADER,
-        knob                         = NK_COLOR_KNOB,
-        knob_cursor                  = NK_COLOR_KNOB_CURSOR,
-        knob_cursor_hover            = NK_COLOR_KNOB_CURSOR_HOVER,
-        knob_cursor_active           = NK_COLOR_KNOB_CURSOR_ACTIVE,
+        text                         = NK_COLOR_TEXT, ///< Text of labels and widgets.
+        window                       = NK_COLOR_WINDOW, ///< Window background.
+        header                       = NK_COLOR_HEADER, ///< Window title bar background.
+        border                       = NK_COLOR_BORDER, ///< Window and widget borders.
+        button                       = NK_COLOR_BUTTON, ///< Button background.
+        button_hover                 = NK_COLOR_BUTTON_HOVER, ///< Button background under the mouse.
+        button_active                = NK_COLOR_BUTTON_ACTIVE, ///< Button background while pressed.
+        toggle                       = NK_COLOR_TOGGLE, ///< Checkbox and radio button background.
+        toggle_hover                 = NK_COLOR_TOGGLE_HOVER, ///< Checkbox and radio button background under the mouse.
+        toggle_cursor                = NK_COLOR_TOGGLE_CURSOR, ///< Checkbox check mark and radio button dot.
+        select                       = NK_COLOR_SELECT, ///< Selectable item background.
+        select_active                = NK_COLOR_SELECT_ACTIVE, ///< Selected item background.
+        slider                       = NK_COLOR_SLIDER, ///< Slider track.
+        slider_cursor                = NK_COLOR_SLIDER_CURSOR, ///< Slider handle.
+        slider_cursor_hover          = NK_COLOR_SLIDER_CURSOR_HOVER, ///< Slider handle under the mouse.
+        slider_cursor_active         = NK_COLOR_SLIDER_CURSOR_ACTIVE, ///< Slider handle while dragged.
+        property                     = NK_COLOR_PROPERTY, ///< Property widget background.
+        edit                         = NK_COLOR_EDIT, ///< Text field background.
+        edit_cursor                  = NK_COLOR_EDIT_CURSOR, ///< Text field caret.
+        combo                        = NK_COLOR_COMBO, ///< Combo box background.
+        chart                        = NK_COLOR_CHART, ///< Chart background.
+        chart_color                  = NK_COLOR_CHART_COLOR, ///< Chart data color.
+        chart_color_highlight        = NK_COLOR_CHART_COLOR_HIGHLIGHT, ///< Chart data under the mouse.
+        scrollbar                    = NK_COLOR_SCROLLBAR, ///< Scrollbar track.
+        scrollbar_cursor             = NK_COLOR_SCROLLBAR_CURSOR, ///< Scrollbar thumb.
+        scrollbar_cursor_hover       = NK_COLOR_SCROLLBAR_CURSOR_HOVER, ///< Scrollbar thumb under the mouse.
+        scrollbar_cursor_active      = NK_COLOR_SCROLLBAR_CURSOR_ACTIVE, ///< Scrollbar thumb while dragged.
+        tab_header                   = NK_COLOR_TAB_HEADER, ///< Tree node (tab) header background.
+        knob                         = NK_COLOR_KNOB, ///< Knob background.
+        knob_cursor                  = NK_COLOR_KNOB_CURSOR, ///< Knob indicator.
+        knob_cursor_hover            = NK_COLOR_KNOB_CURSOR_HOVER, ///< Knob indicator under the mouse.
+        knob_cursor_active           = NK_COLOR_KNOB_CURSOR_ACTIVE, ///< Knob indicator while dragged.
     };
 
     /**
      * @brief The 32 colors a whole style is built from, indexed by nkx::style_color:
      * `colors[nkx::style_color::button] = {60, 60, 90};`
+     *
+     * A default table is all opaque black; start from nkx::theme_colors() to change a few entries.
      */
     struct color_table {
-        std::array <nkx::color, NK_COLOR_COUNT> colors{};
+        std::array <nkx::color, NK_COLOR_COUNT> colors{}; ///< The colors, in nk_style_colors order.
 
+        /// Returns the entry for `c`, writable.
         [[nodiscard]] constexpr nkx::color& operator[](style_color c) noexcept {
             return colors[static_cast <std::size_t>(c)];
         }
 
+        /// Returns the entry for `c`.
         [[nodiscard]] constexpr const nkx::color& operator[](style_color c) const noexcept {
             return colors[static_cast <std::size_t>(c)];
         }
     };
 
-    /// The color themes of Nuklear's demo (demo/common/style.c)
+    /// The color themes of Nuklear's demo (demo/common/style.c).
     enum class theme_preset {
-        standard, ///< Nuklear's default (style.c's "black")
-        white,
-        red,
-        blue,
-        dark,
-        dracula,
-        catppuccin_latte,
-        catppuccin_frappe,
-        catppuccin_macchiato,
-        catppuccin_mocha,
+        standard,             ///< Nuklear's default colors (style.c's "black"), dark gray.
+        white,                ///< Light gray.
+        red,                  ///< Dark blue-gray with red accents.
+        blue,                 ///< Light blue-gray with blue accents.
+        dark,                 ///< Dark slate with blue accents.
+        dracula,              ///< The Dracula palette.
+        catppuccin_latte,     ///< The Catppuccin Latte palette (light).
+        catppuccin_frappe,    ///< The Catppuccin Frappe palette (dark).
+        catppuccin_macchiato, ///< The Catppuccin Macchiato palette (dark).
+        catppuccin_mocha,     ///< The Catppuccin Mocha palette (darkest).
     };
 
     namespace detail {
-        /// The tables of demo/common/style.c (v4.13.3), in nkx::theme_preset order; one line per nkx::style_color
+        /// The tables of demo/common/style.c (v4.13.3), in nkx::theme_preset order; one line per nkx::style_color.
         inline constexpr std::array <color_table, 10> theme_tables{{
             // standard
             {{{
@@ -433,7 +453,11 @@ namespace nkx {
         }};
     }
 
-    /// The color table of a theme, to apply as it is (nkx::set_theme) or to change first (nkx::set_style_colors)
+    /**
+     * @brief Returns the color table of a theme, to apply as it is (nkx::set_theme) or to change first and then
+     * apply (nkx::set_style_colors).
+     * @param t The theme.
+     */
     [[nodiscard]] constexpr color_table theme_colors(theme_preset t) noexcept {
         return detail::theme_tables[static_cast <std::size_t>(t)];
     }
@@ -444,6 +468,10 @@ namespace nkx {
      * Everything is reset, not only colors: rounding, padding, borders and style images return to Nuklear's
      * defaults; only the font is kept. So apply a theme first and your own style changes after it, and not while
      * an nkx::style_scope or nkx_style_override is active (it would restore its saved values over the new style).
+     *
+     * @param ctx The context whose style is rebuilt.
+     * @param colors The 32 colors; copied, not kept.
+     * @see nkx::set_theme, nkx::theme_colors
      */
     inline void set_style_colors(context_ref ctx, const color_table& colors) {
         std::array <struct nk_color, NK_COLOR_COUNT> table{};
@@ -453,7 +481,15 @@ namespace nkx {
         nk_style_from_table(ctx.native(), table.data());
     }
 
-    /// Applies a theme: nkx::set_style_colors with its table (theme_preset::standard is nk_style_default)
+    /**
+     * @brief Applies a theme: nkx::set_style_colors() with the theme's table.
+     *
+     * Like nkx::set_style_colors(), it resets the whole style except the font. theme_preset::standard gives the
+     * same style as Nuklear's nk_style_default().
+     *
+     * @param ctx The context whose style is rebuilt.
+     * @param t The theme.
+     */
     inline void set_theme(context_ref ctx, theme_preset t) {
         set_style_colors(ctx, theme_colors(t));
     }

@@ -1,7 +1,8 @@
 /**
  * @file test_misuse.cc
- * @brief Misuse in a Release build (docs/design/toolkit.md §31.15): every widget built outside a window does
- * nothing and returns its empty result. Built with NDEBUG (no debug traps), the library too.
+ * @brief Misuse in a Release build: every widget built outside a window, or given what it can't use, does nothing
+ * and returns its empty result (inside a window its cell is left empty). Built with NDEBUG (no debug traps), the
+ * library too.
  */
 
 #include <doctest/doctest.h>
@@ -359,5 +360,131 @@ TEST_SUITE("misuse") {
         for (const float x : second) {
             CHECK(x > 100);
         }
+    }
+
+    TEST_CASE("in a window, value widgets, charts and text editors given what they can't use leave their cells empty; "
+              "popups don't open; close_menu outside a popup leaves the window") {
+        menu_frames f;
+        float v = 0.5f;
+        int n = 3;
+        nkx::text_editor editor("text");
+        const std::vector<float> values{1, 2, 3};
+        std::vector<float> second;
+        std::vector<nkx::widget_result> results;
+        std::vector<float> chart_widths;
+        bool chart_hovered = true, editor_changed = true, popup_open = true, popup_shown = true, menu_shown = true;
+        bool tip_shown = true, window_hidden = true;
+        const auto body = [&](nkx::ui::context& ui) {
+            second.clear();
+            results.clear();
+            nkx_window(ui.ref(), "W", nk_rect(0, 0, 300, 400), nkx::window_flags::no_scrollbar) {
+                const nkx::context_ref ctx = ui.ref();
+                const auto pair = [&](auto&& build) {
+                    nkx_row(ctx, 24, 2) {
+                        build();
+                        second.push_back(nkx::next_widget_bounds(ctx).x);
+                        nkx::spacing(ctx);
+                    }
+                };
+                pair([&] { results.push_back(nkx::slider(ctx, v, 1.0f, 0.0f, 0.1f)); });      // min > max
+                pair([&] { results.push_back(nkx::slider(ctx, n, 0, 10, 0)); });              // no step
+                pair([&] { results.push_back(nkx::knob(ctx, {.dead_zone = 400}, v, 0.0f, 1.0f, 0.1f)); });
+                pair([&] { results.push_back(nkx::property(ctx, "", v, 0.0f, 1.0f, 0.1f)); }); // no name
+                chart_widths.clear();
+                pair([&] {
+                    const auto r = nkx::chart(ctx, nkx::lines(values, {.min = 5, .max = 1}));
+                    chart_hovered = r.hovered;
+                    chart_widths.push_back(r.bounds.w);
+                });
+                pair([&] {
+                    const auto r = nkx::chart(ctx, nkx::columns(values, {.min = 1}));
+                    chart_hovered = chart_hovered || r.hovered;
+                    chart_widths.push_back(r.bounds.w);
+                });
+                pair([&] {
+                    const auto r = nkx::edit(ctx, {.password = true}, editor);
+                    editor_changed = r.changed || r.bounds.w > 0; // (built: not the empty result)
+                });
+                nkx_row(ctx, 24, 1) {
+                    bool open = true;
+                    {
+                        nkx::popup p(ctx, open, "", nkx::rect(0, 0, 100, 100));
+                        popup_shown = static_cast<bool>(p);
+                    }
+                    popup_open = open;
+                    nkx::context_menu menu(ctx, nkx::size(0, 0), nkx::rect(0, 0, 300, 400));
+                    menu_shown = static_cast<bool>(menu);
+                }
+                nkx_row(ctx, 24, 1) {
+                    nkx::tooltip_panel tip(ctx, 0.0f);
+                    tip_shown = static_cast<bool>(tip);
+                }
+                nkx::close_menu(ctx); // (not in a popup: nothing)
+            }
+            const auto w = nkx::find_window(ui.ref(), "W");
+            window_hidden = !w || w->hidden;
+        };
+        for (const float y : {12.0f, 40.0f, 68.0f, 96.0f}) {
+            f.run(press(20, y), body);
+            f.run(release(20, y), body);
+        }
+        f.run(button(NK_BUTTON_RIGHT, 150, 350, true), body); // (in the context menu's trigger)
+        f.run(button(NK_BUTTON_RIGHT, 150, 350, false), body);
+        f.run(move(150, 150), body);
+        CHECK(v == 0.5f);
+        CHECK(n == 3);
+        for (const nkx::widget_result& r : results) {
+            CHECK_FALSE(r.changed);
+            CHECK(r.bounds.w == 0); // (the empty result: nothing built)
+        }
+        REQUIRE(second.size() == 7);
+        for (const float x : second) {
+            CHECK(x > 100); // (the second column: the first cell was taken, left empty)
+        }
+        CHECK_FALSE(chart_hovered);
+        REQUIRE(chart_widths.size() == 2);
+        CHECK(chart_widths[0] == 0); // (the empty result: nothing drawn)
+        CHECK(chart_widths[1] == 0);
+        CHECK_FALSE(editor_changed);
+        CHECK(editor.text() == "text");
+        CHECK_FALSE(popup_shown);
+        CHECK(popup_open); // (left as it was)
+        CHECK_FALSE(menu_shown);
+        CHECK_FALSE(tip_shown);
+        CHECK_FALSE(window_hidden);
+    }
+
+    TEST_CASE("a canvas made outside a window draws nothing: clipping and text do nothing; no font: font_height is 0, "
+              "set_font and font_scope ignore a font without a width") {
+        outside([](nkx::ui::context& ui) {
+            const nkx::canvas c(ui.ref());
+            CHECK(c.native() == nullptr);
+            {
+                const auto clip = c.clip({0, 0, 10, 10});
+            }
+            c.text({0, 0, 100, 20}, nk_rgb(0, 0, 0), "nothing");
+            c.fill_rect({0, 0, 10, 10}, nk_rgb(0, 0, 0));
+        });
+        menu_frames f;
+        const struct nk_user_font* before = f.ctx.style.font;
+        nk_user_font widthless{};
+        widthless.height = 99;
+        nkx::set_font(f.ui->ref(), widthless);
+        CHECK(f.ctx.style.font == before);
+        {
+            nkx::font_scope scope(f.ui->ref(), widthless);
+            CHECK(f.ctx.style.font == before);
+        }
+        f.ctx.style.font = nullptr;
+        CHECK(nkx::font_height(f.ui->ref()) == 0);
+        f.ctx.style.font = before;
+    }
+
+    TEST_CASE("a tree node built outside a tree has the empty identity") {
+        outside([](nkx::ui::context& ui) {
+            nkx::ui::tree_node node(ui, "Lost");
+            CHECK_FALSE(static_cast<bool>(node));
+            CHECK(node.node_id().empty());
+        });
     }
 }

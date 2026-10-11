@@ -69,7 +69,7 @@ option(NUKLEARPP_BUTTON_TRIGGER_ON_RELEASE "Buttons fire on mouse release instea
 # for applications that call them
 option(NUKLEARPP_NUKLEAR_STANDARD_VARARGS "Compile Nuklear's printf-style functions (NK_INCLUDE_STANDARD_VARARGS)" OFF)
 
-# The toolkit (docs/design/toolkit.md): application widgets on top of the wrapper, in nuklearpp_ui
+# The toolkit: application widgets (windows, menus, dialogs, lists, MDI) on top of the wrapper, in nuklearpp_ui
 option(NUKLEARPP_BUILD_UI "Build the toolkit (nuklearpp_ui)" ON)
 
 # =============================================================================
@@ -144,6 +144,22 @@ endif ()
 
 if (NEUTRINO_NUKLEARPP_BUILD_EXAMPLES)
     add_subdirectory(examples)
+endif ()
+
+# =============================================================================
+# API documentation (Doxygen): `cmake --build <dir> --target docs`
+# =============================================================================
+
+option(NUKLEARPP_BUILD_DOCS "Add the `docs` target: the public API's Doxygen documentation" OFF)
+if (NUKLEARPP_BUILD_DOCS)
+    find_package(Doxygen REQUIRED)
+    set(NUKLEARPP_DOCS_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/docs)
+    configure_file(docs/Doxyfile.in ${NUKLEARPP_DOCS_OUTPUT}/Doxyfile @ONLY)
+    add_custom_target(docs
+            COMMAND Doxygen::doxygen ${NUKLEARPP_DOCS_OUTPUT}/Doxyfile
+            WORKING_DIRECTORY ${NUKLEARPP_DOCS_OUTPUT}
+            COMMENT "Generating the API documentation in ${NUKLEARPP_DOCS_OUTPUT}/html"
+            VERBATIM)
 endif ()
 
 # =============================================================================

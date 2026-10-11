@@ -30,6 +30,7 @@ if (NUKLEARPP_BUILD_SDLPP_BACKEND)
         layout_demo/style.cc
     )
 
+    include(tutorial/tutorial.cmake)
     include(gallery/gallery.cmake)
     include(wincommon/wincommon.cmake)
     include(win311/win311.cmake)

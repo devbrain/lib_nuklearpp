@@ -2,11 +2,33 @@
 
 /**
  * @file widgets.hh
- * @brief The toolkit's containers and lists: splitters, status bars, toolbars, tab bars and list views
- * (docs/design/toolkit.md §7)
+ * @brief The toolkit's containers and lists: splitters, status bars, toolbars, press areas, tab bars, list views,
+ * and the widget painter that draws them.
  *
- * Each widget's state is kept by the toolkit under a name (for as long as its window lives), or is the caller's:
- * pass your own state object after the name (`*_state_of` reaches a kept one).
+ * Containers are scopes used through macros: nkx_ui_splitter with two nkx_ui_pane, nkx_ui_status_bar,
+ * nkx_ui_toolbar, nkx_ui_tab_page and nkx_ui_list. Each is used inside a window: outside one, a debug build traps
+ * and a release build makes a scope that does nothing.
+ *
+ * A stateful widget's state is kept by the toolkit under the widget's name, in its window and within the identity
+ * scopes open (nkx_ui_id_scope), for as long as the window lives; the `*_state_of` functions reach it, from the same
+ * window and scopes. Or the state is the caller's: pass your own state object after the name.
+ *
+ * @code
+ * nkx_ui_toolbar(ui) {
+ *     if (nkx::ui::tool_button(ui, "Open")) open();
+ *     nkx::ui::tool_separator(ui);
+ *     if (nkx::ui::tool_button(ui, "Save", {.disabled = !dirty})) save();
+ * }
+ * nkx_ui_splitter(ui, "main", {.height = nkx::remaining_height(ui) - nkx::ui::status_bar_height(ui)}) {
+ *     nkx_ui_pane(ui) { ... }
+ *     nkx_ui_pane(ui) {
+ *         nkx_ui_list(ui, "files", count, {.columns = {{"Name"}, {"Size", 80}}}) {
+ *             for (int i : nkx::ui::visible_rows(ui)) nkx::ui::list_row(ui, i, {names[i], sizes[i]});
+ *         }
+ *     }
+ * }
+ * nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); }
+ * @endcode
  */
 
 #include <nuklearpp/geometry.hh>
@@ -33,36 +55,56 @@ namespace nkx::ui {
     // Splitter
     // ===========================================================================================================
 
+    /// How a splitter's two panes are arranged.
     enum class split : std::uint8_t {
-        horizontal, ///< side by side, the gap dragged left and right
-        vertical,   ///< one above the other
+        horizontal, ///< Side by side; the gap is dragged left and right.
+        vertical,   ///< One above the other; the gap is dragged up and down.
     };
 
+    /// A splitter's options. Lengths are in pixels.
     struct splitter_options {
-        split direction{split::horizontal};
-        float height{0};      ///< 0: the rest of the window
-        float initial{0.5f};  ///< the first pane's share, until dragged
-        float min_pane{40};   ///< neither pane gets smaller
-        float gap{6};         ///< the draggable gap's thickness
-        bool scrollbars{true}; ///< the panes'
+        split direction{split::horizontal}; ///< Side by side, or one above the other.
+        float height{0};      ///< The splitter's height; 0: the rest of the window.
+        float initial{0.5f};  ///< The first pane's share of the room, until the gap is dragged.
+        float min_pane{40};   ///< Neither pane gets smaller (at most half the room).
+        float gap{6};         ///< The draggable gap's thickness.
+        bool scrollbars{true}; ///< The panes show scroll bars when their content overflows.
     };
 
+    /// A splitter's state: the share the user dragged.
     struct splitter_state {
-        float ratio{-1};      ///< the first pane's share; < 0: options.initial
-        bool dragging{false};
+        float ratio{-1};      ///< The first pane's share of the room, set by dragging the gap; < 0: options.initial.
+        bool dragging{false}; ///< The gap is held by the mouse.
     };
 
-    /// nkx_ui_splitter's scope
+    /// nkx_ui_splitter's scope: two panes (nkx_ui_pane) with a draggable gap between them.
     class NKX_UI_EXPORT [[nodiscard]] splitter {
         public:
+            /**
+             * @brief Begins a splitter whose state is kept under `name`.
+             * @param ui The toolkit context.
+             * @param name Its identity in the window (splitter_state_of() reaches its state).
+             * @param options Direction, height, initial share, minimum pane, gap, scroll bars.
+             * @pre Inside a window or group (debug builds trap; release builds make a splitter whose panes don't open).
+             */
             splitter(context& ui, id name, const splitter_options& options = {});
+            /**
+             * @brief Begins a splitter with the caller's state.
+             * @param ui The toolkit context.
+             * @param name Its identity in the window (its panes' Nuklear groups are named from it).
+             * @param[in,out] state The share, kept by the caller.
+             * @param options As in the other form.
+             */
             splitter(context& ui, id name, splitter_state& state, const splitter_options& options = {});
+            /// Ends the splitter.
             ~splitter();
             splitter(const splitter&) = delete;
             splitter& operator=(const splitter&) = delete;
 
-            /// nkx_ui_pane's work: begins pane 0, then (with the gap) pane 1; false if it is hidden
+            /// nkx_ui_pane's work: begins pane 0, then (after the gap) pane 1. Returns false when the pane isn't
+            /// shown, and for a third pane.
             bool begin_pane();
+            /// nkx_ui_pane's work: ends the pane begun.
             void end_pane();
 
         private:
@@ -78,20 +120,23 @@ namespace nkx::ui {
             float m_second{0};
             float m_height{0};
             bool m_group_open{false};
-            bool m_begun{false}; ///< inside a window (outside one, its panes don't open: §31.15)
+            bool m_begun{false}; ///< inside a window (outside one, its panes don't open)
             splitter* m_outer{nullptr};
     };
 
-    /// nkx_ui_pane's scope
+    /// nkx_ui_pane's scope: a pane of the enclosing splitter, the first, then the second.
     class NKX_UI_EXPORT [[nodiscard]] pane {
         public:
+            /// Begins the splitter's next pane. Inside nkx_ui_splitter (debug builds trap; release builds don't open).
             explicit pane(context& ui);
+            /// Ends the pane.
             ~pane();
             pane(const pane&) = delete;
             pane& operator=(const pane&) = delete;
             /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
             /// Name it instead: `if (auto s = Scope(...))` (the macros do).
             explicit operator bool() const&& noexcept = delete;
+            /// True when the pane is shown: its body builds its content.
             explicit operator bool() const & noexcept { return m_open; }
 
         private:
@@ -103,22 +148,31 @@ namespace nkx::ui {
     // Status bar
     // ===========================================================================================================
 
+    /// A status bar's options.
     struct status_bar_options {
-        float height{0}; ///< 0: from the font
+        float height{0}; ///< The bar's height in pixels; 0: the font's height plus 6.
     };
 
-    /// The height a status bar of `options` takes at the window's bottom, its row's spacing included:
-    /// `remaining_height(ui) - status_bar_height(ui)` is what the rows above it have (§26.5)
+    /// Returns the height a status bar of `options` takes at the window's bottom, its row's spacing included:
+    /// `nkx::remaining_height(ui) - status_bar_height(ui)` is what the rows above it have.
     [[nodiscard]] NKX_UI_EXPORT float status_bar_height(const context& ui, const status_bar_options& options = {});
 
-    /// nkx_ui_status_bar's scope: at the bottom of the window; its sections are drawn when it ends
+    /**
+     * @brief nkx_ui_status_bar's scope: a bar at the bottom of the window, its sections drawn when the scope ends.
+     *
+     * It takes the rest of the window above it as empty room and puts the bar at the bottom, so it is the window's
+     * last widget.
+     */
     class NKX_UI_EXPORT [[nodiscard]] status_bar {
         public:
+            /// Begins the bar. Inside a window (debug builds trap; release builds make a bar that does nothing).
             explicit status_bar(context& ui, const status_bar_options& options = {});
+            /// Lays out and draws the sections.
             ~status_bar();
             status_bar(const status_bar&) = delete;
             status_bar& operator=(const status_bar&) = delete;
 
+            /// status_section()'s work: adds a section `width` pixels wide (0: a share of the rest).
             void add(std::string_view text, float width);
 
         private:
@@ -129,55 +183,85 @@ namespace nkx::ui {
             context& m_ui;
             float m_height{0};
             std::vector<section> m_sections;
-            bool m_begun{false}; ///< inside a window (outside one, its sections do nothing: §31.15)
+            bool m_begun{false}; ///< inside a window (outside one, its sections do nothing)
             status_bar* m_outer{nullptr};
     };
 
-    /// A section of the status bar: `width` 0 shares the space the fixed ones leave
+    /**
+     * @brief Adds a section to the enclosing status bar, left to right, 4 pixels apart.
+     * @param ui The toolkit context.
+     * @param text The section's text (copied).
+     * @param width Its width in pixels; 0: the sections of width 0 share what the fixed ones leave.
+     * @pre Inside nkx_ui_status_bar (debug builds trap; release builds do nothing).
+     */
     NKX_UI_EXPORT void status_section(context& ui, std::string_view text, float width = 0);
 
     // ===========================================================================================================
     // Toolbar
     // ===========================================================================================================
 
+    /// A toolbar's options.
     struct toolbar_options {
-        float height{28};
+        float height{28}; ///< The bar's height in pixels.
     };
 
-    /// nkx_ui_toolbar's scope: its buttons go left to right
+    /// nkx_ui_toolbar's scope: its buttons go left to right, 2 pixels apart.
     class NKX_UI_EXPORT [[nodiscard]] toolbar {
         public:
+            /// Begins the bar. Inside a window (debug builds trap; release builds make a bar that does nothing).
             explicit toolbar(context& ui, const toolbar_options& options = {});
+            /// Ends the bar.
             ~toolbar();
             toolbar(const toolbar&) = delete;
             toolbar& operator=(const toolbar&) = delete;
 
-            /// The next slot's rectangle in the bar (layout-space coordinates), `width` wide
+            /// Returns the next slot's rectangle in the bar, `width` pixels wide, in the bar's layout-space
+            /// coordinates (relative to the bar), and pushes it to the layout.
             [[nodiscard]] nkx::rect next(float width);
+            /// Returns the bar's height in pixels.
             [[nodiscard]] float height() const noexcept { return m_height; }
 
         private:
             context& m_ui;
             float m_height;
             float m_x{0};
-            bool m_begun{false}; ///< inside a window (outside one, its buttons do nothing: §31.15)
+            bool m_begun{false}; ///< inside a window (outside one, its buttons do nothing)
             toolbar* m_outer{nullptr};
     };
 
+    /// A toolbar button's options. `disabled` comes before `checked`, as in a menu item's options.
     struct tool_button_options {
-        bool disabled{false}; ///< (before `checked`, as a menu item's: §25.3)
-        bool checked{false};
-        std::string_view tooltip{};
-        float width{0};       ///< 0: square for an image, the text's width for text
+        bool disabled{false}; ///< Grayed: never clicked, and it reports no mouse.
+        bool checked{false};  ///< Drawn pressed (a toggle that is on).
+        std::string_view tooltip{}; ///< Shown while the mouse is over it; empty: none.
+        /// Its width in pixels; 0: square (the bar's height) for an image, the text's width plus padding for text.
+        float width{0};
     };
 
-    /// A toolbar button with text: true when clicked (never when disabled)
+    /**
+     * @brief A toolbar button with text, in the enclosing nkx_ui_toolbar.
+     *
+     * Not focusable: a click doesn't move the keyboard's focus.
+     *
+     * @param ui The toolkit context.
+     * @param text The button's text.
+     * @param options Disabled, checked, tooltip, width.
+     * @return As a push button's: tests true when clicked (never when disabled); its bounds (screen coordinates)
+     *         can anchor a drop-down menu under it.
+     * @pre Inside nkx_ui_toolbar (debug builds trap; release builds return an empty result).
+     */
     [[nodiscard]] NKX_UI_EXPORT nkx::button_result tool_button(context& ui, std::string_view text,
                                                                const tool_button_options& options = {});
-    /// A toolbar button with an image
+    /**
+     * @brief A toolbar button with an image, in the enclosing nkx_ui_toolbar.
+     * @param ui The toolkit context.
+     * @param image The image.
+     * @param options Disabled, checked, tooltip, width.
+     * @return As the text form's.
+     */
     [[nodiscard]] NKX_UI_EXPORT nkx::button_result tool_button(context& ui, const struct nk_image& image,
                                                  const tool_button_options& options = {});
-    /// A divider between groups of toolbar buttons
+    /// Adds a divider (an 8-pixel slot) between groups of toolbar buttons, in the enclosing nkx_ui_toolbar.
     NKX_UI_EXPORT void tool_separator(context& ui);
 
     // ===========================================================================================================
@@ -186,20 +270,33 @@ namespace nkx::ui {
 
     class press_state;
     /**
-     * A region the application draws that acts as a push button (a calculator's key; docs/design/toolkit.md §22.3):
-     * a left press where it shows and nothing covers it holds it, and let go over it, it is clicked. It reports as
-     * nkx::button does: `active` while held with the mouse over it (draw it down), `clicked` on the release over it.
-     * A modal over its window, or a disabled scope, lets a held press go. Inside the window being built.
+     * @brief A region the application draws that acts as a push button (a calculator's key).
+     *
+     * A left press where the region shows and nothing covers it holds it; released over it, it is clicked. It
+     * reports as nkx::button does: `active` while held with the mouse over it (draw it down), `clicked` on the release
+     * over it, `hovered`, `entered` and `exited` by the toolkit's hit test. A modal over its window, or a disabled
+     * scope, lets a held press go without a click.
+     *
+     * @param ui The toolkit context.
+     * @param[in,out] state The press, kept by the caller.
+     * @param bounds The region, in screen coordinates.
+     * @return The press's state this frame; its bounds are `bounds`.
+     * @pre Inside the window being built (debug builds trap; release builds return an empty result).
      */
     [[nodiscard]] NKX_UI_EXPORT nkx::button_result press_area(context& ui, press_state& state, nkx::rect bounds);
 
-    /// A press on a press_area, held while the button is down: plain data the caller keeps. Build the area every
-    /// frame while it is held, or cancel() it (a held press seen again after frames unbuilt is let go there)
+    /**
+     * @brief A press on a press_area(), held while the mouse button is down: plain data the caller keeps.
+     *
+     * Build the area every frame while the press is held, or cancel() it. A held press seen again after frames in
+     * which the area wasn't built, with the button up by then, is let go there: it clicks if the mouse is over the
+     * area.
+     */
     class press_state {
         public:
-            /// Lets a held press go without its release (it then clicks nothing)
+            /// Lets a held press go without its release (it then clicks nothing).
             void cancel() noexcept { m_held = false; }
-            /// A press that began on the area is held
+            /// True while a press that began on the area is held.
             [[nodiscard]] bool captured() const noexcept { return m_held; }
 
         private:
@@ -209,60 +306,126 @@ namespace nkx::ui {
 
 
     // ===========================================================================================================
-    // Lists the application draws (§26.3)
+    // Lists the application draws
     // ===========================================================================================================
 
+    /// step_selection()'s options.
     struct step_options {
-        /// Items side by side (a one-row list, an icon list): Left and Right step too, as Up and Down do (§30.7)
+        /// Items side by side (a one-row list, an icon list): Left and Right step too, as Up and Down do.
         bool horizontal{false};
     };
 
-    /// Up, Down, Page Up, Page Down, Home and End move `selected` within `count` rows (`page` a page's rows; none
-    /// selected, as from just before the first: Down the first, Page Down the page's last, End the last). True if it
-    /// moved. Call it while the list has the focus
+    /**
+     * @brief Moves a selection by the keyboard in a list the application draws.
+     *
+     * Up, Down, Page Up, Page Down, Home and End (and Left and Right with `options.horizontal`) move `selected`
+     * within `count` rows; one key is taken per call. With none selected (`selected` < 0), the move starts from just
+     * before the first row: Down selects the first, Page Down the page's last, End the last. Call it while the list
+     * has the focus: it takes the keys regardless.
+     *
+     * @param ui The toolkit context.
+     * @param[in,out] selected The selected row; < 0: none.
+     * @param count How many rows the list has; 0 or less does nothing.
+     * @param page How many rows a page is (at least 1 is used).
+     * @param options Whether Left and Right step too.
+     * @return True if the selection moved.
+     */
     NKX_UI_EXPORT bool step_selection(context& ui, int& selected, int count, int page, const step_options& options = {});
 
-    /// A press in a region the application draws, by the toolkit's rules (the hit test, a modal, a disabled scope)
+    /// A press in a region the application draws, by the toolkit's rules (the hit test, a modal, a disabled scope).
     struct press_event {
-        bool pressed{false};        ///< the left button went down in the region this frame
-        bool double_clicked{false}; ///< and it was the second click of a double click
-        nkx::point at{};            ///< where (the row it falls on is the application's arithmetic)
+        bool pressed{false};        ///< The left button went down in the region this frame.
+        bool double_clicked{false}; ///< The press in the region is the second click of a double click.
+        /// The mouse's position, in screen coordinates (the row it falls on is the application's arithmetic). Left at
+        /// (0, 0) when a disabled scope or a modal blocks the region.
+        nkx::point at{};
 
+        /// Tests true for a press or a double click.
         [[nodiscard]] constexpr explicit operator bool() const noexcept { return pressed || double_clicked; }
     };
 
-    /// A press in `area`, in the window being built (see press_event)
+    /**
+     * @brief A press in `area`, in the window being built (see press_event).
+     *
+     * Nothing is reported in a disabled scope, in a window a modal blocks, or where `area` doesn't show or something
+     * covers it.
+     *
+     * @param ui The toolkit context.
+     * @param area The region, in screen coordinates.
+     * @pre Inside a window (debug builds trap; release builds report nothing).
+     */
     [[nodiscard]] NKX_UI_EXPORT press_event press_in(context& ui, nkx::rect area);
 
     // ===========================================================================================================
     // Tabs
     // ===========================================================================================================
 
-    /// A tab bar: draws the tabs and returns the current one (kept under `name`: tab_state_of reads or sets it, or
-    /// pass the current tab to the form below). A press on a tab selects it.
+    /**
+     * @brief A tab bar whose current tab is kept under `name`: draws the tabs and returns the current one.
+     *
+     * A press on a tab selects it; with the focus, Left and Right step; Ctrl+Tab and Ctrl+Shift+Tab step anywhere in
+     * its window while the window has the keyboard; a tab's `&` letter selects it and focuses the bar. The bar is a
+     * Tab stop.
+     *
+     * @param ui The toolkit context.
+     * @param name Its identity in the window, as a focus target and for its kept state (tab_state_of() reads or sets
+     *             it).
+     * @param labels The tabs' labels, with optional `&` mnemonics.
+     * @return The current tab's index; -1 when there are no labels, or outside a window.
+     * @pre Inside a window (debug builds trap).
+     */
     [[nodiscard]] NKX_UI_EXPORT int tab_bar(context& ui, id name, string_list labels);
-    /// The same with the caller's current tab, identified by `name` (its keyboard focus: two bars with the same
-    /// labels stay apart, and renaming a tab keeps the focus): changed when the user chose another tab
+    /**
+     * @brief A tab bar with the caller's current tab, identified by `name` as a focus target: two bars with the same
+     * labels stay apart, and renaming a tab keeps the focus.
+     *
+     * Behaves as the kept form.
+     *
+     * @param ui The toolkit context.
+     * @param name Its identity in the window as a focus target.
+     * @param[in,out] current The current tab's index (brought within the labels).
+     * @param labels The tabs' labels, with optional `&` mnemonics.
+     * @return Core's widget result for the bar's row: `changed` when the user chose another tab this frame.
+     */
     NKX_UI_EXPORT nkx::widget_result tab_bar(context& ui, id name, int& current, string_list labels);
-    /// The caller's current tab, identified by its labels: two bars with the same labels in one window are one focus
-    /// target (a debug build traps: name them, the form above), and changing a label changes the identity
+    /**
+     * @brief A tab bar with the caller's current tab, identified by its labels.
+     *
+     * Two bars with the same labels in one window are one focus target (a debug build traps: name them, with the
+     * form above), and changing a label changes the identity.
+     *
+     * @param ui The toolkit context.
+     * @param[in,out] current The current tab's index (brought within the labels).
+     * @param labels The tabs' labels, with optional `&` mnemonics.
+     * @return Core's widget result for the bar's row: `changed` when the user chose another tab this frame.
+     */
     NKX_UI_EXPORT nkx::widget_result tab_bar(context& ui, int& current, string_list labels);
 
+    /// A tab page's options.
     struct tab_page_options {
-        float height{0}; ///< 0: the rest of the window
-        bool scrollbars{true};
+        float height{0}; ///< The page's height in pixels; 0: the rest of the window.
+        bool scrollbars{true}; ///< The page shows scroll bars when its content overflows.
     };
 
-    /// nkx_ui_tab_page's scope: the framed page under a tab bar (a group named `name`)
+    /// nkx_ui_tab_page's scope: the framed page under a tab bar, a Nuklear group named from `name`.
     class NKX_UI_EXPORT [[nodiscard]] tab_page {
         public:
+            /**
+             * @brief Begins the page.
+             * @param ui The toolkit context.
+             * @param name Its identity in the window (its scroll position is kept under it).
+             * @param options Height, scroll bars.
+             * @pre Inside a window (debug builds trap).
+             */
             tab_page(context& ui, id name, const tab_page_options& options = {});
+            /// Ends the page.
             ~tab_page();
             tab_page(const tab_page&) = delete;
             tab_page& operator=(const tab_page&) = delete;
             /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
             /// Name it instead: `if (auto s = Scope(...))` (the macros do).
             explicit operator bool() const&& noexcept = delete;
+            /// True when the page is shown: its body builds the content.
             explicit operator bool() const & noexcept { return m_open; }
 
         private:
@@ -274,58 +437,101 @@ namespace nkx::ui {
     // List view
     // ===========================================================================================================
 
+    /// A list view's column.
     struct list_column {
-        std::string_view title;
-        float width{0}; ///< 0: shares what the others leave
+        std::string_view title; ///< The header's text.
+        float width{0}; ///< Its width in pixels; 0: a share of what the fixed columns leave (at least 20).
     };
 
+    /// A list view's options.
     struct list_options {
-        float height{0};       ///< 0: the rest of the window
-        float row_height{0};   ///< 0: from the font
-        std::vector<list_column> columns{}; ///< empty: one column and no header
-        bool multi{false};     ///< Ctrl+click toggles a row, Shift+click selects a range (false: one row; the
-                               ///< modifiers are ignored, and a selection of several rows is cut to one: §17.4)
+        float height{0};       ///< The list's height in pixels, header included; 0: the rest of the window.
+        float row_height{0};   ///< A row's height in pixels; 0: the font's height plus 4.
+        std::vector<list_column> columns{}; ///< The columns; empty: one column and no header.
+        /// Several rows may be selected: Ctrl+click toggles a row, Shift+click selects a range, Space toggles the
+        /// focus row. False: one row; the modifiers are ignored, and a selection of several rows made elsewhere is
+        /// cut to one (the focus row's, else the first) when the list starts.
+        bool multi{false};
     };
 
-    /// A list view's state: selection, column widths, sorting, the row activated this frame
+    /**
+     * @brief A list view's state: the selection, column widths, sorting, and the row activated this frame.
+     *
+     * Kept by the toolkit (list_state_of()) or by the caller. The list brings it within its rows each frame before
+     * using it: the focus row and the anchor at most at the last row, selected rows past it dropped.
+     */
     struct NKX_UI_EXPORT list_state {
-        std::vector<int> selection;   ///< selected rows, sorted
-        int anchor{-1};               ///< where a Shift+click range starts
-        std::vector<float> widths;    ///< column widths (as dragged); empty: from the options
-        int sort_column{-1};          ///< the header last clicked; -1: none
-        bool sort_ascending{true};
-        /// A header click changed the sort: set as the list's header is built, until the list next starts (read
-        /// before the list to sort its rows, or after it: §30.7)
+        std::vector<int> selection;   ///< The selected rows, sorted.
+        int anchor{-1};               ///< Where a Shift+click or Shift+arrow range starts; -1: none.
+        /// The columns' widths in pixels, as dragged in the header (0: a share of the rest). Set from the options
+        /// when its size differs from the number of columns.
+        std::vector<float> widths;
+        int sort_column{-1};          ///< The header last clicked; -1: none.
+        bool sort_ascending{true};    ///< The sort's direction: a second click on the same header flips it.
+        /// A header click changed the sort: set as the list's header is built, until the list next starts (read it
+        /// before the list to sort its rows, or after it).
         bool sort_changed{false};
-        std::optional<int> activated{}; ///< the row double-clicked (or Entered) this frame
-        int focus_row{-1};            ///< the row the keyboard is on
+        /// The row activated this frame (double-clicked, or Enter on the focus row); reset when the list starts. A
+        /// double click sets it as its row is built.
+        std::optional<int> activated{};
+        int focus_row{-1};            ///< The row the keyboard is on; -1: none.
 
+        /// True when `row` is selected.
         [[nodiscard]] bool selected(int row) const noexcept;
+        /// Selects `row` alone and makes it the anchor.
         void select_only(int row);
 
       private:
         friend class list;
-        int dragging_divider{-1};     ///< (the list's: a header divider held, §29.7)
+        int dragging_divider{-1};     ///< (the list's: a header divider held)
     };
 
-    /// nkx_ui_list's scope: a header, then the rows the application builds (only the visible ones)
+    /**
+     * @brief nkx_ui_list's scope: a header, then the rows the application builds (only the visible ones).
+     *
+     * A click on a row selects it (see list_options::multi); a double click activates it. Focused, the list takes
+     * the keys: Up and Down move the focus row and select; Shift extends from the anchor and Ctrl moves only (with
+     * `multi`); Space selects (toggles, with `multi`); Home, End and the page keys jump; Enter activates; the list
+     * scrolls the focus row into view. A header click sorts by its column (again: the other way); dragging a
+     * header's divider resizes its column.
+     */
     class NKX_UI_EXPORT [[nodiscard]] list {
         public:
+            /**
+             * @brief Begins a list whose state is kept under `name`.
+             * @param ui The toolkit context.
+             * @param name Its identity in the window: a focus target, its kept state's name and its scroll's.
+             * @param row_count How many rows it has (a very long list shows only as many as Nuklear can scroll to).
+             * @param options Height, row height, columns, multiple selection.
+             * @pre Inside a window (debug builds trap; release builds make a list that doesn't open).
+             */
             list(context& ui, id name, int row_count, const list_options& options = {});
+            /**
+             * @brief Begins a list with the caller's state.
+             * @param ui The toolkit context.
+             * @param name Its identity in the window: a focus target and its scroll's name.
+             * @param[in,out] state The selection, widths and sorting, kept by the caller.
+             * @param row_count How many rows it has.
+             * @param options As in the other form.
+             */
             list(context& ui, id name, list_state& state, int row_count, const list_options& options = {});
+            /// Ends the list.
             ~list();
             list(const list&) = delete;
             list& operator=(const list&) = delete;
             /// Rejects testing a temporary: in `if (Scope(...))` the scope would end before its body runs.
             /// Name it instead: `if (auto s = Scope(...))` (the macros do).
             explicit operator bool() const&& noexcept = delete;
+            /// True when the list is shown: its body builds the visible rows.
             explicit operator bool() const & noexcept { return m_open; }
 
+            /// Returns the first row to build.
             [[nodiscard]] int first_visible() const noexcept { return m_view.begin; }
+            /// Returns the row after the last row to build.
             [[nodiscard]] int end_visible() const noexcept { return m_view.end; }
 
         private:
-            friend struct internal_access; // its rows reach its parts (§29.7)
+            friend struct internal_access; // its rows reach its parts
 
             [[nodiscard]] list_state& state() noexcept { return *m_state; }
             [[nodiscard]] std::span<const float> widths() const noexcept { return m_widths; }
@@ -353,187 +559,261 @@ namespace nkx::ui {
             list* m_outer{nullptr};
     };
 
-    /// The rows to build in the list being built: `for (int i : nkx::ui::visible_rows(ui))`
+    /// Returns the rows to build in the list being built: `for (int i : nkx::ui::visible_rows(ui))`. Inside
+    /// nkx_ui_list (debug builds trap; release builds return no rows).
     [[nodiscard]] NKX_UI_EXPORT std::ranges::iota_view<int, int> visible_rows(const context& ui);
 
+    /// What list_row() reports.
     struct list_row_result {
-        bool clicked{false};
-        bool activated{false};  ///< double-clicked
-        bool selected{false};
-        bool hovered{false};
-        nkx::rect bounds{};
+        bool clicked{false};    ///< The row was clicked this frame (a left press on it).
+        bool activated{false};  ///< The row was activated this frame: double-clicked, or Enter on the focus row.
+        bool selected{false};   ///< The row is selected (after this frame's click).
+        bool hovered{false};    ///< The mouse is over the row.
+        nkx::rect bounds{};     ///< The row across all its columns, in screen coordinates.
 
-        /// Tests as its click, as the other results test as their event (§25.6)
+        /// Tests as its click, as the other results test as their event.
         [[nodiscard]] constexpr explicit operator bool() const noexcept { return clicked; }
     };
 
+    /// A list row's options.
     struct list_row_options {
-        nkx::optional<struct nk_image> icon{}; ///< drawn at the first column's start, as tall as the row
+        nkx::optional<struct nk_image> icon{}; ///< Drawn at the first column's start, as tall as the row.
     };
 
-    /// A row of the list being built: one text per column
+    /**
+     * @brief A row of the list being built, one text per column.
+     * @param ui The toolkit context.
+     * @param row The row's index (from visible_rows()).
+     * @param cells The texts, one per column; missing ones are empty.
+     * @param options Its icon.
+     * @return The row's click, activation, selection, hover and bounds.
+     * @pre Inside nkx_ui_list (debug builds trap; release builds return an empty result).
+     */
     NKX_UI_EXPORT list_row_result list_row(context& ui, int row, string_list cells,
                                            const list_row_options& options = {});
 
-    /// The state of list `name` in the current window (to read its selection outside its scope; inside the window,
-    /// within the same identity scope)
+    /// Returns the state of the list `name` in the current window, to read its selection outside its scope: inside
+    /// the window, within the same identity scopes.
     [[nodiscard]] NKX_UI_EXPORT list_state& list_state_of(context& ui, id name);
-    /// The state of splitter `name` in the current window (its share, to save or to set)
+    /// Returns the state of the splitter `name` in the current window (its share, to save or to set).
     [[nodiscard]] NKX_UI_EXPORT splitter_state& splitter_state_of(context& ui, id name);
-    /// The current tab of the named tab bar `name` in the current window (to read or set it)
+    /// Returns the current tab of the tab bar kept under `name` in the current window, to read or set it.
     [[nodiscard]] NKX_UI_EXPORT int& tab_state_of(context& ui, id name);
 
     // ===========================================================================================================
     // Painter
     // ===========================================================================================================
 
+    /// A tab, as a widget painter is told to draw it.
     struct tab_view {
-        std::string_view label;
-        nkx::rect bounds{};
-        bool current{false};
-        bool hovered{false};
+        std::string_view label; ///< The label, with `&` marks.
+        nkx::rect bounds{};     ///< The tab, in screen coordinates.
+        bool current{false};    ///< It is the current tab.
+        bool hovered{false};    ///< The mouse is over it.
     };
 
+    /// A list header's cell, as a widget painter is told to draw it.
     struct header_view {
-        std::string_view title;
-        nkx::rect bounds{};
-        bool sorted{false};
-        bool ascending{true};
+        std::string_view title; ///< The column's title.
+        nkx::rect bounds{};     ///< The cell, in screen coordinates.
+        bool sorted{false};     ///< The list is sorted by this column.
+        bool ascending{true};   ///< The sort's direction, when sorted.
     };
 
-    /// What a widget painter is told to draw a list's row
+    /// What a widget painter is told to draw a list's row.
     struct list_row_view {
-        nkx::rect bounds{};
-        std::span<const nkx::rect> cells;        ///< one per column
-        std::span<const std::string_view> texts; ///< one per cell (empty past the row's own)
-        const struct nk_image* icon{nullptr};    ///< at the first cell's start (null: none)
-        bool selected{false};
-        bool focused{false};                     ///< the list has the keyboard and this is its focus row
-        bool hovered{false};
-        font_ref font{};
+        nkx::rect bounds{};                      ///< The row across its columns, in screen coordinates.
+        std::span<const nkx::rect> cells;        ///< One per column.
+        std::span<const std::string_view> texts; ///< One per cell (empty past the row's own).
+        const struct nk_image* icon{nullptr};    ///< At the first cell's start; null: none.
+        bool selected{false};                    ///< The row is selected.
+        bool focused{false};                     ///< The list has the keyboard and this is its focus row.
+        bool hovered{false};                     ///< The mouse is over the row.
+        font_ref font{};                         ///< The font in effect.
     };
 
+    /// A status bar's section, as a widget painter is told to draw it.
     struct status_view {
-        std::string_view text;
-        nkx::rect bounds{};
+        std::string_view text; ///< The section's text.
+        nkx::rect bounds{};    ///< The section, in screen coordinates.
     };
 
-    /// What a widget painter is told to draw a splitter's gap
+    /// What a widget painter is told to draw a splitter's gap.
     struct splitter_gap_view {
-        nkx::rect bounds{};
-        split direction{split::horizontal};
-        bool active{false}; ///< held or under the mouse
+        nkx::rect bounds{};                 ///< The gap, in screen coordinates.
+        split direction{split::horizontal}; ///< The splitter's direction.
+        bool active{false}; ///< Held, or under the mouse.
     };
 
-    /// What a widget painter is told to draw a tab bar
+    /// What a widget painter is told to draw a tab bar.
     struct tab_bar_view {
-        nkx::rect bounds{};              ///< the whole row; the page's frame starts at its bottom
-        std::span<const tab_view> tabs;
-        font_ref font{};
+        nkx::rect bounds{};              ///< The whole row; the page's frame starts at its bottom.
+        std::span<const tab_view> tabs;  ///< The tabs, left to right.
+        font_ref font{};                 ///< The font in effect.
     };
 
-    /// What a widget painter is told to draw a list's header
+    /// What a widget painter is told to draw a list's header.
     struct list_header_view {
-        nkx::rect bounds{};
-        std::span<const header_view> cells;
-        font_ref font{};
+        nkx::rect bounds{};                 ///< The header's row, in screen coordinates.
+        std::span<const header_view> cells; ///< The cells, one per column, lined up with the rows' columns.
+        font_ref font{};                    ///< The font in effect.
     };
 
-    /// What a widget painter is told to draw a status bar
+    /// What a widget painter is told to draw a status bar.
     struct status_bar_view {
-        nkx::rect bounds{};
-        std::span<const status_view> sections;
-        font_ref font{};
+        nkx::rect bounds{};                   ///< The bar, in screen coordinates.
+        std::span<const status_view> sections; ///< The sections, left to right.
+        font_ref font{};                      ///< The font in effect.
     };
 
-    /// What a widget painter is told to draw a property grid's name cell
+    /// What a widget painter is told to draw a property grid's name cell.
     struct property_name_view {
-        nkx::rect bounds{};
-        std::string_view name;
-        int depth{0};                    ///< 1 inside a section
-        font_ref font{};
+        nkx::rect bounds{};              ///< The cell, in screen coordinates.
+        std::string_view name;           ///< The property's name.
+        int depth{0};                    ///< Sections around the row: 0 at the top level, 1 inside a section, ...
+        font_ref font{};                 ///< The font in effect.
     };
 
-    /// What a widget painter is told to draw a property grid's section header
+    /// What a widget painter is told to draw a property grid's section header.
     struct property_section_view {
-        nkx::rect bounds{};
-        std::string_view title;
-        bool open{false};
-        font_ref font{};
+        nkx::rect bounds{};     ///< The header row, in screen coordinates.
+        std::string_view title; ///< The section's title.
+        bool open{false};       ///< The section is expanded.
+        font_ref font{};        ///< The font in effect.
     };
 
     /**
-     * @brief How the containers and lists look. Every method has the flat default; an engine overrides what it
-     * changes. Until engines carry painters (docs/design/toolkit.md §6.3) the context holds one.
+     * @brief How the containers and lists look: tab bars, splitter gaps, toolbar separators, list headers and rows,
+     * status bars, tree rows, property grids, the focus ring and icon views.
+     *
+     * Every method has the flat default look, from the toolkit theme; a painter overrides only what it changes. The
+     * context holds one: `ui.set_widget_painter(&p)` (null: the default). The painter must outlive its use.
      */
     class NKX_UI_EXPORT widget_painter {
         public:
             virtual ~widget_painter();
-            /// The tabs (the view's bounds: the whole row; the page's frame starts at its bottom)
+            /// Draws the tabs (the view's bounds: the whole row; the page's frame starts at its bottom). By default
+            /// flat tabs with a line open under the current one.
             virtual void tab_bar(const nkx::canvas& c, const tab_bar_view& bar, const resolved_theme& theme) const;
+            /// Draws a splitter's gap. By default a short grip in the middle, the whole gap filled while active.
             virtual void splitter_gap(const nkx::canvas& c, const splitter_gap_view& gap,
                                       const resolved_theme& theme) const;
+            /// Draws a toolbar separator in `bounds` (screen coordinates). By default a vertical line.
             virtual void tool_separator(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& theme) const;
+            /// Draws a list's header: its cells' titles, the sort arrow, the dividers.
             virtual void list_header(const nkx::canvas& c, const list_header_view& header,
                                      const resolved_theme& theme) const;
-            /// A row's background, its icon and its cells' text
+            /// Draws a list's row: its background, its icon and its cells' text; by default the focus ring on the
+            /// focus row.
             virtual void list_row(const nkx::canvas& c, const list_row_view& row, const resolved_theme& theme) const;
+            /// Draws a status bar: a line along its top, the sections' text and the lines between them.
             virtual void status_bar(const nkx::canvas& c, const status_bar_view& bar, const resolved_theme& theme) const;
-            /// A tree view's row: its indent, expander, icon and label, the selection (docs/design/toolkit.md §7.3)
+            /// Draws a tree view's row: its indent, expander, icon and label, and the selection.
             virtual void tree_row(const nkx::canvas& c, const tree_row_view& row, const resolved_theme& theme) const;
-            /// A property grid's name cell, and a section's header row
+            /// Draws a property grid's name cell.
             virtual void property_name(const nkx::canvas& c, const property_name_view& cell,
                                        const resolved_theme& theme) const;
+            /// Draws a property grid's section header row.
             virtual void property_section(const nkx::canvas& c, const property_section_view& row,
                                           const resolved_theme& theme) const;
-            /// The focused widget's ring (the keyboard's focus, docs/design/toolkit.md §8)
+            /// Draws the keyboard focus's ring around `bounds` (screen coordinates). By default a 1-pixel rectangle
+            /// in the theme's focus ring color.
             virtual void focus_ring(const nkx::canvas& c, nkx::rect bounds, const resolved_theme& theme) const;
-            /// An icon view's look: its titles' font and padding
+            /// Returns an icon view's look: its titles' font and padding.
             [[nodiscard]] virtual icon_view_metrics icon_metrics(const resolved_theme& theme, font_ref font) const;
-            /// A title's lines at most `width` wide (when `wrap`), broken at spaces
+            /**
+             * @brief Returns an icon's title broken into lines.
+             *
+             * By default, with `wrap`, the title is broken at spaces into lines at most `width` pixels wide (a word
+             * wider than that stays whole, on its own line); without, it is one line.
+             *
+             * @param title The title.
+             * @param width The widest a line may be, in pixels.
+             * @param wrap Whether to break the title into lines.
+             * @param font The font the title is drawn in.
+             */
             [[nodiscard]] virtual std::vector<std::string> icon_title_lines(std::string_view title, float width,
                                                                             bool wrap, font_ref font) const;
-            /// An icon view's item: its icon, its overlay, its title (selected: highlighted when the view is active)
+            /// Draws an icon view's item: its icon, its overlay, its title (a selected item's highlighted while the
+            /// view is active), and the focus ring.
             virtual void icon_item(const nkx::canvas& c, const icon_item_view& item, const resolved_theme& theme) const;
     };
 
+    /// Returns the default widget painter (widget_painter's own methods).
     [[nodiscard]] NKX_UI_EXPORT const widget_painter& default_widget_painter();
 }
 
 /**
- * @brief Two panes with a draggable gap; the split is kept under `name` (or pass a splitter_state& after the name).
+ * @brief Two panes with a draggable gap between them; the share is kept under `name` (or pass a splitter_state&
+ * after the name). Its body declares the two panes with nkx_ui_pane. The body always runs.
  *
- * Form: `nkx_ui_splitter(ui, "main", {.direction = nkx::ui::split::horizontal, .height = 300}) {
- *     nkx_ui_pane(ui) { ... }  nkx_ui_pane(ui) { ... } }`
+ * @code
+ * nkx_ui_splitter(ui, "main", {.direction = nkx::ui::split::horizontal, .height = 300}) {
+ *     nkx_ui_pane(ui) { ... }
+ *     nkx_ui_pane(ui) { ... }
+ * }
+ * @endcode
  */
 #define nkx_ui_splitter(toolkit, ...) \
     NKX_SCOPE_ALWAYS(::nkx::ui::splitter, nkx_ui_splitter_, toolkit, __VA_ARGS__)
 
-/// @brief One pane of the enclosing nkx_ui_splitter (the first, then the second). Form: `nkx_ui_pane(ui) { ... }`
+/**
+ * @brief One pane of the enclosing nkx_ui_splitter: the first, then the second. The body runs while the pane is
+ * shown.
+ *
+ * @code
+ * nkx_ui_pane(ui) { ... }
+ * @endcode
+ */
 #define nkx_ui_pane(toolkit) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::pane, nkx_ui_pane_, toolkit)
 
 /**
- * @brief The window's status bar, at its bottom: last in the window.
+ * @brief The window's status bar, at its bottom: the window's last widget. Its body adds the sections with
+ * nkx::ui::status_section; they are drawn when the scope ends. The body always runs.
  *
- * Form: `nkx_ui_status_bar(ui) { nkx::ui::status_section(ui, "Ready"); nkx::ui::status_section(ui, "Ln 1", 80); }`
+ * @code
+ * nkx_ui_status_bar(ui) {
+ *     nkx::ui::status_section(ui, "Ready");
+ *     nkx::ui::status_section(ui, "Ln 1", 80);
+ * }
+ * @endcode
  */
 #define nkx_ui_status_bar(toolkit, ...) \
     NKX_SCOPE_ALWAYS(::nkx::ui::status_bar, nkx_ui_status_bar_, toolkit __VA_OPT__(,) __VA_ARGS__)
 
-/// @brief A toolbar: `nkx_ui_toolbar(ui) { if (nkx::ui::tool_button(ui, "Open")) open(); }`
+/**
+ * @brief A toolbar: its nkx::ui::tool_button and nkx::ui::tool_separator calls go left to right. The body always
+ * runs.
+ *
+ * @code
+ * nkx_ui_toolbar(ui) { if (nkx::ui::tool_button(ui, "Open")) open(); }
+ * nkx_ui_toolbar(ui, {.height = 32}) { ... }
+ * @endcode
+ */
 #define nkx_ui_toolbar(toolkit, ...) \
     NKX_SCOPE_ALWAYS(::nkx::ui::toolbar, nkx_ui_toolbar_, toolkit __VA_OPT__(,) __VA_ARGS__)
 
-/// @brief The page under a tab bar: `nkx_ui_tab_page(ui, "settings.page") { switch (tab) { ... } }`
+/**
+ * @brief The framed page under a tab bar; the body runs while the page is shown.
+ *
+ * @code
+ * const int tab = nkx::ui::tab_bar(ui, "settings", {"&General", "&Advanced"});
+ * nkx_ui_tab_page(ui, "settings.page") { switch (tab) { ... } }
+ * @endcode
+ */
 #define nkx_ui_tab_page(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::tab_page, nkx_ui_tab_page_, toolkit, __VA_ARGS__)
 
 /**
- * @brief A list view of `row_count` rows, its state kept under `name` (or pass a list_state& after the name).
+ * @brief A list view of `row_count` rows, its state kept under `name` (or pass a list_state& after the name). The
+ * body runs while the list is shown and builds the visible rows.
  *
- * Form: `nkx_ui_list(ui, "files", n, {.columns = {{"Name"}, {"Size", 80}}}) {
- *     for (int i : nkx::ui::visible_rows(ui)) nkx::ui::list_row(ui, i, {name[i], size[i]}); }`
+ * @code
+ * nkx_ui_list(ui, "files", n, {.columns = {{"Name"}, {"Size", 80}}}) {
+ *     for (int i : nkx::ui::visible_rows(ui)) nkx::ui::list_row(ui, i, {name[i], size[i]});
+ * }
+ * @endcode
  */
 #define nkx_ui_list(toolkit, ...) \
     NKX_SCOPE_IF_OPEN(::nkx::ui::list, nkx_ui_list_, toolkit, __VA_ARGS__)

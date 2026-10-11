@@ -2,12 +2,13 @@
 
 /**
  * @file sdlpp_toolkit.hh
- * @brief SDL keys for the toolkit (docs/design/toolkit.md §15.5): header-only, for applications that use both the
- * lib_sdlpp backend and nkx::ui (link nuklearpp_sdlpp and nuklearpp_ui; neither library depends on the other)
+ * @brief Feeds SDL keys to the toolkit (nkx::ui), for applications that use both the lib_sdlpp backend and the toolkit.
+ *
+ * Header-only: link both `nuklearpp_sdlpp` and `nuklearpp_ui`; neither library depends on the other.
  *
  * Nuklear's keys have no Alt, Space, letters or function keys, so the toolkit takes keys of its own: pass every SDL
- * key event to nkx::sdlpp::toolkit_key, and every event (keys included) to the backend's context too. The toolkit
- * doesn't consume anything: Nuklear's text fields need the same keys.
+ * event to nkx::sdlpp::toolkit_event (or key events to nkx::sdlpp::toolkit_key), and every event, keys included, to
+ * the backend's context too. The toolkit doesn't consume anything: Nuklear's text fields need the same keys.
  *
  * @code
  * void handle_event(const SDL_Event& e) {
@@ -27,7 +28,7 @@
 
 namespace nkx::sdlpp {
     namespace detail {
-        /// The character of a symbol key or a keypad key (US layout), or 0
+        /// The character of a symbol key or a keypad key (US layout), or 0.
         [[nodiscard]] inline char symbol_of(SDL_Keycode key, bool shift) noexcept {
             switch (key) {
                 case SDLK_KP_PLUS: return '+';
@@ -54,12 +55,19 @@ namespace nkx::sdlpp {
     /**
      * @brief Reports an SDL key event to the toolkit (pass the event on to the backend's context as well).
      *
+     * Keys reported: Tab, Enter, Space, Backspace, Del, Insert, the arrows, Home, End, Page Up, Page Down, F1 to F12,
+     * Shift, Ctrl, Alt, Escape, letters, digits and the symbol and keypad keys the toolkit reads.
      * - Escape is the toolkit's Escape: it closes the innermost menu, popup or modal, or leaves a menu bar lit by Alt.
      *   Held, it doesn't repeat. An application quitting on Escape asks `toolkit.wants_escape()` first.
      * - Letters are the keyboard layout's own character (any script; SDL's events give a layout of another script's
-     *   letter keys as Latin letters) with the key's Latin letter for shortcuts (§8).
+     *   letter keys as Latin letters), together with the key's Latin letter, which shortcuts use so that they
+     *   work whatever the layout.
      * - Digits, shifted digits and symbol keys are the US layout's.
      * - Modifier keys are reported too (Alt alone opens the menu bar).
+     *
+     * @param toolkit The toolkit's context.
+     * @param k       The SDL key event (down or up).
+     * @return True for a key the toolkit reads, not whether the UI used it.
      */
     inline bool toolkit_key(nkx::ui::context& toolkit, const SDL_KeyboardEvent& k) {
         using nkx::ui::key;
@@ -126,9 +134,16 @@ namespace nkx::sdlpp {
         return which != key::none;
     }
 
-    /// The same for any SDL event: its keys go to the toolkit, other events are ignored (pass every event, and pass
-    /// it on to the backend's context). True for a key the toolkit reads, as handle_event is true for an event
-    /// Nuklear takes (not whether the UI used it: §31.16, §32.6)
+    /**
+     * @brief As toolkit_key(), for any SDL event: its key events go to the toolkit, other events are ignored.
+     *
+     * Pass every event, and pass it on to the backend's context too.
+     *
+     * @param toolkit The toolkit's context.
+     * @param e       The event.
+     * @return True for a key the toolkit reads, as context::handle_event is true for an event Nuklear takes; not
+     *         whether the UI used it.
+     */
     inline bool toolkit_event(nkx::ui::context& toolkit, const SDL_Event& e) {
         if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
             return toolkit_key(toolkit, e.key);
@@ -136,7 +151,12 @@ namespace nkx::sdlpp {
         return false;
     }
 
-    /// The same for an event from lib_sdlpp's queue, as context::handle_event takes it
+    /**
+     * @brief As above, for an event from lib_sdlpp's queue, as context::handle_event takes it.
+     * @param toolkit The toolkit's context.
+     * @param e       The event.
+     * @return True for a key the toolkit reads.
+     */
     inline bool toolkit_event(nkx::ui::context& toolkit, const ::sdlpp::event& e) {
         return toolkit_event(toolkit, e.raw());
     }

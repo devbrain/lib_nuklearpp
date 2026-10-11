@@ -1,7 +1,7 @@
 /**
  * @file mdi.cc
  * @brief Child windows in an MDI area: the area, its order and timing, the children's frames, input isolation and
- * capture (docs/design/toolkit.md §27)
+ * capture
  */
 
 #include <nuklearpp/ui/mdi.hh>
@@ -59,7 +59,7 @@ namespace nkx::ui {
 
         /// Nuklear's raw text field or property left active by child `old` of window `w` lets go (they share one
         /// Nuklear window): the field by its number; a property's can't be told apart, so any active one, as Nuklear
-        /// ends one itself (a drag lets the mouse grab go: §27.5)
+        /// ends one itself (a drag lets the mouse grab go)
         void end_raw_editors(nk_context* ctx, window_tracker& tr, struct nk_window* w, nk_hash old) {
             // (Nuklear's property states, of its implementation part: default, edit, drag)
             constexpr int property_default = 0, property_drag = 2;
@@ -208,7 +208,7 @@ namespace nkx::ui {
         DEBUG_ENFORCE(!child.empty() && "nkx::ui::mdi_state: a child's identity is a key or a name");
         DEBUG_ENFORCE(!m_building && "nkx::ui::mdi_state::insert: between frames, as a layout loads");
         if (child.empty() || m_building) {
-            return; // (the order stays as it is while the area is built: §31.2)
+            return; // (the order stays as it is while the area is built)
         }
         (void)make(child);
         entry& e = *find_entry(child);
@@ -245,6 +245,32 @@ namespace nkx::ui {
     void mdi_state::maximize(id child) { request(command::maximize, child); }
     void mdi_state::restore(id child) { request(command::restore, child); }
 
+    void mdi_state::sync(std::span<const id> children) {
+        if (m_building) {
+            // (applied when the area ends, after the commands before it, against the state they leave)
+            m_pending.push_back({.c = command::sync, .children = std::vector<id>(children.begin(), children.end())});
+            return;
+        }
+        reconcile(children);
+    }
+
+    void mdi_state::reconcile(std::span<const id> children) {
+        for (const id c : children) {
+            if (find_entry(c) == nullptr) {
+                execute(command::open, c);
+            }
+        }
+        std::vector<id> gone;
+        for (const entry& e : m_children) {
+            if (std::ranges::find(children, e.key) == children.end()) {
+                gone.push_back(e.key);
+            }
+        }
+        for (const id c : gone) {
+            execute(command::forget, c);
+        }
+    }
+
     void mdi_state::tile(tile_mode mode) {
         request(mode == tile_mode::rows ? command::tile_rows
                 : mode == tile_mode::columns ? command::tile_columns
@@ -255,7 +281,7 @@ namespace nkx::ui {
         const bool lays_out = c == command::cascade || c == command::tile_grid || c == command::tile_rows ||
                               c == command::tile_columns || c == command::arrange;
         if (m_building || lays_out) {
-            m_pending.emplace_back(c, child); // (the layout ones need the area's size: when it next ends)
+            m_pending.push_back({.c = c, .child = child}); // (the layout ones need the area's size: when it next ends)
             return;
         }
         execute(c, child);
@@ -271,14 +297,14 @@ namespace nkx::ui {
                         c == command::next || c == command::previous || c == command::maximize ||
                         c == command::restore)) {
             // An activation that took: the keyboard follows it (between frames: at the next frame's start; queued
-            // in the area: when it ends), in the order they came, across states (§27.5)
+            // in the area: when it ends), in the order they came, across states
             m_activation = g_activations.fetch_add(1, std::memory_order_relaxed) + 1;
         }
     }
 
     nkx::rect mdi_state::next_cascade() const {
         // Three quarters of the area, a frame's top inset down and right for each child shown normal, from the top
-        // left again where it would leave the area (as an MDI child created at CW_USEDEFAULT: §30.4)
+        // left again where it would leave the area (as an MDI child created at CW_USEDEFAULT)
         const float w = std::floor(m_size.w * 3 / 4), h = std::floor(m_size.h * 3 / 4);
         // (the order's, and those first built this frame: they join the order when the area ends)
         const int n = static_cast<int>(std::ranges::count_if(m_children, [&](const entry& e) {
@@ -326,6 +352,7 @@ namespace nkx::ui {
         };
         const float aw = m_size.w, ah = m_size.h;
         switch (c) {
+            case command::sync: return false; // (reconcile: its own list, not one command)
             case command::minimize:
                 if (!in_order(child)) {
                     return false;
@@ -359,7 +386,7 @@ namespace nkx::ui {
                     entry& e = *find_entry(child);
                     e.closed = false;
                     if (c == command::open && !visible(e.window, e.minimize)) {
-                        nkx::ui::restore(e.window); // (opened: seen, hidden or minimized out of sight; §30.4)
+                        nkx::ui::restore(e.window); // (opened: seen, hidden or minimized out of sight)
                     }
                 }
                 std::erase(m_order, child);
@@ -445,7 +472,7 @@ namespace nkx::ui {
                 for (const id k : m_order) {
                     const entry& e = *find_entry(k);
                     if (iconic(e.window, e.minimize)) {
-                        window(k).icon_at = free_slot(k); // (one out of sight takes no slot: §28.18)
+                        window(k).icon_at = free_slot(k); // (one out of sight takes no slot)
                     }
                 }
                 return true;
@@ -464,7 +491,7 @@ namespace nkx::ui {
                 }
             }
         }
-        // Maximization moves to it from the child active before, if that one was (and is, or is gone) (§27.6)
+        // Maximization moves to it from the child active before, if that one was (and is, or is gone)
         if (before_maximized && m_active != before && !m_active.empty()) {
             entry* b = find_entry(before);
             const bool gone = b == nullptr || !in_order(before);
@@ -486,6 +513,32 @@ namespace nkx::ui {
     menubar_options mdi_menubar(const mdi_state& state, menubar_options options) {
         options.indent += state.m_bar_indent;
         return options;
+    }
+
+    void mdi_window_list(context& ui, mdi_state& state) {
+        // (in the order made: the entries' list keeps it; those closed or forgotten are out of the order)
+        std::vector<const mdi_state::entry*> listed;
+        for (const mdi_state::entry& e : state.m_children) {
+            if (state.in_order(e.key) && listed.size() < 9) {
+                listed.push_back(&e);
+            }
+        }
+        if (listed.empty()) {
+            return;
+        }
+        menu_separator(ui);
+        for (std::size_t i = 0; i < listed.size(); ++i) {
+            const mdi_state::entry& e = *listed[i];
+            const std::string text = "&" + std::to_string(i + 1) + " " + escape_mnemonics(e.title);
+            if (menu_item(ui, text, {.disabled = false, .checked = e.key == state.m_active, .radio = false})) {
+                const bool down = e.window.show == show_state::minimized || e.window.show == show_state::hidden;
+                if (down) {
+                    state.restore(e.key);
+                } else {
+                    state.activate(e.key);
+                }
+            }
+        }
     }
 
     std::string mdi_title(const mdi_state& state, std::string_view title) {
@@ -533,7 +586,10 @@ namespace nkx::ui {
         const nk_hash key = fold(identity::mix(state.m_area_key, child.value));
         const window_tracker::record* r = tr.find_child(key);
         const window_state* w = state.find(child);
-        if (r == nullptr || w == nullptr || w->show != show_state::normal || (size ? !r->sizable : !r->movable)) {
+        // (where its system menu grays Move or Size: system_command_enabled)
+        const bool can = size ? w != nullptr && w->show == show_state::normal && r != nullptr && r->sizable
+                              : w != nullptr && w->show != show_state::maximized && r != nullptr && r->movable;
+        if (!can) {
             return;
         }
         const struct nk_vec2 p = ui.native()->input.mouse.pos;
@@ -614,7 +670,7 @@ namespace nkx::ui {
             const nk_hash child = st.m_active.empty() ? 0 : fold(identity::mix(st.m_area_key, st.m_active.value));
             st.m_synced = st.m_active;
             st.m_synced_activation = st.m_activation;
-            tr.own_keys(st.m_parent, false); // (from the window's own controls too: §31.5)
+            tr.own_keys(st.m_parent, false); // (from the window's own controls too)
             hand_keyboard(ui, st.m_parent, child);
         }
     }
@@ -639,11 +695,11 @@ namespace nkx::ui {
             return;
         }
         DEBUG_ENFORCE(internal::building(m_ui).child_window == 0 && internal::building(m_ui).mdi == nullptr &&
-                      "nkx_ui_mdi: no area in another area (docs/design/toolkit.md §27.11)");
+                      "nkx_ui_mdi: no area in another area");
         DEBUG_ENFORCE(!state.m_building && "nkx_ui_mdi: one state for two areas");
         m_state = &state;
         m_options = options;
-        // The window's frame row, unless the application gives its own bar (§30.1)
+        // The window's frame row, unless the application gives its own bar
         if (const building_scopes& b = internal::building(m_ui); !m_options.menu_bar && b.frame_menu_bar) {
             m_options.menu_bar = b.frame_menu_bar;
             if (m_options.menu_group.empty()) {
@@ -715,7 +771,7 @@ namespace nkx::ui {
         m_before_maximized = before != nullptr && before->show == show_state::maximized;
 
         // The MDI keys, when the window has the keyboard: this area's active child (with two areas in the window,
-        // the other one's keys are its own), or the window itself when no child has it (§27.5)
+        // the other one's keys are its own), or the window itself when no child has it
         const nk_hash scope = internal::keyboard_of(m_ui).scope(m_ui);
         const window_tracker::record* scope_child = internal::windows(m_ui).find_child(scope);
         const bool mine = scope_child != nullptr ? scope_child->owner == fold(m_key) && scope_child->parent == root->name
@@ -728,7 +784,7 @@ namespace nkx::ui {
             }
         }
 
-        // The mouse: the child a press is in (it becomes active when the area ends), and the capture (§27.3)
+        // The mouse: the child a press is in (it becomes active when the area ends), and the capture
         const struct nk_mouse& m = ctx->input.mouse;
         const struct nk_vec2 p = m.pos;
         const struct nk_vec2 local = nk_vec2(p.x - m_bounds.x, p.y - m_bounds.y);
@@ -761,7 +817,7 @@ namespace nkx::ui {
         }
         // A left press held in the window keeps the mouse for the child it began in (none: on the area's background
         // or elsewhere in the window) until the release, that frame included (a press and its release in one frame
-        // capture nothing), as the window tracker's capture does (§17.5); a modal ends it
+        // capture nothing), as the window tracker's capture does; a modal ends it
         if (left.down == 0) {
             if (!(state.m_capture_held && left.clicked == 1)) {
                 state.m_captured = false;
@@ -784,7 +840,7 @@ namespace nkx::ui {
         mdi_area* area = internal::building(ui).mdi;
         const building_scopes& b = internal::building(ui);
         if (b.scoped_state != nullptr && b.child_window == child) { // (a child_scope is after the area: no body in it)
-            b.scoped_state->activate(id{b.scoped_child}); // in a child_scope (§28 review)
+            b.scoped_state->activate(id{b.scoped_child}); // in a child_scope
         } else if (area != nullptr && b.child_window == child && !area->m_child.empty()) {
             area->m_state->activate(area->m_child);
         }
@@ -802,7 +858,7 @@ namespace nkx::ui {
         nk_layout_space_end(ctx);
         internal::building(m_ui).mdi = m_outer;
 
-        // What changed the order is applied now, to show from the next frame (§27.2): the children not built leave
+        // What changed the order is applied now, to show from the next frame: the children not built leave
         // it, a press activates its child (the one the user saw there), those first built come on top (the last one
         // active), then the commands
         mdi_state& st = *m_state;
@@ -828,16 +884,20 @@ namespace nkx::ui {
             st.execute(mdi_state::command::activate, st.m_pressed);
         }
         for (const id c : fresh) {
-            st.execute(mdi_state::command::first_built, c); // (its show state is the application's: §28 review)
+            st.execute(mdi_state::command::first_built, c); // (its show state is the application's)
         }
-        const std::vector<std::pair<mdi_state::command, id>> pending = std::move(st.m_pending);
+        const std::vector<mdi_state::pending_command> pending = std::move(st.m_pending);
         st.m_pending.clear();
-        for (const auto& [c, child] : pending) {
-            st.execute(c, child);
+        for (const mdi_state::pending_command& p : pending) {
+            if (p.c == mdi_state::command::sync) {
+                st.reconcile(p.children);
+            } else {
+                st.execute(p.c, p.child);
+            }
         }
         // A child that became an icon in this build (its button, its menu, a key, a command) goes back to its place
         // while no other icon has it, else to the first free slot, as one made an icon between frames does when it is
-        // built (§31.7)
+        // built
         for (mdi_state::entry& e : st.m_children) {
             if (st.in_order(e.key) && iconic(e.window, e.minimize) && e.shown_as != show_state::minimized &&
                 (!e.window.icon_at || st.icon_taken(e.key, *e.window.icon_at))) {
@@ -845,7 +905,7 @@ namespace nkx::ui {
             }
         }
         // (the events last until the area next ends: the child's body sees them in the next frame's build). Its
-        // show changed: on its frame, by the area's rules (maximization moved), or by a command (§29.5)
+        // show changed: on its frame, by the area's rules (maximization moved), or by a command
         for (mdi_state::entry& e : st.m_children) {
             e.window.activated = false;
             e.window.show_changed = e.shown_as && *e.shown_as != e.window.show;
@@ -865,7 +925,7 @@ namespace nkx::ui {
         st.m_bar_indent = st.maximized().empty() ? 0 : st.m_bar_indent_now;
         st.m_last.swap(st.m_now);
         st.m_now.clear();
-        // The keyboard's window in this one (§27.5). With two areas in one window, the one whose active child
+        // The keyboard's window in this one. With two areas in one window, the one whose active child
         // changed or was pressed (the keyboard's is the last one used)
         window_tracker& tr = internal::windows(m_ui);
         const nk_hash parent = building_window(ctx)->name;
@@ -874,7 +934,7 @@ namespace nkx::ui {
         const nk_hash active_key = st.m_active.empty() ? 0 : key_of(st.m_active);
         if (st.m_activation > st.m_synced_activation) {
             // An activation of this build (a press, a new child, a command queued): the keyboard's (one made later,
-            // in an area built after, is applied after it), from the window's own controls too (§31.5)
+            // in an area built after, is applied after it), from the window's own controls too
             tr.own_keys(parent, false);
             hand_keyboard(m_ui, parent, active_key);
         } else if (built_change || cur == nullptr || cur->owner == fold(m_key)) {
@@ -895,7 +955,7 @@ namespace nkx::ui {
             return;
         }
         DEBUG_ENFORCE(internal::building(ui).child_window == 0 &&
-                      "nkx_ui_child: no child in a child (docs/design/toolkit.md §27.11)");
+                      "nkx_ui_child: no child in a child");
         DEBUG_ENFORCE(!child.empty() && "nkx_ui_child: a child's identity is a key or a name");
         DEBUG_ENFORCE(!options_in.maximize_area && !options_in.on_top && !options_in.menu_bar &&
                       "nkx_ui_child: maximize_area, on_top and menu_bar have no meaning in an area");
@@ -905,7 +965,7 @@ namespace nkx::ui {
             return;
         }
         if (const mdi_state::entry* closed = st.find_entry(child); closed != nullptr && closed->closed) {
-            return; // close()d: nothing until open() (§28.4)
+            return; // close()d: nothing until open()
         }
         st.m_built.push_back(child);
         // Built back to front, as the order has them (painting is in build order; covering, in the order's)
@@ -919,7 +979,8 @@ namespace nkx::ui {
         window_state& state = e.window;
         e.title = options_in.title;
         e.minimize = options_in.minimize;
-        state.minimize_requested = state.icon_clicked = false; // (show_changed is the area's, as `activated`)
+        state.minimize_requested = state.icon_clicked = false;
+        state.menu_command.reset(); // (show_changed is the area's, as `activated`)
         state.closed = false; // (`activated` is the area's: set when it ends)
         if (!visible(state, e.minimize)) {
             // It stays in the order and covers nothing; the tracker knows it, hidden (nothing at a point, nothing snaps
@@ -945,15 +1006,15 @@ namespace nkx::ui {
                 }
                 d = {};
             }
-            // Hidden now (laid out last frame), with the keyboard: a raw Nuklear field or property it left active lets go
-            // (a property's drag releases the mouse), as it isn't built to see its end
+            // Hidden now (laid out last frame), with the keyboard: a raw Nuklear field or property it left active
+            // lets go (a property's drag releases the mouse), as it isn't built to see its end
             if (st.last(child) != nullptr && internal::windows(ui).keyboard_child(building_window(ctx)->name) == hidden_key) {
                 end_raw_editors(ctx, internal::windows(ui), ctx->current, hidden_key);
             }
             return;
         }
         // An icon from now (it wasn't when the area last ended) goes back to its place while no other icon has it,
-        // else to the first free slot, as a desktop icon does (§27.6, §31.7); one already an icon stays where it is
+        // else to the first free slot, as a desktop icon does; one already an icon stays where it is
         const bool becomes_icon = e.shown_as != show_state::minimized;
         if (state.show == show_state::minimized && options_in.minimize == on_minimize::icon &&
             (!state.icon_at || (becomes_icon && st.icon_taken(child, *state.icon_at)))) {
@@ -968,12 +1029,12 @@ namespace nkx::ui {
         area->m_child = child;
         const nk_hash owner = fold(area->m_key);
         m_outer_child = internal::building(ui).child_window;
-        internal::building(ui).child_window = key; // the logical window from here (§27.4)
+        internal::building(ui).child_window = key; // the logical window from here
         m_entered = true;
         ui.push_whole_id_scope(child_identity(area->m_key, child));
         m_scoped = true;
 
-        // Input isolation (§27.3): a child first built this frame takes no input; while a press is held, only the
+        // Input isolation: a child first built this frame takes no input; while a press is held, only the
         // child it began in sees the mouse; else a child sees it where no sibling above covers it
         window_tracker& tr = internal::windows(ui);
         const struct nk_window* root = building_window(ctx);
@@ -1108,7 +1169,7 @@ namespace nkx::ui {
         const struct nk_rect laid = intersect(taking, area->m_clip);
         tr.add({.window = key, .owner = owner, .parent = root->name, .bounds = laid, .system_box = l.system_box,
                 .outline = options.move == move_mode::outline, .sizable = view.sizable, .movable = options.movable,
-                .normal = state.show == show_state::normal});
+                .maximized = state.show == show_state::maximized});
         mdi_state::placed placed{child, key, nk_rect(laid.x - o.x, laid.y - o.y, laid.w, laid.h), {}};
         for (std::size_t i = 0; i < bar_parts.size(); ++i) {
             const struct nk_rect r = bar_parts[i];

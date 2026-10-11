@@ -112,6 +112,9 @@ namespace nkx::sdlpp {
     expected <std::unique_ptr <context>, std::string> context::create(::sdlpp::renderer& renderer,
                                                                      const context_options& options) {
         DEBUG_ENFORCE(options.scale > 0.0f && "nkx::sdlpp::context: the scale must be positive");
+        if (!(options.scale > 0.0f)) {
+            return make_unexpected(std::string("nkx::sdlpp::context: the scale must be positive"));
+        }
         auto state = std::make_unique <impl>();
         state->renderer = &renderer;
         state->options = options;
@@ -128,6 +131,12 @@ namespace nkx::sdlpp {
             return context_error("nk_init failed");
         }
         s.initialized = true;
+        // Nuklear's default style draws a check box's and a radio button's mark darker than the box, so a checked
+        // box reads as empty: the marks are drawn in the text's color instead
+        for (struct nk_style_toggle* t : {&s.ctx.style.checkbox, &s.ctx.style.option}) {
+            t->cursor_normal = nk_style_item_color(s.ctx.style.text.color);
+            t->cursor_hover = nk_style_item_color(nk_rgb_factor(s.ctx.style.text.color, 1.2f));
+        }
         nk_buffer_init(&s.cmds, &s.allocator, initial_buffer_size);
         nk_buffer_init(&s.vertices, &s.allocator, initial_buffer_size);
         nk_buffer_init(&s.elements, &s.allocator, initial_buffer_size);
@@ -244,6 +253,7 @@ namespace nkx::sdlpp {
                     case SDLK_PAGEUP: key(NK_KEY_SCROLL_UP, down); break;
                     case SDLK_A:
                     case SDLK_Z:
+                    case SDLK_Y:
                     case SDLK_R:
                     case SDLK_C:
                     case SDLK_V:

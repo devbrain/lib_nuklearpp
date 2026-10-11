@@ -132,8 +132,6 @@ namespace win95::shell {
     folder_events folder_window::build(nkx::ui::context& ui, const look::theme& t, const res::installation& inst) {
         folder_events ev;
         const struct nk_image icon = t.icon(m_icon, 16).image();
-        const struct nk_rect work = nkx::rect(0, 0, static_cast<float>(t.screen_width()),
-                                            static_cast<float>(t.appearance().taskbar_y));
         nkx_ui_window(ui, m_name, m_state,
                       {.title = m_title,
                        .kind = nkx::ui::frame_kind::window,
@@ -144,8 +142,7 @@ namespace win95::shell {
                        .sizable = true,
                        .min_size = nkx::size(160, 100),
                        .minimize = nkx::ui::on_minimize::hide,
-                       .move = nkx::ui::move_mode::outline,
-                       .maximize_area = work}) {
+                       .move = nkx::ui::move_mode::outline}) { // (maximized: the toolkit's work area)
             const struct nk_rect region = nkx::content_region(ui);
             const irect client = nkx::rect(region).to<irect>();
             const nkx::canvas c(ui.ref());

@@ -2,7 +2,7 @@
 
 /**
  * @file mnemonic.hh
- * @brief A label's `&` marks, scanned once (internal; docs/design/toolkit.md §20.2): `&&` is a literal `&`, `&X` marks
+ * @brief A label's `&` marks, scanned once (internal): `&&` is a literal `&`, `&X` marks
  * X (the first only), a trailing `&` stays
  */
 

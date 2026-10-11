@@ -3,6 +3,9 @@
 A C++20 wrapper for the [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear) immediate-mode GUI (pinned to
 v4.13.3), with an optional [lib_sdlpp](https://github.com/devbrain/lib_sdlpp) backend, built with [neutrino-cmake](https://github.com/devbrain/neutrino-cmake).
 
+New to Nuklear or to immediate-mode GUIs? Start with [the tutorial](docs/tutorial/README.md): sixteen short
+chapters, each a small program you can run, from a first window to a complete notepad.
+
 ```cpp
 #include <nuklearpp/nuklearpp.hh>
 
@@ -106,8 +109,6 @@ An optional layer over the wrapper (target `nuklearpp_ui`, option `NUKLEARPP_BUI
 - dialog controls, lists, trees, tabs, property grids, icon views;
 - painters that give it any look.
 
-Its design is `docs/design/toolkit.md`.
-
 ```cpp
 #include <nuklearpp/backend/sdlpp.hh>
 #include <nuklearpp/backend/sdlpp_toolkit.hh> // SDL keys for the toolkit
@@ -163,7 +164,7 @@ nkx_ui_frame(toolkit) {
   `[[nodiscard]]`; `edit`, `checkbox`, `radio`, `combo_box`, `property_row` and `list_row` write your state.
   Stateful views keep their events on their state until they are next built: a list's `activated`, a tree's, an
   icon view's (`pressed`, `clicked`, `activated`, `moved`, ...), a window's and a child's; stateless calls return
-  theirs (§32.5).
+  theirs.
 - **Drawing your own:** `press_area` (a drawn push button), `press_in` (a press in a region, a row's arithmetic
   yours), `step_selection` (a list's keys), `scrollbar_state::update(ui, ...)` and `wheel`,
   `icon_view_state::update(ui, ...)`: the toolkit's rules (windows above, modals, disabled scopes) without its look.
@@ -175,24 +176,33 @@ nkx_ui_frame(toolkit) {
   row; `minimize = on_minimize::icon` minimizes it to an icon on the desktop. `nkx_ui_bar(ui, name, bounds)` is an
   unframed strip kept above the windows (a taskbar). `nkx_ui_mdi(ui, name, mdi)` is an area of child windows,
   `nkx_ui_child(ui, id, options)` each of them; `mdi_state` arranges them (`cascade`, `tile`, `arrange_icons`) and
-  saves a layout (`insert` loads one). A maximized child's controls go in the window's menu bar row.
+  saves a layout (`insert` loads one); `sync(ids)` opens the children an application keeps and forgets the rest, and
+  `mdi_window_list(ui, mdi)` adds them to a Window menu. A maximized child's controls go in the window's menu bar
+  row.
 
   ```cpp
-  nkx_ui_window(ui, "Documents", m_window, {.title = nkx::ui::mdi_title(m_mdi, "Documents"), .system_box = true,
-                                            .menu_bar = true, .sizable = true}) {
+  nkx_ui_window(ui, "Documents", m_open, m_window, {.title = nkx::ui::mdi_title(m_mdi, "Documents"),
+                                                    .system_box = true, .menu_bar = true, .sizable = true}) {
       nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
           nkx_ui_menu(ui, "&Window") {
               if (nkx::ui::menu_item(ui, "&Cascade")) m_mdi.cascade();
+              nkx::ui::mdi_window_list(ui, m_mdi);
           }
       }
+      m_mdi.sync(document_ids());
       nkx_ui_mdi(ui, "documents", m_mdi) {
-          for (const nkx::id child : std::vector(m_mdi.order().begin(), m_mdi.order().end())) {
+          for (const nkx::id child : m_mdi.order()) { // (it stays as it is while the area is built)
               nkx_ui_child(ui, child, {.title = title_of(child), .sizable = true}) { ... }
           }
       }
   }
   ```
 
+  With a `bool& open` (as above), the window shows while it is true and its close clears it. `system_menu_items`
+  replaces the system menu's items (a `system_command` each, or an application id reported in
+  `state.menu_command`); `initial_focus` names the control the keyboard starts on. `window_frame_layout(ui, name)` is
+  a window's frame as laid out (its client area, its menu bar row); `window_list(ui)` lists the framed windows for a
+  taskbar; `ui.set_work_area(rect)` is the part of the screen windows maximize into and modals center in.
   `restore(state)` brings back a minimized or hidden window as it was; `active_window(ui)` names the active one;
   `next_cascade_position(ui)` places a new one.
 - **Popups and modals:** built at the frame's top level, after the windows; they open and close this way:
@@ -254,6 +264,9 @@ Nuklear's code is compiled one section per function. Link your program with `-Wl
 Nuklear is a single object file, otherwise linked whole. The examples do this.
 
 ## Examples
+
+The tutorial's programs (`examples/tutorial`, targets `tutorial_01_first_window` to `tutorial_16_notepad`) go
+with [the tutorial](docs/tutorial/README.md), one per chapter.
 
 Every example derives from `examples::app` (`examples/common/example_app.hh`), which owns the window, the backend
 context and the frame loop, so an example holds only its UI. The bigger ones keep one window per file, each with its

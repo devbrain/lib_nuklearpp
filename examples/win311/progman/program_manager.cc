@@ -22,7 +22,6 @@ namespace win311::progman {
         constexpr int default_icon_index = 1;       ///< for programs without icons (not verified against Windows)
         // Buttons of Program Manager's dialogs
         constexpr std::uint16_t browse_button = 112, change_icon_button = 102, help_button = 126;
-        constexpr int icon_inset = 2;               ///< from a minimized window's icon position to its icon
         // USER draws a minimized window's title 2 pixels under the icon, centered on its middle column (15 of 32)
 
         // System commands (SC_*), as USER.EXE's system menus carry them
@@ -36,7 +35,6 @@ namespace win311::progman {
                                     exit_windows = 108, about = 403;
             constexpr std::uint16_t move = 103, copy = 104, auto_arrange = 201, minimize_on_use = 202,
                                     save_settings = 204, cascade = 301, tile = 302, arrange_icons = 303;
-            constexpr std::uint16_t first_window = 0x7F00; ///< + the group's number
         }
 
         [[nodiscard]] bool ini_flag(const res::ini_file& ini, std::string_view key, bool fallback) {
@@ -108,6 +106,28 @@ namespace win311::progman {
         }
         pm->m_system_menu = std::move(system_menu->front().children);
         pm->m_child_system_menu = std::move(child_system_menu->front().children);
+        // USER's items as the toolkit's system menus take them: its SC_* commands the toolkit's (it grays and runs
+        // them), Switch To... Program Manager's own (§33.1)
+        const auto items_of = [](const std::vector<res::menu_item>& items) {
+            std::vector<nkx::ui::system_menu_item> out;
+            for (const res::menu_item& it : items) {
+                using nkx::ui::system_command;
+                const system_command command = it.id == sc::restore    ? system_command::restore
+                                               : it.id == sc::move     ? system_command::move
+                                               : it.id == sc::size     ? system_command::size
+                                               : it.id == sc::minimize ? system_command::minimize
+                                               : it.id == sc::maximize ? system_command::maximize
+                                               : it.id == sc::close    ? system_command::close
+                                               : it.id == sc::next_window ? system_command::next
+                                                                          : system_command::none;
+                // (the toolkit grays its commands by the state; Switch To... keeps the resource's)
+                out.push_back({.text = it.text, .command = command, .id = it.id,
+                               .disabled = command == system_command::none && it.grayed, .separator = it.separator});
+            }
+            return out;
+        };
+        pm->m_system_items = items_of(pm->m_system_menu);
+        pm->m_child_system_items = items_of(pm->m_child_system_menu);
 
         // The dialogs: SHELL.DLL's About box, Program Manager's Exit Windows (with USER.EXE's information icon)
         pm->m_about = ui::shell_about(inst, "Program Manager", "Microsoft Windows Program Manager", &pm->m_app_icon,
@@ -188,25 +208,7 @@ namespace win311::progman {
 
     // ------------------------------------------------------------------------------------------------- geometry
 
-    irect program_manager::outer() const {
-        if (m_place.state == wm::show::maximized) {
-            const int f = m_metrics.frame;
-            return {-f, -f, look::screen_width + 2 * f, look::screen_height + 2 * f};
-        }
-        return m_place.normal;
-    }
 
-    wm::frame_layout program_manager::layout() const {
-        return wm::layout_frame(outer(), m_style, m_metrics);
-    }
-
-    irect program_manager::client() const { return layout().client; }
-
-
-    int program_manager::maximized_child() const {
-        const nkx::id max = m_mdi.maximized();
-        return max.empty() ? -1 : index_of(max);
-    }
 
     int program_manager::index_of(nkx::id child) const {
         for (std::size_t i = 0; i < m_groups.size(); ++i) {
@@ -253,21 +255,6 @@ namespace win311::progman {
     }
 
     // ------------------------------------------------------------------------------------------------ commands
-
-    void program_manager::activate(int index) {
-        m_mdi.activate(id_of(m_groups[static_cast<std::size_t>(index)]));
-        sync_out();
-    }
-
-    void program_manager::minimize_child(int index) {
-        m_mdi.minimize(id_of(m_groups[static_cast<std::size_t>(index)]));
-        sync_out();
-    }
-
-    void program_manager::maximize_child(int index) {
-        m_mdi.maximize(id_of(m_groups[static_cast<std::size_t>(index)]));
-        sync_out();
-    }
 
     void program_manager::restore_child(int index) {
         m_mdi.restore(id_of(m_groups[static_cast<std::size_t>(index)]));
@@ -335,7 +322,8 @@ namespace win311::progman {
     // ---------------------------------------------------------------------------------- New, Properties, Run
 
     wm::ipoint program_manager::owner_origin() const {
-        const irect c = m_place.state == wm::show::minimized ? irect{} : client();
+        // (the client area: the groups' area, as the toolkit last laid it out)
+        const irect c = m_place.state == wm::show::minimized ? irect{} : m_mdi.bounds().to<irect>();
         return {c.x, c.y};
     }
 
@@ -784,7 +772,7 @@ namespace win311::progman {
             return;
         }
         // A new group: cascaded from the top-left, two thirds of the client area, numbered after the others
-        const irect c = client();
+        const irect c = m_mdi.bounds().to<irect>();
         const int step = m_metrics.bar + m_metrics.frame + 1;
         const int k = static_cast<int>(m_groups.size()) % 5;
         wm::placement place;
@@ -838,170 +826,49 @@ namespace win311::progman {
         }
     }
 
-    std::vector<res::menu_item> program_manager::system_menu(int owner) const {
-        std::vector<res::menu_item> items = owner < 0 ? m_system_menu : m_child_system_menu;
-        const wm::show s = owner < 0 ? m_place.state : m_groups[static_cast<std::size_t>(owner)].place().state;
-        for (res::menu_item& item : items) {
-            switch (item.id) {
-                case sc::restore: item.grayed = s == wm::show::normal; break;
-                case sc::move: item.grayed = s == wm::show::maximized; break;
-                case sc::size: item.grayed = s != wm::show::normal; break;
-                case sc::minimize: item.grayed = s == wm::show::minimized; break;
-                case sc::maximize: item.grayed = s == wm::show::maximized; break;
-                case sc::close: item.grayed = owner >= 0; break; // groups aren't closed
-                default: break;
-            }
-        }
-        return items;
-    }
-
     std::vector<res::menu_item> program_manager::bar_menu(std::size_t index) const {
         std::vector<res::menu_item> items = m_menu[index].children;
         const group_window* active = m_groups.empty() ? nullptr : &m_groups.back();
         const bool item_selected = active != nullptr && active->place().state != wm::show::minimized &&
                                    active->selected() >= 0;
-        bool window_menu = false;
         for (res::menu_item& item : items) {
             switch (item.id) {
                 case pm::move: case pm::copy: item.grayed = !item_selected; break;
                 case pm::auto_arrange: item.checked = m_auto_arrange; break;
                 case pm::minimize_on_use: item.checked = m_minimize_on_use; break;
                 case pm::save_settings: item.checked = m_save_settings; break;
-                case pm::cascade: window_menu = true; break;
                 default: break;
-            }
-        }
-        if (window_menu && !m_groups.empty()) {
-            // MDI lists the windows after a separator, numbered in creation order, the active one checked
-            res::menu_item separator;
-            separator.separator = true;
-            items.push_back(std::move(separator));
-            std::vector<const group_window*> listed;
-            for (const auto& g : m_groups) {
-                listed.push_back(&g);
-            }
-            std::ranges::sort(listed, {}, &group_window::number);
-            for (const group_window* g : listed) {
-                res::menu_item entry;
-                entry.text = "&" + std::to_string(g->number()) + " " + g->name();
-                entry.id = static_cast<std::uint16_t>(pm::first_window + g->number());
-                entry.checked = g == active;
-                items.push_back(std::move(entry));
             }
         }
         return items;
     }
 
-    std::string program_manager::box_title(int owner) const {
-        return owner < 0 ? std::string("progman.box")
-                         : "group." + std::to_string(m_groups[static_cast<std::size_t>(owner)].number()) + ".box";
-    }
-
-    std::string program_manager::icon_title(int owner) const {
-        return owner < 0 ? std::string("progman.icon")
-                         : "group." + std::to_string(m_groups[static_cast<std::size_t>(owner)].number()) + ".icon";
-    }
-
-    void program_manager::declare_menus(nkx::ui::context& ui, bool in_window) {
-        // Commands run after every menu is declared: they reorder and reshape the groups (so each names its group by
-        // its number, not its place: -1 is Program Manager)
-        std::vector<std::pair<std::uint16_t, int>> chosen;
-        const auto number_of = [&](int owner) {
-            return owner < 0 ? -1 : m_groups[static_cast<std::size_t>(owner)].number();
-        };
-        const auto items = [&](const std::vector<res::menu_item>& list, int owner) {
-            for (const res::menu_item& it : list) {
-                if (it.separator) {
-                    nkx::ui::menu_separator(ui);
-                } else if (nkx::ui::menu_item(ui, it.text, {.disabled = it.grayed, .checked = it.checked, .radio = false})) {
-                    chosen.emplace_back(it.id, number_of(owner));
-                }
-            }
-        };
-        // An icon's menu opens on a click (open_menu), not a press: a press drags the icon
-        const auto icon_menu = [&](int owner, irect icon) {
-            nkx_ui_menu_at(ui, icon_title(owner), icon,
-                           {.below = nkx::point(icon.x - icon_inset,
-                                             icon.bottom() + icon_inset),
-                            .above_y = static_cast<float>(icon.y - icon_inset),
-                            .opens_on_press = false,
-                            .system_box = owner >= 0}) { // (a group's: Alt+- opens it)
-                items(system_menu(owner), owner);
-            }
-            if (nkx::ui::menu_double_clicked(ui, icon_title(owner))) {
-                chosen.emplace_back(sc::restore, number_of(owner));
-            }
-        };
-
-        if (m_place.state == wm::show::minimized) {
-            // (its icon on the desktop: the toolkit's, §30.3)
-            if (const nkx::rect icon = nkx::ui::window_system_box(ui, window_name); !in_window && icon.w > 0) {
-                icon_menu(-1, icon.to<irect>());
-            }
-        } else if (in_window) {
-            // Program Manager's titles switch along: its system menu box, a maximized group's, the menu bar
-            const wm::frame_layout l = layout();
-            const auto bar_title = [&](const std::string& title, irect hot, float below_y, bool system, const auto& body) {
-                nkx_ui_menu_at(ui, title, hot,
-                               {.group = "progman",
-                                .below = nkx::point(static_cast<float>(hot.x), below_y),
-                                .above_y = static_cast<float>(hot.y),
-                                .opens_on_press = true,
-                                .system_box = system}) {
-                    body();
-                }
-            };
-            bar_title(box_title(-1), l.sysmenu, static_cast<float>(l.caption.bottom()), true, [&] { items(system_menu(-1), -1); });
-            if (nkx::ui::menu_double_clicked(ui, box_title(-1), "progman")) {
-                chosen.emplace_back(sc::close, -1);
-            }
-            // A maximized group's system menu: its box in the bar (the area lays it out), the bar's group
-            const int max = maximized_child();
-            if (max >= 0) {
-                const nkx::id gid = id_of(m_groups[static_cast<std::size_t>(max)]);
-                if (const nkx::rect box = m_mdi.system_box(gid); box.w > 0) {
-                    const nkx::ui::child_scope scope(ui, m_mdi, gid);
-                    bar_title(box_title(max), box.to<irect>(), static_cast<float>(l.menu_bar.bottom()), true,
-                              [&] { items(system_menu(max), max); });
-                }
-            }
-            // The menu bar: the toolkit's, in the frame's row, laid out and drawn by Windows 3.1's menu painter; a
-            // maximized group's system menu box comes first
-            nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
-                for (std::size_t i = 0; i < m_menu.size(); ++i) {
-                    nkx_ui_menu(ui, m_menu[i].text) {
-                        items(bar_menu(i), -1);
+    void program_manager::declare_menus(nkx::ui::context& ui) {
+        // Its menu bar, in the frame's row (the toolkit's, laid out and drawn by Windows 3.1's menu painter; a
+        // maximized group's system box first). The system menus are the toolkit's, with USER's items (§33.1).
+        // Commands run after every menu is declared: they reorder and reshape the groups
+        std::vector<std::uint16_t> chosen;
+        nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
+            for (std::size_t i = 0; i < m_menu.size(); ++i) {
+                nkx_ui_menu(ui, m_menu[i].text) {
+                    bool window_menu = false;
+                    for (const res::menu_item& it : bar_menu(i)) {
+                        window_menu = window_menu || it.id == pm::cascade;
+                        if (it.separator) {
+                            nkx::ui::menu_separator(ui);
+                        } else if (nkx::ui::menu_item(ui, it.text, {.disabled = it.grayed, .checked = it.checked,
+                                                                    .radio = false})) {
+                            chosen.push_back(it.id);
+                        }
                     }
-                }
-            }
-            // The groups' system menus (USER's), each the group's: a press on a group's box activates it and opens
-            // its menu; an icon's opens on a click (the area reports it), a double click restores it
-            for (std::size_t i = 0; i < m_groups.size(); ++i) {
-                const group_window& g = m_groups[i];
-                const nkx::id gid = id_of(g);
-                const nkx::rect box = m_mdi.system_box(gid);
-                if (box.w <= 0) {
-                    continue; // (not laid out yet)
-                }
-                const int owner = static_cast<int>(i);
-                const nkx::ui::child_scope scope(ui, m_mdi, gid);
-                if (g.place().state == wm::show::normal) {
-                    // (below the caption: the box's bottom)
-                    nkx_ui_menu_at(ui, box_title(owner), box,
-                                   {.below = nkx::point(box.x, box.y + box.h), .above_y = box.y,
-                                    .system_box = true}) {
-                        items(system_menu(owner), owner);
+                    if (window_menu) {
+                        nkx::ui::mdi_window_list(ui, m_mdi); // (MDI lists the groups: §33.3)
                     }
-                } else if (g.place().state == wm::show::minimized) {
-                    icon_menu(owner, box.to<irect>()); // (an icon's click opens it: the toolkit, §30.2)
                 }
             }
         }
-        for (const auto& [id, number] : chosen) {
-            const int owner = number < 0 ? -1 : group_by_number(number);
-            if (number < 0 || owner >= 0) {
-                command(id, owner);
-            }
+        for (const std::uint16_t id : chosen) {
+            command(id, -1);
         }
     }
 
@@ -1014,65 +881,8 @@ namespace win311::progman {
         return -1;
     }
 
-    void program_manager::next_child() {
-        // MDI's Next: the active window goes to the back; a maximized one hands its state on (the area's rule)
-        m_mdi.next();
-        sync_out();
-    }
-
     void program_manager::command(std::uint16_t id, int owner) {
-        const bool own = owner < 0;
         switch (id) {
-            case sc::restore:
-                if (own) {
-                    // (an icon comes back maximized if it was: the toolkit's rule, §30.4)
-                    nkx::ui::window_state shown = m_window;
-                    shown.show = m_place.state == wm::show::minimized   ? nkx::ui::show_state::minimized
-                                 : m_place.state == wm::show::maximized ? nkx::ui::show_state::maximized
-                                                                        : nkx::ui::show_state::normal;
-                    nkx::ui::restore(shown);
-                    m_place.state = shown.show == nkx::ui::show_state::maximized ? wm::show::maximized : wm::show::normal;
-                } else {
-                    restore_child(owner);
-                }
-                return;
-            case sc::minimize:
-                if (own) {
-                    m_place.state = wm::show::minimized;
-                } else {
-                    minimize_child(owner);
-                }
-                return;
-            case sc::maximize:
-                if (own) {
-                    m_place.state = wm::show::maximized;
-                } else {
-                    maximize_child(owner);
-                }
-                return;
-            case sc::move:
-            case sc::size:
-                if (own && m_ui != nullptr) {
-                    if (id == sc::size) {
-                        nkx::ui::begin_keyboard_size(*m_ui, window_name);
-                    } else {
-                        nkx::ui::begin_keyboard_move(*m_ui, window_name);
-                    }
-                } else if (m_ui != nullptr) {
-                    const nkx::id child = id_of(m_groups[static_cast<std::size_t>(owner)]);
-                    if (id == sc::size) {
-                        nkx::ui::begin_keyboard_size(*m_ui, m_mdi, child);
-                    } else {
-                        nkx::ui::begin_keyboard_move(*m_ui, m_mdi, child);
-                    }
-                }
-                return;
-            case sc::next_window: next_child(); return;
-            case sc::close:
-                if (own && m_exit) {
-                    m_exit->open(*m_theme);
-                }
-                return;
             case pm::exit_windows:
                 if (m_exit) {
                     m_exit->open(*m_theme);
@@ -1104,17 +914,6 @@ namespace win311::progman {
             case pm::minimize_on_use: m_minimize_on_use = !m_minimize_on_use; return;
             case pm::save_settings: m_save_settings = !m_save_settings; return;
             default: break;
-        }
-        if (id > pm::first_window && id <= pm::first_window + 9) {
-            const int index = group_by_number(id - pm::first_window);
-            if (index >= 0) {
-                if (m_groups[static_cast<std::size_t>(index)].place().state == wm::show::minimized) {
-                    restore_child(index);
-                } else {
-                    activate(index);
-                }
-            }
-            return;
         }
         // The rest isn't in this playground
         SDL_Log("menu command %u (owner %d): not available yet", static_cast<unsigned>(id), owner);
@@ -1161,10 +960,11 @@ namespace win311::progman {
         // restore button go in the frame's menu bar (the window look draws them), its system menu joins the bar's
         // titles
         const look::theme& t = *m_theme;
-        const wm::frame_layout l = layout();
         const int f = m_metrics.frame;
+        // (its client area as the toolkit laid its frame out: §33.2)
+        const auto frame = nkx::ui::window_frame_layout(ui, window_name);
         nkx_ui_mdi(ui, "groups", m_mdi,
-                   {.bounds = nkx::rect(l.client.x, l.client.y, l.client.w, l.client.h),
+                   {.bounds = frame ? nkx::optional(frame->client) : std::nullopt,
                     .background = t.color(sys_color::app_workspace)}) {
             for (const nkx::id child : m_mdi.order()) {
                 const int index = index_of(child);
@@ -1172,17 +972,13 @@ namespace win311::progman {
                     continue;
                 }
                 const group_window& g = m_groups[static_cast<std::size_t>(index)];
-                const bool maximized = m_mdi.window(child).show == nkx::ui::show_state::maximized;
-                // Its system menu (USER's #2, declare_menus): an icon's, else its box's (in the bar's group, maximized)
-                const std::string menu = m_mdi.window(child).show == nkx::ui::show_state::minimized ? icon_title(index)
-                                                                                                   : box_title(index);
+                // Its system menu: the toolkit's with USER's #2 (at its box, its icon, or in the bar: §33.1)
                 nkx_ui_child(ui, child,
                              {.title = g.name(),
                               .buttons = nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
                               .system_box = true,
                               .icon = m_group_icon.image(),
-                              .system_menu = menu,
-                              .system_menu_group = maximized ? "progman" : "",
+                              .system_menu_items = m_child_system_items,
                               .sizable = true,
                               .min_size = nkx::size(3 * m_metrics.button + m_metrics.box + 2 * f, m_metrics.bar + 2 * f + 1),
                               .minimize = nkx::ui::on_minimize::icon,
@@ -1190,6 +986,9 @@ namespace win311::progman {
                               .keep_visible = 0,
                               .padding = nkx::size(0, 0)}) {
                     group_client(ui, index);
+                }
+                if (const auto c = m_mdi.window(child).menu_command) {
+                    command(static_cast<std::uint16_t>(*c), index); // (Switch To...)
                 }
             }
         }
@@ -1204,17 +1003,14 @@ namespace win311::progman {
                                                                : nkx::ui::show_state::normal;
         const int f = m_metrics.frame;
         const std::string caption = nkx::ui::mdi_title(m_mdi, "Program Manager");
-        // USER's system menu (declare_menus): its icon's, else its box's in the menu bar's group
-        const bool minimized = m_place.state == wm::show::minimized;
-        const std::string menu = minimized ? icon_title(-1) : box_title(-1);
+        // Its system menu: the toolkit's with USER's items (at its box, or its icon on the desktop: §33.1)
         const nkx::ui::window_options options{
             .title = caption,
             .kind = nkx::ui::frame_kind::window,
             .buttons = nkx::ui::caption_buttons::close | nkx::ui::caption_buttons::minimize | nkx::ui::caption_buttons::maximize,
             .system_box = true,
             .icon = m_app_icon.image(),
-            .system_menu = menu,
-            .system_menu_group = minimized ? "" : "progman",
+            .system_menu_items = m_system_items,
             .menu_bar = true,
             .menu_group = "progman",
             .movable = true,
@@ -1238,10 +1034,13 @@ namespace win311::progman {
         nkx_ui_window(ui, window_name, m_window, options) {
             take_place(); // (where its frame put it this frame: the menu bar and the groups go there too)
             // The menu bar first (a maximized group's controls are drawn over it), then the groups
-            declare_menus(ui, true); // the menu bar is drawn in the window; its titles switch along with the boxes
+            declare_menus(ui); // the menu bar is drawn in the window; its titles switch along with the boxes
             build_groups(ui);
         }
         take_place();
+        if (m_window.menu_command) {
+            command(static_cast<std::uint16_t>(*m_window.menu_command), -1); // (Switch To...)
+        }
         if (m_window.closed && m_exit) {
             m_exit->open(*m_theme); // Close (Alt+F4) is Exit Windows
         }

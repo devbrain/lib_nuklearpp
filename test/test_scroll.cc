@@ -160,6 +160,53 @@ TEST_SUITE("nuklearpp_scroll") {
         CHECK(total == 100000);
     }
 
+    TEST_CASE("scroll_list_view_to counts rows as the view lays them out, a row under a pixel tall being one pixel") {
+        frames f;
+        const nkx::list_view_options options{.row_height = 0.4f};
+        bool jump = false;
+        std::size_t first = 0;
+        const auto body = [&](nkx::context_ref ctx) {
+            if (jump) {
+                nkx::scroll_list_view_to(ctx, "tiny", 50, options.row_height);
+                jump = false;
+            }
+            nkx_row(ctx, 200, 1) {
+                nkx::list_view view(ctx, options, "tiny", 1000);
+                for (std::size_t i : view) {
+                    (void)i;
+                    nkx::spacing(ctx);
+                }
+                first = view.first();
+            }
+        };
+        f.run(no_input, body);
+        jump = true;
+        f.run(no_input, body);
+        f.run(no_input, body);
+        CHECK(first == 50);
+    }
+
+    TEST_CASE("group_scroll of a group with no scroll state reads zero without adding state to the window") {
+        frames f;
+        std::size_t before = 0, after = 0;
+        nkx::point offset{1, 1};
+        const auto count = [](const nk_window* w) {
+            std::size_t n = 0;
+            for (const nk_table* t = w->tables; t != nullptr; t = t->next) {
+                n += t->size;
+            }
+            return n;
+        };
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            before = count(ctx.native()->current);
+            offset = nkx::group_scroll(ctx, "never built");
+            after = count(ctx.native()->current);
+        });
+        CHECK(offset.x == 0);
+        CHECK(offset.y == 0);
+        CHECK(after == before);
+    }
+
     TEST_CASE("a list that shrinks while scrolled past its end yields nothing, and recovers") {
         frames f;
         const nkx::list_view_options options{.row_height = 20};

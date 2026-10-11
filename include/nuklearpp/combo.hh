@@ -4,6 +4,35 @@
 
 #pragma once
 
+/**
+ * @file combo.hh
+ * @brief Combo boxes: nkx::combo (a list to pick from) and nkx::dropdown / nkx_dropdown (a popup with any content).
+ *
+ * nkx::combo shows the selected item in a header in the next cell; clicking it opens a popup list, and clicking an
+ * item selects it. It picks either an index into a range of strings or a value from a list of value/text choices
+ * (an enum, for example).
+ *
+ * nkx_dropdown is the general form: a header showing text, a color swatch, a symbol or an image, and a popup whose
+ * body is any widgets, built only while it is open.
+ *
+ * Combos and dropdowns are told apart by their order in the window, so build them every frame in the same order.
+ * A window shows one popup at a time (menus, combos, popups and tooltips alike).
+ *
+ * Popup sizes follow one rule: a zero width is the header's width; the height is the most the popup gets (it is as
+ * tall as its content up to that), and a zero height is as much as is needed: a combo's items, or for a dropdown the
+ * room from the header down to its window's bottom.
+ *
+ * @code
+ * static constexpr std::array sizes{"Small", "Medium", "Large"};
+ * nkx_row(ctx, 25, 2) {
+ *     nkx::combo(ctx, app.size, sizes);
+ *     nkx_dropdown(ctx, {200, 0}, "Volume: ", app.volume) {
+ *         nkx_row(ctx, 25, 1) { nkx::slider(ctx, app.volume, 0, 100, 1); }
+ *     }
+ * }
+ * @endcode
+ */
+
 #include <concepts>
 #include <cstddef>
 #include <initializer_list>
@@ -32,24 +61,30 @@ namespace nkx {
     // nkx::combo: a list to pick from
     // =========================================================================
 
-    /// Options of nkx::combo
+    /// Options of nkx::combo.
     struct combo_options {
-        nkx::size size{}; ///< the popup: 0 width = the header's width; the most height, 0 = as tall as the items (§32.4)
-        float item_height = 0; ///< 0 = the automatic row height
+        /// The popup's width (0, the default: the header's width) and maximum height (0, the default: as tall as
+        /// the items); in pixels, not negative.
+        nkx::size size{};
+        float item_height = 0; ///< The height of each item's row, in pixels; 0 (the default) is the automatic height.
     };
 
-    /// One entry of a value list: `nkx::combo(ctx, mode, {{mode::fast, "Fast"}, {mode::safe, "Safe"}})`
+    /**
+     * @brief One entry of a value list: `nkx::combo(ctx, mode, {{mode::fast, "Fast"}, {mode::safe, "Safe"}})`.
+     * @tparam T The value type.
+     */
     template<typename T>
     struct combo_choice {
-        T value;
-        std::string_view text;
+        T value;               ///< The value the entry stands for.
+        std::string_view text; ///< The text shown; the string must outlive the combo's call.
     };
 
     namespace detail {
-        /// A combo's items: texts read in place (not strings made on the fly: they would dangle)
+        /// A combo's items: texts read in place (not strings made on the fly: they would dangle).
         template<typename Range>
         concept text_range = in_place_text_range<Range>;
 
+        /// A random-access, sized range of nkx::combo_choice<T>.
         template<typename Range, typename T>
         concept choice_range = std::ranges::random_access_range <const Range> &&
                                std::ranges::sized_range <const Range> &&
@@ -71,11 +106,11 @@ namespace nkx {
             const struct nk_vec2 padding = native->style.window.combo_padding;
             if (current_panel(ctx) == nullptr || options.item_height < 0 || options.size.w < 0 || options.size.h < 0) {
                 if (current_panel(ctx) != nullptr) {
-                    nk_spacer(native); // (a release build: its cell left empty, §31.15)
+                    nk_spacer(native); // (a release build: its cell left empty, so the layout doesn't shift)
                 }
                 return {};
             }
-            // (0: the header's width, as tall as the items: §32.4)
+            // (0: the header's width, as tall as the items)
             const float item = options.item_height > 0 ? options.item_height
                                                        : native->style.font->height + 2 * native->style.text.padding.y +
                                                              2 * native->style.window.min_row_height_padding;
@@ -93,7 +128,7 @@ namespace nkx {
                             picked = i;
                         }
                     }
-                    nk_combo_end(c);
+                    end_combo(c);
                     c->last_widget_state = header_state;
                 }
                 return 0;
@@ -114,6 +149,18 @@ namespace nkx {
      * `items` is any random-access range of strings; `selected` any integer, within the range. `changed` is true
      * when the selection moved. Combos are told apart by their order in the window: call them every frame in
      * the same order. A window shows one popup at a time (menus, popups, tooltips included).
+     *
+     * @tparam Index Any integer type but bool.
+     * @tparam Range A random-access, sized range whose elements are texts stored in it (std::string,
+     *         std::string_view, const char*, ...), not strings made on the fly.
+     * @param ctx The context.
+     * @param options The popup's size and the items' height.
+     * @param[in,out] selected The selected item's index; set when the user clicks another item.
+     * @param items The items; read during the call only.
+     * @return The header's result: `changed` is true in the frame the user picks a different item.
+     * @pre Called inside a window or group; `selected` is an index into `items` (unless `items` is empty: then the
+     *      header is blank); `options` not negative. A debug build traps otherwise; a release build does nothing
+     *      (inside a window the cell is left empty) and returns an empty result.
      */
     template<std::integral Index, detail::text_range Range>
         requires (!std::same_as <Index, bool>)
@@ -125,7 +172,7 @@ namespace nkx {
         auto text_at = [&first](std::size_t i) {
             return detail::to_nk_text(first[static_cast <std::ranges::range_difference_t <const Range>>(i)]).view();
         };
-        // (out of range in a release build: the combo does nothing, its cell left empty: §31.15)
+        // (out of range in a release build: the combo does nothing, its cell left empty)
         const bool in_range = count != 0 && std::cmp_greater_equal(selected, 0) && std::cmp_less(selected, count);
         if (count != 0 && !in_range) {
             if (detail::current_panel(ctx) != nullptr) {
@@ -143,14 +190,28 @@ namespace nkx {
         return list;
     }
 
-    /// nkx::combo over an index, with the default options
+    /**
+     * @brief nkx::combo over an index, with the default options.
+     * @param ctx The context.
+     * @param[in,out] selected The selected item's index; set when the user clicks another item.
+     * @param items The items: any random-access range of texts.
+     * @return The header's result: `changed` is true in the frame the user picks a different item.
+     */
     template<std::integral Index, detail::text_range Range>
         requires (!std::same_as <Index, bool>)
     widget_result combo(context_ref ctx, Index& selected, const Range& items) {
         return combo(ctx, combo_options{}, selected, items);
     }
 
-    /// nkx::combo over an index, with the items written in place: `nkx::combo(ctx, opts, level, {"Low", "High"})`
+    /**
+     * @brief nkx::combo over an index, with the items written in place:
+     * `nkx::combo(ctx, opts, level, {"Low", "High"})`.
+     * @param ctx The context.
+     * @param options The popup's size and the items' height.
+     * @param[in,out] selected The selected item's index; set when the user clicks another item.
+     * @param items The items.
+     * @return The header's result: `changed` is true in the frame the user picks a different item.
+     */
     template<std::integral Index>
         requires (!std::same_as <Index, bool>)
     widget_result combo(context_ref ctx, const combo_options& options, Index& selected,
@@ -158,7 +219,13 @@ namespace nkx {
         return combo <Index, std::initializer_list <std::string_view>>(ctx, options, selected, items);
     }
 
-    /// nkx::combo over an index, with the items written in place and the default options
+    /**
+     * @brief nkx::combo over an index, with the items written in place and the default options.
+     * @param ctx The context.
+     * @param[in,out] selected The selected item's index; set when the user clicks another item.
+     * @param items The items.
+     * @return The header's result: `changed` is true in the frame the user picks a different item.
+     */
     template<std::integral Index>
         requires (!std::same_as <Index, bool>)
     widget_result combo(context_ref ctx, Index& selected, std::initializer_list <std::string_view> items) {
@@ -173,6 +240,16 @@ namespace nkx {
      * nkx::combo(ctx, app.anchor, {{nkx::tooltip_anchor::top_left, "TOP_LEFT"},
      *                             {nkx::tooltip_anchor::top_center, "TOP_CENTER"}});
      * @endcode
+     *
+     * @tparam T The value type: equality-comparable and copy-assignable.
+     * @tparam Range A random-access, sized range of nkx::combo_choice<T>.
+     * @param ctx The context.
+     * @param options The popup's size and the items' height.
+     * @param[in,out] selected The selected value; set to the clicked choice's value when it differs.
+     * @param choices The choices; read during the call only.
+     * @return The header's result: `changed` is true in the frame the user picks a different value.
+     * @pre Called inside a window or group; `options` not negative. A debug build traps otherwise; a release build
+     *      does nothing and returns an empty result.
      */
     template<typename T, detail::choice_range <T> Range>
         requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
@@ -201,7 +278,14 @@ namespace nkx {
         return list;
     }
 
-    /// nkx::combo over values, written in place: `nkx::combo(ctx, opts, mode, {{mode::a, "A"}, {mode::b, "B"}})`
+    /**
+     * @brief nkx::combo over values written in place: `nkx::combo(ctx, opts, mode, {{mode::a, "A"}, {mode::b, "B"}})`.
+     * @param ctx The context.
+     * @param options The popup's size and the items' height.
+     * @param[in,out] selected The selected value; set to the clicked choice's value when it differs.
+     * @param choices The choices.
+     * @return The header's result: `changed` is true in the frame the user picks a different value.
+     */
     template<typename T>
         requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
     widget_result combo(context_ref ctx, const combo_options& options, T& selected,
@@ -209,14 +293,26 @@ namespace nkx {
         return combo <T, std::initializer_list <combo_choice <T>>>(ctx, options, selected, choices);
     }
 
-    /// nkx::combo over values, with the default options
+    /**
+     * @brief nkx::combo over values, with the default options.
+     * @param ctx The context.
+     * @param[in,out] selected The selected value; set to the clicked choice's value when it differs.
+     * @param choices The choices: a random-access range of nkx::combo_choice.
+     * @return The header's result: `changed` is true in the frame the user picks a different value.
+     */
     template<typename T, detail::choice_range <T> Range>
         requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
     widget_result combo(context_ref ctx, T& selected, const Range& choices) {
         return combo(ctx, combo_options{}, selected, choices);
     }
 
-    /// nkx::combo over values written in place, with the default options
+    /**
+     * @brief nkx::combo over values written in place, with the default options.
+     * @param ctx The context.
+     * @param[in,out] selected The selected value; set to the clicked choice's value when it differs.
+     * @param choices The choices.
+     * @return The header's result: `changed` is true in the frame the user picks a different value.
+     */
     template<typename T>
         requires std::equality_comparable <T> && std::assignable_from <T&, const T&>
     widget_result combo(context_ref ctx, T& selected,
@@ -241,16 +337,29 @@ namespace nkx {
      * nkx_dropdown(ctx, {200, 200}, icons.image(), "Files") { ... } // an image works as a symbol does
      * @endcode
      *
-     * - `size` is the popup's width (0 = the header's width) and maximum height (0 = down to its window's bottom:
-     *   §32.4). It comes before the header, as nkx_menu's comes before its title, because the header is any number
-     *   of arguments, joined like a label's. Inside, lay out rows as in a window; nkx::menu_item rows close it when
-     *   clicked, and nkx::close_menu closes it from code.
+     * - `size` is the popup's width (0 = the header's width) and maximum height (0 = down to its window's bottom;
+     *   the popup is as tall as its content up to it). It comes before the header, as nkx_menu's comes before its
+     *   title, because the header is any number of arguments, joined like a label's. Inside, lay out rows as in a
+     *   window; nkx::menu_item rows close it when clicked, and nkx::close_menu closes it from code.
      * - The header can change every frame: dropdowns are told apart by their order in the window (shared with
      *   nkx::combo), so call them every frame in the same order. One popup per window at a time.
      * - The content runs only while it is open.
+     *
+     * The object tests as open; while it is, the destructor closes the popup's scope (nk_combo_end). Usually written
+     * through nkx_dropdown.
      */
-    class [[nodiscard]] dropdown : public detail::scope_guard <detail::end_rule::if_open, nk_combo_end> {
+    class [[nodiscard]] dropdown : public detail::scope_guard <detail::end_rule::if_open, detail::end_combo> {
         public:
+            /**
+             * @brief Places the header in the next cell and begins the popup if it is open.
+             * @param ctx The context.
+             * @param size The popup's width (0: the header's) and maximum height (0: down to the window's bottom),
+             *        in pixels; not negative.
+             * @param header A lone color (a swatch); or an nkx::symbol or nk_image, optionally followed by text
+             *        parts; or text parts joined as in nkx::label.
+             * @pre Called inside a window or group, with a non-negative size. A debug build traps otherwise; a
+             *      release build doesn't open.
+             */
             template<typename... Args>
                 requires (sizeof...(Args) > 0)
             dropdown(context_ref ctx, nkx::size size, const Args&... header)
@@ -263,9 +372,9 @@ namespace nkx {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::dropdown must be used inside a window or group");
                 DEBUG_ENFORCE(size.x >= 0 && size.y >= 0 && "nkx::dropdown: the popup size must not be negative");
                 if (detail::current_panel(ctx) == nullptr || !(size.x >= 0 && size.y >= 0)) {
-                    return false; // (a release build: it doesn't open, §31.15)
+                    return false; // (a release build: it doesn't open)
                 }
-                size = detail::popup_size(ctx, size); // (0: the header's width, down to the window's bottom: §32.4)
+                size = detail::popup_size(ctx, size); // (0: the header's width, down to the window's bottom)
                 nk_context* native = ctx.native();
                 constexpr std::size_t count = sizeof...(Args);
                 using first_type = std::remove_cvref_t <std::tuple_element_t <0, std::tuple <Args...>>>;
@@ -308,9 +417,9 @@ namespace nkx {
  * @brief A combo with any content: a header showing a value, and a popup with whatever edits it. The body runs
  * only while it is open; an `else` after the block doesn't compile.
  *
- * Form: `nkx_dropdown(ctx, size, header...)`, `size` = {width, max_height} of the popup (width 0 = the header's);
- * `header` = text parts joined as in nkx::label, or a lone nk_color / nk_colorf (a swatch), or an nkx::symbol or
- * nk_image, optionally followed by text.
+ * Form: `nkx_dropdown(ctx, size, header...)`, `size` = {width, max_height} of the popup (width 0 = the header's;
+ * height 0 = down to the window's bottom); `header` = text parts joined as in nkx::label, or a lone color of any
+ * color type (a swatch), or an nkx::symbol or nk_image, optionally followed by text.
  * Dropdowns are told apart by their order in the window: call them every frame in the same order.
  * @code
  * nkx_dropdown(ctx, {200, 200}, "Total: ", a + b) { nkx_grid(ctx, 30, 1) { ... } }

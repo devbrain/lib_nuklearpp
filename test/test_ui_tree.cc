@@ -51,7 +51,8 @@ namespace {
 }
 
 TEST_SUITE("ui::tree") {
-    TEST_CASE("initially expanded nodes build their children; a click on the expander toggles, on the row selects") {
+    TEST_CASE("initially expanded nodes build their children; a click on the expander toggles (the selection kept), on "
+              "the row selects") {
         menu_frames f;
         assets a;
         f.run(move(0, 0), std::ref(a));
@@ -71,6 +72,16 @@ TEST_SUITE("ui::tree") {
         f.run(move(0, 0), std::ref(a));
         CHECK(a.state.is_expanded(sounds));
         CHECK(f.where("rain").has_value());
+        // The expander of another node: toggled, the selection left where it is
+        const auto tex = f.where("Textures");
+        REQUIRE(tex.has_value());
+        const struct nk_vec2 other{tex->x - 20, tex->y};
+        const bool was = a.state.is_expanded(textures);
+        f.run(press_at(other), std::ref(a));
+        f.run(release_at(other), std::ref(a));
+        f.run(move(0, 0), std::ref(a));
+        CHECK(a.state.is_expanded(textures) != was);
+        CHECK(a.state.selected == sounds);
     }
 
     TEST_CASE("a double click toggles and activates") {

@@ -4,6 +4,20 @@
 
 #pragma once
 
+/**
+ * @file format.hh
+ * @brief How the text arguments of labels and other widgets are turned into text, and nkx::fixed for numbers.
+ *
+ * Widgets that show text take any number of arguments and print them one after another, without separators, the
+ * way `std::cout << a << b` would: `nkx::label(ctx, "Size: ", w, "x", h)`. A single string argument is used as it is,
+ * without copying. Byte-sized integers print as numbers, not characters; floating-point values use the stream
+ * default (6 significant digits), or a fixed number of decimals when wrapped in nkx::fixed.
+ *
+ * @code
+ * nkx::label(ctx, "Zoom: ", nkx::fixed(zoom * 100.0f, 0), "%");   // "Zoom: 150%"
+ * @endcode
+ */
+
 #include <concepts>
 #include <cstddef>
 #include <iomanip>
@@ -17,17 +31,21 @@
 #include <nuklearpp/detail/string.hh>
 
 namespace nkx {
-    /// A number printed with a fixed number of digits after the point; made by nkx::fixed
+    /// A number to be printed with a fixed number of digits after the decimal point; made by nkx::fixed().
     struct fixed_value {
-        double value;
-        int digits;
+        double value; ///< The number.
+        int digits;   ///< Digits after the decimal point; 0 or negative prints no fractional part.
     };
 
     /**
-     * @brief Prints `value` with `digits` digits after the point: `nkx::fixed(40.0f, 1)` is "40.0".
+     * @brief Wraps a number so that it prints with `digits` digits after the decimal point.
      *
-     * Without it, floats use the stream default: 6 significant digits, switching to scientific notation
-     * for large values ("1.23457e+06").
+     * `nkx::fixed(40.0f, 1)` prints "40.0". Without it, floating-point values use the stream default: 6 significant
+     * digits, switching to scientific notation for large values ("1.23457e+06").
+     *
+     * @param value  Any arithmetic value; it is converted to double.
+     * @param digits Digits after the decimal point; 0 or negative prints no fractional part.
+     * @return The wrapped value, to pass as a text argument or to stream with `operator<<`.
      */
     template<typename T>
         requires std::is_arithmetic_v <T>
@@ -39,6 +57,15 @@ namespace nkx {
         }
     }
 
+    /**
+     * @brief Prints a fixed_value in fixed notation.
+     *
+     * The stream's format flags and precision are restored afterwards.
+     *
+     * @param os The stream.
+     * @param f  The number and its digits.
+     * @return `os`.
+     */
     inline std::ostream& operator<<(std::ostream& os, const fixed_value& f) {
         const std::ios_base::fmtflags saved_flags = os.flags();
         const std::streamsize saved_precision = os.precision();
@@ -50,17 +77,18 @@ namespace nkx {
 }
 
 namespace nkx::detail {
-    /// The stream behind format_text: one per thread, reused so formatting doesn't allocate once it has grown
+    /// The stream behind format_text: one per thread, reused so formatting doesn't allocate once it has grown.
     [[nodiscard]] inline std::ostringstream& text_stream() {
         thread_local std::ostringstream stream;
         return stream;
     }
 
     /// Appends one argument: byte-sized integers as numbers, custom string types as their characters,
-    /// everything else through failsafe's stringification (numbers, bool, optional, containers, wstring...)
+    /// everything else through failsafe's stringification (numbers, bool, optional, containers, wstring...).
     template<typename T>
     void append_text(std::ostringstream& oss, const T& value) {
-        // (one line instead of failsafe's page of candidates, §25.10)
+        // Reject icons, flags and images up front with one readable message instead of failsafe's page of
+        // overload candidates.
         static_assert(!(std::is_enum_v <T> && !std::is_convertible_v <T, int> &&
                         !requires(std::ostream& os, const T& v) { os << v; }),
                       "nkx: a scoped enum (an icon such as nkx::symbol, a flag) isn't text: pass an icon where the "
@@ -96,7 +124,7 @@ namespace nkx::detail {
         return length > 0 ? oss.view().substr(0, static_cast <std::size_t>(length)) : std::string_view{};
     }
 
-    /// The text of a label: a single string is used as it is, anything else goes through format_text
+    /// The text of a label: a single string is used as it is, anything else goes through format_text.
     template<typename... Args>
     [[nodiscard]] std::string_view to_text(const Args&... args) {
         if constexpr (sizeof...(Args) == 1 && (text_like <Args> && ...)) {

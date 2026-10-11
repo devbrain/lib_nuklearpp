@@ -39,10 +39,9 @@ namespace win311::progman {
             /// What the last frame left to do (a confirmed deletion), once a frame before the windows
             void update(nkx::ui::context& ui);
 
-            /// Declares the menus (the toolkit draws and tracks them) and carries out the chosen commands. At the
-            /// frame's top level, after the windows: a minimized Program Manager's icon menu; `in_window` (in its
-            /// framed window, after its client area is painted): the system menu boxes and the menu bar
-            void declare_menus(nkx::ui::context& ui, bool in_window = false);
+            /// Declares its menu bar (the toolkit draws and tracks it) and carries out the chosen commands: in its
+            /// framed window, before its groups (the system menus are the toolkit's, with USER's items: §33.1)
+            void declare_menus(nkx::ui::context& ui);
 
             /// Builds the open dialogs and acts on their buttons: at the frame's top level, after the menus
             void dialogs(nkx::ui::context& ui);
@@ -59,19 +58,14 @@ namespace win311::progman {
 
 
 
-            /// Carries out a menu command: a system command (SC_*) for `owner` (-1: Program Manager, else a group's
-            /// index), or one of Program Manager's menu items
+            /// Carries out a menu command: one of Program Manager's menu items, or a system menu's own item (Switch
+            /// To...) for `owner` (-1: Program Manager, else a group's index)
             void command(std::uint16_t id, int owner);
 
         private:
-            /// The toolkit's titles of system menu boxes and icons (`owner`: -1 Program Manager, else a group's index)
-            [[nodiscard]] std::string box_title(int owner) const;
-            [[nodiscard]] std::string icon_title(int owner) const;
-            [[nodiscard]] std::vector<res::menu_item> system_menu(int owner) const;
             [[nodiscard]] std::vector<res::menu_item> bar_menu(std::size_t index) const;
             /// The group with Window menu number `number`, or -1
             [[nodiscard]] int group_by_number(int number) const;
-            void next_child();
             /// Starts item `item` of group `index`: the stub message (the playground runs no programs)
             void launch(int index, int item);
             /// File > Delete: the selected item, or the active group when it is an icon (after confirming)
@@ -104,10 +98,6 @@ namespace win311::progman {
             enum class browse_for : std::uint8_t { item_command, run_command, icon_file };
             void browse(browse_for what);
             [[nodiscard]] const nkx::sdlpp::texture* system_icon(std::uint16_t id) const;
-            [[nodiscard]] wm::frame_layout layout() const;
-            [[nodiscard]] irect client() const;
-            [[nodiscard]] irect outer() const;
-            [[nodiscard]] int maximized_child() const;
             /// A group's identity in the MDI area (its number: groups are numbered once, in creation order)
             [[nodiscard]] static nkx::id id_of(const group_window& g) { return nkx::id(g.number()); }
             [[nodiscard]] int index_of(nkx::id child) const;
@@ -116,9 +106,6 @@ namespace win311::progman {
             /// The area's states back into the groups (their places, and their order: back to front, the last one
             /// active)
             void sync_out();
-            void activate(int index);
-            void minimize_child(int index);
-            void maximize_child(int index);
             void restore_child(int index);
             /// The groups: the toolkit's MDI area at the client area, each group a child window
             void build_groups(nkx::ui::context& ui);
@@ -128,12 +115,13 @@ namespace win311::progman {
             const engine* m_engine{nullptr};
             const look::theme* m_theme{nullptr};
             wm::metrics m_metrics;
-            wm::frame_style m_style{.sizable = true, .minimize_box = true, .maximize_box = true, .menu_bar = true};
             wm::placement m_place;              ///< on the screen
             nkx::ui::window_state m_window;     ///< m_place, as the toolkit's framed window has it
             std::vector<res::menu_item> m_menu;
             std::vector<res::menu_item> m_system_menu;       ///< USER.EXE's #1: top-level windows
             std::vector<res::menu_item> m_child_system_menu; ///< USER.EXE's #2: MDI children
+            /// Those as the toolkit's system menus take them (their texts: §33.1)
+            std::vector<nkx::ui::system_menu_item> m_system_items, m_child_system_items;
             std::optional<ui::dialog_box> m_about;     ///< SHELL.DLL's About box
             std::optional<ui::dialog_box> m_exit;      ///< Exit Windows
             std::map<std::uint16_t, nkx::sdlpp::texture> m_system_icons; ///< the display driver's (OIC_*)

@@ -4,6 +4,15 @@
 
 #pragma once
 
+/**
+ * @file image.hh
+ * @brief nkx::image: an nk_image drawn over a layout cell, optionally tinted.
+ *
+ * An nk_image only names a texture of the renderer backend (for the sdlpp backend, nkx::sdlpp::texture makes them).
+ * Besides nkx::image, images are accepted wherever a symbol is: nkx::button, nkx::selectable, nkx::menu_item, and
+ * the nkx_menu and nkx_dropdown headers.
+ */
+
 #include <failsafe/enforce.hh>
 #include <nuklearpp/color.hh>
 #include <nuklearpp/context.hh>
@@ -11,23 +20,29 @@
 #include <nuklearpp/layout.hh>
 
 namespace nkx {
-    /// Options of nkx::image
+    /// Options of nkx::image.
     struct image_options {
-        nkx::optional<nkx::color> tint{}; ///< multiplies the image's colors; default: none (white)
+        nkx::optional<nkx::color> tint{}; ///< Color multiplied into the image's colors; default: none (white).
     };
 
     /**
-     * @brief An image (nk_image) stretched over the next cell of the row; reports the cell and hover, like a label.
+     * @brief Draws an image stretched over the next cell of the row, and reports the cell and hover state as a
+     * label does.
      *
      * @code
      * nkx_row(ctx, 64, nkx::px(64)) { nkx::image(ctx, icons->image()); }
      * nkx::image(ctx, {.tint = nk_rgba(255, 255, 255, 128)}, logo);   // half transparent
      * @endcode
      *
-     * An nk_image only names a texture of your renderer backend (for the sdlpp backend, nkx::sdlpp::texture makes
-     * them). Images are also accepted wherever a symbol is: nkx::button, nkx::selectable, nkx::menu_item, nkx_menu and
-     * nkx_dropdown headers. Nuklear keeps only the handle until the frame is rendered, so the texture must outlive
-     * that frame.
+     * @param ctx The context; a window or group must be open.
+     * @param options The tint (see nkx::image_options).
+     * @param img The image: a handle to a texture of the renderer backend, with an optional sub-region.
+     * @return The cell's bounds and the mouse's hover, enter and exit state over it (not reported in a disabled
+     *         scope or a read-only window). Ignoring it is fine.
+     * @pre Called inside a window or group (DEBUG_ENFORCE; in a release build the call does nothing and returns an
+     *      empty result).
+     * @warning Nuklear keeps only the texture handle until the frame is rendered, so the texture must outlive that
+     *          frame.
      */
     inline display_result image(context_ref ctx, const image_options& options, const struct nk_image& img) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::image must be used inside a window or group");
@@ -36,7 +51,7 @@ namespace nkx {
         });
     }
 
-    /// nkx::image with the default options
+    /// Draws an image with the default options (no tint); see the overload with nkx::image_options.
     inline display_result image(context_ref ctx, const struct nk_image& img) {
         return image(ctx, image_options{}, img);
     }

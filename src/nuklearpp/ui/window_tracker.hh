@@ -17,6 +17,7 @@
 #include <memory>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -33,12 +34,12 @@ namespace nkx::ui {
     /// The topmost shown window at `p` (its bounds, a minimized window's title bar, or its open Nuklear popup), windows
     /// without input included; null over none
     [[nodiscard]] const struct nk_window* window_at(const nk_context* ctx, struct nk_vec2 p) noexcept;
-    /// The toolkit's hit test (docs/design/toolkit.md §16.1): `p` is in `r`, in the visible part of the panel being
+    /// The toolkit's hit test: `p` is in `r`, in the visible part of the panel being
     /// built (its clip), in a window that takes input, and no window above covers it
     [[nodiscard]] bool hits(const nk_context* ctx, struct nk_rect r, struct nk_vec2 p) noexcept;
     /// The mouse over `r`, as core's results report it: in the window's visible part, not under another window
     /// (a menu, a drop-down list, a window above); `active`, a press that began on it still held. Nothing when
-    /// `off` (a disabled control). The toolkit's controls and tool buttons report it (§21.4)
+    /// `off` (a disabled control). The toolkit's controls and tool buttons report it
     [[nodiscard]] nkx::widget_result observed(const context& ui, struct nk_rect r, bool off);
 
     /// Moves `win` to the top of Nuklear's stacking order without focusing it (Nuklear's own way, as
@@ -62,13 +63,29 @@ namespace nkx::ui {
             }
             [[nodiscard]] std::vector<std::shared_ptr<detail::mdi_link>>& mdi_links() noexcept { return m_mdi_links; }
 
-            /// Saves the style a frame changes (§19.1); restore_frame_style puts it back after its nk_end. Frames are
-            /// top-level only, so one is saved at a time
+            /// Saves the style a frame changes (set directly, never on Nuklear's fixed-depth style stacks);
+            /// restore_frame_style puts it back after its nk_end. Frames are top-level only, so one is saved at a time
             void save_frame_style(const nk_context* ctx) {
                 DEBUG_ENFORCE(!m_frame_style && "nkx::ui: a frame's style saved twice (a frame left unended)");
                 const struct nk_style_window& w = ctx->style.window;
                 m_frame_style = frame_style{w.padding, w.header.padding, w.header.label_padding, w.header.normal,
                                             w.header.hover, w.header.active, w.fixed_background};
+            }
+            /// `style` as it was before the frame being built replaced its parts (as it is, outside a frame): what the
+            /// theme is resolved from, so a frame's hidden header doesn't make the caption colors transparent
+            void unframed_style(struct nk_style& style) const noexcept {
+                if (!m_frame_style) {
+                    return;
+                }
+                const frame_style& f = *m_frame_style;
+                struct nk_style_window& w = style.window;
+                w.padding = f.padding;
+                w.header.padding = f.header_padding;
+                w.header.label_padding = f.label_padding;
+                w.header.normal = f.normal;
+                w.header.hover = f.hover;
+                w.header.active = f.active;
+                w.fixed_background = f.background;
             }
             void restore_frame_style(nk_context* ctx) noexcept {
                 DEBUG_ENFORCE(m_frame_style && "nkx::ui: a frame's style restored but never saved");
@@ -94,25 +111,79 @@ namespace nkx::ui {
 
             struct record {
                 nk_hash window{0};
-                nk_hash owner{0};  ///< whose frames it snaps to: 0 the top-level ones, else its area's (§27.1)
+                nk_hash owner{0};  ///< whose frames it snaps to: 0 the top-level ones, else its area's
                 nk_hash parent{0}; ///< a child window's Nuklear window (0: it is a top-level window)
                 struct nk_rect bounds{}; ///< on the screen
                 struct nk_rect system_box{};
                 bool outline{false}; ///< it moves by an outline
                 bool sizable{false};
                 bool movable{false};
-                bool normal{false};  ///< neither maximized nor minimized (a keyboard move or size applies: §28.3)
+                bool maximized{false}; ///< a keyboard move doesn't apply (system_command_enabled)
                 bool hidden{false};  ///< a child built hidden: known (its keyboard memory stays), not there
-                bool iconic{false};  ///< a top-level window minimized to an icon on the desktop: `bounds` (§30.3)
+                bool iconic{false};  ///< a top-level window minimized to an icon on the desktop: `bounds`
+                frame_layout layout{}; ///< a top-level window's frame as laid out (window_frame_layout)
             };
             /// Records a framed window shown this frame
             void add(const record& r) { m_frames.push_back(r); }
+
+            /// A framed window built (hidden too), for window_list: what a taskbar shows of it
+            struct listed {
+                nk_hash window{0};
+                std::string name{};
+                std::string title{};
+                nkx::optional<struct nk_image> icon{};
+                show_state show{show_state::normal};
+                std::uint64_t first{0}; ///< the frame it was first built in
+                std::uint64_t last{0};  ///< the frame it was last built in
+            };
+            /// Window `window` built in frame `frame` (kept while it is built every frame)
+            void list(nk_hash window, std::string_view name, std::string_view title, nkx::optional<struct nk_image> icon,
+                      show_state show, std::uint64_t frame) {
+                auto it = std::ranges::find(m_listed, window, &listed::window);
+                if (it == m_listed.end()) {
+                    m_listed.push_back({.window = window, .name = std::string(name), .first = frame});
+                    it = m_listed.end() - 1;
+                }
+                it->title.assign(title);
+                it->icon = icon;
+                it->show = show;
+                it->last = frame;
+            }
+            /// The `bool& open` form: window `window` hidden by its flag (`closed`), or shown again; true when it was
+            /// hidden by it (shown again: reopened)
+            bool flag_hidden(nk_hash window, bool closed) {
+                const bool was = std::ranges::find(m_flag_hidden, window) != m_flag_hidden.end();
+                if (closed && !was) {
+                    m_flag_hidden.push_back(window);
+                } else if (!closed && was) {
+                    std::erase(m_flag_hidden, window);
+                }
+                return was;
+            }
+            /// Window `window` closed: off the list at once (not kept through the next frame)
+            void unlist(nk_hash window) {
+                std::erase_if(m_listed, [&](const listed& l) { return l.window == window; });
+            }
+            /// The windows built this frame or the last, in the order they were first built
+            [[nodiscard]] std::vector<const listed*> listed_windows(std::uint64_t frame) const {
+                std::vector<const listed*> out;
+                for (const listed& l : m_listed) {
+                    if (l.last + 1 >= frame) {
+                        out.push_back(&l);
+                    }
+                }
+                return out;
+            }
+            /// Drops the windows not built in the last frame (closed: the application stopped building them)
+            void prune_listed(std::uint64_t frame) {
+                std::erase_if(m_listed, [&](const listed& l) { return l.last + 1 < frame; });
+            }
             /// This frame's record of top-level window `window`, else last frame's, or null (children aren't windows
             /// there: their keys are the keyboard's, never the active window)
             [[nodiscard]] const record* find(nk_hash window) const noexcept { return lookup(window, false); }
             /// This frame's record of child window `key`, else last frame's, or null
             [[nodiscard]] const record* find_child(nk_hash key) const noexcept { return lookup(key, true); }
-            /// The Nuklear window a logical window is in: a child's parent, else itself (§27.4)
+            /// The Nuklear window a logical window is in: a child's parent, else itself
             [[nodiscard]] nk_hash native_of(nk_hash window) const noexcept {
                 const record* r = find_child(window);
                 return r != nullptr ? r->parent : window;
@@ -155,7 +226,7 @@ namespace nkx::ui {
             /// its body sees no mouse until it ends (a maximize may have moved the body under it)
             void frame_took_press(nk_hash key) noexcept { m_frame_press = key; }
             /// A top-level icon other than `self`'s is at `at`: this frame's, or last frame's of a window not built yet
-            /// (it keeps its place), unless they are being arranged (§30.3)
+            /// (it keeps its place), unless they are being arranged
             [[nodiscard]] bool icon_at(struct nk_vec2 at, nk_hash self) const noexcept {
                 const auto here = [&](const record& r) {
                     return r.iconic && r.parent == 0 && r.window != self && r.bounds.x == at.x && r.bounds.y == at.y;
@@ -170,7 +241,7 @@ namespace nkx::ui {
             /// arrange_window_icons: the icons take their slots afresh as they are built next frame
             void request_icon_arrange() noexcept { m_arrange_requested = true; }
             [[nodiscard]] bool arranging_icons() const noexcept { return m_arranging; }
-            /// next_cascade_position's count: each call the next (§30.4)
+            /// next_cascade_position's count: each call the next
             [[nodiscard]] int next_cascade() noexcept { return m_cascade++; }
             /// Where child `child` of Nuklear window `window` numbers its Nuklear text fields and properties from: a
             /// range of 4096 of its own in the window (above the window's own numbers), given at first use
@@ -186,14 +257,14 @@ namespace nkx::ui {
             /// The press held now ends a keyboard move or size (its frame's): nothing else sees it, as Windows eats it
             [[nodiscard]] bool press_eaten() const noexcept { return m_press_eaten; }
             [[nodiscard]] bool frame_holds_press(nk_hash key) const noexcept { return key != 0 && m_frame_press == key; }
-            /// The logical window keys go to in Nuklear window `window`: its active child, else itself (§27.5); itself
-            /// while its own controls have the keyboard (§31.5)
+            /// The logical window keys go to in Nuklear window `window`: its active child, else itself; itself
+            /// while its own controls have the keyboard
             [[nodiscard]] nk_hash logical_of(nk_hash window) const noexcept {
                 const nk_hash child = m_own_keys.contains(window) ? 0 : active_child(window);
                 return child != 0 ? child : window;
             }
             /// Nuklear window `window`'s own controls (outside its MDI areas) have the keyboard, its active child
-            /// staying the active one: a press on one of them (§31.5); a child's activation gives it back
+            /// staying the active one: a press on one of them; a child's activation gives it back
             void own_keys(nk_hash window, bool own) {
                 if (own) {
                     m_own_keys.insert(window);
@@ -229,14 +300,14 @@ namespace nkx::ui {
             void raise_on_top(nk_context* ctx) const;
 
             [[nodiscard]] nk_hash active() const noexcept { return m_active; }
-            /// The window activated while hidden (activate_window): it becomes the active one when next shown (§28.1)
+            /// The window activated while hidden (activate_window): it becomes the active one when next shown
             void set_pending_activation(nk_hash window) noexcept { m_pending_activation = window; }
             [[nodiscard]] nk_hash pending_activation() const noexcept { return m_pending_activation; }
             /// The window activate_window made the active one, until this frame ends: a new window coming up doesn't
-            /// take activation from it (§31.7)
+            /// take activation from it
             void set_requested_active(nk_hash window) noexcept { m_requested_active = window; }
             [[nodiscard]] nk_hash requested_active() const noexcept { return m_requested_active; }
-            /// The window last told it became active (its `activated` event: §28.2)
+            /// The window last told it became active (its `activated` event)
             [[nodiscard]] nk_hash reported_active() const noexcept { return m_reported_active; }
             void set_reported_active(nk_hash window) noexcept { m_reported_active = window; }
             /// The window active when no modal was up (the one a modal now open came up over)
@@ -252,7 +323,7 @@ namespace nkx::ui {
                 struct nk_vec2 press{};            ///< the mouse at the press
                 struct nk_rect current{};          ///< where the drag has the window now (the state's coordinates)
                 struct nk_vec2 origin{};           ///< the state's coordinates' origin on the screen
-                nkx::optional<nkx::rect> clip{};   ///< the outline's clip (a child's area: §27.9)
+                nkx::optional<nkx::rect> clip{};   ///< the outline's clip (a child's area)
                 bool inside{false};                ///< a button drag: the mouse is over the button
                 bool outline{false};               ///< the window waits for the release; an outline shows `current`
                 struct nk_vec2 last_mouse{};       ///< keyboard moves: the mouse moves it too
@@ -291,18 +362,21 @@ namespace nkx::ui {
                 std::array<bool, NK_BUTTON_MAX> clicked_hidden{};
             };
             std::optional<saved_mouse> m_saved_mouse;
-            /// The style a frame changes, saved to be restored after its nk_end (one at a time: frames are top-level only)
+            /// The style a frame changes, saved to be restored after its nk_end (one at a time: frames are top-level
+            /// only)
             struct frame_style {
                 struct nk_vec2 padding, header_padding, label_padding;
                 struct nk_style_item normal, hover, active;
                 struct nk_style_item background;
             };
             std::optional<frame_style> m_frame_style;
-            nk_hash m_capture{0}; ///< the window a held left press began in (it keeps the mouse: §17.1)
+            nk_hash m_capture{0}; ///< the window a held left press began in (it keeps the mouse until the release)
             bool m_capture_held{false}; ///< the left button was down last frame
 
             std::vector<record> m_frames, m_prev_frames;
             std::unordered_map<nk_hash, nk_hash> m_active_child; ///< per Nuklear window with an MDI area
+            std::vector<listed> m_listed;                        ///< in the order first built (window_list)
+            std::vector<nk_hash> m_flag_hidden;                  ///< windows the open form hides
             std::unordered_set<nk_hash> m_own_keys;              ///< windows whose own controls have the keyboard
 
             nk_hash m_pressed_parent{0}, m_pressed_child{0};     ///< this frame's (press_child)

@@ -4,6 +4,11 @@
 
 #pragma once
 
+/**
+ * @file simple_allocator.hh
+ * @brief nkx::simple_allocator: Nuklear's memory from the global operator new and delete.
+ */
+
 #include <cstddef>
 #include <nuklearpp/allocator/generic_allocator.hh>
 #include <nuklearpp/detail/export.hh>
@@ -11,18 +16,20 @@
 namespace nkx {
 
     /**
-     * @brief Simple heap-based allocator for Nuklear using global operator new/delete.
+     * @brief An nk_allocator that takes its memory from the global operator new and delete.
      *
-     * Supports aligned allocation and sized deallocation via global operator new/delete.
-     * Can be instantiated on stack/heap, or accessed via static get_default().
+     * Allocates with the aligned, non-throwing operator new and frees with the sized, aligned operator delete. Create
+     * one wherever it outlives its users, or use the shared instance from get_default().
      */
     class NUKLEARPP_EXPORT simple_allocator : public generic_allocator {
     public:
+        /// Creates an allocator.
         simple_allocator() = default;
+        /// Destroys the allocator; Nuklear structures given it must be gone by then.
         ~simple_allocator() override = default;
 
         /**
-         * @brief Access a shared/global default instance of simple_allocator.
+         * @brief Returns a shared instance, created on first use and living until the program exits.
          */
         [[nodiscard]] static simple_allocator& get_default() noexcept {
             static simple_allocator instance;
@@ -34,6 +41,7 @@ namespace nkx {
         void deallocate(void* ptr, std::size_t bytes, std::size_t alignment) override;
     };
 
+    /// The default allocator type: simple_allocator.
     using default_allocator = simple_allocator;
 
 } // namespace nkx

@@ -20,6 +20,7 @@
 #include <cmath>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace nkx::ui {
     namespace {
@@ -39,7 +40,7 @@ namespace nkx::ui {
                     (b.y + b.h) - (l.client.y + l.client.h)};
         }
 
-        /// window_options::menu_bar's row from the client's top, unless the painter laid it out (§30.1)
+        /// window_options::menu_bar's row from the client's top, unless the painter laid it out
         void take_menu_bar(frame_layout& l, float height) noexcept {
             if (l.menu_bar.w > 0 && l.menu_bar.h > 0) {
                 return;
@@ -55,13 +56,13 @@ namespace nkx::ui {
         }
 
         /// A window minimized to an icon on the desktop: where it was, unless another icon is there (or they are
-        /// being arranged), else the first free slot from the viewport's bottom left, as a child's in its area (§30.3)
+        /// being arranged), else the first free slot from the work area's bottom left, as a child's in its area
         void place_icon(context& ui, const icon_slot_metrics& im, window_state& state, nk_hash self) {
             const window_tracker& tr = internal::windows(ui);
             if (state.icon_at && !tr.arranging_icons() && !tr.icon_at(*state.icon_at, self)) {
                 return;
             }
-            const struct nk_rect vp = viewport_known(ui.viewport()) ? static_cast<struct nk_rect>(ui.viewport())
+            const struct nk_rect vp = viewport_known(ui.work_area()) ? static_cast<struct nk_rect>(ui.work_area())
                                                                     : nk_rect(0, 0, 640, 480);
             const auto cw = static_cast<int>(im.cell.w), ch = static_cast<int>(im.cell.h);
             const int columns = std::max(1, static_cast<int>(vp.w) / std::max(1, cw));
@@ -262,14 +263,38 @@ namespace nkx::ui {
         return l;
     }
 
+    namespace {
+        /// An icon's title as the default painter shows it: wrapped at spaces to the title's width, at most two lines,
+        /// the second cut with "..." if the rest doesn't fit
+        [[nodiscard]] std::vector<std::string> icon_title_lines(font_ref font, std::string_view title, float width) {
+            std::vector<std::string> out;
+            if (font == nullptr) {
+                return out;
+            }
+            const std::vector<std::string_view> lines = nkx::wrap_text(font, title, width);
+            for (std::size_t i = 0; i < lines.size() && i < 2; ++i) {
+                out.emplace_back(lines[i]);
+            }
+            if (lines.size() > 2) {
+                const std::size_t rest = static_cast<std::size_t>(lines[1].data() - title.data());
+                out[1] = nkx::ellipsize(font, title.substr(rest), width);
+            } else if (!out.empty()) {
+                out.back() = nkx::ellipsize(font, out.back(), width); // (a word wider than the title's width)
+            }
+            return out;
+        }
+    }
+
     frame_layout window_painter::lay_out_icon(const frame_view& v, const resolved_theme&) const {
-        // The icon, its title centered under it
+        // The icon, its title centered under it: as wide as a default icon slot, on as many lines as it takes (two
+        // at most)
         const struct nk_rect b = v.bounds;
         const float fh = v.font != nullptr ? v.font->height : 13.0f;
         frame_layout l{};
         l.system_box = b;
-        const float tw = std::max(b.w + 32, 64.0f);
-        l.title = nk_rect(b.x + b.w / 2 - tw / 2, b.y + b.h + 2, tw, fh + 2);
+        const float tw = std::max(b.w + 32, icon_slot_metrics{}.cell.w - 4);
+        const auto lines = static_cast<float>(std::max<std::size_t>(1, icon_title_lines(v.font, v.title, tw).size()));
+        l.title = nk_rect(b.x + b.w / 2 - tw / 2, b.y + b.h + 2, tw, lines * fh + 2);
         return l;
     }
 
@@ -361,6 +386,9 @@ namespace nkx::ui {
         }
         c.stroke_rect(v.bounds, t.frame);
         c.fill_rect(l.caption, bar);
+        if (l.menu_bar.w > 0 && l.menu_bar.h > 0) {
+            c.fill_rect(l.menu_bar, t.menu_background); // (its row: Nuklear's hidden header leaves it unpainted)
+        }
         draw_text(c, v.font, l.title, v.title, text);
         caption_controls(c, v, l, t);
     }
@@ -379,12 +407,16 @@ namespace nkx::ui {
         if (v.active) {
             c.fill_rect(l.title, bar);
         }
-        const float w = v.font != nullptr ? v.font->width(v.font->userdata, v.font->height, v.title.data(),
-                                                           static_cast<int>(v.title.size()))
-                                          : 0;
-        const float x = std::floor(l.title.x + std::max(0.0f, (l.title.w - w) / 2));
-        draw_text(c, v.font, nk_rect(x, l.title.y, l.title.x + l.title.w - x, l.title.h), v.title,
-                  v.active ? text : t.list_text);
+        // Its lines, each centered
+        const float fh = v.font != nullptr ? v.font->height : 13.0f;
+        float y = l.title.y;
+        for (const std::string& line : icon_title_lines(v.font, v.title, l.title.w)) {
+            const float w = nkx::text_width(v.font, line);
+            const float x = std::floor(l.title.x + std::max(0.0f, (l.title.w - w) / 2));
+            draw_text(c, v.font, nk_rect(x, y, l.title.x + l.title.w - x, fh + 2), line,
+                      v.active ? text : t.list_text);
+            y += fh;
+        }
     }
 
     void window_painter::bar_controls(const nkx::canvas& c, const frame_view& v, const frame_layout& l,
@@ -513,7 +545,7 @@ namespace nkx::ui {
         v.font = ui.native()->style.font;
         const frame_layout l = lay_out_frame(ui.current_window_painter(), v, ui.current_theme());
         const float step = insets_of(l, v.bounds).top;
-        const struct nk_rect vp = ui.viewport();
+        const struct nk_rect vp = ui.work_area(); // (the viewport less any taskbar)
         const struct nk_rect a = area ? static_cast<struct nk_rect>(*area) : viewport_known(vp) ? vp : nk_rect(0, 0, 640, 480);
         const int fit = step > 0 ? 1 + static_cast<int>(std::min(a.w, a.h) / 4 / step) : 1;
         const float at = static_cast<float>(internal::windows(ui).next_cascade() % fit) * step;
@@ -553,7 +585,7 @@ namespace nkx::ui {
         if (const struct nk_window* w = nk_window_find(ui.native(), n.c_str())) {
             if ((w->flags & NK_WINDOW_HIDDEN) != 0) {
                 // (focusing a hidden window in Nuklear makes it the active one, and nk_clear cuts its list there:
-                // applied when it is next shown, §28.1)
+                // applied when it is next shown)
                 internal::windows(ui).set_pending_activation(w->name);
                 return;
             }
@@ -562,7 +594,7 @@ namespace nkx::ui {
             internal::windows(ui).set_requested_active(w->name);
             nk_window_set_focus(ui.native(), n.c_str());
         } else {
-            // Not built yet: when it first is, shown (§31.7), by Nuklear's name for it
+            // Not built yet: applied when it is first built shown, by Nuklear's name for it
             internal::windows(ui).set_pending_activation(nk_murmur_hash(n.c_str(), static_cast<int>(n.size()),
                                                                         NK_WINDOW_TITLE));
         }
@@ -587,8 +619,8 @@ namespace nkx::ui {
             const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
             window_tracker& tr = internal::windows(ui);
             const window_tracker::record* r = w != nullptr ? tr.find(w->name) : nullptr;
-            // (where its system menu grays Move or Size: §28.3)
-            if (r == nullptr || !r->normal || (size ? !r->sizable : !r->movable)) {
+            // (where its system menu grays Move or Size: system_command_enabled; `sizable`, only a normal frame)
+            if (r == nullptr || (size ? !r->sizable : !r->movable || r->maximized)) {
                 return;
             }
             const struct nk_vec2 p = ui.native()->input.mouse.pos;
@@ -611,6 +643,29 @@ namespace nkx::ui {
         const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
         const window_tracker::record* r = w != nullptr ? internal::windows(ui).find(w->name) : nullptr;
         return r != nullptr ? r->system_box : nk_rect(0, 0, 0, 0);
+    }
+
+    nkx::optional<frame_layout> window_frame_layout(const context& ui, std::string_view name) {
+        // (Nuklear's key for the window: its name's hash)
+        const nk_hash key = nk_murmur_hash(name.data(), static_cast<int>(name.size()), NK_WINDOW_TITLE);
+        const window_tracker::record* r = internal::windows(ui).find(key);
+        // (hidden this frame: last frame's record is no longer its frame)
+        const std::string n(name);
+        const struct nk_window* w = nk_window_find(ui.native(), n.c_str());
+        if (r == nullptr || r->hidden || (w != nullptr && (w->flags & NK_WINDOW_HIDDEN) != 0)) {
+            return std::nullopt;
+        }
+        return r->layout;
+    }
+
+    std::vector<window_entry> window_list(const context& ui) {
+        const window_tracker& tr = internal::windows(ui);
+        std::vector<window_entry> out;
+        for (const window_tracker::listed* l : tr.listed_windows(ui.frame_number())) {
+            out.push_back({.name = l->name, .title = l->title, .icon = l->icon, .show = l->show,
+                           .active = l->window == tr.active() && l->show != show_state::hidden});
+        }
+        return out;
     }
 
     cursor_shape cursor_hint(const context& ui) {
@@ -670,7 +725,6 @@ namespace nkx::ui {
         }
         // The building window's own open popup takes its mouse: nothing outside the popup is hit while it is open
         // (a press outside closes a drop-down list and goes nowhere else, as in Windows; a blocking popup stays)
-        // (§17.8)
         const struct nk_window* popup = open_popup_of(win);
         if (popup != nullptr && ctx->current != popup) {
             return false;
@@ -747,7 +801,7 @@ namespace nkx::ui {
         saved_mouse s;
         s.pos = m.pos;
         s.prev = m.prev;
-        // A drag held from a press in this window keeps the mouse it captured, under a bar too (§17.1): neither the
+        // A drag held from a press in this window keeps the mouse it captured, under a bar too: neither the
         // position nor the press point (which Nuklear's scroll bars move along with the thumb) is hidden
         const bool captured = m_capture == win->name;
         if (!captured && covered_above(ctx, win, m.pos)) {
@@ -828,6 +882,7 @@ namespace nkx::ui {
     void window_tracker::begin_frame(context& ui) {
         m_prev_frames.swap(m_frames);
         m_frames.clear();
+        prune_listed(ui.frame_number());
         m_arranging = std::exchange(m_arrange_requested, false);
         m_prev_layered.swap(m_layered);
         m_layered.clear();
@@ -851,7 +906,7 @@ namespace nkx::ui {
             m_drag = {};
         }
         // Escape ends a keyboard move, unless a modal came up over its window: the modal's then, the move is
-        // cancelled when its window is built (§21.5)
+        // cancelled when its window is built
         const nk_hash modal = internal::layer(ui).top_modal_window();
         if ((m_drag.kind == drag_kind::keyboard_move || m_drag.kind == drag_kind::keyboard_size) &&
             (modal == 0 || modal == m_drag.window) && internal::keyboard_of(ui).take(key::escape)) {
@@ -861,7 +916,7 @@ namespace nkx::ui {
         // no framed window active
         const nk_context* ctx = ui.native();
         const struct nk_mouse_button& left = ctx->input.mouse.buttons[NK_BUTTON_LEFT];
-        // The window a left press begins in keeps the mouse until the release, that frame included (§17.5): only the
+        // The window a left press begins in keeps the mouse until the release, that frame included: only the
         // release of a press held last frame (a press and its release in one frame capture nothing)
         if (left.down == 0) {
             if (!(m_capture_held && left.clicked == 1)) {
@@ -909,7 +964,7 @@ namespace nkx::ui {
                                          m_drag.current.w, m_drag.current.h);
         nk_window_set_bounds(ctx, name, r);
         nk_window_set_focus(ctx, name);
-        // (the style set and restored directly, never on Nuklear's fixed-depth stacks: §19.1)
+        // (the style set and restored directly, never on Nuklear's fixed-depth stacks)
         nkx::style_scope bare;
         bare.set(ctx->style.window.padding, nk_vec2(0, 0))
             .set(ctx->style.window.border, 0.0f)
@@ -936,7 +991,7 @@ namespace nkx::ui {
           m_space(space) {
         m_theme = ui.current_theme();
         if (state.show == show_state::maximized || state.show == show_state::normal) {
-            state.restore_maximized = state.show == show_state::maximized; // (as shown: a restore's, §30.4)
+            state.restore_maximized = state.show == show_state::maximized; // (as last shown: what a restore returns to)
         }
         state.closed = state.minimize_requested = state.show_changed = state.activated = state.icon_clicked = false;
         view.title = options.title.empty() ? name : options.title;
@@ -964,10 +1019,10 @@ namespace nkx::ui {
         view.sizable = m_options.sizable && !view.maximized && m_state.show != show_state::minimized;
         view.menu_bar = view.maximized ? m_space.menu_bar : nkx::optional<nkx::rect>{};
         if (view.iconic) {
-            // An icon at its place in the area (§27.6)
+            // An icon at its place in the area
             // (shown in the area: a place read from a saved layout, or a slot of an area too small, stays as it is)
             const icon_slot_metrics im = painter.icon_slots(theme);
-            const struct nk_rect a = m_space.area;
+            const struct nk_rect a = m_space.fill ? static_cast<struct nk_rect>(*m_space.fill) : m_space.area;
             const nkx::point at = m_state.icon_at.value_or(nkx::point(0, 0));
             const float x = std::clamp(at.x, a.x, std::max(a.x, a.x + a.w - im.icon.w));
             const float y = std::clamp(at.y, a.y, std::max(a.y, a.y + a.h - im.icon.h));
@@ -977,9 +1032,10 @@ namespace nkx::ui {
         }
         struct nk_rect b = m_state.bounds;
         if (view.maximized) {
+            const struct nk_rect fill = m_space.fill ? static_cast<struct nk_rect>(*m_space.fill) : m_space.area;
             b = m_options.maximize_area ? *m_options.maximize_area
-                : viewport_known(m_space.area) ? nkx::rect(m_space.area)
-                                               : m_state.bounds;
+                : viewport_known(fill)   ? nkx::rect(fill)
+                                         : m_state.bounds;
         }
         b.x += m_space.origin.x;
         b.y += m_space.origin.y;
@@ -1016,7 +1072,7 @@ namespace nkx::ui {
                 } else if (m_options.minimize == on_minimize::hide) {
                     m_state.show = show_state::hidden;
                 } else if (m_options.minimize == on_minimize::icon) {
-                    // An icon (a child's in its area, a window's on the desktop: §30.3); an icon's own minimize
+                    // An icon (a child's in its area, a window's on the desktop); an icon's own minimize
                     // button restores it, as a Windows 95 minimized bar's first button does
                     if (m_state.show == show_state::minimized) {
                         restore(m_state);
@@ -1035,8 +1091,8 @@ namespace nkx::ui {
 
     void frame_run::place(struct nk_rect r, bool move) noexcept {
         if (view.iconic) {
-            // (an icon moves, in its area; it has no size)
-            const struct nk_rect a = m_space.area;
+            // (an icon moves, in its area (the work area, for a desktop icon); it has no size)
+            const struct nk_rect a = m_space.fill ? static_cast<struct nk_rect>(*m_space.fill) : m_space.area;
             m_state.icon_at = nkx::point(std::clamp(r.x, a.x, std::max(a.x, a.x + a.w - r.w)),
                                          std::clamp(r.y, a.y, std::max(a.y, a.y + a.h - r.h)));
             return;
@@ -1071,7 +1127,7 @@ namespace nkx::ui {
         const bool mouse_drag = d.kind == kind::move || d.kind == kind::size || d.kind == kind::button;
         if (mine_drag && mouse_drag && blocked) {
             // A modal came up over it: the drag is cancelled (an outline isn't applied, a live move or size goes
-            // back, a held caption button isn't pressed), as a modal cancels a held press (§17.6, §27.9)
+            // back, a held caption button isn't pressed), as a modal cancels a held press
             if (d.kind != window_tracker::drag_kind::button) {
                 place(d.start, d.kind == window_tracker::drag_kind::move);
             }
@@ -1130,7 +1186,7 @@ namespace nkx::ui {
                 case window_tracker::drag_kind::keyboard_size: {
                     const bool moving = d.kind == window_tracker::drag_kind::keyboard_move;
                     if (blocked) {
-                        // A modal came up over it: the keys are the modal's, the move is cancelled (§21.5)
+                        // A modal came up over it: the keys are the modal's, the move is cancelled
                         place(d.start, moving);
                         d = {};
                         break;
@@ -1196,7 +1252,7 @@ namespace nkx::ui {
                              .clip = m_space.clip, .inside = true};
                         break;
                     case frame_part::caption:
-                        // (a double click restores a collapsed window, as on an icon; else maximizes: §31.7)
+                        // (a double click restores a collapsed window, as on an icon; else maximizes)
                         if (pressed(ctx, NK_BUTTON_DOUBLE) && view.collapsed) {
                             restore(state);
                         } else if (pressed(ctx, NK_BUTTON_DOUBLE) && has(options.buttons, caption_buttons::maximize)) {
@@ -1261,6 +1317,24 @@ namespace nkx::ui {
                                                      : is_menu_open(m_ui, sys_title, m_menu_group));
     }
 
+    bool system_command_enabled(const window_state& state, const window_options& options, system_command command,
+                                bool next) noexcept {
+        const bool normal = state.show == show_state::normal;
+        switch (command) {
+            case system_command::restore: return !normal;
+            case system_command::move: return options.movable && state.show != show_state::maximized; // (an icon too)
+            case system_command::size: return options.sizable && normal;
+            case system_command::minimize:
+                return has(options.buttons, caption_buttons::minimize) && state.show != show_state::minimized;
+            case system_command::maximize:
+                return has(options.buttons, caption_buttons::maximize) && state.show != show_state::maximized;
+            case system_command::close: return has(options.buttons, caption_buttons::close);
+            case system_command::next: return next;
+            case system_command::none: return true;
+        }
+        return false;
+    }
+
     void frame_run::system_menu(nk_hash window) {
         context& ui = m_ui;
         nk_context* ctx = m_ctx;
@@ -1271,61 +1345,76 @@ namespace nkx::ui {
         if ((!options.system_box && !view.iconic) || !options.system_menu.empty() || l.system_box.w <= 0) {
             return;
         }
-        const bool normal = state.show == show_state::normal;
-        // (below the caption; an icon's and a maximized child's, below the box. An icon's opens on a click: input)
-        const float below = l.caption.h > 0 ? l.caption.y + l.caption.h : l.system_box.y + l.system_box.h;
-        nkx_ui_menu_at(ui, sys_title, l.system_box,
-                       {.group = m_menu_group,
-                        .below = nk_vec2(l.system_box.x, below),
-                        .above_y = l.system_box.y,
-                        .opens_on_press = !view.iconic,
-                        .system_box = true}) {
-            // A dialog's has only what applies to it: Move and Close
-            const bool dialog = options.kind == frame_kind::dialog;
-            if (!dialog && menu_item(ui, "&Restore", {.disabled = normal, .checked = false, .radio = false})) {
-                restore(state);
+        // The items: the application's, else the toolkit's (a dialog's: only Move and Close; a child's: Next)
+        const bool dialog = options.kind == frame_kind::dialog;
+        const std::string close_text = "&Close\t" + std::string(m_close_label);
+        std::vector<system_menu_item> own;
+        std::span<const system_menu_item> items = options.system_menu_items;
+        if (items.empty()) {
+            using enum system_command;
+            if (!dialog) {
+                own.push_back({.text = "&Restore", .command = restore});
             }
-            if (menu_item(ui, "&Move", {.disabled = !options.movable || !normal, .checked = false, .radio = false})) {
-                tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_move, .window = window,
-                                 .start = local(), .press = ctx->input.mouse.pos, .current = local(),
-                                 .origin = m_space.origin, .clip = m_space.clip,
-                                 .outline = options.move == move_mode::outline,
-                                 .last_mouse = ctx->input.mouse.pos};
+            own.push_back({.text = "&Move", .command = move});
+            if (!dialog) {
+                own.push_back({.text = "&Size", .command = size});
+                own.push_back({.text = "Mi&nimize", .command = minimize});
+                own.push_back({.text = "Ma&ximize", .command = maximize});
             }
-            if (!dialog && menu_item(ui, "&Size", {.disabled = !options.sizable || !normal, .checked = false, .radio = false})) {
-                tr.dragging() = {.kind = window_tracker::drag_kind::keyboard_size, .window = window,
-                                 .start = local(), .press = ctx->input.mouse.pos, .current = local(),
-                                 .origin = m_space.origin, .clip = m_space.clip,
-                                 .outline = options.move == move_mode::outline,
-                                 .last_mouse = ctx->input.mouse.pos};
-            }
-            if (!dialog && menu_item(ui, "Mi&nimize", {.disabled = !has(options.buttons, caption_buttons::minimize) ||
-                                                      state.show == show_state::minimized,
-                                            .checked = false, .radio = false})) {
-                act(frame_part::minimize);
-            }
-            if (!dialog && menu_item(ui, "Ma&ximize", {.disabled = !has(options.buttons, caption_buttons::maximize) ||
-                                                      state.show == show_state::maximized,
-                                            .checked = false, .radio = false})) {
-                act(frame_part::maximize);
-            }
-            menu_separator(ui);
-            if (menu_item(ui, "&Close\t" + std::string(m_close_label),
-                          {.disabled = !has(options.buttons, caption_buttons::close), .checked = false, .radio = false})) {
-                state.closed = true;
-            }
+            own.push_back({.separator = true});
+            own.push_back({.text = close_text, .command = system_command::close});
             if (child_menu) {
                 // A child's: the next one, as USER's MDI child menu has
-                menu_separator(ui);
-                if (menu_item(ui, "Nex&t\tCtrl+F6", {.disabled = !next_enabled, .checked = false, .radio = false})) {
-                    next_chosen = true;
+                own.push_back({.separator = true});
+                own.push_back({.text = "Nex&t\tCtrl+F6", .command = next});
+            }
+            items = own;
+        }
+        const auto run = [&](const system_menu_item& item) {
+            switch (item.command) {
+                case system_command::restore: nkx::ui::restore(state); break;
+                case system_command::move:
+                case system_command::size:
+                    tr.dragging() = {.kind = item.command == system_command::move ? window_tracker::drag_kind::keyboard_move
+                                                                                  : window_tracker::drag_kind::keyboard_size,
+                                     .window = window, .start = local(), .press = ctx->input.mouse.pos,
+                                     .current = local(), .origin = m_space.origin, .clip = m_space.clip,
+                                     .outline = options.move == move_mode::outline,
+                                     .last_mouse = ctx->input.mouse.pos};
+                    break;
+                case system_command::minimize: act(frame_part::minimize); break;
+                case system_command::maximize: act(frame_part::maximize); break;
+                case system_command::close: state.closed = true; break;
+                case system_command::next: next_chosen = true; break;
+                case system_command::none: state.menu_command = item.id; break;
+            }
+        };
+        // (below the caption; a maximized child's, below the box; an icon's, at its place: its left, below it or
+        // above it. An icon's opens on a click: input)
+        const struct nk_rect at = view.iconic ? static_cast<struct nk_rect>(view.bounds) : static_cast<struct nk_rect>(l.system_box);
+        const float below = l.caption.h > 0 ? l.caption.y + l.caption.h : at.y + at.h;
+        nkx_ui_menu_at(ui, sys_title, l.system_box,
+                       {.group = m_menu_group,
+                        .below = nk_vec2(at.x, below),
+                        .above_y = at.y,
+                        .opens_on_press = !view.iconic,
+                        .system_box = true}) {
+            for (const system_menu_item& item : items) {
+                if (item.separator) {
+                    menu_separator(ui);
+                    continue;
+                }
+                const bool enabled = !item.disabled && system_command_enabled(state, options, item.command,
+                                                                              child_menu && next_enabled);
+                if (menu_item(ui, item.text, {.disabled = !enabled, .checked = false, .radio = false})) {
+                    run(item);
                 }
             }
         }
         // A double click on the box closes; on an icon (its menu opened by the first click) it restores
         if (menu_double_clicked(ui, sys_title, m_menu_group)) {
             if (view.iconic) {
-                restore(state);
+                nkx::ui::restore(state);
             } else if (has(options.buttons, caption_buttons::close)) {
                 state.closed = true;
             }
@@ -1333,7 +1422,7 @@ namespace nkx::ui {
     }
 
     frame_begin begin_window_frame(context& ui, std::string_view name, window_state& state,
-                                   const window_options& options) {
+                                   const window_options& options, open_form form) {
         nk_context* ctx = ui.native();
         frame_begin out{};
         DEBUG_ENFORCE(ctx->current == nullptr && "nkx_ui_window belongs at the frame's top level");
@@ -1343,13 +1432,28 @@ namespace nkx::ui {
         window_tracker& tr = internal::windows(ui);
         popup_layer& layer = internal::layer(ui);
         state.closed = state.minimize_requested = state.show_changed = state.activated = false; // (hidden too)
+        state.menu_command.reset();
 
         const std::string wname(name);
         struct nk_window* win = nk_window_find(ctx, wname.c_str());
+        // A window of the application's (not a dialog, nor a bar) for window_list, as it is when its frame is done;
+        // closed by its frame, off the list in that frame
+        const auto list_me = [&] {
+            if (options.kind == frame_kind::window) {
+                const nk_hash key = nk_murmur_hash(name.data(), static_cast<int>(name.size()), NK_WINDOW_TITLE);
+                if (state.closed || form == open_form::closed) {
+                    tr.unlist(key);
+                } else {
+                    tr.list(key, name, options.title.empty() ? name : options.title, options.icon, state.show,
+                            ui.frame_number());
+                }
+            }
+        };
         const bool iconic = state.show == show_state::minimized && options.minimize == on_minimize::icon;
         const bool hide = state.show == show_state::hidden || (state.show == show_state::minimized &&
                                                                options.minimize != on_minimize::collapse && !iconic);
         if (hide) {
+            list_me();
             if (win == nullptr) {
                 return out; // nothing to keep
             }
@@ -1370,14 +1474,15 @@ namespace nkx::ui {
             out.begun = true;
             return out;
         }
-        if (win != nullptr && (win->flags & NK_WINDOW_HIDDEN) != 0) {
+        const bool shown_again = win != nullptr && (win->flags & NK_WINDOW_HIDDEN) != 0;
+        if (shown_again) {
             nk_window_show(ctx, wname.c_str(), NK_SHOWN);
         }
         const nk_hash nuklear_name = win != nullptr ? win->name
                                                     : nk_murmur_hash(wname.c_str(), static_cast<int>(wname.size()),
                                                                      NK_WINDOW_TITLE);
         if (tr.pending_activation() == nuklear_name) {
-            // Activated while hidden, or before it was built, shown now: the active one, in front (§28.1, §31.7)
+            // Activated while hidden, or before it was built, shown now: the active one, in front
             tr.set_pending_activation(0);
             tr.set_active(nuklear_name);
             tr.set_requested_active(nuklear_name);
@@ -1393,7 +1498,11 @@ namespace nkx::ui {
         if (iconic) {
             place_icon(ui, painter.icon_slots(theme), state, mine);
         }
-        frame_run run(ui, name, state, options, mine, frame_space{.area = ui.viewport()});
+        frame_run run(ui, name, state, options, mine, frame_space{.area = ui.viewport(), .fill = ui.work_area()});
+        if (options.menu_bar && state.show != show_state::minimized) {
+            // (its system menu is its menu bar's: Left and Right go between them)
+            run.set_menu_group(options.menu_group.empty() ? name : options.menu_group);
+        }
 
         // ---- The mouse and keys on the frame (an existing window: a new one has had no input yet)
         if (win != nullptr) {
@@ -1418,7 +1527,7 @@ namespace nkx::ui {
                       });
         }
 
-        // ---- Where it is now (minimized to an icon this frame: its slot now, §30.3)
+        // ---- Where it is now (minimized to an icon this frame: its slot now)
         if (state.show == show_state::minimized && options.minimize == on_minimize::icon) {
             place_icon(ui, painter.icon_slots(theme), state, mine);
         }
@@ -1430,7 +1539,7 @@ namespace nkx::ui {
         const struct nk_vec2 pad = options.padding.value_or(ctx->style.window.padding);
 
         // Nuklear's header reserves the caption (its background hidden), the padding the side borders
-        // (set directly and restored after nk_end, never on Nuklear's fixed-depth style stacks: §19.1)
+        // (set directly and restored after nk_end, never on Nuklear's fixed-depth style stacks)
         tr.save_frame_style(ctx);
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 0.0f;
         ctx->style.window.padding = nk_vec2(in.left + pad.x, pad.y);
@@ -1443,7 +1552,7 @@ namespace nkx::ui {
         if (in.top > 0) {
             flags |= NK_WINDOW_TITLE;
         }
-        // An icon (§30.3): no body, nothing of Nuklear's drawn; the window takes the icon and the parts the mouse
+        // An icon: no body, nothing of Nuklear's drawn; the window takes the icon and the parts the mouse
         // takes (its box, any caption buttons the painter gives it)
         struct nk_rect bounds = view.bounds;
         if (view.iconic) {
@@ -1484,8 +1593,19 @@ namespace nkx::ui {
         } else {
             view.active = top_modal != 0 ? mine == top_modal : mine == tr.active();
         }
+        if (w != nullptr && (win == nullptr || form == open_form::reopened) && !options.initial_focus.empty()) {
+            // First shown, or shown again by its open flag: that control's the keyboard's (restored from hidden or
+            // minimized, the keyboard is where it was). Come up inactive (another activated this frame, a
+            // modal open), it is what the window gives the focus to once it has the keyboard
+            const std::uint64_t key = focus_key(ui, options.initial_focus);
+            if (view.active) {
+                internal::keyboard_of(ui).focus(ui, w->name, key);
+            } else {
+                internal::keyboard_of(ui).remember(w->name, key);
+            }
+        }
         if (w != nullptr && tr.active() == w->name && tr.reported_active() != w->name) {
-            // It became the active one, whatever made it so (a press, activate_window, the one before going): §28.2
+            // It became the active one, whatever made it so (a press, activate_window, the one before going)
             state.activated = true;
             tr.set_reported_active(w->name);
         }
@@ -1520,23 +1640,24 @@ namespace nkx::ui {
                 const auto clip = c.clip(view.iconic ? ui.viewport() : nkx::rect(view.bounds));
                 paint_frame(painter, c, view, l, theme);
             }
-            internal::building(ui).frame_name.assign(name); // (a menu bar's default group: §31.4)
+            internal::building(ui).frame_name.assign(name); // (a menu bar's default group)
             if (options.menu_bar && !view.collapsed && !view.iconic) {
-                // The body's nkx_ui_menubar and MDI area default to the row (§30.1)
+                // The body's nkx_ui_menubar and MDI area default to the row
                 building_scopes& b = internal::building(ui);
                 b.frame_menu_bar = l.menu_bar;
                 b.frame_menu_group.assign(options.menu_group.empty() ? name : options.menu_group);
             }
             tr.add({.window = w->name, .bounds = view.bounds, .system_box = l.system_box,
                     .outline = options.move == move_mode::outline, .sizable = view.sizable,
-                    .movable = options.movable, .normal = state.show == show_state::normal,
-                    .iconic = view.iconic});
+                    .movable = options.movable, .maximized = state.show == show_state::maximized,
+                    .iconic = view.iconic, .layout = l});
 
             // The system menu (unless the application has its own)
             run.system_menu(w->name);
         }
         out.shown = open && !view.collapsed && !view.iconic;
         out.bounds = view.bounds;
+        list_me();
         return out;
     }
 
@@ -1567,6 +1688,44 @@ namespace nkx::ui {
     framed_window::framed_window(context& ui, std::string_view name, const window_options& options)
         : m_ui(ui) {
         begin(name, window_state_of(ui, name), options);
+    }
+
+    framed_window::framed_window(context& ui, std::string_view name, bool& open, window_state& state,
+                                 const window_options& options)
+        : m_ui(ui) {
+        begin_open(name, open, state, options);
+    }
+
+    framed_window::framed_window(context& ui, std::string_view name, bool& open, const window_options& options)
+        : m_ui(ui) {
+        begin_open(name, open, window_state_of(ui, name), options);
+    }
+
+    void framed_window::begin_open(std::string_view name, bool& open, window_state& state,
+                                   const window_options& options) {
+        const nk_hash key = nk_murmur_hash(name.data(), static_cast<int>(name.size()), NK_WINDOW_TITLE);
+        const bool reopened = internal::windows(m_ui).flag_hidden(key, !open) && open;
+        if (reopened) {
+            activate_window(m_ui, name); // (as a new window: active, on top)
+        }
+        const auto begin_as = [&](open_form form) {
+            const frame_begin b = begin_window_frame(m_ui, name, state, options, form);
+            m_begun = b.begun;
+            m_pushed = b.pushed;
+            m_shown = b.shown;
+        };
+        if (!open) {
+            // Hidden, its state kept (its show too: shown again as it was), not a window of window_list's
+            const show_state shown = state.show;
+            state.show = show_state::hidden;
+            begin_as(open_form::closed);
+            state.show = shown;
+            return;
+        }
+        begin_as(reopened ? open_form::reopened : open_form::none);
+        if (state.closed) {
+            open = false; // (its close: hidden from the next frame)
+        }
     }
 
     void framed_window::begin(std::string_view name, window_state& state, const window_options& options) {

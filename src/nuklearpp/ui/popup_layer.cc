@@ -47,7 +47,7 @@ namespace nkx::ui {
         bool begin_bare_window(nk_context* ctx, const std::string& name, struct nk_rect bounds) {
             nk_window_set_bounds(ctx, name.c_str(), bounds);
             nk_window_set_focus(ctx, name.c_str());
-            // (the style set and restored directly, never on Nuklear's fixed-depth stacks: §19.1)
+            // (the style set and restored directly, never on Nuklear's fixed-depth stacks)
             nkx::style_scope bare;
             bare.set(ctx->style.window.padding, nk_vec2(0, 0))
                 .set(ctx->style.window.border, 0.0f)
@@ -69,7 +69,7 @@ namespace nkx::ui {
         m_modals.clear();
         m_modal_building.clear();
         // A modal blocks the popups opened before it: they close when it comes up (as Windows closes them when a
-        // dialog does), and those opened in a modal close with it (§31.1)
+        // dialog does), and those opened in a modal close with it
         const nk_hash modal = top_modal_window();
         std::erase_if(m_popups, [&](const app_popup& p) { return p.modal != modal; });
     }
@@ -90,7 +90,7 @@ namespace nkx::ui {
         menu_keys(ui);
         track_dropdown(ctx);
         // Escape is the layer's when something it closes is open; else it stays a key (an application's). Not a
-        // modal held under its open core popup: the dialog isn't cancelled behind the list (§17.8)
+        // modal held under its open core popup: the dialog isn't cancelled behind the list
         const bool held = internal::keyboard_of(ui).held(internal::keyboard_of(ui).scope(ui));
         const bool closes = held ? !m_chain.empty() || m_drop.has_value() // (only what is open on top)
                                  : !m_chain.empty() || !m_popups.empty() || !m_prev_modals.empty() || m_drop.has_value();
@@ -184,7 +184,7 @@ namespace nkx::ui {
                 return true;
             }
             // In a window with child windows, the child at the point is the one that declared it, or none for the
-            // window's own (§27.5)
+            // window's own
             if (tr.child_at(window, p) != (tr.find_child(logical) != nullptr ? logical : 0)) {
                 return false;
             }
@@ -391,6 +391,10 @@ namespace nkx::ui {
                 out.push_back(&t);
             }
         }
+        // The system boxes first, as Windows orders a menu bar: the window's (its frame is built before its body),
+        // then a maximized child's (built in the body), then the titles, whichever was declared first (the menu bar
+        // goes before the MDI area that fills the rest)
+        std::ranges::stable_partition(out, [](const title_rec* t) { return t->system; });
         return out;
     }
 
@@ -414,7 +418,7 @@ namespace nkx::ui {
         const nk_hash scope = kb.scope(ui);
         // A title declared outside any window is any window's, but not a modal's: a dialog's Alt+letter is its own
         const bool modal = scope != 0 && internal::windows(ui).native_of(scope) == top_modal_window(); // (a modal's child's too)
-        // (a title of the scope's Nuklear window: its own, or the active child's: §27.5)
+        // (a title of the scope's Nuklear window: its own, or the active child's)
         const nk_hash native = internal::windows(ui).native_of(scope);
         const auto in_scope = [&](const title_rec& t) {
             return (t.window == 0 && !modal) || (t.window == native && (t.logical == t.window || t.logical == scope));
@@ -435,7 +439,7 @@ namespace nkx::ui {
             }
         }
 
-        // Held under the window's open core popup (§17.8), its menu bar isn't opened from the keyboard; a menu already
+        // Held under the window's open core popup, its menu bar isn't opened from the keyboard; a menu already
         // open (by the mouse) takes its keys
         if (m_chain.empty() && kb.held(scope)) {
             m_kbd_bar = false; // (a bar lit before the popup opened goes out)
@@ -443,7 +447,7 @@ namespace nkx::ui {
         }
         if (m_chain.empty()) {
             // Alt (alone) or F10: the scope's menu bar, its first title highlighted; again: off. F10 is the menu key
-            // only: without a bar to light, it stays the application's key (§31.10)
+            // only: without a bar to light, it stays the application's key
             const auto first_title = [&]() -> const title_rec* {
                 for (const title_rec& t : m_prev_titles) {
                     if (t.group != 0 && !t.system && in_scope(t)) {
@@ -673,7 +677,7 @@ namespace nkx::ui {
         if (tab != std::string_view::npos) {
             r.shortcut = std::string(text.substr(tab + 1));
         } else if (options.shortcut.k != key::none) {
-            r.shortcut = options.shortcut.text(); // (§30.2)
+            r.shortcut = options.shortcut.text(); // (its keys' text: "Ctrl+N")
         }
         r.kind = kind;
         r.grayed = options.disabled; // (the look's word: drawn grayed)

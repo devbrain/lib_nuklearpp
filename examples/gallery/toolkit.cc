@@ -215,9 +215,8 @@ namespace gallery {
                 nkx::ui::arrange_window_icons(ui); // (the windows minimized to the desktop)
             }
             if (nkx::button(ui, "New Document") && m_documents_open) {
-                const std::string name = "Document " + std::to_string(m_next_document++);
-                m_documents_names.push_back(name);
-                m_mdi.open(nkx::id(name)); // (no state: the next cascade position)
+                // (the area opens it, synced: at the next cascade position)
+                m_documents_names.push_back("Document " + std::to_string(m_next_document++));
             }
         }
         nkx_row(ui, 20, 1) {
@@ -229,62 +228,58 @@ namespace gallery {
     void toolkit_window::windows(nkx::ui::context& ui) {
         using nkx::ui::caption_buttons;
         constexpr auto buttons = caption_buttons::close | caption_buttons::minimize | caption_buttons::maximize;
-        // A window with a menu bar row, minimized to an icon on the desktop
-        if (m_notes_open) {
-            nkx_ui_window(ui, "toolkit.notes", m_notes,
-                          {.title = "Notes", .buttons = buttons, .system_box = true, .menu_bar = true, .sizable = true,
-                           .minimize = nkx::ui::on_minimize::icon}) {
-                nkx_ui_menubar(ui) {
-                    nkx_ui_menu(ui, "&View") {
-                        nkx::ui::menu_check(ui, "&Word Wrap", m_wrap);
-                    }
-                }
-                nkx_row(ui, 60, 1) {
-                    nkx::label_wrap(ui, "A framed window: its menu bar is the frame's row (window_options::menu_bar). "
-                                        "Minimized, it is an icon on the desktop.");
+        // A window with a menu bar row, minimized to an icon on the desktop; shown while the check box is on (its
+        // close clears it)
+        nkx_ui_window(ui, "toolkit.notes", m_notes_open, m_notes,
+                      {.title = "Notes", .buttons = buttons, .system_box = true, .menu_bar = true, .sizable = true,
+                       .minimize = nkx::ui::on_minimize::icon}) {
+            nkx_ui_menubar(ui) {
+                nkx_ui_menu(ui, "&View") {
+                    nkx::ui::menu_check(ui, "&Word Wrap", m_wrap);
                 }
             }
-            m_notes_open = !m_notes.closed;
+            nkx_row(ui, 60, 1) {
+                nkx::label_wrap(ui, "A framed window: its menu bar is the frame's row (window_options::menu_bar). "
+                                    "Minimized, it is an icon on the desktop.");
+            }
         }
         // An MDI area in a window with a menu bar row: a maximized child's controls go in the bar
-        if (m_documents_open) {
-            const std::string title = nkx::ui::mdi_title(m_mdi, "Documents");
-            nkx_ui_window(ui, "toolkit.documents", m_documents,
-                          {.title = title, .buttons = buttons, .system_box = true, .menu_bar = true, .sizable = true,
-                           .minimize = nkx::ui::on_minimize::icon}) {
-                nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
-                    nkx_ui_menu(ui, "&Window") {
-                        if (nkx::ui::menu_item(ui, "&Cascade")) m_mdi.cascade();
-                        if (nkx::ui::menu_item(ui, "&Tile")) m_mdi.tile();
-                        if (nkx::ui::menu_item(ui, "&Arrange Icons")) m_mdi.arrange_icons();
-                    }
+        const std::string title = nkx::ui::mdi_title(m_mdi, "Documents");
+        nkx_ui_window(ui, "toolkit.documents", m_documents_open, m_documents,
+                      {.title = title, .buttons = buttons, .system_box = true, .menu_bar = true, .sizable = true,
+                       .minimize = nkx::ui::on_minimize::icon}) {
+            nkx_ui_menubar(ui, nkx::ui::mdi_menubar(m_mdi, {})) {
+                nkx_ui_menu(ui, "&Window") {
+                    if (nkx::ui::menu_item(ui, "&Cascade")) m_mdi.cascade();
+                    if (nkx::ui::menu_item(ui, "&Tile")) m_mdi.tile();
+                    if (nkx::ui::menu_item(ui, "&Arrange Icons")) m_mdi.arrange_icons();
+                    nkx::ui::mdi_window_list(ui, m_mdi); // (the documents, numbered, the active one checked)
                 }
-                nkx_ui_mdi(ui, "toolkit.documents.area", m_mdi, {.background = nkx::color(128, 128, 128)}) {
-                    for (const std::string& name : m_documents_names) {
-                        if (m_mdi.find(nkx::id(name)) == nullptr) {
-                            m_mdi.open(nkx::id(name)); // (first shown)
+            }
+            // The documents the application keeps: the area opens the new ones and forgets the ones gone
+            std::vector<nkx::id> ids;
+            for (const std::string& name : m_documents_names) {
+                ids.emplace_back(name);
+            }
+            m_mdi.sync(ids);
+            nkx_ui_mdi(ui, "toolkit.documents.area", m_mdi, {.background = nkx::color(128, 128, 128)}) {
+                for (const nkx::id child : m_mdi.order()) {
+                    const auto it = std::ranges::find_if(m_documents_names,
+                                                         [&](const std::string& n) { return nkx::id(n) == child; });
+                    if (it == m_documents_names.end()) {
+                        continue;
+                    }
+                    nkx_ui_child(ui, child, {.title = *it, .buttons = buttons, .system_box = true, .sizable = true,
+                                             .minimize = nkx::ui::on_minimize::icon}) {
+                        nkx_row(ui, 20, 1) {
+                            nkx::label(ui, *it);
                         }
                     }
-                    for (const nkx::id child : m_mdi.order()) {
-                        const auto it = std::ranges::find_if(m_documents_names,
-                                                             [&](const std::string& n) { return nkx::id(n) == child; });
-                        if (it == m_documents_names.end()) {
-                            continue;
-                        }
-                        nkx_ui_child(ui, child, {.title = *it, .buttons = buttons, .system_box = true, .sizable = true,
-                                                 .minimize = nkx::ui::on_minimize::icon}) {
-                            nkx_row(ui, 20, 1) {
-                                nkx::label(ui, *it);
-                            }
-                        }
-                        if (m_mdi.window(child).closed) {
-                            m_mdi.forget(child);
-                            m_documents_names.erase(it);
-                        }
+                    if (m_mdi.window(child).closed) {
+                        m_documents_names.erase(it); // (synced: forgotten)
                     }
                 }
             }
-            m_documents_open = !m_documents.closed;
         }
         // A bar: above the windows, taking no activation from them
         if (m_bar_open) {

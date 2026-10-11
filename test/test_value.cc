@@ -168,6 +168,30 @@ TEST_SUITE("nuklearpp_value") {
         CHECK(level == 5);
     }
 
+    TEST_CASE("an integer progress value past max is drawn full without being reported changed or written back") {
+        int level = 150;
+        auto w = make_widget([&level](nkx::context_ref ctx) {
+            return nkx::progress(ctx, {.editable = true}, level, 100);
+        });
+        CHECK_FALSE(w.idle().changed);
+        CHECK_FALSE(w.idle().changed);
+        CHECK(level == 150);
+    }
+
+    TEST_CASE("a disabled widget reports no hover, even with the mouse over it") {
+        float v = 0.5f;
+        auto w = make_widget([&v](nkx::context_ref ctx) {
+            nkx::widget_result r;
+            nkx_disabled(ctx, true) { r = nkx::slider(ctx, v, 0.0f, 1.0f, 0.1f); }
+            return r;
+        });
+        const int x = w.x_at(0.5f);
+        const int y = w.y_mid();
+        const auto over = w.frame([x, y](nk_context* c) { nk_input_motion(c, x, y); });
+        CHECK_FALSE(over.hovered);
+        CHECK_FALSE(over.entered);
+    }
+
     TEST_CASE("an editable progress bar follows the mouse") {
         int level = 10;
         auto w = make_widget([&level](nkx::context_ref ctx) {

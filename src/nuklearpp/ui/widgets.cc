@@ -65,7 +65,7 @@ namespace nkx::ui {
         m_begun = true;
         m_outer = internal::building(m_ui).split;
         internal::building(m_ui).split = this;
-        // The panes' Nuklear groups, named once within the scopes open here (§19.4)
+        // The panes' Nuklear groups, named once within the identity scopes open here
         m_pane_names[0] = identity::nuklear_name(m_ui, "##nkx.splitter.1", m_name);
         m_pane_names[1] = identity::nuklear_name(m_ui, "##nkx.splitter.2", m_name);
         m_height = m_options.height > 0 ? m_options.height : remaining_height(m_ui);
@@ -99,7 +99,7 @@ namespace nkx::ui {
             (void)nk_widget(&gap, ctx);
             const auto in = nkx::input(m_ui);
             const bool off = effectively_disabled(ctx);
-            const bool over = !off && hits(ctx, gap, in.mouse_position()); // (the hit test: §17.1)
+            const bool over = !off && hits(ctx, gap, in.mouse_position()); // (the toolkit's hit test)
             if (in.mouse_pressed(nkx::mouse_button::left) && over) {
                 m_state->dragging = true;
             }
@@ -291,7 +291,7 @@ namespace nkx::ui {
             const struct nk_rect slot = bar->next(width);
             bool clicked = false;
             {
-                // Checked: drawn pressed (the style set and restored directly: §19.1)
+                // Checked: drawn pressed (the style set and restored directly, not on Nuklear's style stacks)
                 nkx::style_scope pressed;
                 if (options.checked) {
                     const struct nk_style_item active = ctx->style.button.active;
@@ -301,7 +301,7 @@ namespace nkx::ui {
                 const nkx::disabled scope(ui, options.disabled);
                 clicked = draw(ctx);
             }
-            // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened): §17.1
+            // Its tooltip while the mouse is over it, and not over a window above it (a dialog it opened)
             const struct nk_rect bounds = nk_layout_space_rect_to_screen(ctx, slot);
             // Disabled (its option or an enclosing scope), it reports no mouse, as the toolkit's controls
             const nkx::widget_result o = observed(ui, bounds, options.disabled || effectively_disabled(ctx));
@@ -309,7 +309,7 @@ namespace nkx::ui {
                 const std::string tip(options.tooltip);
                 nk_tooltip(ctx, tip.c_str());
             }
-            // As a push button reports itself (§21.4): its bounds anchor a drop-down menu under it
+            // As a push button reports itself: its bounds anchor a drop-down menu under it
             return nkx::button_result{clicked && !options.disabled, o.hovered, o.active, o.entered, o.exited, bounds};
         }
     }
@@ -381,11 +381,11 @@ namespace nkx::ui {
         }
         const bool off = effectively_disabled(ctx);
         if (off || under_modal(ui, building_window(ctx))) {
-            state.cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then, §17.6)
+            state.cancel(); // (a modal hides the mouse from it: as Windows cancels a capture then)
         }
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        const bool now = !off && hits(ctx, r.bounds, p); // (the hit test: §16.1)
+        const bool now = !off && hits(ctx, r.bounds, p); // (the toolkit's hit test)
         const bool before = !off && hits(ctx, r.bounds, ctx->input.mouse.prev);
         if (now && in.mouse_pressed(nkx::mouse_button::left)) {
             state.m_held = true;
@@ -426,7 +426,7 @@ namespace nkx::ui {
         int tab_bar_with(context& ui, std::uint64_t id, string_list labels, int& current,
                          struct nk_rect* bar_out = nullptr);
 
-        /// A caller-state bar's result: the bar's geometry and the mouse on it, as the controls' (§29.4)
+        /// A caller-state bar's result: the bar's geometry and the mouse on it, as the controls'
         [[nodiscard]] nkx::widget_result tab_bar_result(const context& ui, struct nk_rect bar, bool changed) {
             nkx::widget_result r = observed(ui, bar, effectively_disabled(ui.native()));
             r.changed = changed;
@@ -492,7 +492,7 @@ namespace nkx::ui {
             nk_layout_space_push(ctx, nk_rect(x, 0, w, h));
             struct nk_rect r{};
             (void)nk_widget(&r, ctx);
-            const bool over = !off && hits(ctx, r, in.mouse_position()); // (the hit test: §17.1)
+            const bool over = !off && hits(ctx, r, in.mouse_position()); // (the toolkit's hit test)
             if (over && in.mouse_pressed(nkx::mouse_button::left)) {
                 current = i;
             }
@@ -515,7 +515,7 @@ namespace nkx::ui {
         painter.tab_bar(nkx::canvas(ui.ref()), {.bounds = bar, .tabs = views, .font = font}, ui.current_theme());
         const focus_result f = register_focusable(ui, id, bar, {.mnemonic = 0, .action = mnemonic_action::focus,
                                                        .takes_text = false, .tab_stop = true});
-        // Each tab's & letter: Alt+letter (a plain one in a modal) selects it and focuses the bar (§28.11)
+        // Each tab's & letter: Alt+letter (a plain one in a modal) selects it and focuses the bar
         if (!off) {
             for (std::size_t k = 0; k < views.size(); ++k) {
                 const char32_t letter = mnemonic_letter(views[k].label);
@@ -597,7 +597,8 @@ namespace nkx::ui {
         const float header_h = has_header ? font_height(ctx) + 8 : 0;
         const float body_h = std::max(m_row_height, total_h - (has_header ? header_h + ws.spacing.y : 0));
 
-        // The columns' widths inside the list's group (its padding, border and, when the rows overflow, scrollbar)
+        // The columns' widths inside the list's group (its padding, border and scroll bar: Nuklear reserves the bar's
+        // width whether the rows overflow or not)
         const std::size_t n = std::max<std::size_t>(1, options.columns.size());
         if (m_state->widths.size() != n) {
             m_state->widths.assign(n, 0);
@@ -605,7 +606,7 @@ namespace nkx::ui {
                 m_state->widths[i] = options.columns[i].width;
             }
         }
-        // The rows the list has: as many as Nuklear's list view can be given (§19.5); the keys, the selection's
+        // The rows the list has: as many as Nuklear's list view can be given; the keys, the selection's
         // bounds and the drawing all count these
         const int row_height = std::max(1, static_cast<int>(m_row_height));
         const int rows =
@@ -618,9 +619,7 @@ namespace nkx::ui {
             s.anchor = std::min(s.anchor, rows - 1);
             std::erase_if(s.selection, [rows](int r) { return r >= rows || r < 0; });
         }
-        const float row_pitch = m_row_height + ws.spacing.y;
-        const bool scrolls = static_cast<float>(rows) * row_pitch > body_h - 2 * ws.group_padding.y;
-        const float inner_w = outer_w - 2 * ws.group_padding.x - 2 * ws.group_border - (scrolls ? ws.scrollbar_size.x : 0);
+        const float inner_w = outer_w - 2 * ws.group_padding.x - 2 * ws.group_border - ws.scrollbar_size.x;
         float fixed = 0;
         int fills = 0;
         for (const float w : m_state->widths) {
@@ -652,7 +651,7 @@ namespace nkx::ui {
             keys(rows, body_h, options.multi);
         }
         nk_layout_row_dynamic(ctx, body_h, 1);
-        const std::string id = identity::nuklear_name(m_ui, "##nkx.list", name); // (its scroll: §19.4)
+        const std::string id = identity::nuklear_name(m_ui, "##nkx.list", name); // (its scroll's; scoped)
         m_open = nk_list_view_begin(ctx, &m_view, id.c_str(), NK_WINDOW_BORDER, row_height, rows) != 0;
         if (m_open) {
             m_outer = internal::building(m_ui).rows;
@@ -840,13 +839,13 @@ namespace nkx::ui {
         const struct nk_rect last = rects.back();
         result.bounds = nk_rect(first.x, first.y, last.x + last.w - first.x, first.h);
         const auto in = nkx::input(ui);
-        result.hovered = !effectively_disabled(ctx) && hits(ctx, result.bounds, in.mouse_position()); // (§17.1)
+        result.hovered = !effectively_disabled(ctx) && hits(ctx, result.bounds, in.mouse_position()); // (the hit test)
 
         list_state& s = internal_access::state(*l);
         if (result.hovered && in.mouse_pressed(nkx::mouse_button::left)) {
             result.clicked = true;
             s.focus_row = row;
-            // Ctrl and Shift only in a list that selects several rows (§17.4)
+            // Ctrl and Shift only in a list that selects several rows
             const bool ctrl = internal_access::multi(*l) && nk_input_is_key_down(&ctx->input, NK_KEY_CTRL) != 0;
             const bool shift = internal_access::multi(*l) && nk_input_is_key_down(&ctx->input, NK_KEY_SHIFT) != 0;
             if (shift && s.anchor >= 0) {

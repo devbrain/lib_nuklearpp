@@ -19,6 +19,7 @@
 
 #include <sdlpp/app/entry_point.hh>
 
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -103,6 +104,10 @@ class win95_app : public examples::app {
                                                          pm),
                               am, pm);
             m_desktop.emplace(*m_theme, win95::res::desktop_objects(*m_installation), m_taskbar->work_area());
+            // What the taskbar leaves: where windows maximize and modals center
+            const win95::look::irect work = m_taskbar->work_area();
+            toolkit().set_work_area(nkx::rect(static_cast<float>(work.x), static_cast<float>(work.y),
+                                              static_cast<float>(work.w), static_cast<float>(work.h)));
             m_dialogs.emplace(*m_installation, *m_theme);
         }
 
@@ -142,11 +147,12 @@ class win95_app : public examples::app {
             }
             // The taskbar: the Start menu on its button, the windows' buttons
             const win95::look::irect bar = m_taskbar->bounds();
-            // The active window (pressing the taskbar leaves it active)
-            const std::string_view active = nkx::ui::active_window(ui);
+            // The windows' buttons: the toolkit's framed windows, the active one pressed (pressing the taskbar leaves
+            // it active)
+            const std::vector<nkx::ui::window_entry> windows = nkx::ui::window_list(ui);
             std::vector<win95::shell::taskbar::task> tasks;
-            for (const auto& w : m_windows) {
-                tasks.push_back({.title = w->title(), .icon = &m_theme->icon(w->icon(), 16), .active = w->name() == active});
+            for (const nkx::ui::window_entry& e : windows) {
+                tasks.push_back({.title = e.title, .icon = e.icon, .active = e.active});
             }
             // A bar above the windows, which doesn't take activation; the Start menu is the bar's (a press reaches
             // its button only where the bar shows)
@@ -158,14 +164,18 @@ class win95_app : public examples::app {
                 if (in.mouse_pressed(nkx::mouse_button::left) && !nkx::ui::covered(ui, win95::shell::taskbar::window_name, p)) {
                     if (const auto i = m_taskbar->task_at(p, tasks.size())) {
                         // A click on the active window's button minimizes it; on another's, brings it up
-                        auto& w = *m_windows[*i];
-                        if (tasks[*i].active) {
-                            w.state().show = nkx::ui::show_state::hidden;
-                        } else {
-                            if (w.state().show == nkx::ui::show_state::hidden) {
-                                w.restore();
+                        const nkx::ui::window_entry& e = windows[*i];
+                        const auto it = std::ranges::find_if(m_windows, [&](const auto& w) { return w->name() == e.name; });
+                        if (it != m_windows.end()) {
+                            auto& w = **it;
+                            if (e.active) {
+                                w.state().show = nkx::ui::show_state::hidden;
+                            } else {
+                                if (e.show == nkx::ui::show_state::hidden) {
+                                    w.restore();
+                                }
+                                nkx::ui::activate_window(ui, w.name()); // (a hidden one: once it is shown again)
                             }
-                            nkx::ui::activate_window(ui, w.name()); // (a hidden one: once it is shown again)
                         }
                     }
                 }

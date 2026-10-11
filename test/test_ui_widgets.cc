@@ -504,7 +504,21 @@ TEST_SUITE("ui::widgets") {
             nk_input_motion(c, 50, 50);
             nk_input_scroll(c, nk_vec2(0, -0.5f));
         }, body);
-        CHECK(bar.position() == 4); // a touchpad's half notch: a line
+        CHECK(bar.position() == 4); // a touchpad's half notch: a line (half a line left over)
+        const auto turn = [&](float y) {
+            f.run([y](nk_context* c) {
+                nk_input_motion(c, 50, 50);
+                nk_input_scroll(c, nk_vec2(0, y));
+            }, body);
+        };
+        turn(-0.1f); // (0.3 of a line: 0.8 now)
+        CHECK(bar.position() == 4);
+        turn(0.4f);  // (1.2 lines back: the 0.8 left over is dropped, so a line back, not none)
+        CHECK(bar.position() == 3);
+        turn(-0.1f); // (0.3 forward: the 0.2 back left over is dropped)
+        CHECK(bar.position() == 3);
+        turn(-0.3f); // (0.3 + 0.9: a line)
+        CHECK(bar.position() == 4);
     }
 
     TEST_CASE("status_bar_height leaves the bar its room; parse and escape mnemonics (§26.5)") {

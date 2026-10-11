@@ -4,6 +4,39 @@
 
 #pragma once
 
+/**
+ * @file layout.hh
+ * @brief Layout: rows, widths, grids, groups, list views and layout spaces, and helpers for cells of one's own.
+ *
+ * Nuklear places widgets in rows: each widget takes the next cell of the current row. This header wraps Nuklear's
+ * row layouts as RAII scopes, each with a block macro:
+ * - nkx_row / nkx::row: one line of widgets, with equal columns or a column list of nkx::px, nkx::ratio and
+ *   nkx::fill widths; nkx_width / nkx::width changes the width of the widgets inside it.
+ * - nkx_grid / nkx::grid: rows that repeat, wrapping onto new lines with the same columns.
+ * - nkx_group / nkx::group: a panel inside a cell, with its own rows, scrollbar and clipping; nkx::list_view, a
+ *   group that builds only its visible rows.
+ * - nkx_space / nkx::space with nkx_at / nkx::at: widgets placed at rectangles of their own.
+ * - nkx_min_row_height / nkx::min_row_height: a minimum height for rows of automatic height.
+ *
+ * For drawing of one's own, nkx::cell takes the next cell and nkx::reserve a row of one cell; nkx::remaining_height,
+ * nkx::next_widget_bounds and nkx::group_header_height measure the panel.
+ *
+ * @code
+ * nkx_row(ctx, 25, nkx::px(80), nkx::fill, nkx::px(50)) {     // label | slider fills | value
+ *     nkx::label(ctx, "Volume");
+ *     nkx::slider(ctx, app.volume, 0, 100, 1);
+ *     nkx::label(ctx, nkx::fixed(app.volume, 0));
+ * }
+ * nkx_row(ctx, 200, 1) {
+ *     nkx_group(ctx, "log", nkx::group_flags::border) { ... }
+ * }
+ * @endcode
+ *
+ * Misuse (a layout outside a window or group, invalid sizes, a row with more widgets than columns) traps in a debug
+ * build. In a release build the misused call does nothing: a row or grid lays out empty cells (zero wide, so the
+ * widgets in it draw and take nothing and later rows stay where they were), and a group or list view doesn't open.
+ */
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -41,7 +74,7 @@ namespace nkx {
             return (ctx != nullptr && ctx->current != nullptr) ? ctx->current->layout : nullptr;
         }
 
-        /// nkx::is_disabled on Nuklear's context (the toolkit asks it there): inside a disabled scope
+        /// nkx::is_disabled on Nuklear's context (the toolkit asks it there): true inside a disabled scope
         [[nodiscard]] inline bool is_disabled(const nk_context* ctx) noexcept {
             return ctx != nullptr && ctx->current != nullptr && ctx->current->widgets_disabled != 0;
         }
@@ -109,55 +142,65 @@ namespace nkx {
     }
 
     /**
-     * @brief A width for nkx::row column lists and nkx::width blocks.
+     * @brief A width for nkx::row and nkx::grid column lists and nkx::width blocks; made by nkx::px, nkx::ratio and
+     * nkx::fill.
      *
      * - nkx::px(w)       w pixels
-     * - nkx::ratio(r)    the fraction r (0 < r <= 1) of the row's usable width
+     * - nkx::ratio(r)    the fraction r (0 < r <= 1) of the row's usable width (the row's width minus the spacing
+     *                    between its columns)
      * - nkx::fill        the space that is left. In a column list, fill columns share it equally;
-     *                   in nkx::width, the widget takes the rest of the row.
+     *                    in nkx::width, the widget takes the rest of the row.
      * - nkx::fill(min)   column lists only: fill, but at least `min` pixels (min > 1). Nuklear's rule: when the
-     *                   equal share is less than the largest minimum, every fill(min) column gets exactly its
-     *                   minimum and plain fill columns share what is left, possibly nothing.
+     *                    equal share is less than the largest minimum, every fill(min) column gets exactly its
+     *                    minimum and plain fill columns share what is left, possibly nothing.
      */
     struct column_width {
+        /// The kind of width.
         enum class unit : unsigned char {
-            px,
-            ratio,
-            fill
+            px,    ///< A width in pixels.
+            ratio, ///< A fraction of the row's usable width.
+            fill   ///< The space that is left, optionally with a minimum.
         };
 
-        unit kind;
-        float value; ///< pixels for px, the fraction for ratio, the minimum in pixels for fill (0 = none)
+        unit kind; ///< What `value` means.
+        float value; ///< Pixels for px, the fraction for ratio, the minimum in pixels for fill (0 = none).
     };
 
+    /// A width of `pixels` pixels (positive).
     [[nodiscard]] constexpr column_width px(float pixels) noexcept {
         return {column_width::unit::px, pixels};
     }
 
+    /// A width of `fraction` (0 < fraction <= 1) of the row's usable width; in a column list, the ratios add up to at
+    /// most 1.
     [[nodiscard]] constexpr column_width ratio(float fraction) noexcept {
         return {column_width::unit::ratio, fraction};
     }
 
-    /// Type of nkx::fill: a width by itself (`nkx::fill`), or called with a minimum (`nkx::fill(80)`)
+    /// Type of nkx::fill: a width by itself (`nkx::fill`), or called with a minimum (`nkx::fill(80)`).
     struct fill_width {
+        /// Plain fill: the space that is left, with no minimum.
         constexpr operator column_width() const noexcept {
             return {column_width::unit::fill, 0.0f};
         }
 
+        /// Fill with a minimum of `min_pixels` (more than 1 pixel); for column lists only, not for nkx::width.
         [[nodiscard]] constexpr column_width operator()(float min_pixels) const noexcept {
             return {column_width::unit::fill, min_pixels};
         }
     };
 
+    /// The width of the space that is left: `nkx::fill`, or `nkx::fill(min_pixels)` in a column list.
     inline constexpr fill_width fill{};
 
     namespace detail {
+        /// A column width as written: nkx::px, nkx::ratio, nkx::fill or nkx::fill(min)
         template<typename T>
         concept column_width_like = std::convertible_to <const T&, column_width>;
 
         /// The tallest list view Nuklear is given, in pixels: 2^24, the range in which a float holds every integer.
         /// Nuklear keeps the total height in an int and passes it through floats (the panel's layout, its offsets),
-        /// so the rows stay exact and far from int's limit (§19.5)
+        /// so capping it there keeps the rows exact and far from int's limit, whatever the row count
         inline constexpr long long list_view_max_height = 1LL << 24;
 
         /// The rows Nuklear's list view can be given: their total height, row_count times the stride (the row height
@@ -171,7 +214,7 @@ namespace nkx {
 
         /// A row or grid whose arguments a release build can't use (a debug build traps): `columns` empty cells (at
         /// least one), zero wide, on one line `height` tall (0 if negative), so the widgets in it draw and take
-        /// nothing and the rows after it stay where they were (§31.15). False: the layout didn't begin as asked
+        /// nothing and the rows after it stay where they were. Returns false: the layout didn't begin as asked
         inline bool empty_cells(context_ref ctx, float height, int columns) {
             nk_layout_row_begin(ctx.native(), NK_STATIC, std::max(height, 0.0f), std::max(columns, 1));
             nk_layout_row_push(ctx.native(), 0.0f);
@@ -301,15 +344,21 @@ namespace nkx {
      * nkx::width changes the width of the widgets inside it.
      *
      * A row never wraps: place as many widgets as it has columns (Nuklear also sizes the gaps between columns
-     * from that count). Widgets placed after the row ends, without a new layout call, get zero width.
-     * Rows don't nest inside one panel; nest them through groups.
+     * from that count); a debug build checks this when the row ends. Widgets placed after the row ends, without a
+     * new layout call, get zero width. Rows don't nest inside one panel; nest them through groups.
+     *
+     * Every constructor requires an open window or group (DEBUG_ENFORCE). Heights are in pixels; 0 means automatic:
+     * one text line, or the current nkx::min_row_height.
      */
     class [[nodiscard]] row : public detail::scope_guard <detail::end_rule::always, detail::end_row> {
         public:
-            /// A floating-point number isn't a column count: a height is said with the columns, `row(ctx, h, n)`
+            /// Deleted: a floating-point number isn't a column count; a height comes with the columns:
+            /// `row(ctx, h, n)`.
             template<std::floating_point F>
             row(context_ref ctx, F not_columns) = delete;
 
+            /// Equal columns that share the row's width, automatic height.
+            /// @param ctx The context. @param num_columns The number of columns (positive).
             row(context_ref ctx, int num_columns)
                 : scope_guard(ctx,
                               init_nk_dynamic(ctx, 0, num_columns)
@@ -317,6 +366,12 @@ namespace nkx {
                   m_start_y(detail::panel_y(ctx)) {
             }
 
+            /**
+             * @brief Equal columns that share the row's width.
+             * @param ctx The context.
+             * @param item_height The row's height in pixels; 0 = automatic (must not be negative).
+             * @param num_columns The number of columns (positive).
+             */
             row(context_ref ctx, float item_height, int num_columns)
                 : scope_guard(ctx,
                               init_nk_dynamic(ctx, item_height, num_columns)
@@ -324,6 +379,13 @@ namespace nkx {
                   m_start_y(detail::panel_y(ctx)) {
             }
 
+            /**
+             * @brief Equal columns of a fixed width.
+             * @param ctx The context.
+             * @param item_height The row's height in pixels (positive: no automatic height here).
+             * @param num_columns The number of columns (positive).
+             * @param item_width Every column's width in pixels (positive).
+             */
             row(context_ref ctx, float item_height, int num_columns, float item_width)
                 : scope_guard(ctx,
                               init_nk_static(ctx, item_height, num_columns, item_width)
@@ -331,12 +393,21 @@ namespace nkx {
                   m_start_y(detail::panel_y(ctx)) {
             }
 
+            /// A column list with automatic height: one column per nkx::px / nkx::ratio / nkx::fill argument.
+            /// @param ctx The context. @param columns The columns' widths (1 to NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS).
             template<detail::column_width_like... Columns>
                 requires (sizeof...(Columns) > 0)
             row(context_ref ctx, const Columns&... columns)
                 : row(ctx, 0.0f, columns...) {
             }
 
+            /**
+             * @brief A column list: one column per nkx::px / nkx::ratio / nkx::fill argument.
+             * @param ctx The context.
+             * @param item_height The row's height in pixels; 0 = automatic (must not be negative).
+             * @param columns The columns' widths: 1 to NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS of them (checked at compile
+             *        time), px widths positive, ratios in (0, 1] adding up to at most 1, fill minimums 0 or above 1.
+             */
             template<detail::column_width_like... Columns>
                 requires (sizeof...(Columns) > 0)
             row(context_ref ctx, float item_height, const Columns&... columns)
@@ -352,16 +423,24 @@ namespace nkx {
                               "nkx::row: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
             }
 
-            /// A column list computed at run time: `nkx::row r(ctx, 25, std::span(app.column_widths));`
+            /// A column list computed at run time, automatic height (see the overload with a height).
             row(context_ref ctx, std::span <const column_width> columns)
                 : row(ctx, 0.0f, columns) {
             }
 
+            /**
+             * @brief A column list computed at run time: `nkx::row r(ctx, 25, std::span(app.column_widths));`
+             * @param ctx The context.
+             * @param item_height The row's height in pixels; 0 = automatic (must not be negative).
+             * @param columns The columns' widths, read during the call only: 1 to
+             *        NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS of them, with the same rules as the variadic form.
+             */
             row(context_ref ctx, float item_height, std::span <const column_width> columns)
                 : scope_guard(ctx, init_nk_template(ctx, item_height, columns)),
                   m_start_y(detail::panel_y(ctx)) {
             }
 
+            /// Ends the row; a debug build checks that its widgets fit on one line.
             ~row() {
                 DEBUG_ENFORCE(!detail::row_overflowed(context(), m_start_y) &&
                     "nkx::row: more widgets (or wider ones) than fit in one row; check the columns and nkx::width values");
@@ -418,23 +497,31 @@ namespace nkx {
      */
     class [[nodiscard]] width {
         public:
+            /**
+             * @brief Sets the width of the widgets placed while this scope lives.
+             * @param ctx The context.
+             * @param value nkx::px (positive), nkx::ratio (in (0, 1], fitting in the rest of a row with shared
+             *        columns) or plain nkx::fill; nkx::fill(min) is not allowed.
+             * @pre Inside an nkx::row with a column count (DEBUG_ENFORCE; in a release build the scope does nothing).
+             */
             width(context_ref ctx, column_width value)
                 : m_ctx(ctx),
                   m_saved_width(begin_width(ctx, value)) {
             }
 
+            /// Restores the width that was active before the scope.
             ~width() {
                 if (m_saved_width) {
                     nk_layout_row_push(m_ctx.native(), *m_saved_width);
                 }
             }
 
-            width(const width&) = delete;
-            width& operator =(const width&) = delete;
+            width(const width&) = delete; ///< Not copyable: a scope.
+            width& operator =(const width&) = delete; ///< Not copyable: a scope.
 
         private:
-            /// Validates, pushes `value` and returns the width to restore (none: a release build's misuse, which does
-            /// nothing: §31.15)
+            /// Validates, pushes `value` and returns the width to restore (none for a release build's misuse, which
+            /// does nothing)
             static std::optional <float> begin_width(context_ref ctx, column_width value) {
                 DEBUG_ENFORCE(detail::in_builder_row(ctx) &&
                     "nkx::width must be used inside an nkx::row with a column count (a column list already sets every width)");
@@ -517,31 +604,57 @@ namespace nkx {
      * Every line has the grid's height. Unlike nkx::row it may wrap, so there is no overflow check, and nkx::width
      * doesn't apply (each column has a fixed width). The grid's widgets are its direct content: a row, grid or
      * tree inside it replaces it. Widgets placed after it ends, without a new layout call, get zero width.
+     *
+     * Every constructor requires an open window or group (DEBUG_ENFORCE). Heights are in pixels; 0 means automatic.
      */
     class [[nodiscard]] grid : public detail::scope_guard <detail::end_rule::always, detail::end_grid> {
         public:
-            /// A floating-point number isn't a column count: a height is said with the columns, `grid(ctx, h, n)`
+            /// Deleted: a floating-point number isn't a column count; a height comes with the columns:
+            /// `grid(ctx, h, n)`.
             template<std::floating_point F>
             grid(context_ref ctx, F not_columns) = delete;
 
+            /// Equal columns that share the width, automatic height.
+            /// @param ctx The context. @param num_columns Widgets per line (positive).
             grid(context_ref ctx, int num_columns)
                 : grid(ctx, 0.0f, num_columns) {
             }
 
+            /**
+             * @brief Equal columns that share the width.
+             * @param ctx The context.
+             * @param item_height Every line's height in pixels; 0 = automatic (must not be negative).
+             * @param num_columns Widgets per line (positive).
+             */
             grid(context_ref ctx, float item_height, int num_columns)
                 : scope_guard(ctx, init_dynamic(ctx, item_height, num_columns)) {
             }
 
+            /**
+             * @brief Equal columns of a fixed width.
+             * @param ctx The context.
+             * @param item_height Every line's height in pixels (positive).
+             * @param num_columns Widgets per line (positive).
+             * @param item_width Every column's width in pixels, at least 1; rounded to a whole pixel.
+             */
             grid(context_ref ctx, float item_height, int num_columns, float item_width)
                 : scope_guard(ctx, init_static(ctx, item_height, num_columns, item_width)) {
             }
 
+            /// A column list with automatic height, as for nkx::row.
+            /// @param ctx The context. @param columns The columns' widths (1 to NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS).
             template<detail::column_width_like... Columns>
                 requires (sizeof...(Columns) > 0)
             grid(context_ref ctx, const Columns&... columns)
                 : grid(ctx, 0.0f, columns...) {
             }
 
+            /**
+             * @brief A column list, as for nkx::row: one column per nkx::px / nkx::ratio / nkx::fill argument.
+             * @param ctx The context.
+             * @param item_height Every line's height in pixels; 0 = automatic (must not be negative).
+             * @param columns The columns' widths, with the same rules as nkx::row's column list.
+             */
             template<detail::column_width_like... Columns>
                 requires (sizeof...(Columns) > 0)
             grid(context_ref ctx, float item_height, const Columns&... columns)
@@ -554,11 +667,17 @@ namespace nkx {
                               "nkx::grid: too many columns (Nuklear's NK_MAX_LAYOUT_ROW_TEMPLATE_COLUMNS)");
             }
 
-            /// A column list computed at run time (see nkx::row)
+            /// A column list computed at run time, automatic height (see nkx::row).
             grid(context_ref ctx, std::span <const column_width> columns)
                 : grid(ctx, 0.0f, columns) {
             }
 
+            /**
+             * @brief A column list computed at run time (see nkx::row).
+             * @param ctx The context.
+             * @param item_height Every line's height in pixels; 0 = automatic (must not be negative).
+             * @param columns The columns' widths, read during the call only.
+             */
             grid(context_ref ctx, float item_height, std::span <const column_width> columns)
                 : scope_guard(ctx, detail::begin_column_list(ctx, item_height, columns)) {
             }
@@ -600,8 +719,16 @@ namespace nkx {
      * @brief Leaves `cells` cells of the current row empty.
      *
      * A skipped cell is an invisible widget: it takes the next column (or the current nkx::width) and counts
-     * toward the row's columns. Right-aligning: `nkx_row(ctx, 25, nkx::fill, nkx::px(80)) { nkx::spacing(ctx); button; }`;
-     * a 20 px gap: `nkx_width(ctx, nkx::px(20)) nkx::spacing(ctx);`
+     * toward the row's columns.
+     *
+     * @code
+     * nkx_row(ctx, 25, nkx::fill, nkx::px(80)) { nkx::spacing(ctx); (void)nkx::button(ctx, "OK"); }  // right-aligned
+     * nkx_width(ctx, nkx::px(20)) nkx::spacing(ctx);                                       // a 20 px gap
+     * @endcode
+     *
+     * @param ctx The context.
+     * @param cells How many cells to skip (positive).
+     * @pre Inside a window or group (DEBUG_ENFORCE).
      */
     inline void spacing(context_ref ctx, int cells = 1) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::spacing must be used inside a window or group");
@@ -613,11 +740,14 @@ namespace nkx {
     }
 
     /**
-     * @brief The bounds the next widget will get, without taking its cell (nk_widget_bounds).
+     * @brief Returns the bounds the next widget will get, in screen coordinates, without taking its cell
+     * (nk_widget_bounds).
      *
      * Rounded down to whole pixels, as Nuklear does when it places the widget, so the result equals the widget's
      * bounds exactly (nk_widget_bounds alone returns the unrounded value). Useful for custom drawing or placing
      * a popup next to the widget.
+     *
+     * @pre Inside a window or group (DEBUG_ENFORCE).
      */
     [[nodiscard]] inline nkx::rect next_widget_bounds(context_ref ctx) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::next_widget_bounds must be used inside a window or group");
@@ -627,10 +757,10 @@ namespace nkx {
     }
 
     namespace detail {
-        /// A popup's size by the one rule for combos, dropdowns and menus (§32.4): a zero width is the header's (the
-        /// next cell's); the height is the most it gets (Nuklear's popups are as tall as their content up to it), and
-        /// a zero height is `fit` (a combo's items), else (0) the room from the header down to its window's bottom.
-        /// (Finite: Nuklear takes a popup's whole height as its window's, for the mouse too)
+        /// A popup's size by the rule shared by combos, dropdowns and menus: a zero width is the header's (the next
+        /// cell's); the height is the most the popup gets (Nuklear's popups are as tall as their content up to it),
+        /// and a zero height is `fit` (a combo's items) or, when `fit` is 0, the room from the header down to its
+        /// window's bottom. (Never unlimited: Nuklear takes a popup's whole height as its window's, for the mouse too)
         [[nodiscard]] inline struct nk_vec2 popup_size(context_ref ctx, struct nk_vec2 size, float fit = 0) {
             const struct nk_rect header = next_widget_bounds(ctx);
             if (size.x == 0) {
@@ -655,23 +785,30 @@ namespace nkx {
      */
     class [[nodiscard]] min_row_height {
         public:
+            /**
+             * @brief Sets the minimum height of automatic-height rows while this scope lives.
+             * @param ctx The context.
+             * @param height The minimum in pixels (positive).
+             * @pre Inside a window or group (DEBUG_ENFORCE; in a release build the scope does nothing).
+             */
             min_row_height(context_ref ctx, float height)
                 : m_ctx(ctx),
                   m_saved_height(begin_min_height(ctx, height)) {
             }
 
+            /// Restores the minimum that was active before the scope.
             ~min_row_height() {
                 if (m_saved_height) {
                     nk_layout_set_min_row_height(m_ctx.native(), *m_saved_height);
                 }
             }
 
-            min_row_height(const min_row_height&) = delete;
-            min_row_height& operator =(const min_row_height&) = delete;
+            min_row_height(const min_row_height&) = delete; ///< Not copyable: a scope.
+            min_row_height& operator =(const min_row_height&) = delete; ///< Not copyable: a scope.
 
         private:
-            /// Validates, sets `height` and returns the minimum to restore (none: a release build's misuse, which does
-            /// nothing: §31.15)
+            /// Validates, sets `height` and returns the minimum to restore (none for a release build's misuse, which
+            /// does nothing)
             static std::optional <float> begin_min_height(context_ref ctx, float height) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::min_row_height must be used inside a window or group");
                 DEBUG_ENFORCE(height > 0 && "nkx::min_row_height: height must be positive");
@@ -689,36 +826,46 @@ namespace nkx {
 
     /**
      * @brief The geometry of a layout space: its bounds and conversions between space and screen coordinates.
-     * From an nkx::space scope (its methods), or from nkx::current_space(ctx) inside one.
+     *
+     * Obtained from an nkx::space scope (its methods or view()), or from nkx::current_space(ctx) inside one. A view
+     * is a plain value: it stays valid after the space ends, describing where the space was.
      */
     class space_view {
         public:
+            /**
+             * @brief A space whose top-left corner is at `origin`.
+             * @param origin The space's top-left corner in screen coordinates.
+             * @param width The space's width in pixels.
+             * @param height The space's height in pixels.
+             */
             constexpr space_view(struct nk_vec2 origin, float width, float height) noexcept
                 : m_origin(origin),
                   m_width(width),
                   m_height(height) {
             }
 
-            /// The space in screen coordinates (Nuklear's nk_layout_space_bounds reports the panel's top instead
-            /// of the space's, and adds the row spacing to the height)
+            /// Returns the space in screen coordinates (unlike Nuklear's nk_layout_space_bounds, which reports the
+            /// panel's top instead of the space's and adds the row spacing to the height).
             [[nodiscard]] nkx::rect bounds() const noexcept {
                 return nk_rect(m_origin.x, m_origin.y, m_width, m_height);
             }
 
-            /// Space coordinates (origin at the space's top-left corner) to screen coordinates
+            /// Converts a point from space coordinates (origin at the space's top-left corner) to screen coordinates.
             [[nodiscard]] nkx::point to_screen(nkx::point local) const noexcept {
                 return {local.x + m_origin.x, local.y + m_origin.y};
             }
 
+            /// Converts a rectangle from space coordinates to screen coordinates (its size is unchanged).
             [[nodiscard]] nkx::rect to_screen(nkx::rect local) const noexcept {
                 return local.moved(m_origin.x, m_origin.y);
             }
 
-            /// Screen coordinates (e.g. the mouse position) to space coordinates
+            /// Converts a point from screen coordinates (e.g. the mouse position) to space coordinates.
             [[nodiscard]] nkx::point to_local(nkx::point screen) const noexcept {
                 return {screen.x - m_origin.x, screen.y - m_origin.y};
             }
 
+            /// Converts a rectangle from screen coordinates to space coordinates (its size is unchanged).
             [[nodiscard]] nkx::rect to_local(nkx::rect screen) const noexcept {
                 return screen.moved(-m_origin.x, -m_origin.y);
             }
@@ -730,13 +877,16 @@ namespace nkx {
     };
 
     /**
-     * @brief The layout space being built (inside nkx_space, or a helper called there): its bounds and coordinate
-     * conversions, as the nkx::space scope's methods give them.
+     * @brief Returns the layout space being built (inside nkx_space, or a helper called there): its bounds and
+     * coordinate conversions, as the nkx::space scope's methods give them.
+     *
+     * @pre Inside an nkx::space (DEBUG_ENFORCE; a release build returns an empty view at (0, 0)). Unlike the scope's
+     * own methods, this is not available inside a group nested in the space: the group has its own layout.
      */
     [[nodiscard]] inline space_view current_space(context_ref ctx) {
         DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::current_space must be used inside nkx::space");
         if (!detail::in_space(ctx)) {
-            return space_view(nk_vec2(0.0f, 0.0f), 0.0f, 0.0f); // (a release build: nothing, §31.15)
+            return space_view(nk_vec2(0.0f, 0.0f), 0.0f, 0.0f); // (a release build's misuse: an empty view)
         }
         const nk_panel* panel = detail::current_panel(ctx);
         // Nuklear's row height for a space is its height plus the vertical spacing
@@ -766,6 +916,13 @@ namespace nkx {
      */
     class [[nodiscard]] space : public detail::scope_guard <detail::end_rule::always, detail::end_space> {
         public:
+            /**
+             * @brief Begins a layout space on the next line of the current panel.
+             * @param ctx The context.
+             * @param height The space's height in pixels (positive).
+             * @pre Inside a window or group (DEBUG_ENFORCE; with a release build's misuse nkx::at in the space places
+             *      nothing).
+             */
             space(context_ref ctx, float height)
                 : scope_guard(ctx,
                               init_nk_space(ctx, height)
@@ -773,18 +930,20 @@ namespace nkx {
                   m_view(view_of(ctx, height)) {
             }
 
-            /// The space in screen coordinates (see nkx::space_view)
+            /// Returns the space in screen coordinates (see nkx::space_view::bounds).
             [[nodiscard]] nkx::rect bounds() const noexcept { return m_view.bounds(); }
 
-            /// Space coordinates (origin at the space's top-left corner) to screen coordinates
+            /// Converts a point from space coordinates (origin at the space's top-left corner) to screen coordinates.
             [[nodiscard]] nkx::point to_screen(nkx::point local) const noexcept { return m_view.to_screen(local); }
+            /// Converts a rectangle from space coordinates to screen coordinates.
             [[nodiscard]] nkx::rect to_screen(nkx::rect local) const noexcept { return m_view.to_screen(local); }
 
-            /// Screen coordinates (e.g. the mouse position) to space coordinates
+            /// Converts a point from screen coordinates (e.g. the mouse position) to space coordinates.
             [[nodiscard]] nkx::point to_local(nkx::point screen) const noexcept { return m_view.to_local(screen); }
+            /// Converts a rectangle from screen coordinates to space coordinates.
             [[nodiscard]] nkx::rect to_local(nkx::rect screen) const noexcept { return m_view.to_local(screen); }
 
-            /// The geometry alone (what nkx::current_space gives inside the space)
+            /// Returns the geometry alone (what nkx::current_space gives inside the space).
             [[nodiscard]] const space_view& view() const noexcept { return m_view; }
 
         private:
@@ -805,7 +964,7 @@ namespace nkx {
                 return true;
             }
 
-            /// The space begun (else empty: §31.15)
+            /// The space begun (an empty view when it wasn't: a release build's misuse)
             static space_view view_of(context_ref ctx, float height) {
                 if (!detail::in_space(ctx)) {
                     return space_view(nk_vec2(0.0f, 0.0f), 0.0f, 0.0f);
@@ -827,22 +986,30 @@ namespace nkx {
      */
     class [[nodiscard]] at {
         public:
+            /**
+             * @brief Places the next widget at `rect`.
+             * @param ctx The context.
+             * @param rect The widget's bounds in pixels, relative to the space's top-left corner; width and height
+             *        must not be negative.
+             * @pre Inside an nkx::space (DEBUG_ENFORCE; in a release build nothing is placed).
+             */
             at(context_ref ctx, nkx::rect rect)
                 : m_ctx(ctx),
                   m_start_index(begin_at(ctx, rect)) {
             }
 
+            /// Ends the placement; a debug build checks that at most one widget used it.
             ~at() {
                 if (!detail::in_space(m_ctx)) {
-                    return; // (a release build: it placed nothing, §31.15)
+                    return; // (a release build's misuse: it placed nothing)
                 }
                 DEBUG_ENFORCE(detail::current_panel(m_ctx)->row.index - m_start_index <= 1 &&
                     "nkx::at places one widget; give each widget its own nkx::at (or put them in a group)");
                 nk_layout_space_push(m_ctx.native(), nk_rect(0.0f, 0.0f, 0.0f, 0.0f));
             }
 
-            at(const at&) = delete;
-            at& operator =(const at&) = delete;
+            at(const at&) = delete; ///< Not copyable: a scope.
+            at& operator =(const at&) = delete; ///< Not copyable: a scope.
 
         private:
             /// Validates, places `rect` and returns the widget count so far, to check that one widget used it
@@ -853,16 +1020,23 @@ namespace nkx {
     };
 
     /**
-     * @brief Places the widgets that follow at `rect` (pixels, from the space's top-left corner), inside an nkx::space:
-     * nkx::at without its scope, for a helper the caller's space places (docs/design/toolkit.md §22.1). Nuklear keeps
-     * the placement for every following widget until the next; nkx::at ends its own.
+     * @brief Places the widgets that follow at `rect`, inside an nkx::space: nkx::at without its scope or its
+     * one-widget check.
+     *
+     * Meant for a helper whose caller sets up the space (a function that places and draws its own widget). Nuklear
+     * keeps the placement for every following widget until the next one; nkx::at ends its own instead.
+     *
+     * @param ctx The context.
+     * @param rect_arg The bounds in pixels, relative to the space's top-left corner; width and height must not be
+     *        negative.
+     * @pre Inside an nkx::space (DEBUG_ENFORCE; in a release build nothing is placed).
      */
     inline void place(context_ref ctx, nkx::rect rect_arg) {
         const struct nk_rect rect = rect_arg;
         DEBUG_ENFORCE(detail::in_space(ctx) && "nkx::place must be used inside nkx::space");
         DEBUG_ENFORCE(rect.w >= 0 && rect.h >= 0 && "nkx::place: width and height must not be negative");
         if (!detail::in_space(ctx) || rect.w < 0 || rect.h < 0) {
-            return; // (a release build: nothing placed, §31.15)
+            return; // (a release build's misuse: nothing placed)
         }
         nk_layout_space_push(ctx.native(), rect);
     }
@@ -876,22 +1050,27 @@ namespace nkx {
         return detail::current_panel(ctx)->row.index;
     }
 
-    /// Widgets built now are disabled: inside a disabled scope (nkx_disabled). A read-only window isn't (Nuklear makes
-    /// every window under the top one read-only). False outside a window
+    /// True if widgets built now are disabled: inside a disabled scope (nkx_disabled). A read-only window doesn't count
+    /// (Nuklear makes every window under the top one read-only). False outside a window.
     [[nodiscard]] inline bool is_disabled(context_ref ctx) noexcept {
         return detail::is_disabled(ctx.native());
     }
 
-    /// A layout cell taken by nkx::cell
+    /// A layout cell taken by nkx::cell or nkx::reserve.
     struct cell_result {
-        nkx::rect bounds{}; ///< on the screen
-        bool visible{false};     ///< not clipped away: something to draw
-        bool disabled{false};    ///< widgets built now are disabled (nkx::is_disabled)
+        nkx::rect bounds{}; ///< The cell in screen coordinates.
+        bool visible{false};     ///< Not clipped away: there is something to draw.
+        bool disabled{false};    ///< Widgets built now are disabled (as nkx::is_disabled reports).
     };
 
     /**
-     * @brief Takes the next cell of the row, as a widget would, for drawing of one's own; no input is read
-     * (nkx::custom_widget reads it). Inside a window or group.
+     * @brief Takes the next cell of the row, as a widget would, for drawing of one's own.
+     *
+     * No input is read (nkx::custom_widget reads it).
+     *
+     * @return The cell's bounds, whether it is visible and whether widgets are disabled; an empty result (not
+     *         visible) outside a window.
+     * @pre Inside a window or group (DEBUG_ENFORCE).
      */
     [[nodiscard]] inline cell_result cell(context_ref ctx) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::cell must be used inside a window or group");
@@ -906,7 +1085,13 @@ namespace nkx {
         return r;
     }
 
-    /// A row `height` pixels tall of one cell, taken (nkx::cell in a row of its own): an area claimed for drawing
+    /**
+     * @brief Starts a row `height` pixels tall with one column and takes its cell: an area claimed for drawing
+     * (nkx::cell in a row of its own).
+     *
+     * @return As nkx::cell; an empty result outside a window.
+     * @pre Inside a window or group (DEBUG_ENFORCE).
+     */
     inline cell_result reserve(context_ref ctx, float height) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::reserve must be used inside a window or group");
         if (detail::current_panel(ctx) == nullptr) {
@@ -916,14 +1101,16 @@ namespace nkx {
         return cell(ctx);
     }
 
-    /// A titled group's header (its title bar), as Nuklear sizes it: what a group's content starts below (§26.5)
+    /// Returns the height in pixels of a titled group's header (its title bar), as Nuklear sizes it from the current
+    /// font and style: the group's content starts below it.
     [[nodiscard]] inline float group_header_height(context_ref ctx) noexcept {
         const nk_context* native = ctx.native();
         const float font = native->style.font != nullptr ? native->style.font->height : 0;
         return font + 2 * native->style.window.header.padding.y + 2 * native->style.window.header.label_padding.y;
     }
 
-    /// The height left in the current window or group below the rows so far (0 outside one): a last row's height
+    /// Returns the height in pixels left in the current window or group below the rows so far (0 outside one), in
+    /// whole pixels: the height to give a last row that fills the panel.
     [[nodiscard]] inline float remaining_height(context_ref ctx) noexcept {
         const nk_context* native = ctx.native();
         if (native->current == nullptr || native->current->layout == nullptr) {
@@ -965,6 +1152,7 @@ namespace nkx {
         no_input = NK_WINDOW_NO_INPUT ///< Ignores input (mouse, keyboard) for the group
     };
 
+    /// Lets group_flags values combine into nkx::flags<group_flags> with |, &, ^ and ~.
     NKX_DECLARE_FLAGS(group_flags);
 
     /**
@@ -991,29 +1179,58 @@ namespace nkx {
      * - Scrolled groups keep their scroll position in the caller's nk_scroll instead: Nuklear reads it at
      *   begin and writes it back while the group is open, so it must persist across frames (member,
      *   static...). Setting it between frames scrolls the group. The title is display-only, shown with
-     *   group_flags::title, and needs not be unique.
+     *   group_flags::title, and need not be unique.
+     *
+     * Every constructor requires an open window or group (DEBUG_ENFORCE; in a release build the group doesn't
+     * open).
      */
     class [[nodiscard]] group : public detail::scope_guard <detail::end_rule::if_open, nk_group_end> {
         public:
-            /// Plain group: `name` identifies its scroll state within the window (shown with group_flags::title)
+            /**
+             * @brief A group identified by a name, which is also its title when group_flags::title is given.
+             * @param ctx The context.
+             * @param name The group's identity for its scroll state: non-empty, stable across frames and unique in
+             *        the window (the same identity as nkx::id(name), for nkx::group_scroll).
+             * @param gflags The group's flags.
+             */
             template<detail::text_like Name>
             group(context_ref ctx, const Name& name, flags <group_flags> gflags = {})
                 : scope_guard(ctx, begin_named(ctx, detail::to_null_terminated(name).c_str(), gflags)) {
             }
 
-            /// Plain group identified by a key (an integer: no title to show; the titled form gives one)
+            /**
+             * @brief A group identified by a key, without a title (the titled form gives one).
+             * @param ctx The context.
+             * @param key The group's identity for its scroll state: a non-empty nkx::id, unique in the window.
+             * @param gflags The group's flags; group_flags::title is not allowed (DEBUG_ENFORCE; in a release build
+             *        the group doesn't open).
+             */
             group(context_ref ctx, nkx::id key, flags <group_flags> gflags = {})
                 : scope_guard(ctx, begin_plain(ctx, key, gflags)) {
             }
 
-            /// Titled group: stable `name` (a name or a key) for the scroll state, `title` shown with group_flags::title
+            /**
+             * @brief A group with a stable identity and a separate displayed title.
+             * @param ctx The context.
+             * @param name The group's identity for its scroll state (a name or a key): non-empty and unique in the
+             *        window.
+             * @param title The text shown in the header with group_flags::title; it may change every frame.
+             * @param gflags The group's flags.
+             */
             template<detail::text_like Title>
             group(context_ref ctx, nkx::id name, const Title& title, flags <group_flags> gflags = {})
                 : scope_guard(ctx,
                               begin_titled(ctx, name, detail::to_null_terminated(title).c_str(), gflags)) {
             }
 
-            /// Scrolled group: the scroll position lives in `scroll`, which must persist across frames
+            /**
+             * @brief A group whose scroll position lives in the caller's `scroll`.
+             * @param ctx The context.
+             * @param[in,out] scroll The scroll offsets: read when the group begins and written while it is open.
+             *        It must persist across frames; Nuklear keeps pointers into it until the group ends.
+             * @param title The text shown with group_flags::title (display only, need not be unique).
+             * @param gflags The group's flags.
+             */
             template<detail::text_like Title>
             group(context_ref ctx, nk_scroll& scroll, const Title& title, flags <group_flags> gflags = {})
                 : scope_guard(ctx,
@@ -1023,16 +1240,23 @@ namespace nkx {
                                              gflags)) {
             }
 
-            /// Nuklear keeps pointers to the offsets until the group ends; a temporary would dangle
+            /// Deleted: Nuklear keeps pointers to the offsets until the group ends, so a temporary would dangle.
             template<detail::text_like Title>
             group(context_ref ctx, nk_scroll&& scroll, const Title& title, flags <group_flags> gflags = {}) = delete;
 
-            /// Scrolled group without a header; group_flags::title is not allowed (it would draw an empty one)
+            /**
+             * @brief A group whose scroll position lives in the caller's `scroll`, without a header.
+             * @param ctx The context.
+             * @param[in,out] scroll The scroll offsets, which must persist across frames (see the titled form).
+             * @param gflags The group's flags; group_flags::title is not allowed (it would draw an empty header;
+             *        DEBUG_ENFORCE).
+             */
             group(context_ref ctx, nk_scroll& scroll, flags <group_flags> gflags = {})
                 : scope_guard(ctx,
                               begin_untitled(ctx, scroll, gflags)) {
             }
 
+            /// Deleted: a temporary nk_scroll would dangle (see above).
             group(context_ref ctx, nk_scroll&& scroll, flags <group_flags> gflags = {}) = delete;
 
         private:
@@ -1045,7 +1269,7 @@ namespace nkx {
                 DEBUG_ENFORCE(!gflags.has(group_flags::title) &&
                               "nkx::group: a group identified by a key has no title to show; use group(ctx, key, title, flags)");
                 if (gflags.has(group_flags::title)) {
-                    return false; // (a release build: it doesn't open, §31.15)
+                    return false; // (a release build's misuse: it doesn't open)
                 }
                 return begin_titled(ctx, key, "", gflags);
             }
@@ -1079,8 +1303,15 @@ namespace nkx {
     };
 
     /**
-     * @brief The scroll offset of the group named `name` in the current window (a group opened by name, without an
-     * nk_scroll of yours). Works before, inside or after the group, as long as its parent window is current.
+     * @brief Returns the scroll offset in pixels of the group identified by `name` in the current window.
+     *
+     * For a group opened by a name or key (not one scrolled through an nk_scroll of yours), and for an
+     * nkx::list_view by its name. Works before, inside or after the group, as long as its window is being built.
+     *
+     * @param ctx The context.
+     * @param name The group's identity, as given to nkx::group.
+     * @return The offset; zero if the group has no scroll state yet.
+     * @pre A window is being built (DEBUG_ENFORCE; a release build returns zero).
      */
     [[nodiscard]] inline nkx::point group_scroll(context_ref ctx, nkx::id name) {
         DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::group_scroll must be used inside the group's window");
@@ -1088,11 +1319,30 @@ namespace nkx {
         if (ctx.native()->current == nullptr) {
             return {};
         }
-        nk_group_get_scroll(ctx.native(), detail::id_text(name).c_str(), &offset.x, &offset.y);
+        const std::string id = detail::id_text(name);
+        // (a group with no scroll state yet: zero, without Nuklear's lookup, which would add the state to the window)
+        const nk_hash key = nk_murmur_hash(id.data(), static_cast <int>(id.size()), NK_PANEL_GROUP);
+        bool known = false;
+        for (const nk_table* t = ctx.native()->current->tables; t != nullptr && !known; t = t->next) {
+            known = std::find(t->keys, t->keys + t->size, key) != t->keys + t->size;
+        }
+        if (!known) {
+            return {};
+        }
+        nk_group_get_scroll(ctx.native(), id.c_str(), &offset.x, &offset.y);
         return detail::from_scroll(offset.x, offset.y);
     }
 
-    /// Scrolls the group named `name` in the current window (see nkx::group_scroll); takes effect when it is drawn
+    /**
+     * @brief Scrolls the group identified by `name` in the current window to `offset` (pixels); takes effect when
+     * the group is next built.
+     *
+     * @param ctx The context.
+     * @param name The group's identity, as given to nkx::group or nkx::list_view.
+     * @param offset The new scroll offset in pixels.
+     * @pre A window is being built (DEBUG_ENFORCE; in a release build nothing happens).
+     * @see nkx::group_scroll
+     */
     inline void set_group_scroll(context_ref ctx, nkx::id name, nkx::point offset) {
         DEBUG_ENFORCE(ctx.native()->current != nullptr && "nkx::set_group_scroll must be used inside the group's window");
         if (ctx.native()->current == nullptr) {
@@ -1106,17 +1356,22 @@ namespace nkx {
     // nkx::list_view
     // =========================================================================
 
-    /// Options of nkx::list_view: `{.row_height = 20, .columns = 1, .flags = nkx::group_flags::border}`
+    /// Options of nkx::list_view: `{.row_height = 20, .columns = 1, .flags = nkx::group_flags::border}`.
     struct list_view_options {
-        float row_height = 0;       ///< every row's height (required): rows can't differ, or the view would be wrong
-        int columns = 1;            ///< cells per row: each index fills one row of this many widgets
-        nkx::flags <group_flags> flags{}; ///< as for a group, but no title (its identity would show)
+        float row_height = 0;       ///< Every row's height in pixels (required, positive; rounded to whole pixels).
+        int columns = 1;            ///< Cells per row: each index fills one row of this many widgets (positive).
+        nkx::flags <group_flags> flags{}; ///< As for a group, but without group_flags::title (its identity would show).
     };
 
     namespace detail {
+        /// A list view's row height in whole pixels, as Nuklear lays the rows out: the option rounded, at least 1
+        [[nodiscard]] inline int list_view_row_height(const list_view_options& options) {
+            return std::max(1, static_cast <int>(std::lround(options.row_height)));
+        }
+
         /// The distance between rows of a list view: its height plus the window's vertical spacing, as Nuklear counts
         [[nodiscard]] inline int list_view_stride(const nk_context* ctx, const list_view_options& options) {
-            return static_cast <int>(std::lround(options.row_height)) +
+            return list_view_row_height(options) +
                    std::max(0, static_cast <int>(ctx->style.window.spacing.y));
         }
     }
@@ -1144,7 +1399,18 @@ namespace nkx {
      */
     class [[nodiscard]] list_view {
         public:
-            /// Options first, as every widget's (§32.3); `name`: a name or a key
+            /**
+             * @brief Begins the list view and computes the visible rows.
+             *
+             * The options come right after the context, as for every widget.
+             *
+             * @param ctx The context.
+             * @param options The row height (required), the columns and the flags.
+             * @param name The view's identity in the window (a name or a key), as for a group.
+             * @param count The number of rows (at most INT_MAX).
+             * @pre Inside a window or group, with valid options and no group_flags::title (DEBUG_ENFORCE; in a
+             *      release build the view doesn't open and the loop gets nothing).
+             */
             list_view(context_ref ctx, const list_view_options& options, nkx::id name, std::size_t count)
                 : m_total(count) {
                 DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::list_view must be used inside a window or group");
@@ -1157,10 +1423,10 @@ namespace nkx {
                 if (detail::current_panel(ctx) == nullptr || !(options.row_height > 0) || options.columns <= 0 ||
                     count > static_cast <std::size_t>(std::numeric_limits <int>::max()) ||
                     options.flags.has(group_flags::title)) {
-                    return; // (a release build: the view doesn't open, §31.15)
+                    return; // (a release build's misuse: the view doesn't open)
                 }
                 const std::string id = detail::id_text(name);
-                const int row_height = std::max(1, static_cast <int>(std::lround(options.row_height)));
+                const int row_height = detail::list_view_row_height(options);
                 const int columns = std::max(options.columns, 1);
                 m_open = nk_list_view_begin(ctx.native(), &m_view, id.c_str(), detail::to_nk(options.flags), row_height,
                                             detail::list_view_rows(ctx, row_height, count)) != 0;
@@ -1168,30 +1434,37 @@ namespace nkx {
                     const auto begin = static_cast <std::size_t>(std::max(m_view.begin, 0));
                     m_first = std::min(begin, count);
                     m_last = std::clamp(begin + static_cast <std::size_t>(std::max(m_view.count, 0)), m_first, count);
-                    nk_layout_row_dynamic(ctx.native(), static_cast <float>(std::lround(options.row_height)), columns);
+                    nk_layout_row_dynamic(ctx.native(), static_cast <float>(row_height), columns);
                 }
             }
 
+            /// Ends the view (and its group) if it opened.
             ~list_view() {
                 if (m_open) {
                     nk_list_view_end(&m_view); // also ends the group: only when it opened
                 }
             }
 
-            list_view(const list_view&) = delete;
-            list_view& operator =(const list_view&) = delete;
+            list_view(const list_view&) = delete; ///< Not copyable: a scope.
+            list_view& operator =(const list_view&) = delete; ///< Not copyable: a scope.
 
             /// Rejects testing a temporary: in `if (nkx::list_view(...))` the view would end before the body runs.
             /// Loop over it, or name it: `nkx::list_view view(...)`.
             explicit operator bool() && noexcept = delete;
 
+            /// True if the view opened (it is visible and not collapsed).
             explicit operator bool() const & noexcept { return m_open; }
 
-            [[nodiscard]] std::size_t first() const noexcept { return m_first; } ///< the first visible row
-            [[nodiscard]] std::size_t count() const noexcept { return m_last - m_first; } ///< visible rows
+            /// Returns the index of the first visible row (0 when the view didn't open).
+            [[nodiscard]] std::size_t first() const noexcept { return m_first; }
+            /// Returns the number of visible rows to build (0 when the view didn't open).
+            [[nodiscard]] std::size_t count() const noexcept { return m_last - m_first; }
+            /// Returns the total number of rows, as given to the constructor.
             [[nodiscard]] std::size_t total() const noexcept { return m_total; }
 
+            /// Returns an iterator to the first visible row index (a std::size_t).
             [[nodiscard]] auto begin() const { return std::views::iota(m_first, m_last).begin(); }
+            /// Returns the iterator past the last visible row index.
             [[nodiscard]] auto end() const { return std::views::iota(m_first, m_last).end(); }
 
         private:
@@ -1202,8 +1475,16 @@ namespace nkx {
             bool m_open = false;
     };
 
-    /// Scrolls the list view `name` (in the current window) so that row `index` is the first one shown; `row_height`:
-    /// the view's (list_view_options::row_height)
+    /**
+     * @brief Scrolls the list view identified by `name` in the current window so that row `index` is the first one
+     * shown; takes effect when the view is next built.
+     *
+     * @param ctx The context.
+     * @param name The view's identity, as given to nkx::list_view.
+     * @param index The row to show first (0-based).
+     * @param row_height The view's row height (its list_view_options::row_height; positive, DEBUG_ENFORCE).
+     * @pre A window is being built (see nkx::set_group_scroll).
+     */
     inline void scroll_list_view_to(context_ref ctx, nkx::id name, std::size_t index, float row_height) {
         DEBUG_ENFORCE(row_height > 0 && "nkx::scroll_list_view_to: the view's row height is required");
         const auto stride = static_cast <std::size_t>(detail::list_view_stride(ctx.native(), {.row_height = row_height}));

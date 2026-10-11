@@ -29,7 +29,7 @@ namespace nkx::ui {
     }
 
     id tree_node_id(id parent, std::string_view label) noexcept {
-        // (the top isn't parent 0: a node keyed 0 has children of its own, §28.13)
+        // (the top isn't parent 0: a node keyed 0 has children of its own)
         constexpr std::uint64_t top = identity::hash("##nkx.tree.top");
         return id{identity::mix(parent.empty() ? top : parent.value, identity::hash(label))};
     }
@@ -58,7 +58,7 @@ namespace nkx::ui {
         if (ctx->current == nullptr) {
             return;
         }
-        m_name = identity::nuklear_name(m_ui, "##nkx.tree", name); // Nuklear's group, its scroll (§19.4)
+        m_name = identity::nuklear_name(m_ui, "##nkx.tree", name); // Nuklear's group (its scroll), scoped
         m_state->activated = {};
         const float fh = ctx->style.font != nullptr ? ctx->style.font->height : 13.0f;
         m_row_height = options.row_height > 0 ? options.row_height : std::max(fh, 16.0f) + 2;
@@ -174,7 +174,7 @@ namespace nkx::ui {
             return;
         }
         if (!options.identity.empty()) {
-            build(options.identity.value, label, options); // the caller's own: selected == key, 0 too (§24.4, §28.13)
+            build(options.identity.value, label, options); // the caller's own: selected == key, 0 too
             return;
         }
         const id parent = tree->parents().empty() ? id{} : id{tree->parents().back()};
@@ -207,22 +207,27 @@ namespace nkx::ui {
                                             ? nk_rect(b.x + static_cast<float>(depth) * indent, b.y, indent, b.h)
                                             : nk_rect(0, 0, 0, 0);
 
-        // The mouse: the expander toggles; elsewhere on the row a press selects, a double click toggles and activates
+        // The mouse: a press on the expander toggles, leaving the selection as it is (as Windows' tree views do);
+        // elsewhere on the row a press selects, a double click toggles and activates
         const auto in = nkx::input(m_ui);
         const struct nk_vec2 p = in.mouse_position();
         const bool hovered =
-            visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && hits(ctx, b, p); // (§17.1)
+            visible != NK_WIDGET_INVALID && !effectively_disabled(ctx) && hits(ctx, b, p); // (the toolkit's hit test)
+        const bool on_expander = expandable && inside(expander, p);
         if (hovered && in.mouse_pressed(nkx::mouse_button::double_click)) {
             if (expandable) {
                 s.expand(key, !s.is_expanded(key));
             }
-            s.selected = key;
-            s.activated = key;
-        } else if (hovered && in.mouse_pressed(nkx::mouse_button::left)) {
-            if (expandable && inside(expander, p)) {
-                s.expand(key, !s.is_expanded(key));
+            if (!on_expander) {
+                s.selected = key;
+                s.activated = key;
             }
-            s.selected = key;
+        } else if (hovered && in.mouse_pressed(nkx::mouse_button::left)) {
+            if (on_expander) {
+                s.expand(key, !s.is_expanded(key));
+            } else {
+                s.selected = key;
+            }
         }
 
         const bool expanded = expandable && s.is_expanded(key);

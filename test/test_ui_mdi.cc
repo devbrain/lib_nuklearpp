@@ -620,6 +620,18 @@ TEST_SUITE("ui::mdi") {
         CHECK(app.mdi.window(id("B")).closed);
         CHECK_FALSE(app.mdi.window(id("A")).closed);
     }
+
+    TEST_CASE("a caption button of a child is pressed by a click with no move before it (a touch, a tap)") {
+        menu_frames f;
+        mdi_app app;
+        app.options.buttons = nkx::ui::caption_buttons::close;
+        two_children(f, app);
+        f.run(move(5, 5), std::ref(app));
+        const struct nk_vec2 close = center(app.layout(f, "B").close);
+        f.run(press_at(close), std::ref(app)); // (the motion and the press in one frame)
+        f.run(release_at(close), std::ref(app));
+        CHECK(app.mdi.window(id("B")).closed);
+    }
 }
 
 namespace {
@@ -3827,5 +3839,238 @@ TEST_SUITE("ui::mdi") {
         CHECK(l.client.w == doctest::Approx(200));
         CHECK(l.client.h == doctest::Approx(100));
         f.ui->set_window_painter(nullptr);
+    }
+
+    TEST_CASE("mdi_state::sync opens the children it doesn't know and forgets those the list lacks (§33.3)") {
+        menu_frames f;
+        mdi_app app; // (it builds the order: the children sync opens)
+        const std::vector<id> two{id("A"), id("B")};
+        app.mdi.sync(two);
+        f.run(move(590, 410), std::ref(app));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"A", "B"});
+        const std::vector<id> one{id("B")};
+        app.mdi.sync(one);
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"B"});
+        CHECK(app.mdi.find(id("A")) == nullptr); // (forgotten: built again, it is a new child)
+    }
+
+    TEST_CASE("mdi_state::sync in the area's scope: each against the state the one before leaves (§33.3)") {
+        menu_frames f;
+        mdi_app app;
+        std::vector<std::vector<id>> lists;
+        std::size_t during = 99;
+        app.inside = [&](nkx::ui::context&) {
+            for (const std::vector<id>& l : lists) {
+                app.mdi.sync(l);
+            }
+            if (!lists.empty()) {
+                during = app.mdi.order().size(); // (the order stays as it is while the area is built)
+            }
+            lists.clear();
+        };
+        lists = {{id("A")}, {id("B")}};
+        f.run(move(590, 410), std::ref(app));
+        CHECK(during == 0);
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"B"}); // (the last list: A opened, then forgotten)
+        CHECK(app.mdi.find(id("A")) == nullptr);
+        app.mdi.window(id("B")).bounds = nk_rect(40, 30, 200, 150);
+        lists = {{}, {id("B")}};
+        f.run(move(590, 410), std::ref(app));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"B"}); // (forgotten, then a new child)
+        CHECK(app.mdi.window(id("B")).bounds.x != doctest::Approx(40));
+        lists = {{id("B")}, {id("B"), id("C")}};
+        f.run(move(590, 410), std::ref(app));
+        f.run(move(590, 410), std::ref(app));
+        CHECK(app.order() == std::vector<std::string>{"B", "C"});
+    }
+
+    TEST_CASE("a maximized child's system box in the bar: Left from the first title reaches it, then the window's "
+              "(the system boxes first, whichever was declared first: §33.1)") {
+        menu_frames f;
+        mdi_app app;
+        app.parent_options = {.system_box = true, .menu_bar = true, .padding = nkx::size(0, 0)};
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150), .show = nkx::ui::show_state::maximized});
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", app.parent, app.parent_options) {
+                nkx_ui_menubar(ui, nkx::ui::mdi_menubar(app.mdi, {})) { // (declared before the child's box)
+                    nkx_ui_menu(ui, "&File") { (void)nkx::ui::menu_item(ui, "&Open"); }
+                }
+                nkx_ui_mdi(ui, "area", app.mdi) {
+                    for (const id c : app.mdi.order()) {
+                        nkx_ui_child(ui, c, {.title = "Alpha",
+                                             .buttons = nkx::ui::caption_buttons::close |
+                                                        nkx::ui::caption_buttons::maximize,
+                                             .system_box = true}) {}
+                    }
+                }
+            }
+        };
+        const auto frames = [&] {
+            f.run(move(590, 410), body);
+            f.run(move(590, 410), body);
+        };
+        frames();
+        nkx::ui::open_menu(*f.ui, "&File", "P");
+        frames();
+        REQUIRE(f.where("Open").has_value());
+        f.ui->key_event(nkx::ui::key::left);
+        frames();
+        CHECK_FALSE(f.where("Open").has_value());
+        CHECK(f.where("Next").has_value()); // (the child's: Ctrl+F6)
+        f.ui->key_event(nkx::ui::key::left);
+        frames();
+        CHECK_FALSE(f.where("Next").has_value());
+        CHECK(f.where("Close").has_value()); // (the window's)
+    }
+
+    TEST_CASE("mdi_window_list: the children numbered in the order made, the active one checked; choosing one "
+              "activates it, an icon restored (§33.3)") {
+        menu_frames f;
+        mdi_app app;
+        app.options.minimize = nkx::ui::on_minimize::icon;
+        app.options.title = "";
+        app.mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 200, 150)}, nkx::ui::on_minimize::icon);
+        app.mdi.insert(id("B"), {.bounds = nk_rect(250, 10, 200, 150)}, nkx::ui::on_minimize::icon);
+        app.mdi.insert(id("C"), {.bounds = nk_rect(30, 30, 200, 150), .show = nkx::ui::show_state::minimized},
+                       nkx::ui::on_minimize::icon);
+        std::map<std::string, std::string> titles{{"A", "Alpha"}, {"B", "Beta"}, {"C", "Gamma"}};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", app.parent, app.parent_options) {
+                nkx_ui_menubar(ui) {
+                    nkx_ui_menu(ui, "&Window") {
+                        (void)nkx::ui::menu_item(ui, "&Cascade");
+                        nkx::ui::mdi_window_list(ui, app.mdi);
+                    }
+                }
+                nkx_ui_mdi(ui, "area", app.mdi) {
+                    for (const id c : app.mdi.order()) {
+                        const std::string n = mdi_app::name_of(c);
+                        nkx_ui_child(ui, c, {.title = titles[n], .minimize = nkx::ui::on_minimize::icon}) {}
+                    }
+                }
+            }
+        };
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        nkx::ui::open_menu(*f.ui, "&Window", "P");
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        REQUIRE(f.where("1 Alpha").has_value());
+        REQUIRE(f.where("2 Beta").has_value());
+        REQUIRE(f.where("3 Gamma").has_value());
+        CHECK(app.mdi.active() == id("C")); // (the icon inserted last)
+        const auto choose = [&](const std::string& text) {
+            const struct nk_vec2 p = *f.where(text);
+            f.run(at(p), body);
+            f.run(press_at(p), body);
+            f.run(release_at(p), body);
+            f.run(move(590, 410), body);
+        };
+        choose("1 Alpha");
+        CHECK(app.mdi.active() == id("A"));
+        CHECK(app.mdi.window(id("C")).show == nkx::ui::show_state::minimized);
+        nkx::ui::open_menu(*f.ui, "&Window", "P");
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        choose("3 Gamma");
+        CHECK(app.mdi.active() == id("C"));
+        CHECK(app.mdi.window(id("C")).show == nkx::ui::show_state::normal);
+    }
+
+    TEST_CASE("mdi_window_list: after a separator, nine children at most, only the active one checked, a closed one "
+              "left out (§33.3)") {
+        // The default menu painter, recording the items it draws (their labels copied: they live only in the frame)
+        struct item {
+            std::string label;
+            nkx::ui::menu_item_kind kind;
+            bool checked;
+        };
+        class recorder final : public nkx::ui::menu_painter {
+            public:
+                mutable std::vector<item> items;
+                [[nodiscard]] nkx::ui::menu_metrics metrics(const nkx::ui::resolved_theme& t,
+                                                            nkx::font_ref font) const override {
+                    return nkx::ui::default_menu_painter().metrics(t, font);
+                }
+                void popup(const nkx::canvas& c, const nkx::ui::menu_popup_view& v, const nkx::ui::menu_metrics& m,
+                           const nkx::ui::resolved_theme& t) const override {
+                    items.clear();
+                    for (const nkx::ui::menu_item_view& i : v.items) {
+                        items.push_back({std::string(i.label), i.kind, i.checked});
+                    }
+                    nkx::ui::default_menu_painter().popup(c, v, m, t);
+                }
+                void bar_title(const nkx::canvas& c, const nkx::ui::menu_title_view& v,
+                               const nkx::ui::menu_metrics& m, const nkx::ui::resolved_theme& t) const override {
+                    nkx::ui::default_menu_painter().bar_title(c, v, m, t);
+                }
+        } painter;
+        menu_frames f;
+        f.ui->set_menu_painter(&painter);
+        nkx::ui::window_state parent{.bounds = nk_rect(0, 0, 600, 420)};
+        nkx::ui::mdi_state mdi;
+        std::vector<std::string> names;
+        for (int i = 0; i < 11; ++i) {
+            names.push_back(i == 1 ? "K&1" : "K" + std::to_string(i)); // (an `&` in a title: shown as written)
+            mdi.insert(id(names.back()), {.bounds = nk_rect(10.0f * static_cast<float>(i), 10, 200, 150)});
+        }
+        mdi.close(id("K0"));
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent, {.padding = nkx::size(0, 0)}) {
+                nkx_ui_menubar(ui) {
+                    nkx_ui_menu(ui, "&Window") {
+                        (void)nkx::ui::menu_item(ui, "&Cascade");
+                        nkx::ui::mdi_window_list(ui, mdi);
+                    }
+                }
+                nkx_ui_mdi(ui, "area", mdi) {
+                    for (const id c : mdi.order()) {
+                        const auto n = std::ranges::find_if(names, [&](const std::string& k) { return id(k) == c; });
+                        nkx_ui_child(ui, c, {.title = *n}) {}
+                    }
+                }
+            }
+        };
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        nkx::ui::open_menu(*f.ui, "&Window", "P");
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        f.ui->set_menu_painter(nullptr);
+        REQUIRE(painter.items.size() == 11); // Cascade, the separator, nine children
+        CHECK(painter.items[0].label == "&Cascade");
+        CHECK(painter.items[1].kind == nkx::ui::menu_item_kind::separator);
+        CHECK(painter.items[2].label == "&1 K&&1"); // (K0 closed)
+        CHECK(painter.items[10].label == "&9 K9"); // (K10: the tenth, not listed)
+        CHECK(mdi.active() == id("K10"));
+        for (std::size_t i = 2; i < painter.items.size(); ++i) {
+            CHECK_FALSE(painter.items[i].checked); // (the active one is past the nine)
+        }
+        mdi.activate(id("K3"));
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        nkx::ui::open_menu(*f.ui, "&Window", "P");
+        f.ui->set_menu_painter(&painter);
+        f.run(move(590, 410), body);
+        f.run(move(590, 410), body);
+        f.ui->set_menu_painter(nullptr);
+        REQUIRE(painter.items.size() == 11);
+        for (std::size_t i = 2; i < painter.items.size(); ++i) {
+            CHECK(painter.items[i].checked == (painter.items[i].label == "&3 K3"));
+        }
+    }
+
+    TEST_CASE("a child's menu_command is an event: reset when the child is next built (§33.1)") {
+        menu_frames f;
+        mdi_app app;
+        app.mdi.open(id("A"));
+        f.run(move(590, 410), std::ref(app));
+        app.mdi.window(id("A")).menu_command = 7;
+        f.run(move(590, 410), std::ref(app));
+        CHECK_FALSE(app.mdi.window(id("A")).menu_command.has_value());
     }
 }

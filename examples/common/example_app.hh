@@ -21,7 +21,7 @@
  * @endcode
  *
  * Nuklear's input frame spans the events between two renders: input opens after a render and closes before the
- * next UI is built. ESC quits.
+ * next UI is built. Escape closes the open menu, popup or modal; with none open, it quits.
  *
  * Setting NKX_EXAMPLE_SCREENSHOT=<file.bmp> saves the window's contents after a few frames and quits (the frame
  * number is NKX_EXAMPLE_SCREENSHOT_FRAME, 5 by default): handy for smoke tests and documentation.
@@ -29,9 +29,10 @@
  * NKX_EXAMPLE_INPUT plays mouse input first, as real events through the backend, one action a frame; steps are
  * separated by ';', coordinates are UI units:
  *   move X Y | down | up | rdown | rup | click X Y | dclick X Y | tap X Y (pressed and released in one frame) |
- *   wheel DX DY (notches; DY up is positive) | key KEYS (to the toolkit, written as shortcuts are: Ctrl+S,
- *   Shift+Tab, Alt+F, Del, PgDn, F1..F12, a letter of any script; Alt alone; Plus for '+') | type TEXT (typed into
- *   the focused text field) |
+ *   wheel DX DY (notches; DY up is positive) | key KEYS (a key pressed as SDL delivers it, to the toolkit and
+ *   Nuklear alike, written as shortcuts are: Ctrl+S, Shift+Tab, Alt+F, Del, Backspace, Escape, PgDn, F1..F12, a
+ *   letter of any script; Alt alone; Plus for '+'; released in the next frame) | type TEXT (typed into the focused
+ *   text field) |
  *   wait N (frames) | shot FILE.bmp
  * The screenshot is then taken NKX_EXAMPLE_SCREENSHOT_FRAME frames after the script ends.
  */
@@ -86,8 +87,7 @@ namespace examples {
             /// The backend context (valid from setup() to teardown())
             [[nodiscard]] nkx::sdlpp::context& ui() noexcept { return *m_ui; }
 
-            /// The toolkit's context (docs/design/toolkit.md; valid from setup() to teardown()): build() runs inside
-            /// its frame
+            /// The toolkit's context (valid from setup() to teardown()): build() runs inside its frame
             [[nodiscard]] nkx::ui::context& toolkit() noexcept { return *m_toolkit; }
 
         private:
@@ -119,11 +119,20 @@ namespace examples {
                     if (e.raw().key.repeat) {
                         return; // held: once
                     }
-                    // Escape closes the toolkit's menu, popup or modal; with none open it quits
-                    if (m_toolkit && (m_toolkit->wants_escape() || !m_config.escape_quits)) {
+                    // Escape closes the toolkit's menu, popup or modal, else the wrapper's open popup (Nuklear gets the
+                    // key: the popup closes itself); with none open it quits, or (escape_quits off) it is a key like
+                    // any other, for the toolkit and Nuklear
+                    if (m_toolkit && m_toolkit->wants_escape()) {
                         m_toolkit->key_escape();
-                    } else {
+                    } else if (nkx::any_popup_open(m_ui->ref())) {
+                        m_ui->handle_sdl_event(e.raw());
+                    } else if (m_config.escape_quits) {
                         quit();
+                    } else {
+                        if (m_toolkit) {
+                            m_toolkit->key_escape();
+                        }
+                        m_ui->handle_sdl_event(e.raw());
                     }
                     return;
                 }
@@ -133,8 +142,25 @@ namespace examples {
                 m_ui->handle_sdl_event(e.raw()); // (in the renderer's coordinates: the backend converts)
             }
 
+            /// One key event, as SDL delivers it, through the application's own event handling (the toolkit, Nuklear,
+            /// Escape's rule)
+            void send_key(SDL_Keycode k, SDL_Keymod mods, bool down) {
+                SDL_Event e;
+                std::memset(&e, 0, sizeof(e));
+                e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                e.key.windowID = SDL_GetWindowID(get_window().get());
+                e.key.key = k;
+                e.key.scancode = SDL_GetScancodeFromKey(k, nullptr);
+                e.key.mod = mods;
+                e.key.down = down;
+                handle_event(sdlpp::event(e));
+            }
+
             /// A script's `key` step: modifiers joined by '+' to a key, as shortcuts are written ("Alt" alone is Alt
-            /// pressed and released; "Plus" is the '+' key, which the script's own '+' can't name)
+            /// pressed and released; "Plus" is the '+' key, which the script's own '+' can't name). It is pressed as
+            /// a real key, through the application's event handling: the toolkit, Nuklear's fields and Escape's rule
+            /// see it; released in the next frame (Nuklear counts a key pressed and released in one frame as
+            /// neither). A letter SDL has no key for (another script's) goes to the toolkit alone.
             void play_key(std::string keys) {
                 if (!m_toolkit) {
                     return;
@@ -147,9 +173,35 @@ namespace examples {
                 if (keys.ends_with("Plus")) {
                     keys.replace(keys.size() - 4, 4, "+");
                 }
-                if (const auto combination = nkx::ui::keys::parse(keys); combination) {
-                    m_toolkit->key_event(*combination);
+                // The modifiers, then the key's name as SDL knows it
+                SDL_Keymod mods = SDL_KMOD_NONE;
+                std::string name = keys;
+                for (std::size_t plus = name.find('+'); plus != std::string::npos && plus + 1 < name.size();
+                     plus = name.find('+')) {
+                    const std::string mod = name.substr(0, plus);
+                    const SDL_Keymod one = mod == "Ctrl" ? SDL_KMOD_LCTRL : mod == "Shift" ? SDL_KMOD_LSHIFT
+                                                                          : mod == "Alt"     ? SDL_KMOD_LALT
+                                                                                             : SDL_KMOD_NONE;
+                    mods = static_cast<SDL_Keymod>(mods | one);
+                    name = name.substr(plus + 1);
                 }
+                static const std::pair<const char*, const char*> aliases[] = {
+                    {"Del", "Delete"}, {"Esc", "Escape"}, {"Enter", "Return"}, {"PgDn", "PageDown"},
+                    {"PgUp", "PageUp"}, {"Ins", "Insert"}, {"Bksp", "Backspace"}};
+                for (const auto& [alias, real] : aliases) {
+                    if (name == alias) {
+                        name = real;
+                    }
+                }
+                const SDL_Keycode k = SDL_GetKeyFromName(name.c_str());
+                if (k == SDLK_UNKNOWN) {
+                    if (const auto combination = nkx::ui::keys::parse(keys); combination) {
+                        m_toolkit->key_event(*combination);
+                    }
+                    return;
+                }
+                send_key(k, mods, true);
+                m_script.push_front("release " + std::to_string(k) + " " + std::to_string(mods));
             }
 
             void on_update(float) final {
@@ -329,6 +381,12 @@ namespace examples {
                         std::string keys;
                         step >> keys;
                         play_key(keys);
+                        return;
+                    } else if (verb == "release") { // (a `key` step's release, a frame after its press)
+                        SDL_Keycode k = 0;
+                        unsigned mods = 0;
+                        step >> k >> mods;
+                        send_key(k, static_cast<SDL_Keymod>(mods), false);
                         return;
                     } else if (verb == "wheel") {
                         float dx = 0, dy = 0;
