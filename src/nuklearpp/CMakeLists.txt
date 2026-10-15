@@ -12,10 +12,6 @@ include(GenerateExportHeader)
 include(${NEUTRINO_CMAKE_DIR}/deps/failsafe.cmake)
 neutrino_fetch_failsafe()
 
-# expected - std::expected backport
-include(${NEUTRINO_CMAKE_DIR}/deps/expected.cmake)
-neutrino_fetch_expected()
-
 # =============================================================================
 # Core nuklearpp Target (independent of any renderer)
 # =============================================================================
@@ -135,7 +131,6 @@ target_link_libraries(nuklearpp
     PUBLIC
         nuklear::nuklear
         failsafe
-        tl::expected
 )
 
 neutrino_target_warnings(nuklearpp)

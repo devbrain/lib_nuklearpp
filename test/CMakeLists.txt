@@ -104,7 +104,7 @@ if (NUKLEARPP_BUILD_UI)
         ${PROJECT_SOURCE_DIR}/src ${_nkx_src}
         $<TARGET_PROPERTY:nuklearpp,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:nuklearpp_ui,INTERFACE_INCLUDE_DIRECTORIES>)
-    target_link_libraries(nuklearpp_misuse_test PRIVATE nuklear::nuklear failsafe tl::expected doctest::doctest)
+    target_link_libraries(nuklearpp_misuse_test PRIVATE nuklear::nuklear failsafe doctest::doctest)
     if (MSVC)
         set_source_files_properties(${_nkx_src}/nuklear_impl.c PROPERTIES COMPILE_FLAGS "/W0")
     else ()
