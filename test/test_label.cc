@@ -111,6 +111,12 @@ TEST_SUITE("nuklearpp_label") {
         CHECK(nkx::detail::format_text("r=", c.r, " a=", c.a) == "r=10 a=255");
     }
 
+    TEST_CASE("an enum prints through the application's operator<<; an unscoped one without it as its number") {
+        enum plain { zero, one };
+        CHECK(nkx::detail::format_text("n=", one) == "n=1");
+        CHECK(nkx::detail::format_text(label_test::mode::a, label_test::mode::b) == "AB");
+    }
+
     TEST_CASE("custom string types print their characters") {
         const char raw[] = {'h', 'i', '!'};
         const std::span<const char> span(raw, 2);

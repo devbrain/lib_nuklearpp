@@ -83,8 +83,9 @@ namespace nkx::detail {
         return stream;
     }
 
-    /// Appends one argument: byte-sized integers as numbers, custom string types as their characters,
-    /// everything else through failsafe's stringification (numbers, bool, optional, containers, wstring...).
+    /// Appends one argument: byte-sized integers as numbers, custom string types as their characters, an enum
+    /// through the application's `operator<<` (an unscoped enum without one as its number), everything else
+    /// through failsafe's stringification (numbers, bool, optional, containers, wstring...).
     template<typename T>
     void append_text(std::ostringstream& oss, const T& value) {
         // Reject icons, flags and images up front with one readable message instead of failsafe's page of
@@ -99,6 +100,10 @@ namespace nkx::detail {
         } else if constexpr (string_custom_like <T>) {
             const string_span text = to_nk_text(value);
             oss.write(text.data, text.length);
+        } else if constexpr (std::is_enum_v <T>) {
+            // Streamed here, not by failsafe: failsafe prints an enum its own way (the enumerator's name, or
+            // "(type:value)"), without the application's operator<<.
+            oss << value;
         } else {
             failsafe::detail::append_to_stream(oss, value);
         }
