@@ -413,8 +413,11 @@ namespace nkx::sdlpp {
             SDL_SetRenderScale(native, s.options.scale, s.options.scale);
         }
 
+        // Nuklear's buffers are drawn as nk_convert() left them, through SDL itself: its texture handles are the
+        // SDL textures the images carry (nkx::sdlpp::texture::native()), as the clip and scale above are SDL's.
         const auto* vertices = static_cast <const SDL_Vertex*>(nk_buffer_memory_const(&s.vertices));
-        const std::span <const SDL_Vertex> all(vertices, s.vertices.needed / sizeof(SDL_Vertex));
+        const auto vertex_count = static_cast <int>(s.vertices.needed / sizeof(SDL_Vertex));
+        constexpr int stride = static_cast <int>(sizeof(SDL_Vertex));
         const auto* index = static_cast <const std::uint16_t*>(nk_buffer_memory_const(&s.elements));
         std::string failure;
         const struct nk_draw_command* cmd = nullptr;
@@ -425,10 +428,13 @@ namespace nkx::sdlpp {
             const SDL_Rect clip{static_cast <int>(cmd->clip_rect.x), static_cast <int>(cmd->clip_rect.y),
                                 static_cast <int>(cmd->clip_rect.w), static_cast <int>(cmd->clip_rect.h)};
             SDL_SetRenderClipRect(native, &clip);
-            auto drawn = s.renderer->render_geometry(static_cast <SDL_Texture*>(cmd->texture.ptr), all,
-                                                     std::span <const std::uint16_t>(index, cmd->elem_count));
+            const bool drawn = SDL_RenderGeometryRaw(native, static_cast <SDL_Texture*>(cmd->texture.ptr),
+                                                     &vertices->position.x, stride, &vertices->color, stride,
+                                                     &vertices->tex_coord.x, stride, vertex_count,
+                                                     index, static_cast <int>(cmd->elem_count),
+                                                     static_cast <int>(sizeof(std::uint16_t)));
             if (!drawn && failure.empty()) {
-                failure = drawn.error();
+                failure = SDL_GetError();
             }
             index += cmd->elem_count;
         }

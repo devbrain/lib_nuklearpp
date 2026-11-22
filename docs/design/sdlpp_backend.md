@@ -80,9 +80,11 @@ ui->render();                                                 // nk_convert → 
 
 - **Vertex layout:** `nk_convert` writes `SDL_Vertex` directly: position at offset 0 (`R32G32_FLOAT`), color at 8
   (`R32G32B32A32_FLOAT`, which is SDL's `SDL_FColor`), UV at 24. No per-frame copy.
-- **Draw commands:** each command (texture, clip rect, index range) becomes `set_clip_rect` + the new raw
-  `render_geometry` overload of `sdlpp::renderer` (§3.6), with **16-bit indices**, Nuklear's default `nk_draw_index`,
-  so the core configuration doesn't change.
+- **Draw commands:** each command (texture, clip rect, index range) becomes `SDL_SetRenderClipRect` +
+  `SDL_RenderGeometryRaw` on Nuklear's buffers, with **16-bit indices**, Nuklear's default `nk_draw_index`, so the
+  core configuration doesn't change. The backend calls SDL itself, as it does for the clip and scale: Nuklear's
+  texture handles are the `SDL_Texture*` the images carry (`nkx::sdlpp::texture::native()`), and sdlpp's
+  `render_geometry` takes only sdlpp types (`sdlpp::vertex`, `const sdlpp::texture&`) since 2026-11-22.
 - **Untextured shapes:** `nk_convert_config::tex_null` gets a **null texture handle**, so shapes are drawn
   untextured (`SDL_RenderGeometryRaw` with a null texture uses the vertex colors). There is no white pixel to keep
   in each atlas.
@@ -147,8 +149,9 @@ instead (`nk_font_atlas`), which already produces an `nk_user_font` with `query`
 
 Made in lib_sdlpp itself (a neutrino repository), instead of calling SDL behind its back:
 
-- `renderer::render_geometry` overloads that take raw vertex data with a vertex stride and **16-bit indices**
-  (wrapping `SDL_RenderGeometryRaw`), so `nk_convert`'s buffers go in as they are.
+- `renderer::render_geometry` overloads with **16-bit indices** (wrapping `SDL_RenderGeometryRaw`). They took
+  `SDL_Vertex` then; since 2026-11-22 they take `sdlpp::vertex`, and the backend draws Nuklear's buffers with
+  `SDL_RenderGeometryRaw` itself (§3.2).
 - Constructing an `sdlpp::event` from a raw `SDL_Event`, if it doesn't exist (for `handle_sdl_event` to share the
   translation code).
 - They are on lib_sdlpp's `master` (a1b7178), which neutrino-cmake fetches; `-DFETCHCONTENT_SOURCE_DIR_SDLPP=<path>`
