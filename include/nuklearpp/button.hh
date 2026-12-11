@@ -9,8 +9,9 @@
  * @brief Push buttons: text, symbol and image buttons, color swatches, and the result they report.
  *
  * nkx::button() places one button in the next cell of the current row. Its arguments are text pieces (joined as
- * in nkx::label) and at most one icon, an nkx::symbol or an `nk_image`, first (left of the text) or last (right of
- * it). Optional leading arguments choose the behavior: an nkx::button_options, an nkx::trigger, or an alignment.
+ * in nkx::label) and at most one icon, an nkx::symbol or an image (anything nkx::image_ref takes), first (left of
+ * the text) or last (right of it). Optional leading arguments choose the behavior: an nkx::button_options, an
+ * nkx::trigger, or an alignment.
  * The returned nkx::button_result tests true on the frame the button fires and also reports hover and press state.
  *
  * @code
@@ -30,6 +31,7 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/geometry.hh>
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/label.hh>
@@ -109,9 +111,10 @@ namespace nkx {
         template<typename T>
         inline constexpr bool is_symbol_v = std::same_as <std::remove_cvref_t <T>, symbol>;
 
-        /// True for nk_image.
+        /// True for an image: an nk_image, an nkx::image_ref, or a type with a to_nk_image() (see image_ref.hh). A
+        /// type that is text too is text, as in labels and format_text (detail/format.hh).
         template<typename T>
-        inline constexpr bool is_image_v = std::same_as <std::remove_cvref_t <T>, struct nk_image>;
+        inline constexpr bool is_image_v = image_like <std::remove_cvref_t <T>> && !text_like <std::remove_cvref_t <T>>;
 
         /// An icon: a symbol or an image, drawn next to the text of buttons, selectables, menus and dropdowns.
         template<typename T>
@@ -223,7 +226,7 @@ namespace nkx {
                         if constexpr (is_symbol_v <decltype(icon)>) {
                             return nk_button_symbol(c, static_cast <nk_symbol_type>(icon));
                         } else {
-                            return nk_button_image(c, icon);
+                            return nk_button_image(c, image_ref(icon));
                         }
                     });
                 } else {
@@ -235,7 +238,8 @@ namespace nkx {
                             return nk_button_symbol_text(c, static_cast <nk_symbol_type>(icon), text_data(text),
                                                          text_length(text), side);
                         } else {
-                            return nk_button_image_text(c, icon, text_data(text), text_length(text), side);
+                            return nk_button_image_text(c, image_ref(icon), text_data(text), text_length(text),
+                                                        side);
                         }
                     });
                 }
@@ -252,7 +256,7 @@ namespace nkx {
      * if (nkx::button(ctx, nkx::symbol::plus, "Add")) { ... }         // symbol left of the text
      * if (nkx::button(ctx, "Next ", nkx::symbol::triangle_right)) { } // symbol right of the text
      * if (nkx::button(ctx, nkx::symbol::x)) { ... }                   // symbol only
-     * if (nkx::button(ctx, icons.image(), "Open")) { ... }           // an image (nk_image) works as a symbol does
+     * if (nkx::button(ctx, icons.image(), "Open")) { ... }           // an image works as a symbol does
      * if (nkx::button(ctx, {.repeat = true}, nkx::symbol::plus)) ++value;
      * @endcode
      *
@@ -262,7 +266,7 @@ namespace nkx {
      *
      * @param ctx The context.
      * @param options Alignment, repeat and trigger; see nkx::button_options.
-     * @param args The label: text pieces and at most one icon (nkx::symbol or nk_image), at least one argument.
+     * @param args The label: text pieces and at most one icon (nkx::symbol or an image), at least one argument.
      * @return The button's state this frame; tests true when it fired.
      * @pre Inside a window or group. Checked by DEBUG_ENFORCE; in release builds nothing is placed and the result
      *      is empty.

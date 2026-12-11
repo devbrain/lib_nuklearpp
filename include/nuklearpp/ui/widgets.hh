@@ -31,6 +31,7 @@
  * @endcode
  */
 
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
@@ -259,7 +260,7 @@ namespace nkx::ui {
      * @param options Disabled, checked, tooltip, width.
      * @return As the text form's.
      */
-    [[nodiscard]] NKX_UI_EXPORT nkx::button_result tool_button(context& ui, const struct nk_image& image,
+    [[nodiscard]] NKX_UI_EXPORT nkx::button_result tool_button(context& ui, image_ref image,
                                                  const tool_button_options& options = {});
     /// Adds a divider (an 8-pixel slot) between groups of toolbar buttons, in the enclosing nkx_ui_toolbar.
     NKX_UI_EXPORT void tool_separator(context& ui);
@@ -577,7 +578,7 @@ namespace nkx::ui {
 
     /// A list row's options.
     struct list_row_options {
-        nkx::optional<struct nk_image> icon{}; ///< Drawn at the first column's start, as tall as the row.
+        nkx::optional<image_ref> icon{}; ///< Drawn at the first column's start, as tall as the row.
     };
 
     /**

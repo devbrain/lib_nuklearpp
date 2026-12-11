@@ -465,8 +465,11 @@ namespace nkx::ui {
             apply_edit_look(ctx->style.edit, painter.edit_field(ui.current_theme()));
             nkx::edit_result r = nkx::edit(ui, o, text);
             ctx->style.edit = saved;
+            // A field that takes text: the input method and the application's keys go by it (a read-only one, or a
+            // disabled one, which Nuklear makes read-only, takes none)
+            const bool takes_text = !o.flags.has(nkx::edit_flags::read_only) && !effectively_disabled(ctx);
             const focus_result f = register_focusable(ui, id, r.bounds,
-                                             {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = true,
+                                             {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = takes_text,
                                               .tab_stop = tab_stop, .push_button = false,
                                               .takes_enter = o.flags.has(nkx::edit_flags::multiline) &&
                                                              !o.flags.has(nkx::edit_flags::commit_on_enter)});
@@ -479,12 +482,19 @@ namespace nkx::ui {
             if (!held) {
                 memory.was_active = r.focused && (f.focused || r.focus_gained);
                 memory.had_focus = f.focused || r.focus_gained;
+                if (memory.was_active && takes_text) {
+                    internal::keyboard_of(ui).set_text_focus({r.caret, o.flags}); // the field keeps the keyboard
+                }
                 if (memory.was_active && ctx->current != nullptr) {
                     const auto& e = ctx->current->edit;
                     memory.cursor = e.cursor;
                     memory.sel_start = e.sel_start;
                     memory.sel_end = e.sel_end;
                 }
+            } else if (r.focused && takes_text && ctx->current != nullptr && ctx->current->parent != nullptr &&
+                       (ctx->current->layout->flags & NK_WINDOW_ROM) == 0) {
+                // In the held window's open core popup (an nkx_popup), taking input: typing reaches it there
+                internal::keyboard_of(ui).set_text_focus({r.caret, o.flags});
             }
             painter.edit_frame(nkx::canvas(ui.ref()), {.bounds = r.bounds, .text = {}, .hovered = r.hovered,
                                                        .pressed = false, .focused = f.focused,
@@ -711,7 +721,7 @@ namespace nkx::ui {
         }
 
         // The cell: a group holding the text field where the painter puts it (the rest is the button)
-        const struct nk_rect cell = nk_widget_bounds(ctx);
+        const struct nk_rect cell = nkx::detail::peek_cell(ctx); // (unrounded, as the group gets it)
         const struct nk_rect box = nk_rect(cell.x, cell.y, cell.w, std::min(cell.h, painter.combo_height(font)));
         const struct nk_rect field = painter.edit_combo_field(box);
         const struct nk_rect button = nk_rect(field.x + field.w, box.y, box.x + box.w - (field.x + field.w), box.h);

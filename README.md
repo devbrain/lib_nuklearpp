@@ -68,9 +68,9 @@ void draw(nkx::context_ref ctx, App& app) {
 | Header | Contents |
 |---|---|
 | `context.hh` | `nkx::context_ref` |
-| `id.hh` | `nkx::id`: an identity, an application's key (an integer) or a name, the same type in core and the toolkit |
+| `id.hh` | `nkx::id`: an identity, an application's key (an integer or an enumerator), a name, or a handle of your own with a `to_nk_id()`; the same type in core and the toolkit |
 | `color.hh` | `nkx::color`: r, g, b, a bytes, from and to Nuklear's colors and any color type of your own |
-| `geometry.hh` | `nkx::align` (text and widget alignment); `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own, and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`, `rect::around`; points add, subtract and scale; `to<T>()` into a type of your own); `nkx::optional<T>` for optional fields that take braces |
+| `geometry.hh` | `nkx::align` (text and widget alignment); `nkx::rect`, `nkx::point`, `nkx::size`: what parameters, option fields, results and painter views hold; built from braces of any numbers (`{10, 20, 100, 30}`) or any rectangle, point or size type of your own (`nkx::disable_geometry<T>` opts out a type with those members that is no UI coordinate, such as a game world's position), and converting to Nuklear's (`right()`, `bottom()`, `contains`, `inset`, `moved`, `intersection`, `center`, `rect::around`; points add, subtract and scale; `to<T>()` into a type of your own); `nkx::optional<T>` for optional fields that take braces and whatever converts to `T` |
 | `window.hh` | `nkx_window` / `nkx::window` (optionally driven by your `bool`: closing hides it and keeps its state), `window_flags`, queries on the window being built (`bounds()`, `content_region()`, `scroll()`, ... on the scope or `nkx::current_window(ctx)`; `nkx::content_region(ctx)` alone), `nkx::find_window`, `nkx::set_window_bounds` / `_position` / `_size`, `nkx::focus_window`, `nkx::set_window_collapsed` |
 | `layout.hh` | `nkx_row` (a column count, fixed widths, or a column list such as `nkx::px(80), nkx::fill, nkx::ratio(.25f)`, also computed at run time as a `std::span`), `nkx_width` (per-widget widths), `nkx_grid` (repeating rows), `nkx_group` (named or keyed, and `nkx::group_scroll` / `nkx::set_group_scroll` by that identity), `nkx::list_view` (builds only the visible rows, `for (auto i : nkx::list_view(...))`), `nkx_space` / `nkx_at` (absolute placement; `nkx::current_space(ctx)` inside; `nkx::place` without a scope), `nkx::spacing`, `nkx_min_row_height`, `nkx::next_widget_bounds`; for drawing of your own, `nkx::cell` (the next cell, its bounds, visible, disabled) and `nkx::reserve` (a row of one cell), `nkx::remaining_height`, `nkx::is_disabled`, `nkx::group_header_height` |
 | `label.hh` | `nkx::label`, `nkx::label_wrap`; labels return their bounds and hover state |
@@ -78,7 +78,7 @@ void draw(nkx::context_ref ctx, App& app) {
 | `toggle.hh` | `nkx::checkbox` (a `bool` or one bit of `nkx::flags`), `nkx::radio`, `nkx::selectable` (on/off or single selection, optionally with a symbol) |
 | `value.hh` | `nkx::slider`, `nkx::knob`, `nkx::property` (any number type), `nkx::progress` |
 | `edit.hh` | `nkx::edit` for `std::string`, `char[N]`, `std::array<char, N>`, `std::span<char>` + length, and `nkx::text_editor` (undo/redo); flags, filters, password fields |
-| `combo.hh` | `nkx::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum), `nkx_dropdown` (any content) |
+| `combo.hh` | `nkx::combo` (an index into any range of strings or `{"a", "b"}` written in place, or values such as an enum, or an enum that declares its choices once with `nkx::choices_for`), `nkx_dropdown` (any content) |
 | `tree.hh` | `nkx_tree`, `nkx_bool_tree` (your `bool`), `nkx_tree_element` (selectable title), also declared without the macro (`if (auto t = nkx::tree(ctx, kind, "Title"))`); an image may precede the title |
 | `menu.hh` | `nkx_menubar`, `nkx_menu`, `nkx::menu_item`, `nkx::close_menu` |
 | `popup.hh` | `nkx_popup` (driven by your `bool`, scrollable from code), `nkx_context_menu`, `nkx::tooltip`, `nkx_tooltip_panel` |
@@ -87,9 +87,10 @@ void draw(nkx::context_ref ctx, App& app) {
 | `canvas.hh` | `nkx::canvas` (shapes, text, images, clipping in local coordinates), `nkx::custom_widget` (a cell for your own drawing, with hover, click and drag) |
 | `rule.hh` | `nkx::rule` (a horizontal separator) |
 | `input.hh` | `nkx::input(ctx)` (mouse position, delta, wheel, buttons, keys, typed text), `nkx::wants_mouse` / `nkx::wants_keyboard`, `nkx::clicked` (right, middle and double clicks on a widget, from its result) |
-| `cursor.hh` | `nkx::load_cursor`, `nkx::set_cursor_visible` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
-| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`, `nkx::text_width(font, text)` (or `(ctx, text)`: the current font); fonts are plain `nk_user_font` from any backend, passed as `nkx::font_ref` (a reference, a pointer, or a backend's font) |
-| `image.hh` | `nkx::image` (an image in a cell, optionally tinted); images (`nk_image`) are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
+| `cursor.hh` | `nkx::load_cursor` (images from `nkx::cursor_image`), `nkx::set_cursor_visible` (Nuklear-drawn cursors), `nkx::wanted_cursor` (what Nuklear asks for) |
+| `font.hh` | `nkx_font_scope` / `nkx::font_scope` (draw with a font; automatic rows follow its height), `nkx::set_font`, `nkx::font_height`, `nkx::text_width(font, text)` (or `(ctx, text)`: the current font); fonts are plain `nk_user_font` from any backend, passed as `nkx::font_ref` (a reference, a pointer, a backend's font, or a renderer's font handle with a `to_nk_font()`) |
+| `image_ref.hh` | `nkx::image_ref`: what every image parameter and option field takes, an `nk_image` or a type of your own with a `to_nk_image()`; `nkx::nine_slice_image` |
+| `image.hh` | `nkx::image` (an image in a cell, optionally tinted); images are also icons of buttons, selectables, menus, menu items and dropdowns, wherever a symbol goes |
 | `theme.hh` | `nkx::set_theme` (Nuklear's demo themes: standard, white, red, blue, dark, dracula, four Catppuccin flavors), `nkx::theme_colors`, `nkx::color_table` / `nkx::style_color`, `nkx::set_style_colors` (custom themes) |
 | `style.hh` | `nkx::style(ctx)`, style items (`nkx::item`), `nkx_style_override` / `nkx::style_scope` (temporary changes), `nkx_disabled` |
 | `allocator/` | Nuklear allocators: generic, `std::pmr`, simple |
@@ -152,6 +153,11 @@ nkx_ui_frame(toolkit) {
   the toolkit consumes nothing. Nuklear has no Escape key: the SDL helper passes it to the toolkit, and a backend of
   your own calls `toolkit.key_escape()`. The next frame closes the innermost thing open, a menu, else the last popup,
   else the top modal. A program quitting on Escape asks `toolkit.wants_escape()` first.
+- **Input methods:** `toolkit.text_focus()` is the toolkit field with the keyboard: its caret, the place for an
+  input method's candidate window, and its flags, which say what keys it takes (a core field reports its caret in
+  `nkx::edit_result::caret`). The caret is in the context's coordinates: map it as you map the context to the window
+  (its scale, a logical presentation) before giving it as the text-input area. Read-only fields, disabled fields and
+  number property rows take no composed text and report none.
 - **Which layer:** core's widgets (`nkx::button`, `nkx::checkbox`, ...) work in any program, inside toolkit windows
   too; the toolkit's (`nkx::ui::button`, `nkx::ui::checkbox`, ...) take the keyboard's focus, Tab, mnemonics and the
   painters' look. In a toolkit program, use the toolkit's where it has one: a core button in a dialog gets no Tab

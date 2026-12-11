@@ -410,10 +410,10 @@ namespace nkx::ui {
                 const float ox = m_view.x - s.x + dx, oy = m_view.y - s.y + dy;
                 painter.icon_item(c,
                                   {.icon = shifted(p.icon, ox, oy),
-                                   .image = sel && active && p.selected_image ? &*p.selected_image
-                                            : p.image                         ? &*p.image
+                                   .image = sel && active && p.selected_image ? &p.selected_image->native()
+                                            : p.image                         ? &p.image->native()
                                                                               : nullptr,
-                                   .overlay = p.overlay ? &*p.overlay : nullptr,
+                                   .overlay = p.overlay ? &p.overlay->native() : nullptr,
                                    .title = shifted(p.title, ox, oy),
                                    .lines = p.lines,
                                    .center_x = p.center_x + ox,

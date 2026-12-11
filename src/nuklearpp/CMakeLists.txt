@@ -64,6 +64,7 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/rule.hh
         ${PROJECT_ROOT}/include/nuklearpp/theme.hh
         ${PROJECT_ROOT}/include/nuklearpp/image.hh
+        ${PROJECT_ROOT}/include/nuklearpp/image_ref.hh
         ${PROJECT_ROOT}/include/nuklearpp/input.hh
         ${PROJECT_ROOT}/include/nuklearpp/cursor.hh
         ${PROJECT_ROOT}/include/nuklearpp/font.hh
@@ -273,6 +274,7 @@ if (NUKLEARPP_BUILD_SDLPP_BACKEND)
             ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_font.hh
             ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_texture.hh
             ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_cursor.hh
+            ${PROJECT_ROOT}/include/nuklearpp/backend/sdlpp_input.hh
         PRIVATE
             backend/sdlpp_context.cc
             backend/sdlpp_font.cc

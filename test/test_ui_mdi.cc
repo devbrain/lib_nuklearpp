@@ -13,7 +13,9 @@
 #include <functional>
 #include <map>
 #include <span>
+#include <cstddef>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "nuklearpp/ui/internals.hh"
@@ -134,6 +136,12 @@ namespace {
 }
 
 TEST_SUITE("ui::mdi") {
+    TEST_CASE("a child's name is a string: nullptr is none") {
+        static_assert(std::is_constructible_v<nkx::ui::child_window, nkx::ui::context&, const char*>);
+        static_assert(std::is_constructible_v<nkx::ui::child_window, nkx::ui::context&, std::string>);
+        static_assert(!std::is_constructible_v<nkx::ui::child_window, nkx::ui::context&, std::nullptr_t>);
+    }
+
     TEST_CASE("children are framed panels in the area, their bounds relative to it; the client is a panel") {
         menu_frames f;
         mdi_app app;

@@ -818,7 +818,7 @@ namespace nkx::ui {
                                  .radio = r.radio,
                                  .highlighted = static_cast<int>(i) == m_chain[k].highlighted,
                                  .bounds = l.items[i],
-                                 .icon = r.icon ? &*r.icon : nullptr});
+                                 .icon = r.icon ? &r.icon->native() : nullptr});
             }
             const std::string name = window_name("##nkx.menu.", k);
             if (begin_bare_window(ctx, name, l.bounds)) {

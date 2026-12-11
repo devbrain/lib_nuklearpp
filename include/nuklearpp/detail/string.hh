@@ -32,9 +32,11 @@ namespace nkx::detail {
 
     /**
      * @brief Types implicitly convertible to std::string_view (std::string, std::string_view, const char*, literals).
+     *
+     * Not nullptr: it converts under C++20, to a view of nothing at all (C++23 deletes that constructor).
      */
     template<typename T>
-    concept string_like = std::convertible_to<T, std::string_view>;
+    concept string_like = std::convertible_to<T, std::string_view> && !std::is_null_pointer_v<std::remove_cvref_t<T>>;
 
     /**
      * @brief Custom string-like types providing .data() and .size() (e.g. std::span<const char>).

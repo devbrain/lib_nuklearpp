@@ -112,7 +112,7 @@ namespace nkx {
             return in_panel && sized && identified;
         }
 
-        /// A menu header's icon: an nkx::symbol or an nk_image.
+        /// A menu header's icon: an nkx::symbol or an image.
         template<typename Icon>
         concept icon = is_icon_v <Icon>;
 
@@ -207,7 +207,7 @@ namespace nkx {
             }
 
             /**
-             * @brief A menu with an icon (nkx::symbol or nk_image) left of the title.
+             * @brief A menu with an icon (nkx::symbol or an image) left of the title.
              * @param ctx The context.
              * @param options The identity; `align` doesn't apply to a header with an icon.
              * @param size The popup's width and maximum height in pixels.
@@ -233,7 +233,7 @@ namespace nkx {
             }
 
             /**
-             * @brief A menu with an icon (nkx::symbol or nk_image) right of the title.
+             * @brief A menu with an icon (nkx::symbol or an image) right of the title.
              * @param ctx The context.
              * @param options The identity; `align` doesn't apply to a header with an icon.
              * @param size The popup's width and maximum height in pixels.
@@ -263,7 +263,7 @@ namespace nkx {
              * @param ctx The context.
              * @param size The popup's width and maximum height in pixels.
              * @param id The menu's identity; not shown, and must not be empty.
-             * @param icon The icon (nkx::symbol or nk_image).
+             * @param icon The icon (nkx::symbol or an image).
              */
             template<detail::icon Icon>
             menu(context_ref ctx, nkx::size size, nkx::id id, const Icon& icon)
@@ -300,7 +300,7 @@ namespace nkx {
                                                          static_cast <nk_symbol_type>(icon), size) != 0;
                     } else {
                         return nk_menu_begin_image_text(ctx.native(), text.c_str(), detail::text_length(title), side,
-                                                        icon, size) != 0;
+                                                        image_ref(icon), size) != 0;
                     }
                 });
             }
@@ -315,7 +315,7 @@ namespace nkx {
                 if constexpr (detail::is_symbol_v <Icon>) {
                     return nk_menu_begin_symbol(ctx.native(), text.c_str(), static_cast <nk_symbol_type>(icon), size) != 0;
                 } else {
-                    return nk_menu_begin_image(ctx.native(), text.c_str(), icon, size) != 0;
+                    return nk_menu_begin_image(ctx.native(), text.c_str(), image_ref(icon), size) != 0;
                 }
             }
     };
@@ -356,7 +356,7 @@ namespace nkx {
                             return nk_menu_item_symbol_text(c, static_cast <nk_symbol_type>(icon), text_data(text),
                                                             text_length(text), icon_side(position)) != 0;
                         } else {
-                            return nk_menu_item_image_text(c, icon, text_data(text), text_length(text),
+                            return nk_menu_item_image_text(c, image_ref(icon), text_data(text), text_length(text),
                                                            icon_side(position)) != 0;
                         }
                     }
@@ -459,7 +459,7 @@ namespace nkx {
  * text. The title, or the options' id, is the menu's identity, unique in the window):
  * - `nkx_menu(ctx, size, title)`
  * - `nkx_menu(ctx, options, size, title)`   nkx::menu_options{.align = ..., .id = ...}
- * - `nkx_menu(ctx, size, icon, title)`      an icon (nkx::symbol or nk_image) left of the title
+ * - `nkx_menu(ctx, size, icon, title)`      an icon (nkx::symbol or an image) left of the title
  * - `nkx_menu(ctx, size, title, icon)`      the icon right of the title
  * - `nkx_menu(ctx, options, size, icon, title)` and `nkx_menu(ctx, options, size, title, icon)`: with an id
  * - `nkx_menu(ctx, size, nkx::id{"id"}, icon)`   only an icon; the id identifies the menu

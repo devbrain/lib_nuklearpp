@@ -387,6 +387,17 @@ It comes in two kinds:
   item, of any integer type.
 - **By value.** `nkx::combo(ctx, m_size, {{size::small, "Small"}, ...})`: a list of value/text pairs
   (`nkx::combo_choice`), and the variable holds the chosen value. Perfect for an `enum`.
+- **By an enum's own choices.** An enum that every combo shows the same way declares its choices once, with a
+  function `choices` taking the tag `nkx::choices_for<E>`, in the enum's namespace:
+
+  ```cpp
+  enum class size { small, medium, large };
+  constexpr std::array<nkx::combo_choice<size>, 3> choices(nkx::choices_for<size>) {
+      return {{{size::small, "Small"}, {size::medium, "Medium"}, {size::large, "Large"}}};
+  }
+  ```
+
+  Then `nkx::combo(ctx, m_size)` takes the variable alone, and so do the toolkit's `combo_box` and property rows.
 
 The result's `changed` is `true` in the frame the user picks a different item. Options before the variable set the
 size of the drop-down list and the height of its items: `nkx::combo(ctx, {.size = {200, 150}}, m_fruit, fruits)`.

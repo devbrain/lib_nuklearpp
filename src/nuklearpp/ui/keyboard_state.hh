@@ -82,6 +82,10 @@ namespace nkx::ui {
 
             /// Keys have come from the backend or the application (else Enter falls back to Nuklear's)
             [[nodiscard]] bool fed() const noexcept { return m_fed; }
+            /// `field` is the text field with the keyboard this frame
+            void set_text_focus(const nkx::ui::text_focus& field) noexcept { m_text_focus = field; }
+            /// The text field with the keyboard, this frame's (none until one is built)
+            [[nodiscard]] std::optional<nkx::ui::text_focus> text_focus() const noexcept { return m_text_focus; }
             /// Uses up a press of `k` with exactly `mods` (and `ch`, for key::character: the layout's character or the
             /// key's Latin letter); false if there is none
             bool take(key k, modifiers mods = {}, char32_t ch = 0);
@@ -163,6 +167,7 @@ namespace nkx::ui {
             target m_focus;
             target m_frame_start_focus;
             target m_mnemonic;
+            std::optional<nkx::ui::text_focus> m_text_focus;
             std::vector<entry> m_order;
             std::vector<entry> m_prev_order;
             std::unordered_map<nk_hash, std::uint64_t> m_remembered;

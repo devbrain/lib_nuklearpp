@@ -739,21 +739,54 @@ namespace nkx {
         }
     }
 
+    namespace detail {
+        /**
+         * @brief The cell Nuklear will give the next widget of the panel being built, peeked without taking it, as
+         * nk_panel_alloc_space gives it (unrounded: a group, a text or a spacer is placed so).
+         *
+         * nk_widget_bounds peeks a widget that starts the row's next line with the full line's item_offset, which
+         * Nuklear resets when it starts the line (nk_panel_layout): the width of a ratio, dynamic-row or template
+         * cell (nk_layout_row with NK_DYNAMIC, nk_layout_row_begin with NK_DYNAMIC, nk_layout_row_template) adds
+         * its fraction, up to half a pixel off, and x, in every row that keeps an offset (the static ones too),
+         * takes it back with a float's rounding. Peeked here as on the new line, the offset restored after. Outside
+         * a window or group, the empty rectangle (as nk_widget_bounds gives).
+         */
+        [[nodiscard]] inline struct nk_rect peek_cell(const nk_context* ctx) noexcept {
+            if (current_panel(ctx) == nullptr) {
+                return nk_rect(0, 0, 0, 0);
+            }
+            nk_panel* layout = ctx->current->layout; // (Nuklear's own peek moves the panel's state and back alike)
+            const float offset = layout->row.item_offset;
+            if (layout->row.index >= layout->row.columns) {
+                layout->row.item_offset = 0;
+            }
+            const struct nk_rect cell = nk_widget_bounds(ctx);
+            layout->row.item_offset = offset;
+            return cell;
+        }
+
+        /// The bounds Nuklear will give the next widget (peek_cell cut to whole pixels toward zero, as nk_widget
+        /// does), as nkx::next_widget_bounds returns them.
+        [[nodiscard]] inline struct nk_rect peek_widget_bounds(const nk_context* ctx) noexcept {
+            const struct nk_rect cell = peek_cell(ctx);
+            const auto whole = [](float v) { return static_cast <float>(static_cast <int>(v)); };
+            return nk_rect(whole(cell.x), whole(cell.y), whole(cell.w), whole(cell.h));
+        }
+    }
+
     /**
-     * @brief Returns the bounds the next widget will get, in screen coordinates, without taking its cell
-     * (nk_widget_bounds).
+     * @brief Returns the bounds the next widget will get, in screen coordinates, without taking its cell.
      *
-     * Rounded down to whole pixels, as Nuklear does when it places the widget, so the result equals the widget's
-     * bounds exactly (nk_widget_bounds alone returns the unrounded value). Useful for custom drawing or placing
-     * a popup next to the widget.
+     * Cut to whole pixels, as Nuklear does when it places a widget through nk_widget (a button, a field, a
+     * slider...), so the result equals that widget's bounds exactly, on a row's next line too (nk_widget_bounds
+     * alone returns the unrounded value, and there its width is off). A text or a group gets the cell unrounded.
+     * Useful for custom drawing or placing a popup next to the widget.
      *
      * @pre Inside a window or group (DEBUG_ENFORCE).
      */
     [[nodiscard]] inline nkx::rect next_widget_bounds(context_ref ctx) {
         DEBUG_ENFORCE(detail::current_panel(ctx) != nullptr && "nkx::next_widget_bounds must be used inside a window or group");
-        const struct nk_rect bounds = nk_widget_bounds(ctx.native());
-        const auto whole = [](float v) { return static_cast <float>(static_cast <int>(v)); };
-        return nk_rect(whole(bounds.x), whole(bounds.y), whole(bounds.w), whole(bounds.h));
+        return detail::peek_widget_bounds(ctx.native());
     }
 
     namespace detail {

@@ -18,10 +18,32 @@
 #include <nuklearpp/nuklear.hh>
 #include <nuklearpp/detail/type_utils.hh>
 
+#include <type_traits>
+
+namespace nkx {
+    /**
+     * @brief Set to true for a type that has the members of a point, a size or a rectangle but must not be taken as
+     * one: a position in a coordinate space other than the UI's (a game world, raw window pixels).
+     *
+     * Functions taking a point, size or rectangle then refuse the type, and nkx::point, nkx::size and nkx::rect don't
+     * convert from it. Specialize it right after the type's definition, or in a header every user of the type with
+     * the library includes, so every translation unit sees the same answer:
+     * @code
+     * template<> inline constexpr bool nkx::disable_geometry<game::world_pos> = true;
+     * @endcode
+     */
+    template<typename T>
+    inline constexpr bool disable_geometry = false;
+}
+
 namespace nkx::detail {
+    /// False for a type opted out with nkx::disable_geometry.
+    template<typename T>
+    concept geometry_enabled = !nkx::disable_geometry<std::remove_cvref_t<T>>;
+
     /// Has data members x and y.
     template<typename T>
-    concept vector2_members_like = requires(const T& t)
+    concept vector2_members_like = geometry_enabled<T> && requires(const T& t)
     {
         { t.x } -> std::convertible_to <float>;
         { t.y } -> std::convertible_to <float>;
@@ -29,7 +51,7 @@ namespace nkx::detail {
 
     /// Has getters x() and y().
     template<typename T>
-    concept vector2_methods_like = requires(const T& t)
+    concept vector2_methods_like = geometry_enabled<T> && requires(const T& t)
     {
         { t.x() } -> std::convertible_to <float>;
         { t.y() } -> std::convertible_to <float>;
@@ -81,23 +103,23 @@ namespace nkx::detail {
 
     /// Has data members w and h, or width and height.
     template<typename T>
-    concept rect_extents_members_like = requires(const T& t) {
+    concept rect_extents_members_like = geometry_enabled<T> && (requires(const T& t) {
         { t.w } -> std::convertible_to <float>;
         { t.h } -> std::convertible_to <float>;
     } || requires(const T& t) {
         { t.width } -> std::convertible_to <float>;
         { t.height } -> std::convertible_to <float>;
-    };
+    });
 
     /// Has getters w() and h(), or width() and height().
     template<typename T>
-    concept rect_extents_methods_like = requires(const T& t) {
+    concept rect_extents_methods_like = geometry_enabled<T> && (requires(const T& t) {
         { t.w() } -> std::convertible_to <float>;
         { t.h() } -> std::convertible_to <float>;
     } || requires(const T& t) {
         { t.width() } -> std::convertible_to <float>;
         { t.height() } -> std::convertible_to <float>;
-    };
+    });
 
     /// Has a width and a height, in any spelling.
     template<typename T>

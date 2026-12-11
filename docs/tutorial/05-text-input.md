@@ -113,7 +113,10 @@ In the picture at the top, the script that made it typed `80x80` into the Port f
 field shows `8080`. A filter checks each character on its own, so `-` is accepted anywhere, and `--5` gets
 through. Validate the whole text yourself when it matters (for a port, convert it with `std::from_chars` and check
 the range). You can also write your own filter: any function, or lambda without captures, of the form
-`[](const nk_text_edit*, nk_rune c) -> nk_bool { return c != ' '; }`.
+`[](const nk_text_edit*, nk_rune c) noexcept -> nk_bool { return c != ' '; }`. It must not throw: Nuklear's C code
+calls it, and an exception can't pass through that. A filter sees what is typed, and in a multi-line field Tab's
+spaces and Enter's line break (the number filters refuse both); a paste (Ctrl+V) goes in unfiltered, one more reason
+to check the whole text.
 
 ## Password fields
 
@@ -133,11 +136,12 @@ Every form of `nkx::edit` returns an `nkx::edit_result`: what happened to the fi
 |---|---|
 | `changed` | The user changed the text this frame. |
 | `focused` | The field has the keyboard. |
-| `focus_gained` | The field got the keyboard this frame. |
+| `focus_gained` | The field got the keyboard this frame from a click (not from `.focus`, which you asked for, nor from the toolkit's Tab or `set_focus`). |
 | `focus_lost` | The field lost the keyboard this frame. |
 | `committed` | Enter was pressed this frame (only with `edit_flags::commit_on_enter`). |
 | `hovered`, `entered`, `exited` | The mouse is over the field, moved onto it, moved off it. |
 | `bounds` | The field's cell on the screen. |
+| `caret` | While the field has the keyboard, the insertion point: Nuklear's line caret (inside the text Nuklear highlights the next glyph instead; with a selection it draws none), as much of it as the field shows, in the context's coordinates. Empty otherwise, and while it is scrolled or clipped out of view. An input method's candidate window goes there: map it as you map the context to the window (its scale, a logical presentation) before giving it as SDL's text-input area. Fields in several windows can each have their window's keyboard: typing reaches the active window's, and a background window's (`window_flags::background`) unless Nuklear has made that window read-only. It does when the mouse rests on the background window while another window overlaps it: that one becomes active. The field there still reports its caret, as Nuklear still draws it. |
 
 The result tests as `changed`, so `if (nkx::edit(ctx, m_port))` reads "if the port changed". The name field keeps
 the whole result to look at two of its fields:
@@ -266,8 +270,8 @@ The editor's methods change the text from code:
 | Method | What it does |
 |---|---|
 | `text()` | The text, as a `std::string_view` into the editor (valid until the next change). |
-| `set_text(t)`, `clear()` | Replace or remove the text (recorded in the undo history). |
-| `undo()`, `redo()` | Undo or redo the last change. |
+| `set_text(t)`, `clear()` | Replace or remove the text (recorded in the undo history, see below). |
+| `undo()`, `redo()` | Undo or redo the last step. |
 | `select_all()`, `cut()`, `paste(t)` | Select everything; delete the selection; insert text at the cursor. |
 
 The Notes window wires three of them to buttons:
@@ -300,9 +304,19 @@ A few things to know about `text_editor`:
   as here, or behind a `std::unique_ptr`.
 - The text it starts with is not in the undo history: Undo can't remove it.
 - `max_length` and `password` don't apply to it (a debug build stops on them).
-- The undo history is simple: it records typed characters one at a time, so Undo takes back one character per
-  click. Typing, deleting and pasting are all recorded, wherever in the text they happen. Ctrl+Z, and Ctrl+Y or
-  Ctrl+R (redo), do the same from the keyboard inside the field.
+- The undo history is simple. Undo takes back one step per click: a typed character (at the end of the text, each of
+  Tab's spaces is one), a Backspace or Delete, a cut or a paste. A paste, or typing, over a selection is two steps,
+  the selection's deletion first; `set_text` is a step to delete the old text and one to insert the new (each when
+  there is something to delete or insert), and `clear()` just the deletion. Typing before the end of the text is a
+  step per frame (at typing speed, a character). Typing before the end that comes in the same frame as another edit
+  or a caret move, and anything done in the frame of the click that gives the field the keyboard, is not recorded;
+  `nkx::edit`'s documentation lists the cases. Ctrl+Z, and Ctrl+Y or Ctrl+R (redo), do the same from the keyboard
+  inside the field.
+- The history has Nuklear's limits: it keeps the last 99 steps, and up to 999 deleted characters in all, dropping
+  its oldest steps to make room. Deleting more than 999 characters at once (a `clear()` or `set_text` over a longer
+  text too), or pasting more than 32767 (or a `set_text` that long), empties it, and an undone insertion of about
+  999 characters or more (fewer while the history holds deleted ones) can't be redone, nor what was undone before
+  it: Redo then does nothing.
 - The history belongs to the editor, not to the field's focus: click elsewhere, come back, and Undo still takes
   back what you typed before.
 

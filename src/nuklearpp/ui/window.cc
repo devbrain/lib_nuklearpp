@@ -999,7 +999,7 @@ namespace nkx::ui {
         view.buttons = options.buttons;
         view.system_box = options.system_box;
         view.font = m_ctx->style.font;
-        view.icon = options.icon ? &*options.icon : nullptr;
+        view.icon = options.icon ? &options.icon->native() : nullptr;
         lay_out();
         caption_h = insets_of(layout, view.bounds).top - layout.menu_bar.h;
     }

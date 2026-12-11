@@ -9,6 +9,8 @@
 #include <nuklearpp/label.hh>
 #include <nuklearpp/window.hh>
 
+#include "widget_frames.hh"
+
 #include <limits>
 #include <string>
 #include <type_traits>
@@ -1199,6 +1201,72 @@ TEST_SUITE("nuklearpp_layout") {
                 CHECK(g.y > w.y + 30);
             }
         }
+    }
+
+    TEST_CASE("next_widget_bounds is the widget's cell on a row's next line too, ratio and template rows included") {
+        // (nk_widget_bounds keeps the full line's offset there: the width of the next line's first cell is a pixel
+        // off where that offset has a fraction, as in a group a fraction of the window wide)
+        int checked = 0;
+        for (int groups = 2; groups <= 6; ++groups) {
+            for (int kind = 0; kind < 5; ++kind) {
+                CAPTURE(groups);
+                CAPTURE(kind);
+                test_window t;
+                nk_layout_row_dynamic(&t.ctx, 200, groups);
+                REQUIRE(nk_group_begin(&t.ctx, "Group", 0));
+                const auto line = [&] {
+                    (void) t.widgets(2);           // the first line, full
+                    const nkx::rect peeked = nkx::next_widget_bounds(t.ref());
+                    const struct nk_rect placed = t.widget();
+                    CHECK(peeked.x == placed.x);
+                    CHECK(peeked.y == placed.y);
+                    CHECK(peeked.w == placed.w);
+                    CHECK(peeked.h == placed.h);
+                    ++checked;
+                };
+                if (kind == 0) {
+                    nkx_grid(t.ref(), 30, nkx::px(40), nkx::fill) { line(); }
+                } else if (kind == 1) {
+                    nkx_grid(t.ref(), 30, nkx::ratio(0.6f), nkx::fill) { line(); }
+                } else if (kind == 2) {
+                    nkx_grid(t.ref(), 30, nkx::fill, nkx::fill) { line(); }
+                } else if (kind == 3) {
+                    static const float ratios[] = {0.7f, 0.3f};
+                    nk_layout_row(&t.ctx, NK_DYNAMIC, 30, 2, ratios);
+                    line();
+                } else {
+                    nk_layout_row_begin(&t.ctx, NK_DYNAMIC, 30, 1); // (one column: each widget a line of its own)
+                    nk_layout_row_push(&t.ctx, 0.37f);
+                    (void) t.widget();
+                    nk_layout_row_push(&t.ctx, 0.37f);
+                    line();
+                    nk_layout_row_end(&t.ctx);
+                }
+                nk_group_end(&t.ctx);
+            }
+        }
+        CHECK(checked == 25);
+    }
+
+    TEST_CASE("peek_cell is where Nuklear places a group in the next cell, unrounded, on a row's next line too") {
+        int checked = 0;
+        for (int groups = 2; groups <= 6; ++groups) {
+            CAPTURE(groups);
+            test_window t;
+            nk_layout_row_dynamic(&t.ctx, 200, groups);
+            REQUIRE(nk_group_begin(&t.ctx, "Group", 0));
+            nkx_grid(t.ref(), 30, nkx::ratio(0.3f), nkx::fill) {
+                (void) t.widgets(2);               // the first line, full
+                const struct nk_rect peeked = nkx::detail::peek_cell(&t.ctx);
+                const struct nk_rect placed = test_support::placed_group(&t.ctx);
+                CHECK(peeked.x == placed.x);
+                CHECK(peeked.y == placed.y);
+                CHECK(peeked.w == placed.w);
+                ++checked;
+            }
+            nk_group_end(&t.ctx);
+        }
+        CHECK(checked == 5);
     }
 
     TEST_CASE("group_header_height is a titled group's title bar, as Nuklear sizes it (§26.5)") {

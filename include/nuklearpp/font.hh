@@ -11,7 +11,10 @@
  * Nuklear draws text with an `nk_user_font`: a height, a width callback and user data, provided by a backend (the
  * sdlpp backend's nkx::sdlpp::font, Nuklear's font baker, or your own). Nuklear keeps only a pointer, so a font
  * must stay alive, and in place, while the context uses it. nkx::font_ref is how the library takes a font: it
- * accepts lvalues only, so a temporary font doesn't compile.
+ * accepts lvalues only, so a temporary font doesn't compile. A renderer whose fonts are handles of its own (kept
+ * alive by the renderer) makes them fonts of the library with a `nkx::font_ref to_nk_font(const T&)` found by
+ * argument-dependent lookup, that is, declared in the handle's namespace; such a handle is passed wherever a font
+ * is taken, temporaries included.
  *
  * nkx::set_font() sets the context's font for good; nkx::font_scope (and the nkx_font_scope macro) switches it for
  * a block. nkx::text_width(), nkx::font_height(), nkx::ellipsize() and nkx::wrap_text() measure and fit text.
@@ -34,15 +37,37 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace nkx {
+    class font_ref;
+
+    namespace detail::font_hook {
+        // Only argument-dependent lookup may find a type's conversion: this declaration hides every to_nk_font of
+        // the enclosing namespaces from the unqualified call below.
+        void to_nk_font() = delete;
+
+        /// T's library converts it to a font with a to_nk_font(const T&) found by argument-dependent lookup, returning
+        /// an nkx::font_ref by value or by reference.
+        template<typename T>
+        concept convertible = requires(const T& t) { to_nk_font(t); } &&
+                              std::same_as<std::remove_cvref_t<decltype(to_nk_font(std::declval<const T&>()))>,
+                                           font_ref>;
+
+        /// Converts `font` with its library's to_nk_font.
+        template<convertible T>
+        [[nodiscard]] font_ref convert(const T& font);
+    }
+
     /**
      * @brief A font as the library takes one: Nuklear's font by reference, a pointer that may be null (such as the
      * style's), or anything that converts to Nuklear's font (the SDL backend's font).
      *
      * It converts to Nuklear's pointer, so code reading it reads a `const nk_user_font*`. It must refer to a font
-     * that lives on: a temporary doesn't compile. In a conditional expression, write both sides as font_ref, since
+     * that lives on: a temporary font of Nuklear's (or of a backend) doesn't compile; a renderer's handle with a
+     * to_nk_font, whose font its renderer keeps alive, may be a temporary. In a conditional expression, write both sides as font_ref, since
      * each side would otherwise convert to the other's type. It is a non-owning, trivially copyable handle.
      */
     class font_ref {
@@ -75,6 +100,18 @@ namespace nkx {
             /// Deleted: a temporary backend font would be gone before it is used; pass an lvalue.
             font_ref(F&& font) = delete;
 
+            /**
+             * @brief Refers to the font of `font`, a handle whose library converts it with a to_nk_font() found by
+             * argument-dependent lookup; that library keeps the Nuklear font alive, so a temporary handle is fine.
+             */
+            template<typename F>
+                requires (!std::same_as<std::remove_cvref_t<F>, font_ref>) &&
+                         (!std::convertible_to<const F&, const struct nk_user_font&>) &&
+                         detail::font_hook::convertible<F>
+            font_ref(const F& font) // NOLINT(google-explicit-constructor)
+                : font_ref(detail::font_hook::convert(font)) {
+            }
+
             /// Returns Nuklear's font pointer (null for no font).
             constexpr operator const struct nk_user_font*() const noexcept { return m_font; } // NOLINT
             /// Accesses the font's fields (`height`, `width`, `userdata`). @pre The reference is not null.
@@ -93,12 +130,22 @@ namespace nkx {
             const struct nk_user_font* m_font{nullptr};
     };
 
+    template<detail::font_hook::convertible T>
+    font_ref detail::font_hook::convert(const T& font) {
+        return to_nk_font(font);
+    }
+
+    /// Any type the library takes as a font: an nk_user_font (or a backend font converting to one), a pointer to one,
+    /// an nkx::font_ref, or a handle with a to_nk_font().
+    template<typename T>
+    concept font_like = std::convertible_to<const T&, font_ref>;
+
     /**
      * @brief Makes `font` the context's font for everything that follows (Nuklear's nk_style_set_font).
      *
      * Fonts are plain nk_user_font, from any backend (the sdlpp backend's nkx::sdlpp::font, Nuklear's font baker,
      * or your own). Nuklear keeps a pointer: the font must stay alive, and in place, while the context uses it (a
-     * temporary doesn't compile: font_ref). Inside an nkx::font_scope, the scope's end restores the font it
+     * temporary font doesn't compile, a renderer's handle may be one: font_ref). Inside an nkx::font_scope, the scope's end restores the font it
      * replaced, so set the default font outside scopes.
      *
      * @param ctx The context.
@@ -187,7 +234,8 @@ namespace nkx {
      * - The previous font (and minimum row height) come back when the scope ends, on every path.
      * - Scopes nest up to Nuklear's NK_FONT_STACK_SIZE (8); past that the font isn't changed (a debug check
      *   reports it).
-     * - As for nkx::set_font, the font must outlive its use (a temporary doesn't compile: font_ref).
+     * - As for nkx::set_font, the font must outlive its use (a temporary font doesn't compile, a renderer's handle
+     *   may be one: font_ref).
      * - It also works outside a window (it then only changes the font); the minimum row height is handled only for
      *   the window or group being built when the scope begins.
      *
@@ -244,7 +292,8 @@ namespace nkx {
  * runs.
  *
  * Form: `nkx_font_scope(ctx, font)`, where `font` is anything nkx::font_ref accepts: an nk_user_font lvalue or
- * pointer, or a backend font that converts to one (such as nkx::sdlpp::font). Rows with automatic height inside
+ * pointer, a backend font that converts to one (such as nkx::sdlpp::font), or a renderer's handle with a
+ * to_nk_font. Rows with automatic height inside
  * follow the font's height.
  * @code
  * nkx_font_scope(ctx, *title_font) { nkx_row(ctx, 1) { nkx::label(ctx, "Big title"); } }

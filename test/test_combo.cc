@@ -17,6 +17,15 @@
 #include <vector>
 
 using test_support::frames;
+
+namespace combo_test {
+    /// An enumeration that declares its choices, for nkx::combo's overload taking its variable alone.
+    enum class speed { walk, run, sprint };
+
+    constexpr std::array<nkx::combo_choice<speed>, 3> choices(nkx::choices_for<speed>) {
+        return {{{speed::walk, "Walk"}, {speed::run, "Run"}, {speed::sprint, "Sprint"}}};
+    }
+}
 using test_support::no_input;
 
 namespace {
@@ -126,6 +135,30 @@ TEST_SUITE("nuklearpp_combo") {
         f.run(no_input, body);
         CHECK(f.drew("Plasma"));
         CHECK_FALSE(f.drew("Shotgun"));  // closed again
+    }
+
+    TEST_CASE("a combo over an enumeration's declared choices writes the value of the item picked") {
+        frames f;
+        combo_test::speed s = combo_test::speed::run;
+        struct nk_rect header{};
+        bool changed = false;
+        auto body = [&](nkx::context_ref ctx) {
+            nkx_row(ctx, 25, 1, 200.0f) {
+                const auto result = nkx::combo(ctx, s);
+                header = result.bounds;
+                changed = changed || result.changed;
+            }
+        };
+        f.run(no_input, body);
+        CHECK(f.drew("Run"));
+        click(f, header, body);
+        f.run(no_input, body);
+        changed = false;
+        click(f, item_bounds(f.ctx, header, 2), body);
+        CHECK(changed);
+        CHECK(s == combo_test::speed::sprint);
+        f.run(no_input, body);
+        CHECK(f.drew("Sprint"));
     }
 
     TEST_CASE("a combo takes any range of strings and any index type") {

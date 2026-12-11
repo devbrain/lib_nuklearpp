@@ -39,6 +39,7 @@
 #include <nuklearpp_ui_export.h>
 
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <array>
 #include <list>
@@ -560,7 +561,8 @@ namespace nkx::ui {
              * @param options Its options.
              */
             template<typename S>
-                requires std::convertible_to<const S&, std::string_view> && (!std::same_as<S, id>)
+                requires std::convertible_to<const S&, std::string_view> && (!std::same_as<S, id>) &&
+                         (!std::same_as<S, std::nullptr_t>)
             child_window(context& ui, const S& name, const window_options& options = {})
                 : child_window(ui, id(std::string_view(name)), titled(options, std::string_view(name))) {
             }

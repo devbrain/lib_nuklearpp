@@ -131,13 +131,13 @@ namespace nkx::ui {
                 nk_hash window{0};
                 std::string name{};
                 std::string title{};
-                nkx::optional<struct nk_image> icon{};
+                nkx::optional<image_ref> icon{};
                 show_state show{show_state::normal};
                 std::uint64_t first{0}; ///< the frame it was first built in
                 std::uint64_t last{0};  ///< the frame it was last built in
             };
             /// Window `window` built in frame `frame` (kept while it is built every frame)
-            void list(nk_hash window, std::string_view name, std::string_view title, nkx::optional<struct nk_image> icon,
+            void list(nk_hash window, std::string_view name, std::string_view title, nkx::optional<image_ref> icon,
                       show_state show, std::uint64_t frame) {
                 auto it = std::ranges::find(m_listed, window, &listed::window);
                 if (it == m_listed.end()) {

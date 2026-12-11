@@ -21,6 +21,7 @@
  */
 
 #include <nuklearpp/context.hh>
+#include <nuklearpp/edit.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/nuklear.hh>
@@ -35,6 +36,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <typeindex>
@@ -62,6 +64,21 @@ namespace nkx::ui {
     class mdi_area;
     class mdi_state;
     struct internal_access;
+
+    /**
+     * @brief The toolkit text field with the keyboard (context::text_focus()): where an input method's window goes,
+     * and which keys the field takes.
+     */
+    struct text_focus {
+        /// The insertion point, Nuklear's line caret (inside the text Nuklear highlights the next glyph; with a
+        /// selection it draws none), as much of it as the field shows, in the context's coordinates: map it as the
+        /// host maps the context to the window (its scale, a logical presentation) before giving it as the
+        /// text-input area. None while the caret is scrolled or clipped out of view.
+        std::optional<nkx::rect> caret{};
+        /// The field's flags: which keys it takes besides text and the editing keys (edit_flags::clipboard: Ctrl+C,
+        /// X and V; edit_flags::allow_tab: Tab).
+        nkx::flags<nkx::edit_flags> flags{};
+    };
     struct tree_row_view;
 
     /// Internal: the containers being built, innermost; their parts find them here. Not for applications.
@@ -375,6 +392,21 @@ namespace nkx::ui {
 
             /// Whether something Escape would close is open: an application that quits on Escape asks first.
             [[nodiscard]] bool wants_escape() const noexcept;
+
+            /**
+             * @brief The toolkit text field with the keyboard (an edit(), an edit_combo's field), as the frame being
+             * built, or the frame last built, left it: its caret, where an input method's candidate window goes (a
+             * backend's text-input area), and its flags, which say what keys it takes.
+             *
+             * Set as the field is built, also for a field in its window's open core popup; the next begin_frame()
+             * clears it. A read-only field takes no text: it reports none, and so does a disabled one, which Nuklear
+             * makes read-only. Number property rows (property_row's
+             * numbers) take digits typed, not composed text: they report none. Core fields (nkx::edit) report their
+             * caret in their own result (nkx::edit_result::caret).
+             *
+             * @return The field; none when no toolkit text field takes text from the keyboard.
+             */
+            [[nodiscard]] std::optional<nkx::ui::text_focus> text_focus() const noexcept;
 
         private:
             friend struct internal_access; // the toolkit's sources reach its parts (internals.hh)

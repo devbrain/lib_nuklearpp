@@ -332,6 +332,25 @@ void teardown() noexcept override {
 
 Assigning an empty texture releases the old one.
 
+### Images of your own renderer
+
+Everything that takes an image takes an `nkx::image_ref`, made from an `nk_image` or from a type of your own: a
+renderer that names its pictures with handles of its own (a game engine's atlas entries, say) declares, next to
+the handle type, how Nuklear sees one:
+
+```cpp
+namespace engine {
+    struct picture { int id; nk_ushort w, h; };
+    inline struct nk_image to_nk_image(const picture& p) {
+        return nk_subimage_id(p.id, p.w, p.h, nk_rect(0, 0, p.w, p.h));
+    }
+}
+```
+
+and passes the handle itself: `nkx::image(ctx, coin)`, `nkx::button(ctx, coin, "Buy")`, `canvas.image(r, coin)`,
+`nkx::item(coin)` for a background, `nkx::nine_slice_image(panel, 4, 4, 4, 4)` for a nine-slice, `.icon = coin`
+in the toolkit's options. Its renderer then turns the handle back into the picture when it draws the frame.
+
 ## Fonts
 
 All text so far used the context's **built-in font**, the VGA BIOS font, 8 × 16 pixels (the build can choose
@@ -365,6 +384,10 @@ std::unique_ptr<nkx::sdlpp::font> m_small;
 
 A font, like a texture, must stay alive while it is used, and must be destroyed before its context (`teardown`
 again).
+
+A renderer whose fonts are handles of its own, keeping the `nk_user_font`s alive itself, declares a
+`nkx::font_ref to_nk_font(const handle&)` in the handle's namespace; the handle is then a font wherever one is
+taken, `nkx::set_font(ctx, title_font)` and `.font = title_font` alike.
 
 ### Switching fonts for a block
 

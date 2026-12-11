@@ -34,6 +34,7 @@
 #include <nuklearpp/detail/macros.hh>
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/geometry.hh>
+#include <nuklearpp/image_ref.hh>
 
 namespace nkx {
     /**
@@ -69,16 +70,18 @@ namespace nkx {
 
     /**
      * @brief Makes an image background, stretched over the whole widget.
-     * @param image The image; Nuklear stores the handle, so the image must outlive every use of the item.
+     * @param image The image: an nk_image, or anything nkx::image_ref converts from. Nuklear stores the handle, so
+     *        the texture must outlive every use of the item.
      * @return An `nk_style_item` of type NK_STYLE_ITEM_IMAGE.
      */
-    [[nodiscard]] inline struct nk_style_item item(const struct nk_image& image) noexcept {
-        return nk_style_item_image(image);
+    [[nodiscard]] inline struct nk_style_item item(image_ref image) noexcept {
+        return nk_style_item_image(image.native());
     }
 
     /**
      * @brief Makes a nine-slice background: the borders keep their size and the middle is stretched.
-     * @param slice The nine-slice image; Nuklear stores the handle, so the image must outlive every use of the item.
+     * @param slice The nine-slice image (nkx::nine_slice_image makes one from any image); Nuklear stores the handle,
+     *        so the texture must outlive every use of the item.
      * @return An `nk_style_item` of type NK_STYLE_ITEM_NINE_SLICE.
      */
     [[nodiscard]] inline struct nk_style_item item(const struct nk_nine_slice& slice) noexcept {
@@ -101,20 +104,23 @@ namespace nkx {
 
         /**
          * @brief Values accepted for a style field of type Slot: the field's own type, plus conversions: any color
-         * type for an nk_style_item (a color background) or an nk_color field, bool for an nk_bool field, any number
-         * for a float field, a point or a size for an nk_vec2 field, a rect for an nk_rect field. Anything else is
-         * refused, so e.g. a number can't land in a color.
+         * type for an nk_style_item (a color background) or an nk_color field, any image or a nine-slice for an
+         * nk_style_item, bool for an nk_bool field, any number for a float field, any point or size type for an
+         * nk_vec2 field, any rectangle type for an nk_rect field. Anything else is refused, so e.g. a number can't
+         * land in a color.
          */
         template<typename Slot, typename Value>
         concept style_value_for =
             std::same_as <std::remove_cvref_t <Value>, Slot> ||
             ((std::same_as <Slot, struct nk_style_item> || std::same_as <Slot, struct nk_color>) &&
              color_like <std::remove_cvref_t <Value>>) ||
+            (std::same_as <Slot, struct nk_style_item> &&
+             (image_like <std::remove_cvref_t <Value>> ||
+              std::same_as <std::remove_cvref_t <Value>, struct nk_nine_slice>)) ||
             (std::same_as <Slot, nk_bool> && std::same_as <std::remove_cvref_t <Value>, bool>) ||
             (std::same_as <Slot, float> && style_number <std::remove_cvref_t <Value>>) ||
-            (std::same_as <Slot, struct nk_vec2> && (std::same_as <std::remove_cvref_t <Value>, nkx::point> ||
-                                                     std::same_as <std::remove_cvref_t <Value>, nkx::size>)) ||
-            (std::same_as <Slot, struct nk_rect> && std::same_as <std::remove_cvref_t <Value>, nkx::rect>);
+            (std::same_as <Slot, struct nk_vec2> && dimension2_like <std::remove_cvref_t <Value>>) ||
+            (std::same_as <Slot, struct nk_rect> && rect_like <std::remove_cvref_t <Value>>);
 
         /// The type a braced list makes for a field: `{0, 0}` a point for an nk_vec2, `{x, y, w, h}` a rect for an
         /// nk_rect, the field's own type otherwise.
@@ -158,9 +164,9 @@ namespace nkx {
             } else if constexpr (std::same_as <Slot, float>) {
                 return static_cast <float>(value);
             } else if constexpr (std::same_as <Slot, struct nk_vec2>) {
-                return static_cast <struct nk_vec2>(value);
+                return to_nk_size(value);
             } else if constexpr (std::same_as <Slot, struct nk_rect>) {
-                return static_cast <struct nk_rect>(value);
+                return to_nk_rect(value);
             } else {
                 return value ? nk_true : nk_false;
             }
@@ -175,10 +181,10 @@ namespace nkx {
      * nkx::style_override face(nkx::style(ctx).button.normal, nk_rgb(192, 192, 192)); // color -> background
      * @endcode
      *
-     * The value must be of the field's own type or convert to it: any color type for a background
-     * (nk_style_item) or an nk_color field, bool for an nk_bool field, any number (not bool or a character) for a
-     * float field, an nkx::point or nkx::size for an nk_vec2 field, an nkx::rect for an nk_rect field. Other values
-     * don't compile. Restoring doesn't use Nuklear's style stacks, so there is no depth limit.
+     * The value must be of the field's own type or convert to it: any color type, any image or a nine-slice for a
+     * background (nk_style_item), any color type for an nk_color field, bool for an nk_bool field, any number (not
+     * bool or a character) for a float field, any point or size type for an nk_vec2 field, any rectangle type for an
+     * nk_rect field. Other values don't compile. Restoring doesn't use Nuklear's style stacks, so there is no depth limit.
      *
      * Window and group style is read when the panel begins or ends (its background at begin, its scrollbar at
      * end): to change it, declare the override before the window or group scope, not inside it.

@@ -12,6 +12,7 @@
 
 #include <nuklearpp/detail/format.hh>
 #include <nuklearpp/font.hh>
+#include <nuklearpp/backend/sdlpp_input.hh>
 #include <nuklearpp/input.hh>
 
 #include <sdlpp/system/clipboard.hh>
@@ -45,43 +46,9 @@ namespace nkx::sdlpp {
 
         constexpr nk_size initial_buffer_size = 4 * 1024; ///< grown by Nuklear as needed
 
-        void* allocate(nk_handle, void*, nk_size size) { return std::malloc(size); }
-        void release(nk_handle, void* memory) { std::free(memory); }
-
-        /// The bytes of the first `glyphs` UTF-8 characters of `text`
-        std::size_t utf8_bytes(const char* text, std::size_t glyphs) {
-            std::size_t i = 0;
-            for (std::size_t g = 0; g < glyphs && text[i] != '\0'; ++g) {
-                ++i;
-                while ((static_cast <unsigned char>(text[i]) & 0xC0u) == 0x80u) {
-                    ++i;
-                }
-            }
-            return i;
-        }
-
-        std::size_t utf8_glyphs(const std::string& text) {
-            std::size_t n = 0;
-            for (const char c : text) {
-                n += (static_cast <unsigned char>(c) & 0xC0u) != 0x80u ? 1u : 0u;
-            }
-            return n;
-        }
-
-        // Nuklear passes a glyph count where its API says bytes (Nuklear PR #841): convert both ways
-        void copy_to_clipboard(nk_handle, const char* text, int glyphs) {
-            if (text == nullptr || glyphs <= 0) {
-                return;
-            }
-            (void)::sdlpp::clipboard::set_text(std::string(text, utf8_bytes(text, static_cast <std::size_t>(glyphs))));
-        }
-
-        void paste_from_clipboard(nk_handle, struct nk_text_edit* edit) {
-            const std::string text = ::sdlpp::clipboard::get_text();
-            if (!text.empty()) {
-                nk_textedit_paste(edit, text.c_str(), static_cast <int>(utf8_glyphs(text)));
-            }
-        }
+        // (Nuklear's C code calls them: an exception may not cross it)
+        void* allocate(nk_handle, void*, nk_size size) noexcept { return std::malloc(size); }
+        void release(nk_handle, void* memory) noexcept { std::free(memory); }
     }
 
     context::context(std::unique_ptr <impl> state)
@@ -140,8 +107,7 @@ namespace nkx::sdlpp {
         nk_buffer_init(&s.cmds, &s.allocator, initial_buffer_size);
         nk_buffer_init(&s.vertices, &s.allocator, initial_buffer_size);
         nk_buffer_init(&s.elements, &s.allocator, initial_buffer_size);
-        s.ctx.clip.copy = &copy_to_clipboard;
-        s.ctx.clip.paste = &paste_from_clipboard;
+        use_sdl_clipboard(&s.ctx);
         s.ctx.clip.userdata = nk_handle_ptr(&s);
 
 #if NKX_SDLPP_DEFAULT_FONT == NKX_SDLPP_FONT_PROGGY
@@ -216,133 +182,7 @@ namespace nkx::sdlpp {
         SDL_ConvertEventToRenderCoordinates(m_impl->renderer->get(), &converted);
         const SDL_Event& e = converted;
         const float scale = opts.scale;
-        switch (e.type) {
-            case SDL_EVENT_KEY_UP:
-            case SDL_EVENT_KEY_DOWN: {
-                const bool down = e.type == SDL_EVENT_KEY_DOWN;
-                const bool ctrl = (e.key.mod & SDL_KMOD_CTRL) != 0;
-                // With Alt held, keys are the application's (menus, accelerators; AltGr is Ctrl+Alt): no text editing
-                // (a release still goes through). The toolkit's rule for a focused field agrees (nkx::text_edit_mods)
-                const bool edits = down && nkx::text_edit_mods((e.key.mod & SDL_KMOD_ALT) != 0);
-                const auto key = [&](nk_keys k, bool pressed) {
-                    bool& held = m_impl->held[static_cast<std::size_t>(k)];
-                    if (pressed || held) { // (a withheld press, or a release of a key not held, sends nothing)
-                        nk_input_key(ctx, k, pressed ? nk_true : nk_false);
-                        held = pressed;
-                    }
-                };
-                switch (e.key.key) {
-                    case SDLK_RSHIFT:
-                    case SDLK_LSHIFT: key(NK_KEY_SHIFT, down); break;
-                    case SDLK_RCTRL:
-                    case SDLK_LCTRL: key(NK_KEY_CTRL, down); break;
-                    case SDLK_DELETE: key(NK_KEY_DEL, edits); break;
-                    case SDLK_RETURN:
-                    case SDLK_KP_ENTER: key(NK_KEY_ENTER, down); break;
-                    case SDLK_TAB: key(NK_KEY_TAB, down); break;
-                    case SDLK_BACKSPACE: key(NK_KEY_BACKSPACE, edits); break;
-                    case SDLK_HOME:
-                        key(NK_KEY_TEXT_START, edits);
-                        key(NK_KEY_SCROLL_START, down);
-                        break;
-                    case SDLK_END:
-                        key(NK_KEY_TEXT_END, edits);
-                        key(NK_KEY_SCROLL_END, down);
-                        break;
-                    case SDLK_PAGEDOWN: key(NK_KEY_SCROLL_DOWN, down); break;
-                    case SDLK_PAGEUP: key(NK_KEY_SCROLL_UP, down); break;
-                    case SDLK_A:
-                    case SDLK_Z:
-                    case SDLK_Y:
-                    case SDLK_R:
-                    case SDLK_C:
-                    case SDLK_V:
-                    case SDLK_X:
-                    case SDLK_B:
-                    case SDLK_E: {
-                        // (one table with the toolkit's: nkx::text_shortcut)
-                        const char32_t letter = U'A' + static_cast<char32_t>(e.key.key - SDLK_A);
-                        key(static_cast<nk_keys>(*nkx::text_shortcut(letter)), edits && ctrl); // (Shift too: selecting)
-                        break;
-                    }
-                    case SDLK_UP: key(NK_KEY_UP, edits); break;
-                    case SDLK_DOWN: key(NK_KEY_DOWN, edits); break;
-                    case SDLK_ESCAPE: key(NK_KEY_TEXT_RESET_MODE, down); break;
-                    case SDLK_INSERT:
-                        if (down) {
-                            m_impl->insert_mode = !m_impl->insert_mode;
-                        }
-                        key(m_impl->insert_mode ? NK_KEY_TEXT_INSERT_MODE : NK_KEY_TEXT_REPLACE_MODE, down);
-                        break;
-                    case SDLK_LEFT:
-                    case SDLK_RIGHT: {
-                        // (by words with Ctrl; a release lets go of whichever is held, Ctrl changed meanwhile or not)
-                        const bool left = e.key.key == SDLK_LEFT;
-                        const nk_keys word = left ? NK_KEY_TEXT_WORD_LEFT : NK_KEY_TEXT_WORD_RIGHT;
-                        const nk_keys plain = left ? NK_KEY_LEFT : NK_KEY_RIGHT;
-                        if (down) {
-                            key(ctrl ? plain : word, false);
-                            key(ctrl ? word : plain, edits);
-                        } else {
-                            key(word, false);
-                            key(plain, false);
-                        }
-                        break;
-                    }
-                    default: return false;
-                }
-                return true;
-            }
-            case SDL_EVENT_MOUSE_BUTTON_UP:
-            case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-                const int x = static_cast <int>(e.button.x / scale);
-                const int y = static_cast <int>(e.button.y / scale);
-                const nk_bool down = e.button.down ? nk_true : nk_false;
-                switch (e.button.button) {
-                    case SDL_BUTTON_LEFT:
-                        if (e.button.clicks > 1) {
-                            nk_input_button(ctx, NK_BUTTON_DOUBLE, x, y, down);
-                        }
-                        nk_input_button(ctx, NK_BUTTON_LEFT, x, y, down);
-                        break;
-                    case SDL_BUTTON_MIDDLE: nk_input_button(ctx, NK_BUTTON_MIDDLE, x, y, down); break;
-                    case SDL_BUTTON_RIGHT: nk_input_button(ctx, NK_BUTTON_RIGHT, x, y, down); break;
-                    case SDL_BUTTON_X1: nk_input_button(ctx, NK_BUTTON_X1, x, y, down); break;
-                    case SDL_BUTTON_X2: nk_input_button(ctx, NK_BUTTON_X2, x, y, down); break;
-                    default: return false;
-                }
-                return true;
-            }
-            case SDL_EVENT_MOUSE_MOTION:
-                // Positions are kept as floats (nk_input_motion would round them)
-                ctx->input.mouse.pos.x = e.motion.x / scale;
-                ctx->input.mouse.pos.y = e.motion.y / scale;
-                ctx->input.mouse.delta.x = ctx->input.mouse.pos.x - ctx->input.mouse.prev.x;
-                ctx->input.mouse.delta.y = ctx->input.mouse.pos.y - ctx->input.mouse.prev.y;
-                return true;
-            case SDL_EVENT_MOUSE_WHEEL:
-                nk_input_scroll(ctx, nk_vec2(e.wheel.x, e.wheel.y));
-                return true;
-            case SDL_EVENT_TEXT_INPUT:
-                if (e.text.text != nullptr) {
-                    // SDL may deliver several characters at once (an IME commit): one Nuklear rune each
-                    const char* text = e.text.text;
-                    int left = static_cast <int>(SDL_strlen(text));
-                    while (left > 0) {
-                        nk_rune rune = 0;
-                        const int used = nk_utf_decode(text, &rune, left);
-                        if (used <= 0) {
-                            break;
-                        }
-                        nk_input_unicode(ctx, rune);
-                        text += used;
-                        left -= used;
-                    }
-                }
-                return true;
-            default:
-                return false;
-        }
+        return input_event(ctx, m_impl->keys, e, [scale](float x, float y) { return nk_vec2(x / scale, y / scale); });
     }
 
     expected <void, std::string> context::render() {

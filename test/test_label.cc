@@ -103,6 +103,20 @@ TEST_SUITE("nuklearpp_label") {
         CHECK(nkx::detail::format_text().empty());
     }
 
+    TEST_CASE("a text argument is its characters among others as alone: a null C string is no text in both") {
+        const char* none = nullptr;
+        CHECK(nkx::detail::to_text(none).empty());
+        CHECK(nkx::detail::format_text("a", none, "b") == "ab");
+        const char buffer[8] = {'h', 'i', '\0', 'x'};
+        CHECK(nkx::detail::to_text(buffer) == "hi");
+        CHECK(nkx::detail::format_text("[", buffer, "]") == "[hi]");
+    }
+
+    TEST_CASE("nullptr is no text: format_text prints it as failsafe does, and no text type takes it") {
+        static_assert(!nkx::detail::text_like<std::nullptr_t>);
+        CHECK(nkx::detail::format_text("p=", nullptr) == "p=nullptr");
+    }
+
     TEST_CASE("byte-sized integers are numbers, char stays a character") {
         const unsigned char u = 200;
         const signed char s = -5;

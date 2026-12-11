@@ -28,6 +28,7 @@
  * @endcode
  */
 
+#include <nuklearpp/combo.hh>
 #include <nuklearpp/widget.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/string_list.hh>
@@ -240,6 +241,27 @@ namespace nkx::ui {
      * @return The row's result; it tests true in a frame the choice changed.
      */
     NKX_UI_EXPORT nkx::widget_result property_row(context& ui, std::string_view name, int& value, string_list choices);
+
+    /**
+     * @brief A choice row over an enumeration that declares its choices (nkx::choices_for): its editor lists their
+     * texts in the declared order and sets `value` to the value of the item chosen.
+     *
+     * @code
+     * nkx::ui::property_row(ui, "Stance", unit.stance);
+     * @endcode
+     *
+     * @param ui The toolkit context.
+     * @param name The row's name, unique within its section.
+     * @param[in,out] value The chosen value; a value no choice has shows an empty editor.
+     * @return The row's result; it tests true in a frame the value changed.
+     * @pre The choices' values are distinct, as the list picks by position (a debug build traps otherwise).
+     */
+    template<nkx::has_choices E>
+    nkx::widget_result property_row(context& ui, std::string_view name, E& value) {
+        return nkx::detail::choices_hook::pick_by_index(value, [&](int& index, const auto& texts) {
+            return property_row(ui, name, index, texts);
+        });
+    }
 
     namespace detail {
         /// A number property_row edits through its int or double row (not bool, not a character type)

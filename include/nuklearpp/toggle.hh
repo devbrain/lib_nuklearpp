@@ -270,7 +270,7 @@ namespace nkx {
      * @brief A full-width row that is highlighted while `value` is true; clicking flips `value`.
      * Text is joined as in nkx::label.
      *
-     * An icon (nkx::symbol or nk_image) among the arguments is drawn in the row, as with nkx::button: first puts
+     * An icon (nkx::symbol or an image) among the arguments is drawn in the row, as with nkx::button: first puts
      * it on the left (the text then defaults to right-aligned), last on the right (the text stays left-aligned).
      * With the icon first the text can't be left-aligned, and with the icon last it must be: Nuklear picks the
      * icon's side from the text alignment. An empty label is allowed.
@@ -309,7 +309,7 @@ namespace nkx {
                         return nk_selectable_symbol_text(c, static_cast <nk_symbol_type>(icon), detail::text_data(label),
                                                          detail::text_length(label), align, &on) != 0;
                     } else {
-                        return nk_selectable_image_text(c, icon, detail::text_data(label), detail::text_length(label),
+                        return nk_selectable_image_text(c, image_ref(icon), detail::text_data(label), detail::text_length(label),
                                                         align, &on) != 0;
                     }
                 }

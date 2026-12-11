@@ -51,6 +51,7 @@ namespace nkx::ui {
         m_queue.clear();
         m_frame_start_focus = m_focus;
         m_mnemonic = {};
+        m_text_focus.reset();
     }
 
     void keyboard::end_frame() {

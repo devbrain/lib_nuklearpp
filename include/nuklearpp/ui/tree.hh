@@ -34,6 +34,7 @@
  * @endcode
  */
 
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/ui/context.hh>
 #include <nuklearpp/ui/widgets.hh>
@@ -108,8 +109,8 @@ namespace nkx::ui {
 
     /// How a tree node is built.
     struct tree_node_options {
-        nkx::optional<struct nk_image> icon{}; ///< The image drawn before the label; none by default.
-        bool leaf{false};              ///< The node has no children: no expander, and it is never expanded.
+        nkx::optional<image_ref> icon{}; ///< The image drawn before the label; none by default.
+        bool leaf{false};                ///< The node has no children: no expander, and it is never expanded.
         /// Expands the node the first time this tree state sees it built; the user's choice holds after that.
         bool initially_expanded{false};
         /// The node's identity, given by the caller (`.identity = key`; the key 0 too): tree_state::selected and

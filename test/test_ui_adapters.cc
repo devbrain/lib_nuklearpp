@@ -13,13 +13,45 @@
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
+#include <array>
 #include <cstddef>
 #include <limits>
+#include <ranges>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "nuklearpp/ui/internals.hh"
 #include "ui_frames.hh"
+
+namespace toolkit_engine {
+    /// A picture of an engine's: Nuklear sees it as the sub-image `id` of a w x h texture.
+    struct picture {
+        int id;
+        nk_ushort w, h;
+    };
+
+    inline struct nk_image to_nk_image(const picture& p) {
+        return nk_subimage_id(p.id, p.w, p.h, nk_rect(0, 0, p.w, p.h));
+    }
+
+    enum class stance { hold, attack, retreat };
+
+    constexpr std::array<nkx::combo_choice<stance>, 3> choices(nkx::choices_for<stance>) {
+        return {{{stance::hold, "Hold"}, {stance::attack, "Attack"}, {stance::retreat, "Retreat"}}};
+    }
+
+    /// An enumeration whose choices are generated: a view of choices made on the fly, returned by value.
+    enum class level { low, mid, high };
+
+    inline constexpr std::array<std::string_view, 3> level_names{"Low", "Mid", "High"};
+
+    constexpr auto choices(nkx::choices_for<level>) {
+        return std::views::iota(0, 3) | std::views::transform([](int i) {
+            return nkx::combo_choice<level>{static_cast<level>(i), level_names[static_cast<std::size_t>(i)]};
+        });
+    }
+}
 
 namespace {
     enum class difficulty { easy, hard };
@@ -203,5 +235,106 @@ TEST_SUITE("ui::adapters") {
         f.run(ui_test::move(0, 0), body);
         CHECK(same_state);
         CHECK(first_width < 150); // a quarter of the width, not the default half
+    }
+
+    TEST_CASE("an enumeration that declares its choices: a combo box and a property row take its variable") {
+        ui_test::menu_frames f;
+        toolkit_engine::stance box = toolkit_engine::stance::hold;
+        toolkit_engine::stance row = toolkit_engine::stance::attack;
+        int changes = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    changes += nkx::ui::combo_box(ui, "stance", box) ? 1 : 0;
+                }
+                nkx_ui_property_grid(ui, "props", {.height = 180, .name_ratio = 0.4f, .row_height = 24}) {
+                    nkx_ui_property_section(ui, "Unit") {
+                        changes += nkx::ui::property_row(ui, "Stance", row) ? 1 : 0;
+                    }
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        CHECK(f.where("Hold").has_value());   // the box shows its value's text
+        CHECK(f.where("Attack").has_value()); // and so does the row
+
+        // Tab focuses the box; Down chooses the next choice's value
+        f.ui->key_event(nkx::ui::key::tab, true);
+        f.ui->key_event(nkx::ui::key::tab, false);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::down, true);
+        f.ui->key_event(nkx::ui::key::down, false);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(box == toolkit_engine::stance::attack);
+        CHECK(changes == 1);
+
+        // the row's editor: focused by a click on its box, Down chooses the next
+        const auto name = f.where("Stance");
+        REQUIRE(name.has_value());
+        const struct nk_vec2 editor{name->x + 170, name->y};
+        f.run(ui_test::at(editor), body);
+        f.run(ui_test::press_at(editor), body);
+        f.run(ui_test::release_at(editor), body);
+        f.ui->key_escape(); // the list went down: up again
+        f.run(ui_test::move(editor.x, editor.y), body);
+        f.ui->key_event(nkx::ui::key::down, true);
+        f.ui->key_event(nkx::ui::key::down, false);
+        f.run(ui_test::move(editor.x, editor.y), body);
+        CHECK(row == toolkit_engine::stance::retreat);
+    }
+
+    TEST_CASE("an enumeration's choices: a value no choice has shows an empty box; generated choices work too") {
+        ui_test::menu_frames f;
+        auto box = static_cast<toolkit_engine::stance>(7);
+        toolkit_engine::level row = toolkit_engine::level::high;
+        int changes = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 400), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    changes += nkx::ui::combo_box(ui, "stance", box) ? 1 : 0;
+                }
+                nkx_ui_property_grid(ui, "props", {.height = 180, .name_ratio = 0.4f, .row_height = 24}) {
+                    nkx_ui_property_section(ui, "Unit") {
+                        changes += nkx::ui::property_row(ui, "Level", row) ? 1 : 0;
+                    }
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        CHECK_FALSE(f.where("Hold").has_value()); // no choice has the value: the box is empty
+        CHECK_FALSE(f.where("Attack").has_value());
+        CHECK_FALSE(f.where("Retreat").has_value());
+        CHECK(f.where("High").has_value());       // the generated choices' text
+        CHECK(changes == 0);
+        CHECK(box == static_cast<toolkit_engine::stance>(7)); // shown, not changed
+
+        // Tab focuses the box; Down chooses a choice: a declared value
+        f.ui->key_event(nkx::ui::key::tab, true);
+        f.ui->key_event(nkx::ui::key::tab, false);
+        f.run(ui_test::move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::down, true);
+        f.ui->key_event(nkx::ui::key::down, false);
+        f.run(ui_test::move(0, 0), body);
+        CHECK(box == toolkit_engine::stance::hold);
+        CHECK(changes == 1);
+    }
+
+    TEST_CASE("an engine picture in the toolkit: a tool button, a tree node's icon option") {
+        ui_test::menu_frames f;
+        const toolkit_engine::picture coin{7, 16, 16};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_toolbar(ui) {
+                    (void)nkx::ui::tool_button(ui, coin);
+                }
+                nkx_ui_tree(ui, "units", {.height = 180}) {
+                    nkx_ui_tree_node(ui, "Archer", {.icon = coin}) {}
+                }
+            }
+        };
+        f.run(ui_test::move(0, 0), body);
+        REQUIRE(f.image_ids.size() == 2);
+        CHECK(f.image_ids[0] == 7);
+        CHECK(f.image_ids[1] == 7);
     }
 }

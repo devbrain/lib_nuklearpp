@@ -371,7 +371,9 @@ namespace nkx {
      * With std::optional, `{.offset = {0, -15}}` doesn't compile: its converting constructor is a template, which
      * can't deduce a type from braces. nkx::optional adds a constructor taking the value's own arguments, so option
      * structs whose fields hold an optional point, size or rectangle can be written with plain braces. Everything else
-     * is std::optional's: `value_or`, `*`, `has_value`, `= std::nullopt`.
+     * is std::optional's: `value_or`, `*`, `has_value`, `= std::nullopt`, and its converting constructor (inherited),
+     * so an option field takes whatever converts to T, as the matching function parameter does (a color type for an
+     * optional nkx::color, a point type for an optional nkx::point).
      *
      * @tparam T The value type.
      */

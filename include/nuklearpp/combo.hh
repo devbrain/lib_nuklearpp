@@ -321,6 +321,141 @@ namespace nkx {
     }
 
     // =========================================================================
+    // Enumerations that declare their choices
+    // =========================================================================
+
+    /**
+     * @brief The tag an enumeration declares its choices with, once, for every combo of the library.
+     *
+     * The declaration is a function `choices(nkx::choices_for<E>)` in the enumeration's namespace (found by
+     * argument-dependent lookup), returning a random-access, sized range of nkx::combo_choice<E>: by value (an
+     * array) or by reference to one that lives on. nkx::combo, the toolkit's combo_box and its property grid's
+     * property_row then take a variable of the enumeration directly, the choices in the declared order.
+     *
+     * @code
+     * namespace game {
+     *     enum class stance { hold, attack, retreat };
+     *     constexpr std::array<nkx::combo_choice<stance>, 3> choices(nkx::choices_for<stance>) {
+     *         return {{{stance::hold, "Hold"}, {stance::attack, "Attack"}, {stance::retreat, "Retreat"}}};
+     *     }
+     * }
+     * nkx::combo(ctx, unit.stance);
+     * @endcode
+     *
+     * @tparam E The enumeration.
+     */
+    template<typename E>
+    struct choices_for {};
+
+    namespace detail::choices_hook {
+        // An enumeration's choices are found by argument-dependent lookup: this declaration hides any choices of the
+        // global namespace and of nkx::detail from the unqualified call below. (nkx is an associated namespace of
+        // choices_for<E>, so a declaration in nkx itself is found too.)
+        void choices() = delete;
+
+        /// E is an enumeration with a choices(nkx::choices_for<E>) found by argument-dependent lookup.
+        template<typename E>
+        concept declared = std::is_enum_v <E> && requires {
+            { choices(choices_for <E>{}) } -> choice_range <E>;
+        };
+
+        /// E's declared choices: the range its declaration returns.
+        template<declared E>
+        [[nodiscard]] constexpr decltype(auto) of() {
+            return choices(choices_for <E>{});
+        }
+
+        /// The position of the choice whose value equals `value` among `list`, or -1 if none does.
+        template<typename E, typename Range>
+        [[nodiscard]] constexpr int index_of(const Range& list, const E& value) {
+            int i = 0;
+            for (const auto& choice : list) {
+                if (choice.value == value) {
+                    return i;
+                }
+                ++i;
+            }
+            return -1;
+        }
+
+        /// True when no two choices of `list` have the same value.
+        template<typename Range>
+        [[nodiscard]] constexpr bool distinct_values(const Range& list) {
+            const auto first = std::ranges::begin(list);
+            const auto count = std::ranges::distance(list);
+            for (std::ranges::range_difference_t <const Range> i = 0; i < count; ++i) {
+                for (auto j = i + 1; j < count; ++j) {
+                    if (first[i].value == first[j].value) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /// distinct_values of E's choices, checked at the first call only: they are the same at every call.
+        template<declared E, typename Range>
+        [[nodiscard]] bool distinct_choices(const Range& list) {
+            static const bool distinct = distinct_values(list);
+            return distinct;
+        }
+
+        /**
+         * @brief Runs a list that picks by index over E's declared choices, for the toolkit's index-based lists.
+         *
+         * `pick(index, texts)` gets the position of `selected` among the choices (-1 when none has it) to change, and
+         * a range of the choices' texts (std::string_view, by value); it returns its widget_result. The value of the
+         * choice picked is written to `selected`, and the result's `changed` is true only when the value changed.
+         *
+         * @pre The choices' values are distinct: an index names one value and a value one index (a debug build traps
+         *      otherwise).
+         */
+        template<declared E, typename Pick>
+        [[nodiscard]] widget_result pick_by_index(E& selected, Pick&& pick) {
+            const auto& list = of <E>();
+            DEBUG_ENFORCE(distinct_choices <E>(list) && "nkx: two choices of an enumeration have the same value");
+            const auto texts = std::views::transform(list, [](const combo_choice <E>& choice) -> std::string_view {
+                return choice.text;
+            });
+            int index = index_of(list, selected);
+            widget_result result = std::forward <Pick>(pick)(index, texts);
+            const E before = selected;
+            if (result.changed && index >= 0 && index < static_cast <int>(std::ranges::size(list))) {
+                selected = std::ranges::begin(list)[index].value;
+            }
+            result.changed = !(selected == before);
+            return result;
+        }
+    }
+
+    /// An enumeration that declares its choices with nkx::choices_for.
+    template<typename E>
+    concept has_choices = detail::choices_hook::declared <E>;
+
+    /**
+     * @brief Picks a value of an enumeration that declares its choices (nkx::choices_for): the header shows the text of
+     * the choice equal to `selected`, and clicking an item sets it.
+     *
+     * @param ctx The context.
+     * @param options The popup's size and the items' height.
+     * @param[in,out] selected The selected value.
+     * @return The header's result: `changed` is true in the frame the user picks a different value.
+     * @pre As for the other combos.
+     */
+    template<has_choices E>
+    widget_result combo(context_ref ctx, const combo_options& options, E& selected) {
+        const auto& choices = detail::choices_hook::of <E>();
+        return combo(ctx, options, selected, choices);
+    }
+
+    /// Picks a value of an enumeration that declares its choices, with the default options; see the overload with
+    /// nkx::combo_options.
+    template<has_choices E>
+    widget_result combo(context_ref ctx, E& selected) {
+        return combo(ctx, combo_options{}, selected);
+    }
+
+    // =========================================================================
     // nkx::dropdown: a header with any content in its popup
     // =========================================================================
 
@@ -355,7 +490,7 @@ namespace nkx {
              * @param ctx The context.
              * @param size The popup's width (0: the header's) and maximum height (0: down to the window's bottom),
              *        in pixels; not negative.
-             * @param header A lone color (a swatch); or an nkx::symbol or nk_image, optionally followed by text
+             * @param header A lone color (a swatch); or an nkx::symbol or an image, optionally followed by text
              *        parts; or text parts joined as in nkx::label.
              * @pre Called inside a window or group, with a non-negative size. A debug build traps otherwise; a
              *      release build doesn't open.
@@ -391,7 +526,7 @@ namespace nkx {
                         if constexpr (detail::is_symbol_v <first_type>) {
                             return nk_combo_begin_symbol(native, static_cast <nk_symbol_type>(icon), size) != 0;
                         } else {
-                            return nk_combo_begin_image(native, icon, size) != 0;
+                            return nk_combo_begin_image(native, image_ref(icon), size) != 0;
                         }
                     } else {
                         const std::string_view text = detail::text_slice <1>(all, std::make_index_sequence <count - 1>{});
@@ -400,7 +535,7 @@ namespace nkx {
                                                               static_cast <nk_symbol_type>(icon), size) != 0;
                         } else {
                             return nk_combo_begin_image_text(native, detail::text_data(text), detail::text_length(text),
-                                                             icon, size) != 0;
+                                                             image_ref(icon), size) != 0;
                         }
                     }
                 } else {
@@ -419,7 +554,7 @@ namespace nkx {
  *
  * Form: `nkx_dropdown(ctx, size, header...)`, `size` = {width, max_height} of the popup (width 0 = the header's;
  * height 0 = down to the window's bottom); `header` = text parts joined as in nkx::label, or a lone color of any
- * color type (a swatch), or an nkx::symbol or nk_image, optionally followed by text.
+ * color type (a swatch), or an nkx::symbol or an image, optionally followed by text.
  * Dropdowns are told apart by their order in the window: call them every frame in the same order.
  * @code
  * nkx_dropdown(ctx, {200, 200}, "Total: ", a + b) { nkx_grid(ctx, 30, 1) { ... } }

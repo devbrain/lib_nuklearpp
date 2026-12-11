@@ -170,9 +170,9 @@ The row takes all the height between the toolbar and the status bar. `r.changed`
 the text, and sets `m_dirty`. `.focus` gives the field the keyboard: once at the start (`m_refocus` starts true) and
 after each command from the menus or the toolbar, so the user can go on typing.
 
-The history records every change the user makes, typing in the middle of the text included, and it survives the
-field losing the keyboard: click a menu or outside the text, come back, and Ctrl+Z still undoes what you typed
-before.
+The history records the user's changes, typing in the middle of the text included (tutorial 5 lists what it can't
+keep, and its limits), and it survives the field losing the keyboard: click a menu or outside the text, come back,
+and Ctrl+Z still undoes what you typed before.
 
 ### A new text, a new editor
 

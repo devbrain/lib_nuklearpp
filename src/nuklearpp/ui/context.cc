@@ -168,6 +168,10 @@ namespace nkx::ui {
         return m_layer->wants_escape();
     }
 
+    std::optional<nkx::ui::text_focus> context::text_focus() const noexcept {
+        return m_keys->text_focus();
+    }
+
     const menu_painter& context::current_menu_painter() const noexcept {
         return m_menu_painter != nullptr ? *m_menu_painter : default_menu_painter();
     }

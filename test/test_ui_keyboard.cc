@@ -5,8 +5,12 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/layout.hh>
+#include <nuklearpp/popup.hh>
 #include <nuklearpp/window.hh>
 
+#include <algorithm>
+#include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +23,32 @@ namespace {
     void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char32_t ch = 0) {
         ui.key_event(k, true, mods, ch);
         ui.key_event(k, false, mods, ch);
+    }
+
+    /// A colour nothing else in a frame has, given to the fields' carets: what Nuklear fills in it is the caret's.
+    inline constexpr struct nk_color k_caret_color{1, 2, 3, 255};
+
+    void mark_caret(nk_context& ctx) {
+        ctx.style.edit.cursor_normal = k_caret_color;
+        ctx.style.edit.cursor_hover = k_caret_color;
+    }
+
+    /// The rectangle Nuklear filled in k_caret_color last frame; none when it filled none
+    [[nodiscard]] std::optional<struct nk_rect> caret_fill(const menu_frames& f) {
+        for (std::size_t i = 0; i < f.fills.size(); ++i) {
+            const struct nk_color c = f.fill_colors[i];
+            if (c.r == k_caret_color.r && c.g == k_caret_color.g && c.b == k_caret_color.b) {
+                return f.fills[i];
+            }
+        }
+        return std::nullopt;
+    }
+
+    /// `caret` is where `drawn` is, each edge to the whole pixel Nuklear's draw commands keep
+    [[nodiscard]] bool same_place(const nkx::rect& caret, const struct nk_rect& drawn) {
+        const auto same_pixel = [](float a, float b) { return std::abs(a - b) <= 1.0f; };
+        return same_pixel(caret.x, drawn.x) && same_pixel(caret.y, drawn.y) &&
+               same_pixel(caret.x + caret.w, drawn.x + drawn.w) && same_pixel(caret.y + caret.h, drawn.y + drawn.h);
     }
 
     /// Three buttons, a labelled text field and a check box in a window
@@ -649,6 +679,35 @@ TEST_SUITE("ui::keyboard") {
 }
 
 TEST_SUITE("ui::edit_combo") {
+    TEST_CASE("an edit_combo first on a grid's next line is its cell, as its field's group is placed") {
+        // (a window of a fractional width: the line's offset has a fraction, which nk_widget_bounds would take into
+        // the box's width)
+        ui_test::menu_frames f;
+        std::string text;
+        bool measure = true;
+        struct nk_rect cell{};
+        nkx::widget_result combo{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 301.25f, 300), nkx::window_flags::no_scrollbar) {
+                nkx_grid(ui, 28, nkx::ratio(0.3f), nkx::fill) {
+                    (void) nkx::ui::edit_combo(ui, "first", text, {"a"});
+                    (void) nkx::ui::edit_combo(ui, "second", text, {"a"});
+                    if (measure) {
+                        cell = test_support::placed_group(ui.ref().native());
+                    } else {
+                        combo = nkx::ui::edit_combo(ui, "third", text, {"a"});
+                    }
+                }
+            }
+        };
+        f.run(test_support::no_input, body);
+        measure = false;
+        f.run(test_support::no_input, body);
+        CHECK(combo.bounds.x == cell.x);
+        CHECK(combo.bounds.y == cell.y);
+        CHECK(combo.bounds.w == cell.w);
+    }
+
     namespace {
         struct history_form {
             std::vector<std::string> items{"calc", "notepad", "write"};
@@ -1150,5 +1209,253 @@ TEST_SUITE("ui::keyboard") {
         CHECK(ctrl_alt->matches("Ctrl+Alt+K"));
         REQUIRE(rest.has_value());
         CHECK(rest->k == nkx::ui::key::f5); // first pressed, but left for the second
+    }
+}
+
+TEST_SUITE("ui::keyboard") {
+    TEST_CASE("text_focus: the toolkit field with the keyboard, its caret and flags; none while no field has it") {
+        menu_frames f;
+        std::string text = "hello";
+        nkx::edit_result field{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "&Go"); }
+                nkx_row(ui, 28, 1) { field = nkx::ui::edit(ui, "name", text); }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        CHECK_FALSE(f.ui->text_focus().has_value());
+
+        // Tab to the field: it has the keyboard, and it is the toolkit's text focus
+        for (int i = 0; i < 4 && !field.focused; ++i) {
+            f.ui->key_event(K::tab, true);
+            f.ui->key_event(K::tab, false);
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(field.focused);
+        REQUIRE(field.caret.has_value());
+        const std::optional<nkx::ui::text_focus> focus = f.ui->text_focus();
+        REQUIRE(focus.has_value());
+        REQUIRE(focus->caret.has_value());
+        CHECK(focus->caret->x == doctest::Approx(field.caret->x));
+        CHECK(focus->caret->y == doctest::Approx(field.caret->y));
+        CHECK(focus->flags == nkx::edit_field);
+
+        // Tab on to the button: no field has the keyboard
+        f.ui->key_event(K::tab, true);
+        f.ui->key_event(K::tab, false);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(field.focused);
+        CHECK_FALSE(f.ui->text_focus().has_value());
+    }
+
+    TEST_CASE("text_focus: the field in the window typing reaches; the other window's field let the keyboard go") {
+        menu_frames f;
+        std::string a = "aaa";
+        std::string b = "bbb";
+        nkx::edit_result fa{};
+        nkx::edit_result fb{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "A", nk_rect(0, 0, 200, 150), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { fa = nkx::ui::edit(ui, "a", a); }
+            }
+            nkx_window(ui, "B", nk_rect(250, 0, 200, 150), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { fb = nkx::ui::edit(ui, "b", b); }
+            }
+        };
+        const auto click = [&](const nkx::edit_result& r) {
+            const struct nk_vec2 mid = nk_vec2(r.bounds.x + r.bounds.w / 2, r.bounds.y + r.bounds.h / 2);
+            f.run(press_at(mid), body);
+            f.run(release_at(mid), body);
+            f.run(at(mid), body);
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click(fb);
+        click(fa); // A on top: B's field lets go, Nuklear keeping a field active in each window otherwise
+        f.run([](nk_context* c) { nk_input_unicode(c, 'x'); }, body);
+        f.run(move(0, 0), body);
+        REQUIRE(a.find('x') != std::string::npos); // typing reaches A's field
+        CHECK(b == "bbb");
+        REQUIRE(fa.focused);
+        CHECK_FALSE(fb.focused);
+        const std::optional<nkx::ui::text_focus> focus = f.ui->text_focus();
+        REQUIRE(focus.has_value());
+        REQUIRE(focus->caret.has_value());
+        REQUIRE(fa.caret.has_value());
+        CHECK(focus->caret->x == doctest::Approx(fa.caret->x));
+        CHECK(focus->caret->y == doctest::Approx(fa.caret->y));
+    }
+
+    TEST_CASE("text_focus: an edit_combo's field with the keyboard is the focus, its caret where Nuklear draws it") {
+        menu_frames f;
+        mark_caret(f.ctx);
+        std::string text = "abc";
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::edit_combo(ui, "combo", text, {"one", "two"}); }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        CHECK_FALSE(f.ui->text_focus().has_value());
+        hit(*f.ui, K::tab);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        // Tabbed to, its text is all selected: Nuklear draws no caret, the insertion point is reported all the same
+        REQUIRE(f.ui->text_focus().has_value());
+        CHECK(f.ui->text_focus()->caret.has_value());
+        CHECK_FALSE(caret_fill(f).has_value());
+        f.run(key(NK_KEY_TEXT_END, true), body);
+        f.run(key(NK_KEY_TEXT_END, false), body);
+        const std::optional<nkx::ui::text_focus> focus = f.ui->text_focus();
+        REQUIRE(focus.has_value());
+        REQUIRE(focus->caret.has_value());
+        const std::optional<struct nk_rect> drawn = caret_fill(f);
+        REQUIRE(drawn.has_value());
+        CHECK(same_place(*focus->caret, *drawn));
+    }
+
+    TEST_CASE("text_focus: none for a number row being typed in, though Nuklear's property edit has the keyboard") {
+        menu_frames f;
+        int count = 5;
+        nkx::widget_result row{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_ui_property_grid(ui, "props", {.height = 200, .name_ratio = 0.4f, .row_height = 24}) {
+                    row = nkx::ui::property_row(ui, "Count", count, {0, 100, 1});
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        // The number's text, at the right before the arrow (the middle drags)
+        const struct nk_vec2 mid = nk_vec2(row.bounds.x + row.bounds.w - 22, row.bounds.y + row.bounds.h / 2);
+        f.run(press_at(mid), body);
+        f.run(release_at(mid), body);
+        f.run([&](nk_context* c) { nk_input_unicode(c, '7'); }, body);
+        f.run(move(0, 0), body);
+        bool editing = false;
+        for (const struct nk_window* w = f.ctx.begin; w != nullptr; w = w->next) {
+            editing = editing || w->property.active != 0;
+        }
+        REQUIRE(editing);
+        CHECK_FALSE(f.ui->text_focus().has_value());
+    }
+
+    TEST_CASE("text_focus: none for a read-only toolkit field with the keyboard, which still reports its caret") {
+        menu_frames f;
+        std::string text = "fixed";
+        nkx::edit_result field{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    field = nkx::ui::edit(ui, "name", text, {.flags = nkx::edit_field | nkx::edit_flags::read_only});
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        for (int i = 0; i < 4 && !field.focused; ++i) {
+            hit(*f.ui, K::tab);
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(field.focused);
+        CHECK(field.caret.has_value()); // core reports the caret of a field with the keyboard, read-only or not
+        CHECK_FALSE(f.ui->text_focus().has_value());
+
+        // It takes no text, so it keeps no editing keys from the application's shortcuts either
+        int homes = 0;
+        const auto with_home = [&](nkx::ui::context& ui) {
+            body(ui);
+            homes += nkx::ui::take_key(ui, "Home") ? 1 : 0;
+        };
+        hit(*f.ui, K::home);
+        f.run(move(0, 0), with_home);
+        CHECK(homes == 1);
+    }
+
+    TEST_CASE("text_focus: none for a toolkit field disabled while it has the keyboard") {
+        menu_frames f;
+        std::string text = "name";
+        bool off = false;
+        nkx::edit_result field{};
+        int homes = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    nkx_disabled(ui, off) {
+                        field = nkx::ui::edit(ui, "name", text, {.flags = nkx::edit_field});
+                    }
+                }
+            }
+            homes += nkx::ui::take_key(ui, "Home") ? 1 : 0;
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        for (int i = 0; i < 4 && !field.focused; ++i) {
+            hit(*f.ui, K::tab);
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(field.focused);
+        REQUIRE(f.ui->text_focus().has_value());
+        hit(*f.ui, K::home);
+        f.run(move(0, 0), body);
+        CHECK(homes == 0);                     // the field's
+        off = true;
+        f.run(move(0, 0), body);
+        CHECK_FALSE(f.ui->text_focus().has_value());
+        hit(*f.ui, K::home);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(homes == 1);                     // the application's
+    }
+
+    TEST_CASE("text_focus: a toolkit field with the keyboard in a core popup of its window; none once it closes") {
+        menu_frames f;
+        mark_caret(f.ctx);
+        std::string text = "abc";
+        bool open = true;
+        nkx::edit_result field{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void)nkx::ui::button(ui, "Go"); }
+                nkx_popup(ui, open, "P", nkx::rect{10, 40, 300, 150}) {
+                    nkx_row(ui, 28, 1) { field = nkx::ui::edit(ui, "in popup", text); }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const struct nk_vec2 mid = nk_vec2(field.bounds.x + field.bounds.w / 2, field.bounds.y + field.bounds.h / 2);
+        f.run(press_at(mid), body);
+        f.run(release_at(mid), body);
+        f.run([&](nk_context* c) { nk_input_unicode(c, 'x'); }, body);
+        f.run(move(0, 0), body);
+        REQUIRE(text == "abcx"); // it has the keyboard
+        REQUIRE(field.caret.has_value());
+        const std::optional<nkx::ui::text_focus> focus = f.ui->text_focus();
+        REQUIRE(focus.has_value());
+        REQUIRE(focus->caret.has_value());
+        CHECK(focus->caret->x == doctest::Approx(field.caret->x));
+        CHECK(focus->caret->y == doctest::Approx(field.caret->y));
+        const std::optional<struct nk_rect> drawn = caret_fill(f);
+        REQUIRE(drawn.has_value());
+        CHECK(same_place(*focus->caret, *drawn));
+
+        open = false;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(f.ui->text_focus().has_value());
     }
 }

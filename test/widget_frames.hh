@@ -32,12 +32,32 @@ namespace test_support {
 
     inline constexpr auto no_input = [](nk_context*) {};
 
+    /// Places a group, without padding or border, in the panel's next cell, and returns where Nuklear placed it
+    /// (its panel's bounds; nk_window_get_bounds inside a group is its window's)
+    inline struct nk_rect placed_group(nk_context* ctx) {
+        const struct nk_vec2 padding = ctx->style.window.group_padding;
+        const float border = ctx->style.window.group_border;
+        ctx->style.window.group_padding = nk_vec2(0, 0);
+        ctx->style.window.group_border = 0;
+        struct nk_rect placed{};
+        if (nk_group_begin(ctx, "test_support::placed_group", NK_WINDOW_NO_SCROLLBAR)) {
+            placed = ctx->current->layout->bounds;
+            nk_group_end(ctx);
+        }
+        ctx->style.window.group_padding = padding;
+        ctx->style.window.group_border = border;
+        return placed;
+    }
+
     /// A context that runs whole frames: input first, then one 408x600 window
     struct frames {
         nk_user_font font = make_font();
         nk_context ctx{};
         std::vector<drawn_text> texts; ///< text drawn by the last frame
         std::vector<struct nk_rect> filled_circles; ///< filled circles drawn by the last frame (e.g. symbols)
+        std::vector<struct nk_rect> filled_rects;   ///< filled rectangles drawn by the last frame
+        std::vector<struct nk_color> filled_rect_colors; ///< their colours, by index
+        std::vector<struct nk_rect> filled_rect_clips;   ///< the scissor each was drawn under, by index
 
         struct drawn_image {
             struct nk_rect bounds;
@@ -64,9 +84,23 @@ namespace test_support {
 
             texts.clear();
             filled_circles.clear();
+            filled_rects.clear();
+            filled_rect_colors.clear();
+            filled_rect_clips.clear();
             images.clear();
+            struct nk_rect scissor = nk_rect(-8192.0f, -8192.0f, 16384.0f, 16384.0f); // Nuklear's null clip
             const struct nk_command* cmd = nullptr;
             nk_foreach(cmd, &ctx) {
+                if (cmd->type == NK_COMMAND_SCISSOR) {
+                    const auto* c = reinterpret_cast<const struct nk_command_scissor*>(cmd);
+                    scissor = nk_rect(c->x, c->y, c->w, c->h);
+                }
+                if (cmd->type == NK_COMMAND_RECT_FILLED) {
+                    const auto* r = reinterpret_cast<const struct nk_command_rect_filled*>(cmd);
+                    filled_rects.push_back(nk_rect(r->x, r->y, r->w, r->h));
+                    filled_rect_colors.push_back(r->color);
+                    filled_rect_clips.push_back(scissor);
+                }
                 if (cmd->type == NK_COMMAND_CIRCLE_FILLED) {
                     const auto* c = reinterpret_cast<const struct nk_command_circle_filled*>(cmd);
                     filled_circles.push_back(nk_rect(c->x, c->y, c->w, c->h));

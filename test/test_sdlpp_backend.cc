@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 #include <nuklearpp/backend/sdlpp.hh>
+#include <nuklearpp/backend/sdlpp_input.hh>
 #include <nuklearpp/nuklearpp.hh>
 
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include <sdlpp/core/core.hh>
 #include <sdlpp/video/surface.hh>
 
 namespace {
@@ -91,6 +93,10 @@ namespace {
 }
 
 TEST_SUITE("nuklearpp_sdlpp_backend") {
+
+    // The clipboard callbacks run inside Nuklear's C code, which an exception may not cross
+    static_assert(noexcept(nkx::sdlpp::detail::copy_to_clipboard(nk_handle{}, nullptr, 0)));
+    static_assert(noexcept(nkx::sdlpp::detail::paste_from_clipboard(nk_handle{}, nullptr)));
 
     TEST_CASE("a context owns its nk_context and starts with the built-in font") {
         headless h;
@@ -344,6 +350,111 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         CHECK(std::string(ctx->input.keyboard.text, static_cast<std::size_t>(ctx->input.keyboard.text_len)) ==
               "h\xc3\xa9!");
         CHECK(ctx->input.mouse.scroll_delta.y == doctest::Approx(-1.0f));
+    }
+
+    TEST_CASE("a host owning its nk_context feeds it with input_event, mapping the mouse itself") {
+        nk_user_font font{};
+        font.height = 12.0f;
+        font.width = [](nk_handle, float, const char*, int len) -> float { return static_cast<float>(len) * 8.0f; };
+        nk_context ctx{};
+        REQUIRE(nk_init_default(&ctx, &font));
+        nkx::sdlpp::use_sdl_clipboard(&ctx);
+        CHECK(ctx.clip.copy != nullptr);
+        CHECK(ctx.clip.paste != nullptr);
+
+        nkx::sdlpp::key_state keys;
+        // The host's UI is drawn at half size, 10 pixels from the window's left
+        const auto to_ui = [](float x, float y) { return nk_vec2((x - 10.0f) * 2.0f, y * 2.0f); };
+        nk_input_begin(&ctx);
+        SDL_Event motion = event_of(SDL_EVENT_MOUSE_MOTION);
+        motion.motion.x = 30.0f;
+        motion.motion.y = 5.0f;
+        CHECK(nkx::sdlpp::input_event(&ctx, keys, motion, to_ui));
+        SDL_Event press = event_of(SDL_EVENT_MOUSE_BUTTON_DOWN);
+        press.button.button = SDL_BUTTON_RIGHT;
+        press.button.down = true;
+        press.button.x = 30.0f;
+        press.button.y = 5.0f;
+        CHECK(nkx::sdlpp::input_event(&ctx, keys, sdlpp::event(press), to_ui)); // through lib_sdlpp's event type
+        SDL_Event shift = event_of(SDL_EVENT_KEY_DOWN);
+        shift.key.key = SDLK_LSHIFT;
+        shift.key.down = true;
+        CHECK(nkx::sdlpp::input_event(&ctx, keys, shift, to_ui));
+        SDL_Event letter = event_of(SDL_EVENT_KEY_DOWN);
+        letter.key.key = SDLK_Q; // no text command: Nuklear doesn't read it
+        letter.key.down = true;
+        CHECK_FALSE(nkx::sdlpp::input_event(&ctx, keys, letter, to_ui));
+        nk_input_end(&ctx);
+
+        CHECK(ctx.input.mouse.pos.x == doctest::Approx(40.0f));
+        CHECK(ctx.input.mouse.pos.y == doctest::Approx(10.0f));
+        CHECK(ctx.input.mouse.buttons[NK_BUTTON_RIGHT].down);
+        CHECK(ctx.input.mouse.buttons[NK_BUTTON_RIGHT].clicked_pos.x == doctest::Approx(40.0f));
+        CHECK(ctx.input.keyboard.keys[NK_KEY_SHIFT].down);
+        nk_free(&ctx);
+    }
+
+    TEST_CASE("the SDL clipboard: a copy takes the glyphs Nuklear selected, a paste goes in whole") {
+        auto init = sdlpp::init(sdlpp::init_flags::video);
+        if (!init) {
+            MESSAGE("no video driver: the clipboard is not tested");
+            return;
+        }
+        // Nuklear passes the selection's first glyph and its glyph count: "é", then a byte that starts nothing
+        nkx::sdlpp::detail::copy_to_clipboard(nk_handle{}, "\xC3\xA9\xA9" "b", 1);
+        CHECK(sdlpp::clipboard::get_text() == "\xC3\xA9");
+
+        REQUIRE(sdlpp::clipboard::set_text("\xE2\x82\xAC" "1").has_value());
+        nk_text_edit ed;
+        nk_textedit_init_default(&ed);
+        ed.mode = NK_TEXT_EDIT_MODE_INSERT;
+        nkx::sdlpp::detail::paste_from_clipboard(nk_handle{}, &ed);
+        CHECK(std::string_view(static_cast<const char*>(ed.string.buffer.memory.ptr), ed.string.buffer.allocated) ==
+              "\xE2\x82\xAC" "1");
+        CHECK(ed.cursor == 2);
+        nk_textedit_undo(&ed);
+        CHECK(ed.string.len == 0);
+        nk_textedit_free(&ed);
+    }
+
+    TEST_CASE("key_state::release_all lets go of every key held, once") {
+        nk_user_font font{};
+        font.height = 12.0f;
+        font.width = [](nk_handle, float, const char*, int len) -> float { return static_cast<float>(len) * 8.0f; };
+        nk_context ctx{};
+        REQUIRE(nk_init_default(&ctx, &font));
+        nkx::sdlpp::key_state keys;
+        const auto to_ui = [](float x, float y) { return nk_vec2(x, y); };
+
+        nk_input_begin(&ctx);
+        SDL_Event backspace = event_of(SDL_EVENT_KEY_DOWN);
+        backspace.key.key = SDLK_BACKSPACE;
+        backspace.key.down = true;
+        CHECK(nkx::sdlpp::input_event(&ctx, keys, backspace, to_ui));
+        SDL_Event shift = event_of(SDL_EVENT_KEY_DOWN);
+        shift.key.key = SDLK_LSHIFT;
+        shift.key.down = true;
+        CHECK(nkx::sdlpp::input_event(&ctx, keys, shift, to_ui));
+        nk_input_end(&ctx);
+        CHECK(ctx.input.keyboard.keys[NK_KEY_BACKSPACE].down);
+        CHECK(ctx.input.keyboard.keys[NK_KEY_SHIFT].down);
+
+        nk_input_begin(&ctx);
+        keys.release_all(&ctx);
+        nk_input_end(&ctx);
+        CHECK_FALSE(ctx.input.keyboard.keys[NK_KEY_BACKSPACE].down);
+        CHECK_FALSE(ctx.input.keyboard.keys[NK_KEY_SHIFT].down);
+        CHECK(ctx.input.keyboard.keys[NK_KEY_BACKSPACE].clicked == 1);
+
+        // Nothing held any more: a second call and a late release send nothing
+        nk_input_begin(&ctx);
+        keys.release_all(&ctx);
+        SDL_Event up = event_of(SDL_EVENT_KEY_UP);
+        up.key.key = SDLK_BACKSPACE;
+        (void)nkx::sdlpp::input_event(&ctx, keys, up, to_ui);
+        nk_input_end(&ctx);
+        CHECK(ctx.input.keyboard.keys[NK_KEY_BACKSPACE].clicked == 0);
+        nk_free(&ctx);
     }
 
     TEST_CASE("the scale option divides mouse positions") {

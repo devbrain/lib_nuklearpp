@@ -41,6 +41,7 @@
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/button.hh>
 #include <nuklearpp/canvas.hh>
+#include <nuklearpp/combo.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/widget.hh>
 #include <nuklearpp/detail/format.hh>
@@ -696,7 +697,8 @@ namespace nkx::ui {
         bool disabled = false;                    ///< Grayed and read-only; it takes no focus.
         bool tab_stop = true;                     ///< False: Tab passes it by (a click still focuses it).
         nkx::flags<edit_flags> flags = edit_field; ///< Core's text field behavior.
-        nk_plugin_filter filter = nullptr;        ///< Which characters it accepts; null: any.
+        /// Which characters it accepts (see nkx::filter: it must not throw); null: any.
+        nk_plugin_filter filter = nullptr;
         /// The most bytes (UTF-8) typing can make the text; default: unlimited. It only stops the text growing: a
         /// longer text stays as it is.
         std::optional<std::size_t> max_length{};
@@ -797,6 +799,28 @@ namespace nkx::ui {
      */
     NKX_UI_EXPORT nkx::widget_result combo_box(context& ui, id name, int& selected, string_list items,
                                                const combo_options& options = {});
+
+    /**
+     * @brief A drop-down list box over an enumeration that declares its choices (nkx::choices_for): it lists their
+     * texts in the declared order and sets `selected` to the value of the item chosen.
+     *
+     * @code
+     * nkx::ui::combo_box(ui, "stance", unit.stance);
+     * @endcode
+     *
+     * @param ui The toolkit context.
+     * @param name Its identity in the window as a focus target.
+     * @param[in,out] selected The chosen value; a value no choice has shows an empty box.
+     * @param options Disabled, Tab stop, the list's height.
+     * @return Core's widget result: `changed` when `selected` changed this frame.
+     * @pre The choices' values are distinct, as the list picks by position (a debug build traps otherwise).
+     */
+    template<nkx::has_choices E>
+    nkx::widget_result combo_box(context& ui, id name, E& selected, const combo_options& options = {}) {
+        return nkx::detail::choices_hook::pick_by_index(selected, [&](int& index, const auto& texts) {
+            return combo_box(ui, name, index, texts, options);
+        });
+    }
 
     /**
      * @brief An editable combo box (Windows' CBS_DROPDOWN): a text field with a button dropping a list of `items`

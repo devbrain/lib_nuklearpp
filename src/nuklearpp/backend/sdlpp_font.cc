@@ -27,7 +27,9 @@ namespace nkx::sdlpp {
             return make_unexpected(std::string(nkx::detail::format_text("nkx::sdlpp::font: ", args...)));
         }
 
-        float width_of(nk_handle handle, float, const char* text, int length) {
+        // (width_of and query_glyph run inside Nuklear's C code, which an exception may not cross: one ends the
+        // program here)
+        float width_of(nk_handle handle, float, const char* text, int length) noexcept {
             auto* f = static_cast <font::impl*>(handle.ptr);
             float width = 0;
             const float extra = f->bold ? 1.0f : 0.0f;
@@ -37,7 +39,7 @@ namespace nkx::sdlpp {
             return width;
         }
 
-        void query_glyph(nk_handle handle, float, struct nk_user_font_glyph* out, nk_rune codepoint, nk_rune) {
+        void query_glyph(nk_handle handle, float, struct nk_user_font_glyph* out, nk_rune codepoint, nk_rune) noexcept {
             auto* f = static_cast <font::impl*>(handle.ptr);
             const onyx_font::cached_glyph& g = f->glyph(static_cast <char32_t>(codepoint));
             const float side = static_cast <float>(f->atlas_size);

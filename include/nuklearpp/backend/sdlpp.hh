@@ -6,7 +6,9 @@
  * cursors.
  *
  * The backend lives in the `nuklearpp_sdlpp` library. The toolkit glue, nkx::sdlpp::toolkit_event, is in
- * sdlpp_toolkit.hh, which is not included here because it also needs the `nuklearpp_ui` library.
+ * sdlpp_toolkit.hh, which is not included here because it also needs the `nuklearpp_ui` library. The context's input
+ * translation, nkx::sdlpp::input_event, is in sdlpp_input.hh (included here), header-only, for hosts that draw Nuklear
+ * themselves.
  */
 
 /**
@@ -35,6 +37,7 @@
  */
 
 #include <nuklearpp/backend/sdlpp_context.hh>
+#include <nuklearpp/backend/sdlpp_input.hh>
 #include <nuklearpp/backend/sdlpp_cursor.hh>
 #include <nuklearpp/backend/sdlpp_font.hh>
 #include <nuklearpp/backend/sdlpp_texture.hh>

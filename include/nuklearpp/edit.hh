@@ -44,6 +44,7 @@
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/context.hh>
 #include <nuklearpp/detail/flags.hh>
+#include <nuklearpp/detail/text_edit.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
 
@@ -86,8 +87,11 @@ namespace nkx {
      * @brief Which characters may be typed into a field (edit_options::filter): Nuklear's filters.
      *
      * Any function of this signature works too (lambdas without captures convert):
-     * `[](const nk_text_edit*, nk_rune c) -> nk_bool { return c != ' '; }`. A filter checks each typed character on its
-     * own, not the resulting text.
+     * `[](const nk_text_edit*, nk_rune c) noexcept -> nk_bool { return c != ' '; }`. A filter checks each typed
+     * character on its own, not the resulting text: what is typed, and in a multi-line field Tab's spaces
+     * (edit_flags::allow_tab) and Enter's line break (Nuklear's number filters refuse both); a paste (Ctrl+V,
+     * text_editor::paste) goes in unfiltered. It must not throw: Nuklear's C code calls it, and an exception may not
+     * cross that.
      */
     namespace filter {
         inline constexpr nk_plugin_filter any = nk_filter_default;     ///< Every character.
@@ -107,7 +111,8 @@ namespace nkx {
      */
     struct edit_options {
         nkx::flags <edit_flags> flags = edit_field; ///< The field's behavior; a single-line field by default.
-        nk_plugin_filter filter = nullptr;       ///< Which characters may be typed; null (the default) is any.
+        /// Which characters may be typed (see nkx::filter: it must not throw); null (the default) is any.
+        nk_plugin_filter filter = nullptr;
         /// The most bytes (UTF-8) the text may grow to; unlimited by default (a buffer's room still applies). It
         /// only stops the text growing: a text already longer stays as it is, and an edit can't make it longer.
         /// Not for nkx::text_editor fields.
@@ -125,7 +130,9 @@ namespace nkx {
     struct edit_result {
         bool changed = false;      ///< The user changed the text this frame.
         bool focused = false;      ///< The field has the keyboard.
-        bool focus_gained = false; ///< The field got the keyboard this frame.
+        /// The field got the keyboard this frame from Nuklear (a click); not from a request: edit_options::focus,
+        /// the toolkit's Tab, mnemonics and set_focus (which use it), or nk_edit_focus.
+        bool focus_gained = false;
         bool focus_lost = false;   ///< The field lost the keyboard this frame.
         bool committed = false;    ///< Enter was pressed this frame (only with edit_flags::commit_on_enter).
         /// The mouse is over the field's visible part (false when its widgets are disabled or its window read-only).
@@ -133,6 +140,17 @@ namespace nkx {
         bool entered = false;      ///< The mouse moved onto the field this frame.
         bool exited = false;         ///< The mouse moved off the field this frame.
         nkx::rect bounds{};   ///< The field's cell, in screen coordinates.
+        /// While the field has the keyboard: the insertion point, Nuklear's line caret (inside the text Nuklear
+        /// highlights the next glyph; with a selection it draws none), as much of it as the field shows, in the
+        /// context's coordinates. It is where an input method's candidate window goes: map it as the host maps the
+        /// context to the window (its scale, a logical presentation) before giving it as the text-input area. None
+        /// while the field doesn't have the keyboard or the caret is scrolled or clipped out of view. A read-only
+        /// field with the keyboard reports one too, as Nuklear draws it. Fields in several windows may each have
+        /// the keyboard of their own window: typing reaches the active window's (nk_window_is_active), and a
+        /// background window's (window_flags::background) unless Nuklear has made that window read-only. It does
+        /// when the mouse rests on the background window while another window overlaps it: that one becomes
+        /// active. The field there still reports its caret, as Nuklear still draws it.
+        std::optional<nkx::rect> caret{};
 
         /// True when the text changed this frame (`changed`).
         [[nodiscard]] constexpr explicit operator bool() const noexcept {
@@ -195,21 +213,24 @@ namespace nkx {
             }
 
             /**
-             * @brief Replaces the text; the cursor goes to the end. The replacement is recorded in the undo history.
-             * @param text The new text (UTF-8), copied.
+             * @brief Replaces the text; the cursor goes to the end. Deleting the old text and inserting the new are
+             * a step each of the undo history, when there is something to delete or insert. An old text of more
+             * than NK_TEXTEDIT_UNDOCHARCOUNT (999) characters can't be kept: Nuklear empties the history, and only
+             * the insertion is a step; a new text of more than 32767 characters empties it too (see
+             * detail::paste_utf8).
+             * @param text The new text (UTF-8), copied, as Nuklear decodes it (see detail::paste_utf8).
              */
             void set_text(std::string_view text) {
                 editing([&] {
                     nk_textedit_select_all(&m_edit);
                     nk_textedit_delete_selection(&m_edit);
-                    if (!text.empty()) { // (Nuklear asserts on no text: an empty one is nothing to paste)
-                        nk_textedit_paste(&m_edit, text.data(), static_cast <int>(text.size()));
-                    }
+                    (void) detail::paste_utf8(m_edit, text); // (empty: nothing to paste)
                     return true;
                 });
             }
 
-            /// Removes all the text (recorded in the undo history, as set_text).
+            /// Removes all the text: a step of the undo history, as set_text deletes (none for no text; more than
+            /// NK_TEXTEDIT_UNDOCHARCOUNT (999) characters empty the history).
             void clear() { set_text({}); }
             /// Selects all the text.
             void select_all() { nk_textedit_select_all(&m_edit); }
@@ -220,20 +241,25 @@ namespace nkx {
              */
             bool cut() { return editing([&] { return nk_textedit_cut(&m_edit) != 0; }); }
             /**
-             * @brief Inserts text at the cursor, replacing the selection if there is one.
-             * @param text The text to insert (UTF-8); empty inserts nothing.
+             * @brief Inserts text at the cursor, replacing the selection if there is one. Inserting the text is a step
+             * of the undo history, after one deleting the selection if there was one; a text of more than 32767
+             * characters empties the history instead (see detail::paste_utf8).
+             * @param text The text to insert (UTF-8), as Nuklear decodes it (see detail::paste_utf8); empty inserts
+             * nothing.
              * @return True if text was inserted.
              */
             bool paste(std::string_view text) {
-                if (text.empty()) {
-                    return false; // (nothing to insert; Nuklear asserts on no text)
-                }
-                return editing([&] { return nk_textedit_paste(&m_edit, text.data(), static_cast <int>(text.size())) != 0; });
+                return editing([&] { return detail::paste_utf8(m_edit, text); });
             }
             /// Undoes the last change, if any.
-            void undo() { nk_textedit_undo(&m_edit); }
-            /// Redoes the last undone change, if any.
-            void redo() { nk_textedit_redo(&m_edit); }
+            void undo() { detail::undo_text_edit(m_edit); }
+            /// Redoes the last undone change, if any (an undone insertion of about NK_TEXTEDIT_UNDOCHARCOUNT (999)
+            /// characters or more, fewer while the history holds deleted ones, can't be: Nuklear kept no room for
+            /// them, and the changes undone before it went with it).
+            void redo() {
+                detail::compact_redo(m_edit.undo);
+                nk_textedit_redo(&m_edit);
+            }
 
             /// Returns Nuklear's editor state, for calls the class doesn't wrap.
             [[nodiscard]] nk_text_edit& native() noexcept { return m_edit; }
@@ -263,15 +289,21 @@ namespace nkx {
         /// paste is cut to this.
         inline constexpr std::size_t edit_headroom = 1024;
 
-        /// Number of code points in UTF-8 `text`.
+        /// Number of characters in UTF-8 `text`, as a password field shows them: one per lead byte; stray
+        /// continuation bytes go with a neighbour (utf8_offset), and a text of them alone is one character.
         [[nodiscard]] inline std::size_t utf8_length(std::string_view text) noexcept {
-            return static_cast <std::size_t>(std::count_if(text.begin(), text.end(), [](char c) {
+            const auto leads = static_cast <std::size_t>(std::count_if(text.begin(), text.end(), [](char c) {
                 return (static_cast <unsigned char>(c) & 0xC0u) != 0x80u;
             }));
+            return leads == 0 && !text.empty() ? 1 : leads; // (stray bytes alone are one character)
         }
 
-        /// Byte offset of code point `index` (or the end).
+        /// Byte offset of code point `index` (or the end). Stray continuation bytes go with the character before
+        /// them, those at the start with the first.
         [[nodiscard]] inline std::size_t utf8_offset(std::string_view text, std::size_t index) noexcept {
+            if (index == 0) {
+                return 0;
+            }
             std::size_t seen = 0;
             for (std::size_t i = 0; i < text.size(); ++i) {
                 if ((static_cast <unsigned char>(text[i]) & 0xC0u) != 0x80u) {
@@ -311,12 +343,177 @@ namespace nkx {
         }
 
         /**
+         * @brief The width of a row's glyphs before the cursor, measured as Nuklear's nk_text_calculate_text_bounds
+         * measures it for nk_do_edit's cursor: glyph by glyph, '\r' adding nothing. Past a '\r' Nuklear doesn't
+         * measure the next glyph again, so that glyph counts as wide as the '\r': mirrored, so the caret stays where
+         * Nuklear draws it.
+         * @param font The field's font.
+         * @param row The row's text before the cursor (no '\n').
+         * @return The width.
+         */
+        [[nodiscard]] inline float caret_row_width(const struct nk_user_font& font, std::string_view row) noexcept {
+            const char* const begin = row.data();
+            const int byte_len = static_cast <int>(row.size());
+            if (byte_len <= 0) {
+                return 0.0f;
+            }
+            nk_rune unicode = 0;
+            int glyph_len = nk_utf_decode(begin, &unicode, byte_len);
+            if (glyph_len == 0) {
+                return 0.0f;
+            }
+            float glyph_width = font.width(font.userdata, font.height, begin, glyph_len);
+            float line_width = 0.0f;
+            int text_len = 0;
+            while (text_len < byte_len && glyph_len != 0) {
+                if (unicode == '\n') {
+                    break;
+                }
+                if (unicode == '\r') {
+                    ++text_len;
+                    glyph_len = nk_utf_decode(begin + text_len, &unicode, byte_len - text_len);
+                    continue;
+                }
+                text_len += glyph_len;
+                line_width += glyph_width;
+                glyph_len = nk_utf_decode(begin + text_len, &unicode, byte_len - text_len);
+                glyph_width = font.width(font.userdata, font.height, begin + text_len, glyph_len);
+            }
+            return line_width;
+        }
+
+        /// One axis of the caret cut to the clip's: false when nothing of it is left. A caret of no extent on the
+        /// axis (a style without a cursor width) stays, a point, while it is within the clip.
+        [[nodiscard]] inline bool cut_to_clip(float& pos, float& size, float clip_pos, float clip_size) noexcept {
+            if (size <= 0.0f) {
+                return pos >= clip_pos && pos < clip_pos + clip_size;
+            }
+            const float low = std::max(pos, clip_pos);
+            const float high = std::min(pos + size, clip_pos + clip_size);
+            if (high <= low) {
+                return false;
+            }
+            pos = low;
+            size = high - low;
+            return true;
+        }
+
+        /**
+         * @brief The caret of a field that has the keyboard: the insertion point, where Nuklear's nk_do_edit puts its
+         * line caret, cut to the part of the field Nuklear shows.
+         *
+         * Mirrors nk_do_edit. The text area is the field's bounds less the edit style's padding and border, and less
+         * its scroll bar in a multi-line field; rows are the font's height plus the style's row padding in a
+         * multi-line field, the whole area in a single-line one. Inside the text, the cursor is after the glyphs of
+         * its line before it (caret_row_width); at the text's end, after the last line's glyphs as nk_do_edit sums
+         * them ('\r' counted); past the end (an application shortened the text), at the text's start. The caret is
+         * as wide as the style's cursor and as tall as the font, centred in its row, moved by the field's scroll
+         * offset, and cut to the text area within the window's clip, as Nuklear's scissor cuts what it draws.
+         *
+         * Nuklear draws a line caret there at a line's end; inside the text it highlights the next glyph instead,
+         * and with a selection it draws none: the insertion point is reported all the same.
+         *
+         * @param ctx The context, with the style the field was placed with, in the field's window.
+         * @param events What the field reported (Nuklear's NK_EDIT_* events).
+         * @param flags The field's Nuklear flags.
+         * @param bounds The field's cell.
+         * @param text The text the field shows (UTF-8; a password field's stars).
+         * @param cursor The cursor, in glyphs from the text's start.
+         * @param scroll The field's scroll offset, as Nuklear drew it.
+         * @return The caret's visible part, in the context's coordinates; none while the field doesn't have the
+         *         keyboard, while the caret is scrolled or clipped out of view, or without a font that measures.
+         */
+        [[nodiscard]] inline std::optional<nkx::rect> caret_of(const nk_context* ctx, nk_flags events, nk_flags flags,
+                                                               nkx::rect bounds, std::string_view text, int cursor,
+                                                               struct nk_vec2 scroll) noexcept {
+            const struct nk_style_edit& style = ctx->style.edit;
+            const struct nk_user_font* font = ctx->style.font;
+            if ((events & NK_EDIT_ACTIVE) == 0 || font == nullptr || font->width == nullptr ||
+                ctx->current == nullptr) {
+                return std::nullopt;
+            }
+
+            // The visible text area, and the clip Nuklear draws the field's text and caret under
+            struct nk_rect area{};
+            area.x = bounds.x + style.padding.x + style.border;
+            area.y = bounds.y + style.padding.y + style.border;
+            area.w = bounds.w - (2.0f * style.padding.x + 2.0f * style.border);
+            area.h = bounds.h - (2.0f * style.padding.y + 2.0f * style.border);
+            if ((flags & NK_EDIT_MULTILINE) != 0) {
+                area.w = std::max(0.0f, area.w - style.scrollbar_size.x);
+            }
+            const float row_height = (flags & NK_EDIT_MULTILINE) != 0 ? font->height + style.row_padding : area.h;
+            const struct nk_rect& outer = ctx->current->buffer.clip; // nk_do_edit's old_clip: it puts it back
+            struct nk_rect clip{};
+            clip.x = std::max(outer.x, area.x);
+            clip.y = std::max(outer.y, area.y);
+            clip.w = std::max(0.0f, std::min(outer.x + outer.w, area.x + area.w) - clip.x);
+            clip.h = std::max(0.0f, std::min(outer.y + outer.h, area.y + area.h) - clip.y);
+
+            // The cursor's place in the text, as nk_do_edit finds it
+            float cursor_x = 0.0f;
+            float cursor_y = 0.0f;
+            const char* const data = text.data();
+            const int len = static_cast <int>(text.size());
+            if (len > 0) {
+                bool found = false;
+                int total_lines = 1;
+                float line_width = 0.0f;
+                int text_len = 0;
+                int glyphs = 0;
+                int row_begin = 0;
+                nk_rune unicode = 0;
+                int glyph_len = nk_utf_decode(data, &unicode, len);
+                float glyph_width = font->width(font->userdata, font->height, data, glyph_len);
+                while (text_len < len && glyph_len != 0) {
+                    if (glyphs == cursor) {
+                        cursor_y = static_cast <float>(total_lines - 1) * row_height;
+                        const auto row_length = static_cast <std::size_t>(text_len - row_begin);
+                        cursor_x = caret_row_width(*font, std::string_view(data + row_begin, row_length));
+                        found = true;
+                        break; // (the rest of the text is measured only for a caret at its end)
+                    }
+                    if (unicode == '\n') {
+                        ++total_lines;
+                        line_width = 0.0f;
+                        ++text_len;
+                        ++glyphs;
+                        row_begin = text_len;
+                        glyph_len = nk_utf_decode(data + text_len, &unicode, len - text_len);
+                        glyph_width = font->width(font->userdata, font->height, data + text_len, glyph_len);
+                        continue;
+                    }
+                    ++glyphs;
+                    text_len += glyph_len;
+                    line_width += glyph_width;
+                    glyph_len = nk_utf_decode(data + text_len, &unicode, len - text_len);
+                    glyph_width = font->width(font->userdata, font->height, data + text_len, glyph_len);
+                }
+                if (!found && cursor == glyphs) { // at the text's end (glyphs: the text's glyph count)
+                    cursor_x = line_width;
+                    cursor_y = static_cast <float>(total_lines) * row_height - row_height;
+                }
+            }
+
+            nkx::rect caret{};
+            caret.w = style.cursor_size;
+            caret.h = font->height;
+            caret.x = area.x + cursor_x - scroll.x;
+            caret.y = area.y + cursor_y + row_height / 2.0f - caret.h / 2.0f;
+            caret.y -= scroll.y;
+            if (!cut_to_clip(caret.x, caret.w, clip.x, clip.w) || !cut_to_clip(caret.y, caret.h, clip.y, clip.h)) {
+                return std::nullopt;
+            }
+            return caret;
+        }
+
+        /**
          * The result of a field. Nuklear checks hover only on the field that has the keyboard (and only then asks
          * for the text cursor), so hover and entered come from the mouse here, and a hovered field asks for the
          * text cursor (nkx::wanted_cursor) as Nuklear does for the focused one.
          */
         [[nodiscard]] inline edit_result make_edit_result(nk_context* ctx, bool changed, nk_flags events,
-                                                          widget_state s) noexcept {
+                                                          widget_state s, std::optional<nkx::rect> caret) noexcept {
             const struct nk_input* in = &ctx->input;
             const struct nk_rect clip = ctx->current->layout->clip;
             const bool takes_input = !ctx->current->widgets_disabled &&
@@ -339,41 +536,181 @@ namespace nkx {
                 s.hovered,
                 s.entered,
                 s.exited,
-                s.bounds
+                s.bounds,
+                caret
             };
         }
 
-        /// The field's preconditions: a debug build traps on a broken one; in a release build the field does nothing
-        /// (false is returned; inside a window the cell is left empty).
-        /// What a text_editor's field looked like before Nuklear handled this frame's typing
-        struct typed_insert {
-            bool watching{false}; ///< the field has the keyboard, text was typed, no selection, inserting
-            int cursor{0};
-            int length{0};        ///< in characters
-            short undo_point{0};
+        /**
+         * @brief Nuklear gives the next field, if it has the keyboard, this frame's keys and typed text only if:
+         * - it is not read-only (edit_flags::read_only, or its widgets disabled) and its window is not ROM
+         *   (nk_edit_buffer);
+         * - it is not clipped out of view (nk_widget places no such widget, nor counts it: the window's next field
+         *   takes its place in the frame, and its keys);
+         * - no left click outside it takes the keyboard first (nk_do_edit).
+         *
+         * Tested as Nuklear tests them, on the bounds it will give the field (detail::peek_widget_bounds). Called
+         * while the window is built.
+         */
+        [[nodiscard]] inline bool field_takes_keys(const nk_context* ctx, nk_flags flags) noexcept {
+            const nk_window* win = ctx->current;
+            if ((flags & NK_EDIT_READ_ONLY) != 0 || win->widgets_disabled != 0 ||
+                (win->layout->flags & NK_WINDOW_ROM) != 0) {
+                return false;
+            }
+            const auto whole = [](float v) { return static_cast <float>(static_cast <int>(v)); };
+            const struct nk_rect b = peek_widget_bounds(ctx);
+            const struct nk_rect c = nk_rect(whole(win->layout->clip.x), whole(win->layout->clip.y),
+                                             whole(win->layout->clip.w), whole(win->layout->clip.h));
+            const bool visible = b.x < c.x + c.w && c.x < b.x + b.w && b.y < c.y + c.h && c.y < b.y + b.h;
+            const struct nk_input* in = &ctx->input;
+            const struct nk_mouse_button& left = in->mouse.buttons[NK_BUTTON_LEFT];
+            const struct nk_vec2 at = in->mouse.pos;
+            const bool inside = b.x <= at.x && at.x < b.x + b.w && b.y <= at.y && at.y < b.y + b.h;
+            return visible && !(left.clicked != 0 && left.down != 0 && !inside);
+        }
+
+        /// The next field, with the keyboard and @p ed's history, undoes or redoes a step in this frame (Ctrl+Z,
+        /// Ctrl+Y with a step to take).
+        [[nodiscard]] inline bool undoes_this_frame(const nk_context* ctx, const nk_text_edit& ed,
+                                                    nk_flags flags) noexcept {
+            const bool undo = nk_input_is_key_pressed(&ctx->input, NK_KEY_TEXT_UNDO) != 0 && ed.undo.undo_point > 0;
+            const bool redo = nk_input_is_key_pressed(&ctx->input, NK_KEY_TEXT_REDO) != 0 &&
+                              ed.undo.redo_point < NK_TEXTEDIT_UNDOSTATECOUNT;
+            return (undo || redo) && field_takes_keys(ctx, flags);
+        }
+
+        /// Hides a key's press from Nuklear while it lives (the field took it), then shows it again to the widgets
+        /// and the application after.
+        class hidden_key {
+            public:
+                hidden_key(nk_context* ctx, nk_keys key) noexcept
+                    : m_key(ctx->input.keyboard.keys[key]), m_pressed(m_key) {
+                    m_key.clicked = 0;
+                }
+                ~hidden_key() { m_key = m_pressed; }
+                hidden_key(const hidden_key&) = delete;
+                hidden_key& operator=(const hidden_key&) = delete;
+
+            private:
+                struct nk_key& m_key;
+                struct nk_key m_pressed;
         };
 
-        [[nodiscard]] inline typed_insert before_typing(const nk_context* ctx, const nk_text_edit& ed, bool focused) {
-            if (!focused || ctx->input.keyboard.text_len == 0 || ed.select_start != ed.select_end ||
-                ed.mode != NK_TEXT_EDIT_MODE_INSERT) {
+        /// What mend_undo_keys did before a text_editor field is placed
+        enum class undo_mend {
+            none,        ///< nothing, or the history prepared for Nuklear's undo or redo
+            taken,       ///< the field took Ctrl+Z itself, hidden from Nuklear
+            partial_redo ///< as none, and Nuklear's undo is to leave a partial redo of its step: drop_partial_redo
+        };
+
+        /**
+         * @brief Before a text_editor field with the keyboard is placed: mends Nuklear's undo and redo of this frame
+         * (Ctrl+Z, Ctrl+Y) as detail::undo_text_edit does, where Nuklear gives the field its keys (field_takes_keys).
+         * The history is prepared for Nuklear's (prepare_undo, compact_redo). The field takes Ctrl+Z itself, before
+         * the frame's other keys, hiding it from Nuklear:
+         * - where Nuklear's undo could cut the cursor (a text of more than 32767 characters, or a step that ends past
+         *   that): the field would be drawn with it;
+         * - for an undo whose redo can't be kept (undo_loses_redo) with Delete, Backspace or Ctrl+Y: Nuklear's undo
+         *   would leave a partial redo that its Ctrl+Y redoes in the same frame, and after a step of Delete's or
+         *   Backspace's (the only keys before its undo that make one) it could not be told from that step's.
+         * @param[out] hidden Holds Ctrl+Z hidden when the field takes it; reset it once the field is placed.
+         * @return What was done; after the field is placed, drop_partial_redo where it is undo_mend::partial_redo.
+         */
+        inline undo_mend mend_undo_keys(nk_context* ctx, nk_text_edit& ed, nk_flags flags,
+                                        std::optional <hidden_key>& hidden) noexcept {
+            const struct nk_input* in = &ctx->input;
+            const bool undo = nk_input_is_key_pressed(in, NK_KEY_TEXT_UNDO) != 0;
+            const bool redo = nk_input_is_key_pressed(in, NK_KEY_TEXT_REDO) != 0;
+            if ((!undo && !redo) || !field_takes_keys(ctx, flags)) {
+                return undo_mend::none;
+            }
+            const bool loses_redo = undo && undo_loses_redo(ed.undo);
+            const bool other_keys = redo || nk_input_is_key_pressed(in, NK_KEY_DEL) != 0 ||
+                                    nk_input_is_key_pressed(in, NK_KEY_BACKSPACE) != 0;
+            if (undo && (ed.string.len > SHRT_MAX || undo_cuts_cursor(ed.undo) || (loses_redo && other_keys))) {
+                undo_text_edit(ed);
+                ed.has_preferred_x = 0;
+                hidden.emplace(ctx, NK_KEY_TEXT_UNDO);
+                return undo_mend::taken;
+            }
+            if (undo) {
+                (void) prepare_undo(ed.undo);
+                return loses_redo ? undo_mend::partial_redo : undo_mend::none;
+            }
+            compact_redo(ed.undo);
+            return undo_mend::none;
+        }
+
+
+
+        /// What a text_editor's field looked like before Nuklear handled this frame's typing
+        /**
+         * Nuklear sets its history's redo_char_point to NK_TEXTEDIT_UNDOCHARCOUNT whenever it records (each record
+         * first drops the redo steps), and reads it only to undo or redo. Put there while no redo step is pending, a
+         * value it never holds tells whether Nuklear recorded, even where the history's bytes come out the same (a
+         * full history drops its oldest record to add one, which may be its equal). Where nothing recorded, the value
+         * it held goes back: not always NK_TEXTEDIT_UNDOCHARCOUNT, since a redo leaves the characters its undo kept
+         * counted there.
+         */
+        inline constexpr short unrecorded_mark = -1;
+
+        struct typed_insert {
+            int cursor{0};
+            int length{0};      ///< in characters
+            bool marked{false}; ///< the history's redo_char_point holds unrecorded_mark
+            std::optional <nk_text_undo_state> undo; ///< the history before the frame, if the frame is watched
+        };
+
+        /**
+         * Watches a frame in which the field with the keyboard types, or inserts a line break or a tab (Enter, Tab),
+         * before the end of its text, without a selection. (An undo or redo in the same frame moves the history and
+         * the cursor: the frame is left to Nuklear.)
+         */
+        [[nodiscard]] inline typed_insert before_typing(const nk_context* ctx, nk_text_edit& ed, bool focused,
+                                                        nk_flags flags) {
+            const struct nk_input* in = &ctx->input;
+            const bool inserts = in->keyboard.text_len > 0 || nk_input_is_key_pressed(in, NK_KEY_ENTER) != 0 ||
+                                 nk_input_is_key_pressed(in, NK_KEY_TAB) != 0;
+            if (!focused || !inserts || ed.select_start != ed.select_end || ed.cursor >= nk_str_len(&ed.string) ||
+                undoes_this_frame(ctx, ed, flags)) {
                 return {};
             }
-            return {.watching = true, .cursor = ed.cursor, .length = nk_str_len(&ed.string),
-                    .undo_point = ed.undo.undo_point};
+            typed_insert before{.cursor = ed.cursor, .length = nk_str_len(&ed.string), .marked = false,
+                                .undo = nk_text_undo_state{}};
+            std::memcpy(&*before.undo, &ed.undo, sizeof(nk_text_undo_state)); // (bytes, padding too: compared as bytes)
+            if (ed.undo.redo_point == NK_TEXTEDIT_UNDOSTATECOUNT) {
+                ed.undo.redo_char_point = unrecorded_mark;
+                before.marked = true;
+            }
+            return before;
         }
 
         /**
-         * Nuklear records an undo step for typed characters only when they go at the end of the text: one typed
-         * before the end is recorded here, as Nuklear records an insertion (a record that deletes the characters
-         * again; the oldest record goes when the history is full).
+         * Nuklear records an undo step for typed characters (and Enter's line break, Tab's spaces) only when they go
+         * at the end of the text: those inserted before the end in a frame that only inserts are recorded here, as
+         * Nuklear records an insertion (a record that deletes the characters again; the oldest record goes when the
+         * history is full).
          */
         inline void after_typing(nk_text_edit& ed, const typed_insert& before) {
-            const int added = nk_str_len(&ed.string) - before.length;
-            if (!before.watching || added <= 0 || ed.undo.undo_point != before.undo_point ||
-                ed.cursor != before.cursor + added) {
-                return; // (nothing typed, or Nuklear recorded it)
+            if (!before.undo) {
+                return;
             }
             nk_text_undo_state& u = ed.undo;
+            // Nuklear recorded something if it took the mark away, or if its history changed at all (when full, it
+            // drops its oldest record to add one, and the number of records stays)
+            bool recorded = false;
+            if (before.marked) {
+                recorded = u.redo_char_point != unrecorded_mark;
+                if (!recorded) {
+                    u.redo_char_point = before.undo->redo_char_point;
+                }
+            }
+            recorded = recorded || std::memcmp(&u, &*before.undo, sizeof(nk_text_undo_state)) != 0;
+            const int added = nk_str_len(&ed.string) - before.length;
+            if (recorded || added <= 0 || ed.cursor != before.cursor + added) {
+                return; // (nothing inserted, or not only inserted, or Nuklear recorded it)
+            }
             u.redo_point = NK_TEXTEDIT_UNDOSTATECOUNT; // (a new step: no redo)
             u.redo_char_point = NK_TEXTEDIT_UNDOCHARCOUNT;
             if (u.undo_point == NK_TEXTEDIT_UNDOSTATECOUNT) {
@@ -398,6 +735,8 @@ namespace nkx {
             r.char_storage = -1;
         }
 
+        /// The field's preconditions: a debug build traps on a broken one; in a release build the field does nothing
+        /// (false is returned; inside a window the cell is left empty).
         [[nodiscard]] inline bool check_edit(context_ref ctx, const edit_options& options) {
             const bool in_panel = current_panel(ctx) != nullptr;
             const bool lines_ok = !(options.password && options.flags.has(edit_flags::multiline));
@@ -480,6 +819,54 @@ namespace nkx {
         }
 
         /**
+         * Nuklear gives the field with the keyboard the cursor and selection the last frame left, as it adopts them
+         * (nk_edit_string): the cursor at the end with NK_EDIT_NO_CURSOR (a raw flag, through
+         * nkx::flags<edit_flags>), no selection without edit_flags::selectable. Puts the window's state of the next
+         * field nk_edit_string builds, if it has the keyboard, as Nuklear will adopt it, and inside its `glyphs`
+         * glyphs: past the end of a text the application shortened, Nuklear's copy would read past the text. Called
+         * before the field's state is read (focus_before), so the state read is the one Nuklear edits.
+         */
+        inline void settle_edit_state(nk_context* ctx, nk_flags flags, int glyphs) noexcept {
+            struct nk_window* win = ctx->current;
+            if (win == nullptr || win->edit.active == 0 || win->edit.name != win->edit.seq) {
+                return;
+            }
+            nk_edit_state& e = win->edit;
+            e.cursor = (flags & NK_EDIT_NO_CURSOR) != 0 ? glyphs : std::clamp(e.cursor, 0, glyphs);
+            if ((flags & NK_EDIT_SELECTABLE) != 0) {
+                e.sel_start = std::clamp(e.sel_start, 0, glyphs);
+                e.sel_end = std::clamp(e.sel_end, 0, glyphs);
+            } else {
+                e.sel_start = e.cursor;
+                e.sel_end = e.cursor;
+            }
+        }
+
+        /**
+         * A text_editor keeps its cursor and selection between frames, and the application may change its text
+         * (native()). Moves them inside the text, and, if the field has the keyboard, as nk_edit_buffer will adopt
+         * them (see settle_edit_state), so the state read before the call (before_typing) is the one Nuklear edits.
+         *
+         * Nuklear's undo and redo move the cursor and leave the selection as it was: past the end of a text they
+         * shortened, the field's drawing would not find where the selection begins (an assertion; a read past the
+         * text in a release build) and its copy would take bytes no longer the text's. A field the user undoes or
+         * redoes in this frame starts it without a selection.
+         */
+        inline void settle_text_edit(const nk_context* ctx, nk_text_edit& ed, nk_flags flags, bool focused) noexcept {
+            clamp_text_edit(ed);
+            if (!focused) {
+                return;
+            }
+            if ((flags & NK_EDIT_NO_CURSOR) != 0) {
+                ed.cursor = ed.string.len;
+            }
+            if ((flags & NK_EDIT_SELECTABLE) == 0 || undoes_this_frame(ctx, ed, flags)) {
+                ed.select_start = ed.cursor;
+                ed.select_end = ed.cursor;
+            }
+        }
+
+        /**
          * @brief The field itself: edits the `length` bytes of text at `data`, which has room for `limit` bytes plus
          * one spare byte (Nuklear's), and updates `length`. Shared by every storage form.
          */
@@ -490,6 +877,10 @@ namespace nkx {
                 nk_edit_focus(native, to_nk(options.flags));
             }
             length = std::min(length, limit);
+            // The glyphs Nuklear edits: the text's, or a password's stars, one per character
+            const std::size_t chars = options.password ? utf8_length(std::string_view(data, length)) : 0;
+            const int glyphs = options.password ? static_cast <int>(chars) : nk_utf_len(data, static_cast <int>(length));
+            settle_edit_state(native, to_nk(options.flags), glyphs);
             const nk_hash name = native->current->edit.seq;
             const edit_focus_state before = focus_before(native);
             const int room = static_cast <int>(limit + 1);
@@ -505,12 +896,15 @@ namespace nkx {
                 });
                 length = static_cast <std::size_t>(std::max(len, 0));
                 const bool changed = before.focused && std::string_view(data, length) != old;
-                return make_edit_result(native, changed, events, state);
+                // (the field's editor is the context's own, for string fields: its state is the field's now)
+                return make_edit_result(native, changed, events, state,
+                                        caret_of(native, events, to_nk(options.flags), state.bounds,
+                                                 std::string_view(data, length), native->text_edit.cursor,
+                                                 native->text_edit.scrollbar));
             }
 
             // Password: edit a row of stars, then rebuild the real text from what changed
             const std::string_view real(data, length);
-            const std::size_t chars = utf8_length(real);
             std::string& masked = edit_scratch_mask();
             masked.assign(chars, '*');
             masked.resize(limit + 1);
@@ -520,6 +914,9 @@ namespace nkx {
             });
             masked.resize(static_cast <std::size_t>(std::max(len, 0)));
             const edit_focus_state after = focus_after(native, name);
+            const std::optional <nkx::rect> caret = caret_of(native, events, to_nk(options.flags), state.bounds,
+                                                             masked, native->text_edit.cursor,
+                                                             native->text_edit.scrollbar);
 
             bool changed = false;
             if (masked.size() != chars || masked.find_first_not_of('*') != std::string::npos) {
@@ -529,7 +926,7 @@ namespace nkx {
                     length = rebuilt->size();
                 }
             }
-            return make_edit_result(native, changed, events, state);
+            return make_edit_result(native, changed, events, state, caret);
         }
     }
 
@@ -708,6 +1105,38 @@ namespace nkx {
 
     /**
      * @brief A text field for an nkx::text_editor: grows freely, with undo history.
+     *
+     * - An undo or redo from the field's keys (Ctrl+Z, Ctrl+Y, with a step to take) ends the selection: Nuklear's
+     *   leave it where it was, which past the end of a text they shortened breaks the field's drawing.
+     * - A Nuklear limitation: a selection made in the very frame of an undo or redo (a drag, a right-click word
+     *   select, or Shift with an arrow, Home or End, pressed together with Ctrl+Z or Ctrl+Y) is not ended. Past the
+     *   end of the shortened text the field's drawing asserts (a debug build) or reads past the text (a release
+     *   build), and a copy or cut in that frame takes the undone text.
+     * - The undo history: a Backspace or Delete, a cut and a paste are a step each; a paste, or typing, over a
+     *   selection is two, the selection's deletion first. In insert mode Nuklear records each character typed (or
+     *   Enter's line break, each of Tab's spaces) at the end of the text, but none before the end: the field records
+     *   those, one step per frame, when the frame only inserts. These go unrecorded, and later undo steps act on
+     *   characters that have moved:
+     *   - characters inserted before the end in the same frame as another edit (an undo or redo, a deletion, a
+     *     paste) or a caret move (an arrow, Home, End, a click);
+     *   - typed over a selection that ends before the end of the text (however it was made), the characters after
+     *     the first one Nuklear accepts in that frame;
+     *   - anything done in the frame of the click that gives the field the keyboard.
+     *
+     *   Nuklear's limits: the history keeps the last NK_TEXTEDIT_UNDOSTATECOUNT (99) steps and, in all, up to
+     *   NK_TEXTEDIT_UNDOCHARCOUNT (999) characters of its deletions, dropping its oldest steps to make room. A
+     *   deletion of more than 999 characters, or a paste of more than 32767, can't be kept: the history is emptied.
+     *   An undone insertion of about 999 characters or more (fewer while the history holds deleted ones) can't be
+     *   redone, nor the changes undone before it.
+     * - Nuklear's undo defects are mended (detail::undo_text_edit, detail::mend_undo_keys): redo no longer breaks
+     *   or sticks the history when its character room runs short; an undone change that can't be redone leaves
+     *   nothing to redo (Ctrl+Y does nothing after it; Nuklear's redo of it deleted a character after a replacement,
+     *   or added an empty step that took the next Ctrl+Z), and the changes undone before it go with it; an undo past
+     *   character 32767 no longer cuts the cursor. In a text of more than 32767 characters (or an undo ending past
+     *   that), and for an undo that can't be redone with Delete, Backspace or Ctrl+Y in the same frame, Ctrl+Z is
+     *   the field's own: it comes before the frame's other keys (a Delete or Backspace with it acts after it), and
+     *   the view follows the cursor at the next other key.
+     *
      * @param ctx The context.
      * @param options Flags, filter and focus request; `max_length` and `password` don't apply.
      * @param editor The editor, edited in place.
@@ -733,18 +1162,33 @@ namespace nkx {
         const detail::edit_focus_state before = detail::focus_before(native);
         const std::string old = before.focused ? std::string(editor.text()) : std::string{};
         nk_text_edit& ed = editor.native();
+        detail::settle_text_edit(native, ed, detail::to_nk(options.flags), before.focused);
+        std::optional <detail::hidden_key> hidden_undo; // (shown again once the field is placed)
+        const detail::undo_mend mend = before.focused
+                                           ? detail::mend_undo_keys(native, ed, detail::to_nk(options.flags),
+                                                                    hidden_undo)
+                                           : detail::undo_mend::none;
+        const detail::typed_insert typing = detail::before_typing(native, ed, before.focused,
+                                                                  detail::to_nk(options.flags));
         // Nuklear clears an editor's state, its undo history too, when the field gets the keyboard: kept here
         std::optional <nk_text_undo_state> history;
         if (!before.focused) {
             history = ed.undo;
         }
-        const detail::typed_insert typing = detail::before_typing(native, ed, before.focused);
         const auto [events, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
             return nk_edit_buffer(c, detail::to_nk(options.flags), &ed, options.filter);
         });
+        hidden_undo.reset();
         detail::after_typing(ed, typing);
+        if (mend == detail::undo_mend::partial_redo) {
+            detail::drop_partial_redo(ed.undo);
+        }
         const bool changed = before.focused && editor.text() != old;
-        const edit_result result = detail::make_edit_result(native, changed, events, state);
+        const edit_result result = detail::make_edit_result(native, changed, events, state,
+                                                            detail::caret_of(native, events,
+                                                                             detail::to_nk(options.flags),
+                                                                             state.bounds, editor.text(), ed.cursor,
+                                                                             ed.scrollbar));
         if (history && result.focus_gained) {
             ed.undo = *history;
         }

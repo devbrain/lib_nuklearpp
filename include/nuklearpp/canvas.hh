@@ -43,6 +43,7 @@
 #include <nuklearpp/detail/color.hh>
 #include <nuklearpp/detail/format.hh>
 #include <nuklearpp/geometry.hh>
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/widget.hh>
@@ -477,19 +478,20 @@ namespace nkx {
             /**
              * @brief Draws an image stretched to `rect`.
              * @param rect The rectangle, in canvas coordinates.
-             * @param img The image (or its sub-region, as Nuklear's image describes).
+             * @param img The image (or its sub-region, as Nuklear's image describes): an nk_image, or anything
+             *            nkx::image_ref converts from.
              * @param tint A color multiplied into the image; white (the default) draws it as it is.
              */
             template<detail::color_like C = struct nk_color>
-            void image(nkx::rect rect, const struct nk_image& img, const C& tint = nk_rgb(255, 255, 255)) const {
-                nk_draw_image(m_buffer, screen(rect), &img, detail::to_nk_color(tint));
+            void image(nkx::rect rect, image_ref img, const C& tint = nk_rgb(255, 255, 255)) const {
+                nk_draw_image(m_buffer, screen(rect), &img.native(), detail::to_nk_color(tint));
             }
 
             /**
              * @brief Draws a nine-slice image stretched to `rect`: the corners keep their size, the edges and
              * center stretch.
              * @param rect The rectangle, in canvas coordinates.
-             * @param slice The nine-slice image.
+             * @param slice The nine-slice image (nkx::nine_slice_image makes one from any image).
              * @param tint A color multiplied into the image; white (the default) draws it as it is.
              */
             template<detail::color_like C = struct nk_color>

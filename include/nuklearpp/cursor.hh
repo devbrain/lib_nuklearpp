@@ -27,6 +27,8 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/geometry.hh>
+#include <nuklearpp/image_ref.hh>
 
 namespace nkx {
     /// The mouse cursors Nuklear knows (its nk_style_cursor values).
@@ -43,6 +45,27 @@ namespace nkx {
 
     /// The number of nkx::cursor values.
     inline constexpr std::size_t cursor_count = NK_CURSOR_COUNT;
+
+    /**
+     * @brief Makes a cursor image for nkx::load_cursor: an image, the size it is drawn at, and its hotspot.
+     *
+     * @code
+     * static const struct nk_cursor arrow = nkx::cursor_image(arrow_picture, {16, 16}, {1, 1});
+     * nkx::load_cursor(ctx, nkx::cursor::arrow, arrow);
+     * @endcode
+     *
+     * @param image The image: an nk_image, or anything nkx::image_ref converts from.
+     * @param size The size it is drawn at.
+     * @param hotspot The point of the image placed at the mouse position, from the image's top-left corner.
+     * @return The cursor, for nkx::load_cursor; it holds the image by value.
+     */
+    [[nodiscard]] inline struct nk_cursor cursor_image(image_ref image, nkx::size size, nkx::point hotspot) noexcept {
+        struct nk_cursor c{};
+        c.img = image.native();
+        c.size = static_cast <struct nk_vec2>(size);
+        c.offset = static_cast <struct nk_vec2>(hotspot);
+        return c;
+    }
 
     /**
      * @brief Gives Nuklear the image for the cursor `kind`.

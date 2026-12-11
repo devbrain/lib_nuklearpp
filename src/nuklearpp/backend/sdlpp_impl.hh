@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <nuklearpp/backend/sdlpp_context.hh>
+#include <nuklearpp/backend/sdlpp_input.hh>
 #include <nuklearpp/backend/sdlpp_font.hh>
 
 #include <onyx_font/bitmap_font.hh>
@@ -180,10 +181,7 @@ namespace nkx::sdlpp {
 #endif
         const struct nk_user_font* default_font = nullptr;
         bool text_input = false;
-        bool insert_mode = false;
-        /// The Nuklear keys pressed and not released yet: a press withheld (Alt held, a letter without Ctrl) sends
-        /// nothing, a release only goes to a key held (Nuklear counts each call: two in a frame read as a press)
-        std::array<bool, NK_KEY_MAX> held{};
+        key_state keys; ///< the keys given to Nuklear: those held, the insert mode
         std::uint64_t last_ticks = 0;
     };
 }

@@ -29,6 +29,7 @@
 
 #include <failsafe/detail/string_utils.hh>
 #include <nuklearpp/detail/string.hh>
+#include <nuklearpp/image_ref.hh>
 
 namespace nkx {
     /// A number to be printed with a fixed number of digits after the decimal point; made by nkx::fixed().
@@ -83,9 +84,10 @@ namespace nkx::detail {
         return stream;
     }
 
-    /// Appends one argument: byte-sized integers as numbers, custom string types as their characters, an enum
-    /// through the application's `operator<<` (an unscoped enum without one as its number), everything else
-    /// through failsafe's stringification (numbers, bool, optional, containers, wstring...).
+    /// Appends one argument: byte-sized integers as numbers, text (any text_like type, an image too among them)
+    /// as its characters, as to_text takes a lone argument (a null const char* is no text), an enum through the
+    /// application's `operator<<` (an unscoped enum without one as its number), everything else through
+    /// failsafe's stringification (numbers, bool, optional, containers, wstring...).
     template<typename T>
     void append_text(std::ostringstream& oss, const T& value) {
         // Reject icons, flags and images up front with one readable message instead of failsafe's page of
@@ -94,12 +96,16 @@ namespace nkx::detail {
                         !requires(std::ostream& os, const T& v) { os << v; }),
                       "nkx: a scoped enum (an icon such as nkx::symbol, a flag) isn't text: pass an icon where the "
                       "widget takes one, or format the value yourself");
-        static_assert(!std::is_same_v <T, struct nk_image>, "nkx: an image isn't text: pass it where the widget takes an icon");
+        // (a type that is text and an image too is text: one rule here and in to_text)
+        static_assert(!image_like <T> || text_like <T>,
+                      "nkx: an image isn't text: pass it where the widget takes an icon");
         if constexpr (std::same_as <T, signed char> || std::same_as <T, unsigned char>) {
             oss << static_cast <int>(value);
-        } else if constexpr (string_custom_like <T>) {
+        } else if constexpr (text_like <T>) {
             const string_span text = to_nk_text(value);
-            oss.write(text.data, text.length);
+            if (text.length > 0) {
+                oss.write(text.data, text.length);
+            }
         } else if constexpr (std::is_enum_v <T>) {
             // Streamed here, not by failsafe: failsafe prints an enum its own way (the enumerator's name, or
             // "(type:value)"), without the application's operator<<.

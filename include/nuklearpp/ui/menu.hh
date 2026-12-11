@@ -33,6 +33,7 @@
  * How menus look is a menu_painter's business; the context holds one (context::set_menu_painter).
  */
 
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/font.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
@@ -68,7 +69,7 @@ namespace nkx::ui {
         bool radio{false};    ///< The mark is a radio mark (a dot) instead of a check mark.
         /// Its icon, drawn in its popup's icon column; the popup's style must give it room (popup_style::icon_size).
         /// Its texture must outlive the frame's rendering.
-        nkx::optional<struct nk_image> icon{};
+        nkx::optional<image_ref> icon{};
         /// Its identity in its menu, for labels that repeat or change (`.identity = key`). Default: the label up to
         /// its tab.
         id identity{};
@@ -81,7 +82,7 @@ namespace nkx::ui {
     /// A submenu's options (nkx_ui_submenu).
     struct submenu_options {
         bool disabled{false};                  ///< Shown grayed; it doesn't open.
-        nkx::optional<struct nk_image> icon{}; ///< Its icon, as an item's (menu_item_options::icon).
+        nkx::optional<image_ref> icon{};       ///< Its icon, as an item's (menu_item_options::icon).
         popup_style popup{};                   ///< Its popup's style.
         /// Its identity in its menu, for a label that changes ("Recent (3)"), so its popup stays open. Default: the
         /// label up to its tab.

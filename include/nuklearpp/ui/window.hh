@@ -35,6 +35,7 @@
  * screen shades.
  */
 
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/ui/context.hh>
@@ -232,7 +233,7 @@ namespace nkx::ui {
         bool system_box{false}; ///< A box at the caption's left that opens the system menu.
         /// The window's icon, for painters that show it (Windows 95 draws it small in the system box). Its texture
         /// must outlive the frame's rendering.
-        nkx::optional<struct nk_image> icon{};
+        nkx::optional<image_ref> icon{};
         /**
          * The title of the application's own menu for the system box, declared with nkx_ui_menu_at at
          * window_system_box() (an MDI child's at mdi_state::system_box()). The toolkit lays the box out, paints it
@@ -573,7 +574,7 @@ namespace nkx::ui {
     struct window_entry {
         std::string name;                      ///< The window's name, as it is built.
         std::string title;                     ///< Its caption's text (its name when it has no title).
-        nkx::optional<struct nk_image> icon{}; ///< Its window_options::icon.
+        nkx::optional<image_ref> icon{};       ///< Its window_options::icon.
         show_state show{show_state::normal};   ///< How it is shown.
         bool active{false};                    ///< Whether it is the active window.
     };

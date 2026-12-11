@@ -10,6 +10,7 @@
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/ui/ui.hh>
 
+#include <array>
 #include <span>
 #include <string>
 #include <vector>
@@ -21,6 +22,15 @@
 #endif
 
 using namespace ui_test;
+
+namespace misuse_test {
+    /// Two choices with one value: a list by position can't tell them apart.
+    enum class stance { hold, attack };
+
+    constexpr std::array<nkx::combo_choice<stance>, 3> choices(nkx::choices_for<stance>) {
+        return {{{stance::hold, "Hold"}, {stance::hold, "Wait"}, {stance::attack, "Attack"}}};
+    }
+}
 
 namespace {
     /// Runs `body` at the frame's top level (outside every window) with the mouse pressed on (20, 20), twice
@@ -478,6 +488,30 @@ TEST_SUITE("misuse") {
         f.ctx.style.font = nullptr;
         CHECK(nkx::font_height(f.ui->ref()) == 0);
         f.ctx.style.font = before;
+    }
+
+    TEST_CASE("a toolkit combo box over choices sharing a value: no change is reported where the value stays") {
+        menu_frames f;
+        misuse_test::stance s = misuse_test::stance::hold;
+        int changes = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    changes += nkx::ui::combo_box(ui, "stance", s) ? 1 : 0;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.ui->key_event(nkx::ui::key::tab, true);
+        f.ui->key_event(nkx::ui::key::tab, false);
+        f.run(move(0, 0), body);
+        for (int i = 0; i < 4; ++i) {
+            f.ui->key_event(nkx::ui::key::down, true);
+            f.ui->key_event(nkx::ui::key::down, false);
+            f.run(move(0, 0), body);
+        }
+        CHECK(s == misuse_test::stance::hold); // Down lands on the twin of the value each time
+        CHECK(changes == 0);
     }
 
     TEST_CASE("a tree node built outside a tree has the empty identity") {

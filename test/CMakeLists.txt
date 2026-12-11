@@ -26,6 +26,7 @@ add_executable(nuklearpp_unittest
     test_menu.cc
     test_popup.cc
     test_combo.cc
+    test_adapters.cc
     test_chart.cc
     test_color_picker.cc
     test_edit.cc

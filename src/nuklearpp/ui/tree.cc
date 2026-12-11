@@ -236,7 +236,7 @@ namespace nkx::ui {
             m_ui.current_widget_painter().tree_row(
                 nkx::canvas(m_ui.ref()),
                 {.bounds = b, .expander = expander, .depth = depth, .indent = indent, .label = label,
-                 .icon = options.icon ? &*options.icon : nullptr, .expandable = expandable, .expanded = expanded, .selected = s.selected == key,
+                 .icon = options.icon ? &options.icon->native() : nullptr, .expandable = expandable, .expanded = expanded, .selected = s.selected == key,
                  .focused = m_tree->focused() && s.selected == key, .hovered = hovered, .font = ctx->style.font},
                 m_ui.current_theme());
         }

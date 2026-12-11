@@ -25,6 +25,7 @@
 #include <concepts>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <source_location>
 #include <cstddef>
 #include <string_view>
@@ -140,23 +141,24 @@ namespace nkx {
 
         /// A tree header: an optional image (drawn left of the text) and the text.
         struct tree_title {
-            const struct nk_image* image;
+            std::optional <struct nk_image> image;
             std::string_view text;
         };
 
-        /// Splits a tree's title arguments: an nk_image first is the header's image, the rest is joined as text.
+        /// Splits a tree's title arguments: an image first is the header's image, the rest is joined as text.
         template<typename... Args>
         [[nodiscard]] tree_title split_tree_title(const Args&... args) {
             constexpr icon_position position = find_icon <Args...>();
             if constexpr (position == icon_position::none) {
-                return {nullptr, to_text(args...)};
+                return {std::nullopt, to_text(args...)};
             } else {
                 using icon = std::remove_cvref_t <std::tuple_element_t <icon_index <position, sizeof...(Args)>,
                                                                         std::tuple <Args...>>>;
-                static_assert(position == icon_position::first && std::same_as <icon, struct nk_image>,
+                static_assert(position == icon_position::first && is_image_v <icon>,
                               "nk trees: an image goes before the title; trees take no symbols");
                 const auto all = std::forward_as_tuple(args...);
-                return {&std::get <0>(all), text_slice <1>(all, std::make_index_sequence <sizeof...(Args) - 1>{})};
+                return {image_ref(std::get <0>(all)).native(),
+                        text_slice <1>(all, std::make_index_sequence <sizeof...(Args) - 1>{})};
             }
         }
     }
@@ -188,7 +190,7 @@ namespace nkx {
      *   nkx_row, and start rows inside it. The header also resets the minimum row height (nkx_min_row_height).
      * - Content is indented by `style.tab.indent`; nk_tree_pop runs at the end of the scope, only if the tree is
      *   open.
-     * - The title is joined as in nkx::label; it is only drawn, so it may change every frame. An nk_image before it
+     * - The title is joined as in nkx::label; it is only drawn, so it may change every frame. An image before it
      *   is drawn in the header: `nkx_tree(ctx, nkx::tree_kind::tab, icons->image(), "Assets") { ... }`.
      */
     class [[nodiscard]] tree : public detail::scope_guard <detail::end_rule::if_open, nk_tree_pop> {
@@ -198,7 +200,7 @@ namespace nkx {
              * @param ctx   The context.
              * @param site  The key of the tree's open state (with an id of 0).
              * @param kind  How the header looks.
-             * @param first The first title argument (an nk_image here draws an icon); the title is joined from `first`
+             * @param first The first title argument (an image here draws an icon); the title is joined from `first`
              *              and `rest` as in nkx::label.
              * @param rest  The remaining title arguments.
              */
@@ -214,7 +216,7 @@ namespace nkx {
              * @param site    The key of the tree's open state.
              * @param options The initial state and the id that, with `site`, keys the open state.
              * @param kind    How the header looks.
-             * @param title   The title arguments (an nk_image first draws an icon).
+             * @param title   The title arguments (an image first draws an icon).
              */
             template<typename... Args>
             tree(context_ref ctx, tree_site site, const tree_options& options, tree_kind kind, const Args&... title)
@@ -228,7 +230,7 @@ namespace nkx {
              *
              * @param ctx   The context.
              * @param kind  How the header looks; converting it captures the call's source location.
-             * @param first The first title argument (an nk_image here draws an icon); the title is joined from `first`
+             * @param first The first title argument (an image here draws an icon); the title is joined from `first`
              *              and `rest` as in nkx::label.
              * @param rest  The remaining title arguments.
              */
@@ -244,7 +246,7 @@ namespace nkx {
              * @param ctx     The context.
              * @param options The initial state and the id that tells apart trees written at the same place.
              * @param kind    How the header looks; converting it captures the call's source location.
-             * @param title   The title arguments (an nk_image first draws an icon).
+             * @param title   The title arguments (an image first draws an icon).
              */
             template<typename... Args>
             tree(context_ref ctx, const tree_options& options, located_tree_kind kind, const Args&... title)
@@ -278,7 +280,7 @@ namespace nkx {
                 const auto text = detail::to_null_terminated(title.text);
                 const auto type = static_cast <nk_tree_type>(kind);
                 const nk_collapse_states initial = detail::collapse_state(options.open);
-                if (title.image != nullptr) {
+                if (title.image.has_value()) {
                     return nk_tree_image_push_hashed(ctx.native(), type, *title.image, text.c_str(), initial, site.key,
                                                      detail::site_length(site), detail::tree_seed(options.id)) != 0;
                 }
@@ -306,7 +308,7 @@ namespace nkx {
              * @param ctx   The context.
              * @param kind  How the header looks.
              * @param[in,out] open The open state: read to draw the header, written when the header is clicked.
-             * @param title The title arguments, joined as in nkx::label (an nk_image first draws an icon).
+             * @param title The title arguments, joined as in nkx::label (an image first draws an icon).
              */
             template<typename... Args>
             bool_tree(context_ref ctx, tree_kind kind, bool& open, const Args&... title)
@@ -321,7 +323,7 @@ namespace nkx {
                 const auto text = detail::to_null_terminated(title.text);
                 const auto type = static_cast <nk_tree_type>(kind);
                 nk_collapse_states state = detail::collapse_state(open);
-                const bool shown = (title.image != nullptr
+                const bool shown = (title.image.has_value()
                                         ? nk_tree_state_image_push(ctx.native(), type, *title.image, text.c_str(), &state)
                                         : nk_tree_state_push(ctx.native(), type, text.c_str(), &state)) != 0;
                 open = state == NK_MAXIMIZED;
@@ -347,7 +349,7 @@ namespace nkx {
              * @param site     The key of the open state (with an id of 0).
              * @param kind     How the header looks.
              * @param[in,out] selected The title's selection, flipped when the title is clicked.
-             * @param title    The title arguments, joined as in nkx::label (an nk_image first draws an icon).
+             * @param title    The title arguments, joined as in nkx::label (an image first draws an icon).
              */
             template<typename... Args>
             tree_element(context_ref ctx, tree_site site, tree_kind kind, bool& selected, const Args&... title)
@@ -391,7 +393,7 @@ namespace nkx {
              * @param ctx      The context.
              * @param kind     How the header looks; converting it captures the call's source location.
              * @param[in,out] selected The title's selection, flipped when the title is clicked.
-             * @param title    The title arguments, joined as in nkx::label (an nk_image first draws an icon).
+             * @param title    The title arguments, joined as in nkx::label (an image first draws an icon).
              */
             template<typename... Args>
             tree_element(context_ref ctx, located_tree_kind kind, bool& selected, const Args&... title)
@@ -429,7 +431,7 @@ namespace nkx {
                 const auto type = static_cast <nk_tree_type>(kind);
                 const nk_collapse_states initial = detail::collapse_state(options.open);
                 nk_bool is_selected = selected ? nk_true : nk_false;
-                const bool shown = (title.image != nullptr
+                const bool shown = (title.image.has_value()
                                         ? nk_tree_element_image_push_hashed(ctx.native(), type, *title.image, text.c_str(),
                                                                             initial, &is_selected, site.key,
                                                                             detail::site_length(site), detail::tree_seed(options.id))
@@ -448,7 +450,7 @@ namespace nkx {
  *
  * Forms (`kind` = nkx::tree_kind::tab (framed header) or nkx::tree_kind::node (triangle and title)):
  * - `nkx_tree(ctx, kind, title...)`            the title's parts are joined as in nkx::label;
- *                                              an image (nk_image) first shows an icon
+ *                                              an image first shows an icon
  * - `nkx_tree(ctx, options, kind, title...)`   nkx::tree_options{.open = true, .id = i}, first (as every widget's)
  *
  * Trees in a loop (written once) need `{.id = i}` to tell them apart. `.open` is the state the first time.

@@ -4,7 +4,8 @@
  * @file sdlpp_toolkit.hh
  * @brief Feeds SDL keys to the toolkit (nkx::ui), for applications that use both the lib_sdlpp backend and the toolkit.
  *
- * Header-only: link both `nuklearpp_sdlpp` and `nuklearpp_ui`; neither library depends on the other.
+ * Header-only: it needs lib_sdlpp and `nuklearpp_ui`, not the backend's library (`nuklearpp_sdlpp`), so a host that
+ * draws Nuklear itself uses it too, with nkx::sdlpp::input_event (sdlpp_input.hh) for Nuklear's input.
  *
  * Nuklear's keys have no Alt, Space, letters or function keys, so the toolkit takes keys of its own: pass every SDL
  * event to nkx::sdlpp::toolkit_event (or key events to nkx::sdlpp::toolkit_key), and every event, keys included, to

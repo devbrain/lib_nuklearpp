@@ -27,6 +27,7 @@ namespace ui_test {
         std::vector<text> texts;
         std::vector<struct nk_rect> fills; ///< the filled rectangles drawn last frame
         std::vector<struct nk_color> fill_colors; ///< their colors
+        std::vector<int> image_ids; ///< the handle ids of the images drawn last frame
 
         menu_frames() {
             nk_init_default(&ctx, &font);
@@ -50,12 +51,16 @@ namespace ui_test {
             texts.clear();
             fills.clear();
             fill_colors.clear();
+            image_ids.clear();
             const struct nk_command* cmd = nullptr;
             nk_foreach(cmd, &ctx) {
                 if (cmd->type == NK_COMMAND_RECT_FILLED) {
                     const auto* r = reinterpret_cast<const struct nk_command_rect_filled*>(cmd);
                     fills.push_back(nk_rect(r->x, r->y, r->w, r->h));
                     fill_colors.push_back(r->color);
+                }
+                if (cmd->type == NK_COMMAND_IMAGE) {
+                    image_ids.push_back(reinterpret_cast<const struct nk_command_image*>(cmd)->img.handle.id);
                 }
                 if (cmd->type == NK_COMMAND_TEXT) {
                     const auto* t = reinterpret_cast<const struct nk_command_text*>(cmd);

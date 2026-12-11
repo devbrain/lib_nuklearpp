@@ -245,7 +245,7 @@ namespace nkx::ui {
                 bool checked{false};
                 bool radio{false};
                 std::uint64_t sub_path{0};
-                std::optional<struct nk_image> icon;
+                std::optional<image_ref> icon;
             };
 
             struct title_rec {

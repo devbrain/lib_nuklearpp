@@ -32,6 +32,7 @@
  * @endcode
  */
 
+#include <nuklearpp/image_ref.hh>
 #include <nuklearpp/font.hh>
 #include <nuklearpp/geometry.hh>
 #include <nuklearpp/canvas.hh>
@@ -68,10 +69,10 @@ namespace nkx::ui {
     struct icon_item {
         std::string_view title;                         ///< The text under the icon; wrapped as the options say.
         // The images are held by value, so a caller keeps no vector of images for the items to point into
-        nkx::optional<struct nk_image> icon{};          ///< The picture, drawn icon_size square; none by default.
+        nkx::optional<image_ref> icon{};                ///< The picture, drawn icon_size square; none by default.
         /// The picture drawn instead of `icon` while the item is selected in the active view; none: `icon`.
-        nkx::optional<struct nk_image> selected_icon{};
-        nkx::optional<struct nk_image> overlay{};       ///< A picture drawn over the icon (a shortcut's arrow).
+        nkx::optional<image_ref> selected_icon{};
+        nkx::optional<image_ref> overlay{};             ///< A picture drawn over the icon (a shortcut's arrow).
         /// With icon_arrangement::positioned, the item's place in the content (unscrolled, from the view's top
         /// left corner, in pixels); its icon is at this point plus icon_view_options::icon_offset. Ignored on a grid.
         nkx::point position{};
@@ -319,9 +320,9 @@ namespace nkx::ui {
                 nkx::rect title{};
                 float center_x{0};
                 std::vector<std::string> lines;
-                std::optional<struct nk_image> image;
-                std::optional<struct nk_image> selected_image;
-                std::optional<struct nk_image> overlay;
+                std::optional<image_ref> image;
+                std::optional<image_ref> selected_image;
+                std::optional<image_ref> overlay;
             };
             [[nodiscard]] nkx::point scroll() const noexcept;
             void scroll_into_view(int i);

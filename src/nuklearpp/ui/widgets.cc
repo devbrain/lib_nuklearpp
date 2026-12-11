@@ -323,7 +323,7 @@ namespace nkx::ui {
         });
     }
 
-    nkx::button_result tool_button(context& ui, const struct nk_image& image, const tool_button_options& options) {
+    nkx::button_result tool_button(context& ui, image_ref image, const tool_button_options& options) {
         toolbar* bar = internal::building(ui).tools;
         const float w = options.width > 0 ? options.width : (bar != nullptr ? bar->height() : 28);
         return tool(ui, w, options, [&](nk_context* c) { return nk_button_image(c, image) != 0; });
@@ -876,7 +876,7 @@ namespace nkx::ui {
         texts.resize(rects.size());
         ui.current_widget_painter().list_row(nkx::canvas(ui.ref()),
                                              {.bounds = result.bounds, .cells = rects, .texts = texts,
-                                              .icon = options.icon ? &*options.icon : nullptr,
+                                              .icon = options.icon ? &options.icon->native() : nullptr,
                                               .selected = result.selected,
                                               .focused = internal_access::focused(*l) && s.focus_row == row,
                                               .hovered = result.hovered, .font = ctx->style.font},
