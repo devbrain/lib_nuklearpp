@@ -2,8 +2,6 @@
 // Created by igor on 01/10/2026.
 //
 
-#include <cstring>
-#include <algorithm>
 #include <nuklearpp/allocator/generic_allocator.hh>
 
 namespace nkx {
@@ -34,14 +32,11 @@ namespace nkx {
             }
         }
 
-        void* cbk_alloc(nk_handle handle, void* old_ptr, nk_size size) noexcept {
+        // (`old` is a hint only: when Nuklear grows a buffer it copies the old block and frees it itself, as with its
+        // own nk_malloc, which ignores it too)
+        void* cbk_alloc(nk_handle handle, void*, nk_size size) noexcept {
             auto* self = static_cast <generic_allocator*>(handle.ptr);
-            if (!self) return nullptr;
-            // Nuklear uses alloc with size == 0 as a free operation
-            if (size == 0) {
-                cbk_free(handle, old_ptr);
-                return nullptr;
-            }
+            if (!self || size == 0) return nullptr; // (allocate() never gets 0)
 
             // Allocate block large enough for our header + requested size
             std::size_t total_size = size + sizeof(Header);
@@ -59,19 +54,7 @@ namespace nkx {
 
             auto* header = static_cast <Header*>(new_block);
             header->size = size;
-
-            void* new_user_ptr = header + 1; // Point just past the header
-
-            // If old_ptr is valid, this is a realloc operation
-            if (old_ptr) {
-                auto* old_header = static_cast <Header*>(old_ptr) - 1;
-                std::size_t copy_size = std::min(old_header->size, static_cast <std::size_t>(size));
-                std::memcpy(new_user_ptr, old_ptr, copy_size);
-
-                // Free the old block
-                cbk_free(handle, old_ptr);
-            }
-            return new_user_ptr;
+            return header + 1; // (just past the header)
         }
     }
 

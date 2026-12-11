@@ -6,7 +6,31 @@
 #include <doctest/doctest.h>
 #include <nuklearpp/nuklearpp.hh>
 #include <nuklearpp/allocator/simple_allocator.hh>
+#include <array>
 #include <cstring>
+#include <new>
+#include <set>
+
+namespace {
+    /// Counts its blocks, and a free of one it doesn't hold
+    struct counting_allocator final : nkx::generic_allocator {
+        std::set<void*> live;
+        int stray_frees = 0;
+
+        void* allocate(std::size_t bytes, std::size_t alignment) override {
+            void* p = ::operator new(bytes, std::align_val_t{alignment});
+            live.insert(p);
+            return p;
+        }
+        void deallocate(void* p, std::size_t, std::size_t alignment) override {
+            if (live.erase(p) == 0) {
+                ++stray_frees; // (not ours, or freed already: left alone)
+                return;
+            }
+            ::operator delete(p, std::align_val_t{alignment});
+        }
+    };
+}
 
 TEST_SUITE("nuklearpp_core") {
     TEST_CASE("version check") {
@@ -44,6 +68,24 @@ TEST_SUITE("nuklearpp_core") {
         nk_free(&ctx);
     }
 
+    TEST_CASE("a generic_allocator serves a Nuklear buffer that grows: its contents kept, each block freed once") {
+        counting_allocator alloc;
+        struct nk_buffer buf;
+        nk_buffer_init(&buf, alloc.get(), 16);
+        std::array<unsigned char, 1000> data{};
+        for (std::size_t i = 0; i < data.size(); ++i) {
+            data[i] = static_cast<unsigned char>(i * 7);
+        }
+        for (std::size_t i = 0; i < data.size(); i += 100) {
+            nk_buffer_push(&buf, NK_BUFFER_FRONT, data.data() + i, 100, 1); // grows it, several times
+        }
+        CHECK(buf.allocated == data.size());
+        CHECK(std::memcmp(nk_buffer_memory_const(&buf), data.data(), data.size()) == 0);
+        nk_buffer_free(&buf);
+        CHECK(alloc.stray_frees == 0);
+        CHECK(alloc.live.empty());
+    }
+
     TEST_CASE("simple_allocator basic allocation and context initialization") {
         nkx::simple_allocator alloc;
         nk_allocator* nk_alloc = alloc.get();
@@ -58,15 +100,16 @@ TEST_SUITE("nuklearpp_core") {
         // Write to allocated memory to verify access
         std::memset(ptr, 0xAB, 64);
 
-        // Test reallocation
-        void* realloc_ptr = nk_alloc->alloc(nk_alloc->userdata, ptr, 128);
-        REQUIRE(realloc_ptr != nullptr);
-        auto* bytes = static_cast<unsigned char*>(realloc_ptr);
-        CHECK(bytes[0] == 0xAB);
-        CHECK(bytes[63] == 0xAB);
+        // A request naming an old block (Nuklear growing a buffer) is a new block: the old one stays, as Nuklear
+        // copies and frees it itself
+        void* grown = nk_alloc->alloc(nk_alloc->userdata, ptr, 128);
+        REQUIRE(grown != nullptr);
+        CHECK(grown != ptr);
+        CHECK(static_cast<unsigned char*>(ptr)[63] == 0xAB);
+        std::memset(grown, 0xCD, 128);
 
-        // Test free
-        nk_alloc->free(nk_alloc->userdata, realloc_ptr);
+        nk_alloc->free(nk_alloc->userdata, ptr);
+        nk_alloc->free(nk_alloc->userdata, grown);
 
         // Test static get_default()
         nkx::simple_allocator& default_alloc = nkx::simple_allocator::get_default();

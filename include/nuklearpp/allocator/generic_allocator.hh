@@ -32,7 +32,9 @@ namespace nkx {
      * outlive every Nuklear structure that was given it. Nuklear's requests are served through allocate() and
      * deallocate(): each block carries a hidden header recording its size (Nuklear's free callback doesn't give one),
      * so the derived class sees slightly larger sizes than Nuklear asked for, always with the alignment of
-     * std::max_align_t. A reallocation allocates a new block, copies the old contents and frees the old block.
+     * std::max_align_t. Nuklear grows a buffer by asking for a new block, then copies the old contents and frees the
+     * old block itself: the old block its request names is a hint, which this class ignores, as Nuklear's own
+     * allocator does.
      * Exceptions thrown by allocate() and deallocate() are caught; a failed allocation reports null to Nuklear.
      */
     class NUKLEARPP_EXPORT generic_allocator {
