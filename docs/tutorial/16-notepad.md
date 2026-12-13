@@ -170,15 +170,16 @@ The row takes all the height between the toolbar and the status bar. `r.changed`
 the text, and sets `m_dirty`. `.focus` gives the field the keyboard: once at the start (`m_refocus` starts true) and
 after each command from the menus or the toolbar, so the user can go on typing.
 
-The history records the user's changes, typing in the middle of the text included (tutorial 5 lists what it can't
-keep, and its limits), and it survives the field losing the keyboard: click a menu or outside the text, come back,
-and Ctrl+Z still undoes what you typed before.
+The history records the user's changes, typing in the middle of the text included (tutorial 5 lists its steps and
+its limits), and it survives the field losing the keyboard: click a menu or outside the text, come back, and Ctrl+Z
+still undoes what you typed before.
 
 ### A new text, a new editor
 
-A `text_editor` can't be copied or moved, and its history can't be emptied. So New and Open don't replace the text
-in the editor (that would make the new file's text undoable back into the old one); they make a new editor, which is
-why the member is a `std::unique_ptr`:
+New and Open don't replace the text in the editor, which would make the new file's text undoable back into the old one
+(unless `clear_history()` emptied the history too). They make a new editor, which starts with no history, the caret
+at the end of its text and the view at the top. A `text_editor` can't be copied or moved, hence the
+`std::unique_ptr`:
 
 ```cpp
 /// A new editor for a new text: its undo history starts empty (the editor isn't copyable, hence the pointer)

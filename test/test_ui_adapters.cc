@@ -13,6 +13,7 @@
 #include <nuklearpp/ui/ui.hh>
 #include <nuklearpp/window.hh>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <limits>
@@ -129,6 +130,67 @@ TEST_SUITE("ui::adapters") {
             under = under || (r.h == 1 && r.x == second->x && r.w == 8 && r.y > second->y);
         }
         CHECK(under);
+    }
+
+    TEST_CASE("a label's mnemonic is underlined under its letter wherever the cell falls, though Nuklear draws the "
+              "text in its unrounded cell") {
+        ui_test::menu_frames f; // 8 pixels a byte, 12 high
+        f.ctx.style.text.padding = nk_vec2(3, 0);
+        float width = 300;
+        nkx::flags<nkx::align> align = nkx::align::right;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, width, 100), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 3) {
+                    nkx::ui::label(ui, "a");
+                    nkx::ui::label(ui, "b");
+                    nkx::ui::label(ui, "&File", {.wrap = false, .align = align});
+                }
+            }
+        };
+        int off = 0;
+        for (const nkx::flags<nkx::align> a : {nkx::flags<nkx::align>(nkx::align::right),
+                                                nkx::flags<nkx::align>(nkx::align::center)}) {
+            align = a;
+            for (width = 280; width < 340; width += 0.125f) {
+                f.run(ui_test::move(0, 0), body);
+                const auto file = std::ranges::find_if(f.texts, [](const auto& t) { return t.s == "File"; });
+                REQUIRE(file != f.texts.end());
+                const bool under = std::ranges::any_of(f.fills, [&](const struct nk_rect& r) {
+                    return r.h == 1 && r.x == file->x && r.w == 8;
+                });
+                off += under ? 0 : 1;
+            }
+        }
+        CHECK(off == 0);
+    }
+
+    TEST_CASE("a wrapped label's mnemonic is underlined on the line Nuklear breaks it to, wherever the cell falls") {
+        ui_test::menu_frames f; // 8 pixels a byte, 12 high
+        f.ctx.style.text.padding = nk_vec2(2, 1);
+        float width = 200;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, width, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 120, 3) {
+                    nkx::ui::label(ui, "a");
+                    nkx::ui::label(ui, "b");
+                    nkx::ui::label(ui, "aaaa bbbb cc dd eee &Zed fff", {.wrap = true});
+                }
+            }
+        };
+        int off = 0;
+        for (width = 200; width < 260; width += 0.125f) {
+            f.run(ui_test::move(0, 0), body);
+            const auto line = std::ranges::find_if(f.texts, [](const auto& t) {
+                return t.s.find("Zed") != std::string::npos;
+            });
+            REQUIRE(line != f.texts.end());
+            const float z_x = line->x + 8.0f * static_cast<float>(line->s.find("Zed"));
+            const bool under = std::ranges::any_of(f.fills, [&](const struct nk_rect& r) {
+                return r.h == 1 && r.x == z_x && r.w == 8 && r.y == line->y + 12 - 1;
+            });
+            off += under ? 0 : 1;
+        }
+        CHECK(off == 0);
     }
 
     TEST_CASE("radio buttons over an enum and a short; property rows over a double and a size_t") {

@@ -11,8 +11,9 @@ namespace nkx {
         return ::operator new(bytes, std::align_val_t{alignment}, std::nothrow);
     }
 
-    void simple_allocator::deallocate(void* ptr, std::size_t bytes, std::size_t alignment) {
-        ::operator delete(ptr, bytes, std::align_val_t{alignment});
+    void simple_allocator::deallocate(void* ptr, std::size_t, std::size_t alignment) {
+        // (the unsized form: the sized one is declared only with sized deallocation, which clang before 19 leaves off)
+        ::operator delete(ptr, std::align_val_t{alignment});
     }
 
 } // namespace nkx

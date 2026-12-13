@@ -36,8 +36,10 @@ target_sources(nuklearpp
         ${PROJECT_ROOT}/include/nuklearpp/allocator/simple_allocator.hh
 
 
+        ${PROJECT_ROOT}/include/nuklearpp/detail/callback_failure.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/color.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/compiler.hh
+        ${PROJECT_ROOT}/include/nuklearpp/detail/edit_focus.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/expected.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/export.hh
         ${PROJECT_ROOT}/include/nuklearpp/detail/flags.hh
@@ -73,7 +75,10 @@ target_sources(nuklearpp
     PRIVATE
         nuklearpp.cc
         font.cc
+        callback_failure.cc
+        edit_focus.cc
         nuklear_impl.c
+        window_values.h
 
         allocator/generic_allocator.cc
         allocator/pmr_allocator.cc

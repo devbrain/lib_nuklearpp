@@ -8,6 +8,7 @@
 #include <nuklearpp/input.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/value.hh>
+#include <nuklearpp/detail/property_state.hh>
 #include <nuklearpp/ui/keyboard.hh>
 
 #include "internals.hh"
@@ -70,13 +71,7 @@ namespace nkx::ui {
             const bool typing =
                 win->property.active != 0 && win->property.name == hash && win->property.state == property_edit;
             if (typing && !focused) {
-                win->property.prev_state = property_edit;
-                win->property.prev_name = hash;
-                win->property.prev_length = win->property.length;
-                std::copy_n(win->property.buffer, win->property.length, win->property.prev_buffer);
-                win->property.active = 0;
-                win->property.state = 0;
-                win->edit.active = nk_false;
+                nkx::detail::end_property(ui.native(), win);
             }
             bool stepped = false;
             bool nan = false;
@@ -101,6 +96,9 @@ namespace nkx::ui {
                 }
             }
             nkx::widget_result r = nkx::property(ui, label, value, range.min, range.max, range.step);
+            if (win->property.active != 0 && win->property.name == hash) {
+                internal::keyboard_of(ui).own_property(*win); // (typed or dragged: the toolkit's)
+            }
             if constexpr (std::is_floating_point_v<T>) {
                 r.changed = r.changed && !(nan && std::isnan(value)); // (Nuklear reports a NaN changed: NaN != NaN)
             }

@@ -4,11 +4,13 @@
  */
 
 #include <doctest/doctest.h>
+#include <nuklearpp/detail/callback_failure.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/window.hh>
 
 #include <algorithm>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -603,5 +605,63 @@ TEST_SUITE("ui::widgets") {
         CHECK(f.ctx.style.edit.normal.data.color.r == before.normal.data.color.r);
         CHECK(f.ctx.style.edit.padding.x == before.padding.x);
         f.ui->set_control_painter(nullptr);
+    }
+
+    TEST_CASE("a toolkit edit or edit_combo whose clipboard copy fails throws it, the style, its panels and the "
+              "window's layout as before the call") {
+        struct look final : nkx::ui::control_painter {
+            [[nodiscard]] nkx::ui::edit_look edit_field(const nkx::ui::resolved_theme&) const override {
+                return {.background = nkx::color(1, 2, 3)};
+            }
+        } painter;
+        for (const bool combo : {false, true}) {
+            CAPTURE(combo);
+            menu_frames f;
+            f.ui->set_control_painter(&painter);
+            f.ctx.clip.copy = [](nk_handle, const char*, int) {
+                try {
+                    throw std::bad_alloc();
+                } catch (...) {
+                    nkx::detail::keep_callback_failure();
+                }
+            };
+            std::string text = "hello";
+            int thrown = 0;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 28, 1) {
+                        try {
+                            if (combo) {
+                                (void) nkx::ui::edit_combo(ui, "e", text, {"one", "two"});
+                            } else {
+                                (void) nkx::ui::edit(ui, "e", text);
+                            }
+                        } catch (const std::bad_alloc&) {
+                            ++thrown;
+                        }
+                    }
+                    nkx_row(ui, 28, 1) { nkx::label(ui, "after"); }
+                }
+            };
+            f.run(move(0, 0), body);
+            nkx::ui::activate_window(*f.ui, "W");
+            const struct nk_style_edit before = f.ctx.style.edit;
+            f.ui->key_event(nkx::ui::key::tab, true); // (focused by the keyboard: its text selected)
+            f.ui->key_event(nkx::ui::key::tab, false);
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            REQUIRE(f.ui->text_focus().has_value());
+            f.run(key(NK_KEY_COPY, true), body);
+            CHECK(thrown == 1);
+            CHECK(text == "hello");
+            CHECK(f.ctx.style.edit.normal.data.color.r == before.normal.data.color.r);
+            CHECK(f.ctx.style.edit.normal.data.color.g == before.normal.data.color.g);
+            // The next row is the window's, under the field's (not inside the field's group)
+            const auto after = f.where("after");
+            REQUIRE(after.has_value());
+            CHECK(after->y > 28.0f);
+            f.run(key(NK_KEY_COPY, false), body);
+            f.ui->set_control_painter(nullptr);
+        }
     }
 }

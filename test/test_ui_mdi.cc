@@ -5,9 +5,11 @@
  */
 
 #include <doctest/doctest.h>
+#include <nuklearpp/input.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/window.hh>
 #include <nuklearpp/tree.hh>
+#include <nuklearpp/value.hh>
 
 #include <algorithm>
 #include <functional>
@@ -1153,6 +1155,121 @@ TEST_SUITE("ui::mdi") {
         f.run(move(595, 415), body);
         CHECK(mdi.active() == id("B"));
         CHECK((state["A"] & NK_EDIT_ACTIVE) == 0);
+    }
+
+    TEST_CASE("a core text field with a child's keys, ended as another child is active: the child back, the control "
+              "it had before takes them") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.insert(id("A"), {.bounds = nk_rect(10, 10, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 10, 250, 150)});
+        mdi.open(id("B"));
+        mdi.open(id("A"));
+        std::string a = "a";
+        std::string b = "b";
+        std::string c = "c";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        bool a_focused = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id child : order) {
+                        nkx_ui_child(ui, child) {
+                            if (child == id("A")) {
+                                nkx_row(ui, 28, 1) {
+                                    ra = nkx::ui::edit(ui, "a", a);
+                                    a_focused = nkx::ui::has_focus(ui, "a");
+                                }
+                                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                            } else {
+                                nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "c", c); }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        f.run(move(595, 415), body);
+        REQUIRE(ra.focused);
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(move(595, 415), body);
+        REQUIRE(rb.focused);
+        REQUIRE_FALSE(a_focused);
+        f.ui->key_event("Ctrl+F6"); // (B active: A's core field ends)
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(595, 415), body);
+        }
+        REQUIRE(mdi.active() == id("B"));
+        f.ui->key_event("Ctrl+F6");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(595, 415), body);
+        }
+        REQUIRE(mdi.active() == id("A"));
+        f.run([](nk_context* x) { nk_input_char(x, '1'); }, body);
+        f.run(move(595, 415), body);
+        CHECK(a_focused);
+        CHECK(ra.focused);
+        CHECK(a == "1"); // (focused anew: its text selected)
+        CHECK(b == "b");
+    }
+
+    TEST_CASE("a property typed into: another child active ends it, its text committed, and the keys are let go") {
+        menu_frames f;
+        nkx::ui::window_state parent;
+        parent.bounds = nk_rect(0, 0, 600, 420);
+        nkx::ui::mdi_state mdi;
+        mdi.insert(id("A"), {.bounds = nk_rect(5, 5, 250, 150)});
+        mdi.insert(id("B"), {.bounds = nk_rect(300, 5, 250, 150)});
+        mdi.open(id("B"));
+        mdi.open(id("A"));
+        int value = 12;
+        struct nk_rect prop{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_window(ui, "P", parent) {
+                nkx_ui_mdi(ui, "area", mdi) {
+                    const std::vector<id> order(mdi.order().begin(), mdi.order().end());
+                    for (const id c : order) {
+                        nkx_ui_child(ui, c) {
+                            if (c == id("A")) {
+                                nkx_row(ui, 28, 1) { prop = nkx::property(ui, "#n", value, 0, 1000, 1).bounds; }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        const auto typing = [&f] {
+            bool any = false;
+            for (const struct nk_window* w = f.ctx.begin; w != nullptr; w = w->next) {
+                any = any || w->property.active != 0;
+            }
+            return any;
+        };
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        const struct nk_vec2 p = nk_vec2(prop.x + prop.w - 26, prop.y + prop.h / 2); // (its value: typed into)
+        f.run(at(p), body);
+        f.run(press_at(p), body);
+        f.run(release_at(p), body);
+        f.run(at(p), body);
+        REQUIRE(typing());
+        REQUIRE(nkx::wants_keyboard(nkx::context_ref(&f.ctx)));
+        f.run([](nk_context* c) { nk_input_char(c, '9'); }, body);
+        mdi.activate(id("B"));
+        f.run(move(595, 415), body);
+        f.run(move(595, 415), body);
+        CHECK_FALSE(typing());
+        CHECK_FALSE(nkx::wants_keyboard(nkx::context_ref(&f.ctx)));
+        CHECK(value == 129); // (its typed text committed, as Nuklear hands a property over)
     }
 }
 

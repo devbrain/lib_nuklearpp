@@ -30,6 +30,7 @@ add_executable(nuklearpp_unittest
     test_chart.cc
     test_color_picker.cc
     test_edit.cc
+    test_text_history.cc
     test_canvas.cc
     test_theme.cc
     test_image.cc
@@ -115,8 +116,20 @@ if (NUKLEARPP_BUILD_UI)
     set_target_properties(nuklearpp_misuse_test PROPERTIES FOLDER "Tests")
 endif ()
 
+# An allocation failing in a callback inside Nuklear (the SDL clipboard's): its own executable, as it replaces the
+# global operator new
+if (NUKLEARPP_BUILD_SDLPP_BACKEND)
+    add_executable(nuklearpp_callback_failure_test main.cc test_callback_failure.cc widget_frames.hh)
+    target_link_libraries(nuklearpp_callback_failure_test PRIVATE nuklearpp nuklearpp_sdlpp doctest::doctest)
+    neutrino_target_warnings(nuklearpp_callback_failure_test)
+    set_target_properties(nuklearpp_callback_failure_test PROPERTIES FOLDER "Tests")
+endif ()
+
 include(CTest)
 add_test(NAME nuklearpp_unittest COMMAND nuklearpp_unittest)
+if (TARGET nuklearpp_callback_failure_test)
+    add_test(NAME nuklearpp_callback_failure_test COMMAND nuklearpp_callback_failure_test)
+endif ()
 if (TARGET nuklearpp_misuse_test)
     add_test(NAME nuklearpp_misuse_test COMMAND nuklearpp_misuse_test)
 endif ()

@@ -258,6 +258,48 @@ TEST_SUITE("ui::property_grid") {
         key(K::up); // Big has the focus now: at its end, it stays
         CHECK(big == std::numeric_limits<int>::max());
     }
+
+    TEST_CASE("a number row being typed in, left for the text row above it (Shift+Tab, or a click): the text row "
+              "takes the keys from the first frame, and the number is committed") {
+        for (const bool by_click : {false, true}) {
+            CAPTURE(by_click);
+            menu_frames f;
+            std::string name = "nm";
+            int count = 5;
+            nkx::widget_result count_row{};
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    nkx_ui_property_grid(ui, "props", {.height = 200, .name_ratio = 0.4f, .row_height = 24}) {
+                        nkx::ui::property_row(ui, "Name", name);
+                        count_row = nkx::ui::property_row(ui, "Count", count, {0, 100, 1});
+                    }
+                }
+            };
+            const auto typed = [](char ch) { return [=](nk_context* c) { nk_input_char(c, ch); }; };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            const struct nk_vec2 mid = nk_vec2(count_row.bounds.x + count_row.bounds.w - 22,
+                                               count_row.bounds.y + count_row.bounds.h / 2);
+            f.run(press_at(mid), body); // into the number's text
+            f.run(release_at(mid), body);
+            f.run(typed('7'), body);
+            const auto text_row = f.where("nm");
+            REQUIRE(text_row.has_value());
+            if (by_click) {
+                f.run(press_at(*text_row), body);
+                f.run(release_at(*text_row), body);
+            } else {
+                f.ui->key_event(K::tab, true, {.shift = true});
+                f.ui->key_event(K::tab, false, {.shift = true});
+                f.run(move(0, 0), body);
+            }
+            CHECK(count == 57);
+            f.run(typed('a'), body);
+            f.run(typed('b'), body);
+            CHECK(name.find("ab") != std::string::npos);
+            CHECK(count == 57);
+        }
+    }
 }
 
 namespace {

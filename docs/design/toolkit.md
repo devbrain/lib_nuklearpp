@@ -861,6 +861,28 @@ versions of the dialog controls, each wrapping core's: `nkx::ui::button` (Space 
 `checkbox`, `radio` (Space), `edit` (Tab moves Nuklear's keyboard focus in and out: `nk_edit_focus` /
 `nk_edit_unfocus`; a click into the field focuses it), and `label`, whose `&` letter focuses the next control.
 
+A core widget can still take Nuklear's keyboard in a toolkit window: a click on a core text field or property, the
+application's `edit_options::focus`. The toolkit knows its own Nuklear fields and properties: the text field with
+the keys and a property grid's typed row tell it so, and it keeps them while Nuklear's state holds them (a field whose
+number another took over is still its own, as it takes the keys back). A field or a property it didn't place is a
+core widget's, and the keyboard settles it once a frame, after Tab and mnemonics:
+
+- A window whose keys a core widget has keeps the focus on no control. A control restored to it (the window
+  activated again, a modal or a popup over it closed, the window shown again) would take the keys back, so the focus
+  goes to no control instead. The window still remembers that control: once no core widget has its keys (an MDI
+  child's core field ends as another child is activated), it comes back.
+- A request since the last frame (a click on a control, Tab, a mnemonic, `focus`/`set_focus`) focuses a control,
+  which takes the keys back from the core widget. A property typed into ends with its text committed, as Nuklear
+  hands one over. A request made while another window has the keyboard (a modal or a popup open, or opening in the
+  same frame) counts once this one has it, unless a core widget took the window's keys since: the later one wins.
+- Whether a core widget has the keys is read from Nuklear's state where it is asked: the application's keys and a
+  modal's plain-letter mnemonics leave its typed keys alone even before the focus settles. A plain letter typed as
+  a click goes on is no mnemonic either: the click may give the keys to a core widget later in that frame (a core
+  property takes them as it is let go).
+
+A text field newly focused, or still focused after a click on nothing let it go, takes the keys once the click
+ends. What the click lands on takes them first: a core field as it is pressed, a core property as it is let go.
+
 A field Nuklear focuses takes its selection and cursor from its window's edit state. The field focused before
 left its own there, and Nuklear asserts on a selection past the new field's text. So `edit` sets that state before
 Nuklear's field is built: the whole text selected when focused by the keyboard, kept within the text when the

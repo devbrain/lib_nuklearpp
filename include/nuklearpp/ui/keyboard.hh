@@ -13,7 +13,15 @@
  * they are built (focusable(), or the toolkit's controls), so Tab order is build order. At the frame's start, Tab
  * and Shift+Tab move the focus along the previous frame's order within the window that has the keyboard: the top
  * modal if one is open, else the active window. A click focuses the control it hits; each window remembers its
- * focus; a modal takes the focus when it opens (where it was last, else its first Tab stop).
+ * focus; a modal takes the focus when it opens (where it was last, else its first Tab stop). A core widget that takes
+ * the keys in a window (a click on a core text field or property, the application's edit_options::focus) takes the
+ * focus from the window's controls: none has it while the core widget has the keys, not even when the window gets
+ * the keyboard back (activated again, a modal or a popup over it closed, shown again; once the core widget has let
+ * them go, the control it had before comes back), until a click, Tab, a mnemonic or set_focus() focuses one, which
+ * takes the keys back (a property typed into ends, its text committed). set_focus() while another window has the
+ * keyboard does so once this one has it, unless a core widget took the window's keys since. While the core widget
+ * has the keys, its typed keys are its own: take_key(), take_char() and next_key() leave them alone, and a modal's
+ * plain letters are no mnemonics (nor those typed as a click goes on: it may give the keys to a core widget).
  *
  * **Mnemonics.** An `&` in a label marks its mnemonic letter (`&&` is a literal `&`). Alt+letter presses the control
  * whose label marks that letter (a label's letter focuses the next Tab stop after it). In a modal a plain letter
@@ -710,7 +718,9 @@ namespace nkx::ui {
      *
      * Focused by Tab, a click, set_focus(), or the `&` letter of a label() built just before it. Focused from the
      * keyboard, its text is selected, so typing replaces it, as in a Windows dialog. While it has the focus, the
-     * application's take_key(), take_char() and next_key() leave its editing keys alone.
+     * application's take_key(), take_char() and next_key() leave its editing keys alone. A click elsewhere that takes
+     * no focus lets Nuklear's field go: it takes the keys back once the click ends, its caret and selection as they
+     * were.
      *
      * @param ui The toolkit context.
      * @param name Its identity in the window as a focus target. A label before it with an `&` letter is a focus
@@ -718,6 +728,8 @@ namespace nkx::ui {
      * @param[in,out] text The text edited.
      * @param options Disabled, Tab stop, then core's text field options.
      * @return Core's edit result (`changed` when the text changed this frame).
+     * @throws What the context's clipboard callback threw, as core's nkx::edit does: the frame changes nothing,
+     *         and the style and the panels are as before the call.
      */
     NKX_UI_EXPORT nkx::edit_result edit(context& ui, id name, std::string& text,
                                         const edit_options& options = {});
@@ -837,6 +849,9 @@ namespace nkx::ui {
      * @param items The items the list offers.
      * @param options Disabled, Tab stop (of the text field), the list's height.
      * @return Core's widget result: `changed` when `text` changed this frame (typed or chosen).
+     * @throws What the context's clipboard callback threw in the text field, as edit() does: the field's frame
+     *         changes nothing (an item chosen this frame stays chosen), and the style and the panels are as before
+     *         the call.
      */
     NKX_UI_EXPORT nkx::widget_result edit_combo(context& ui, id name, std::string& text,
                                                 string_list items, const combo_options& options = {});
@@ -931,8 +946,9 @@ namespace nkx::ui {
             virtual void combo_box(const nkx::canvas& c, const control_view& v, const resolved_theme& theme) const;
             /// Draws a dropped-down list. By default with `v.style`'s menu colors.
             virtual void drop_list(const nkx::canvas& c, const drop_list_view& v, const resolved_theme& theme) const;
-            /// Returns where an editable combo box's text field goes in its `box`. By default all but a square button
-            /// at the right.
+            /// Returns where an editable combo box's text field goes in its `box` (the toolkit cuts it to whole
+            /// pixels in the box's cell); the rest of the box, on whichever side, is the button. By default all but a
+            /// square button at the right.
             [[nodiscard]] virtual nkx::rect edit_combo_field(nkx::rect box) const;
             /// Draws an editable combo box over its text field (`v.bounds`: the box; `v.pressed`: its list is down).
             /// By default a frame and the button's arrow.

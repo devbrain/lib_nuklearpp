@@ -9,6 +9,7 @@
 #include <nuklearpp/canvas.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/ui/menu.hh>
+#include <nuklearpp/detail/property_state.hh>
 
 #include "internals.hh"
 #include "common.hh"
@@ -59,27 +60,15 @@ namespace nkx::ui {
 
         /// Nuklear's raw text field or property left active by child `old` of window `w` lets go (they share one
         /// Nuklear window): the field by its number; a property's can't be told apart, so any active one, as Nuklear
-        /// ends one itself (a drag lets the mouse grab go)
+        /// hands one over to another (a typed text committed, a drag letting the mouse grab go)
         void end_raw_editors(nk_context* ctx, window_tracker& tr, struct nk_window* w, nk_hash old) {
-            // (Nuklear's property states, of its implementation part: default, edit, drag)
-            constexpr int property_default = 0, property_drag = 2;
             if (old == 0) {
                 return;
             }
             if (w->edit.active && (w->edit.name & 0xFFFFF000u) == tr.numbering_base(w->name, old)) {
                 w->edit.active = nk_false;
             }
-            if (w->property.active) {
-                if (w->property.state == property_drag) {
-                    ctx->input.mouse.grab = nk_false;
-                    ctx->input.mouse.grabbed = nk_false;
-                    ctx->input.mouse.ungrab = nk_true;
-                }
-                w->property.state = property_default;
-                w->property.select_start = 0;
-                w->property.select_end = 0;
-                w->property.active = 0;
-            }
+            nkx::detail::end_property(ctx, w);
         }
 
         constexpr struct nk_vec2 away{-1.0e6f, -1.0e6f};

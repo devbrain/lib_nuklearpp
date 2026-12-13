@@ -27,9 +27,10 @@ namespace {
     const nk_user_font font = test_support::make_font(); // 8 pixels a byte, 12 high
     constexpr nkx::ui::scrollbar_metrics bars{.thickness = 16, .thumb_length = 0, .min_thumb = 8, .overlap = 0};
 
-    std::vector<icon_item> items_titled(const std::vector<std::string>& titles) {
+    /// Items with the titles given; an icon_item views its title, so each must outlive the items (a literal does)
+    std::vector<icon_item> items_titled(const std::vector<std::string_view>& titles) {
         std::vector<icon_item> out;
-        for (const std::string& t : titles) {
+        for (const std::string_view t : titles) {
             out.push_back({.title = t});
         }
         return out;
@@ -44,7 +45,7 @@ namespace {
 TEST_SUITE("ui::icon_view") {
     TEST_CASE("a grid by rows: cells across the view, icons centered in them, titles under them") {
         icon_view_state s;
-        const std::vector<std::string> titles{"A", "Bb", "C", "D", "E"};
+        const std::vector<std::string_view> titles{"A", "Bb", "C", "D", "E"};
         const auto items = items_titled(titles);
         lay_out(s, items, nk_rect(10, 20, 170, 400), {.arrangement = icon_arrangement::rows, .cell = {80, 70}});
         // Two columns of 80 in 170
@@ -63,7 +64,7 @@ TEST_SUITE("ui::icon_view") {
 
     TEST_CASE("a grid by columns fills down first; a long title wraps to the cell") {
         icon_view_state s;
-        const std::vector<std::string> titles{"one", "two words here", "three"};
+        const std::vector<std::string_view> titles{"one", "two words here", "three"};
         const auto items = items_titled(titles);
         lay_out(s, items, nk_rect(0, 0, 400, 150), {.arrangement = icon_arrangement::columns, .cell = {80, 70}});
         CHECK(s.icon_rect(1).x == doctest::Approx(24));      // 2 rows of 70 in 150
@@ -327,7 +328,7 @@ TEST_SUITE("ui::icon_view") {
 
         // A thumb dragged with live_thumb off: the position it had
         icon_view_state t;
-        std::vector<icon_item> many = items_titled(std::vector<std::string>(40, "x"));
+        std::vector<icon_item> many = items_titled(std::vector<std::string_view>(40, "x"));
         const icon_view_options o{.cell = {80, 70}, .bars = {.live_thumb = false}};
         lay_out(t, many, nk_rect(0, 0, 200, 150), o);
         REQUIRE(t.vertical().enabled());
@@ -474,7 +475,7 @@ TEST_SUITE("ui::icon_view") {
         for (int i = 0; i < 40; ++i) {
             titles.push_back("I" + std::to_string(i));
         }
-        const auto items = items_titled(titles);
+        const auto items = items_titled(std::vector<std::string_view>(titles.begin(), titles.end())); // (views of `titles`)
         const icon_view_options o{.arrangement = icon_arrangement::rows, .cell = {80, 70}};
         const struct nk_rect client = nk_rect(0, 0, 200, 150); // 2 across, 20 rows: a vertical bar
         const auto body = [&](nkx::ui::context& ui) {

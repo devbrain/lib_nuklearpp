@@ -107,6 +107,33 @@ namespace nkx::ui {
                     m_remembered[window] = id;
                 }
             }
+            /// A text field of the toolkit's, control `owner`, has the keyboard of Nuklear window `w`, the one being
+            /// built (its edit state names the field): the toolkit's while Nuklear's state holds it and the control
+            /// is there. Not in a Nuklear popup (its keys aren't its window's)
+            void own_field(const struct nk_window& w, nk_hash window, std::uint64_t owner) {
+                if (w.parent == nullptr && w.edit.active != 0) {
+                    owned_keys& o = m_owned[w.name];
+                    o.field = w.edit.name;
+                    o.field_owner = {window, owner};
+                }
+            }
+            /// A property of the toolkit's (a property grid's number row) is typed into or dragged in Nuklear window
+            /// `w`, the one being built: the toolkit's while Nuklear's state holds it (as own_field's field)
+            void own_property(const struct nk_window& w) {
+                if (w.parent == nullptr && w.property.active != 0) {
+                    m_owned[w.name].property = w.property.name;
+                }
+            }
+            /// Nuklear window `w` has its keyboard on a core widget: a text field or a property the toolkit didn't
+            /// place (a click on it took the keys, or the application gave them)
+            [[nodiscard]] bool core_has_keys(const struct nk_window& w) const noexcept;
+            /// The focus leaves `window`'s controls, the window keeping it (a core widget there took the keys): a
+            /// click, Tab, a mnemonic or set_focus focuses one again
+            void drop_focus(nk_hash window) noexcept {
+                if (m_focus.window == window && window != 0) {
+                    m_focus.id = no_control;
+                }
+            }
             [[nodiscard]] bool focused(nk_hash window, std::uint64_t id) const noexcept {
                 return m_focus == target{window, id} && !held(window);
             }
@@ -171,6 +198,48 @@ namespace nkx::ui {
             std::vector<entry> m_order;
             std::vector<entry> m_prev_order;
             std::unordered_map<nk_hash, std::uint64_t> m_remembered;
+            /// What holds a Nuklear window's keys: its text field, its property (Nuklear's identities)
+            struct key_holder {
+                std::optional<nk_hash> field;
+                std::optional<nk_hash> property;
+                friend bool operator==(const key_holder&, const key_holder&) = default;
+            };
+            /// What the toolkit placed with a Nuklear window's keys (and its text field's control)
+            struct owned_keys {
+                std::optional<nk_hash> field;
+                target field_owner;
+                std::optional<nk_hash> property;
+            };
+            std::unordered_map<nk_hash, owned_keys> m_owned; ///< a Nuklear window's
+            /// The control a request focused since settle_core_keys ran last (Tab, a mnemonic, a click, focus())
+            target m_chosen;
+            /// A request for a window's control while the window hadn't the keyboard (focus() then, or one parked
+            /// before it settled): it counts once the window has it, unless a core widget took the window's keys
+            /// since (`core`: the core widget with them when it was made)
+            struct later_request {
+                std::uint64_t id{0};
+                key_holder core;
+            };
+            std::unordered_map<nk_hash, later_request> m_chosen_later;
+
+            /// The focus of a window none of whose controls has it: a core widget there took the keys
+            static constexpr std::uint64_t no_control = ~std::uint64_t{0};
+
+            /// navigate() without the core widgets: a window's focus kept, restored, moved by Tab or a mnemonic
+            void move_focus(context& ui);
+            /// At the end of navigate(): while a core widget has a window's keys, the window's controls haven't the
+            /// focus (it stays on none, remembered so), unless a request focused one since (Tab, a mnemonic, a click,
+            /// focus()): it takes the keys back from the core widget (a property typed into ends, its text committed)
+            void settle_core_keys(context& ui);
+            /// A core widget has the keys of `window` (a logical window, shown)
+            [[nodiscard]] bool core_typing(context& ui, nk_hash window) const;
+            /// What of Nuklear window `w`'s holds its keys that the toolkit didn't place
+            [[nodiscard]] key_holder core_keys(const struct nk_window& w) const noexcept;
+            /// `id`, a request for a control of `window`, counts once the window has the keyboard
+            void choose_later(context& ui, nk_hash window, std::uint64_t id);
+            /// The focus leaves its window, which remembers its control (none focused: the one it had before stays)
+            /// and a request for it not settled yet
+            void park_focus(context& ui);
             nk_hash m_key_window{0};  ///< the window last pressed or activated
             nk_hash m_seen_active{0}; ///< the framed window active at the last frame's start
             nk_hash m_last_scope{0};  ///< the window keys went to last frame

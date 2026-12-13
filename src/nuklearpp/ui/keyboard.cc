@@ -7,6 +7,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 
+#include <nuklearpp/detail/property_state.hh>
 #include <nuklearpp/input.hh>
 
 #include "internals.hh"
@@ -195,6 +196,139 @@ namespace nkx::ui {
     }
 
     void keyboard::navigate(context& ui) {
+        move_focus(ui);
+        settle_core_keys(ui);
+    }
+
+    namespace {
+        /// What holds Nuklear window `w`'s keys (a property's text field state names no field: the property tells)
+        [[nodiscard]] std::pair<std::optional<nk_hash>, std::optional<nk_hash>> keys_of(const struct nk_window& w) {
+            std::pair<std::optional<nk_hash>, std::optional<nk_hash>> r;
+            if (w.edit.active != 0 && w.edit.name != nkx::detail::no_edit_field) {
+                r.first = w.edit.name;
+            }
+            if (w.property.active != 0) {
+                r.second = w.property.name;
+            }
+            return r;
+        }
+    }
+
+    void keyboard::settle_core_keys(context& ui) {
+        nk_context* ctx = ui.native();
+        const window_tracker& tr = internal::windows(ui);
+        const auto native_window = [&](nk_hash native) -> struct nk_window* {
+            for (struct nk_window* w = ctx->begin; w != nullptr; w = w->next) {
+                if (w->name == native) {
+                    return w;
+                }
+            }
+            return nullptr;
+        };
+        // The toolkit's own fields and properties hold the keys while Nuklear's state holds them. A field, numbered
+        // by its place, while its control is there too: one whose number another took over is still its own, as it
+        // takes the keys back; one gone isn't, whatever has its number now. A property's name is in its hash: none
+        // takes it over
+        const auto registered = [&](const target& who) {
+            return std::ranges::any_of(m_prev_order, [&](const entry& e) { return e.who == who; });
+        };
+        std::erase_if(m_owned, [&](auto& kv) {
+            const struct nk_window* w = native_window(kv.first);
+            if (w == nullptr) {
+                return true;
+            }
+            owned_keys& owned = kv.second;
+            const auto [field, property] = keys_of(*w);
+            if (owned.field != field || !registered(owned.field_owner)) {
+                owned.field.reset();
+            }
+            if (owned.property != property) {
+                owned.property.reset();
+            }
+            return !owned.field && !owned.property;
+        });
+        std::erase_if(m_chosen_later, [&](const auto& kv) { return native_window(tr.native_of(kv.first)) == nullptr; });
+        // A request focused the control, or one made for it while its window hadn't the keyboard (unless a core
+        // widget took the window's keys since)
+        bool chosen = m_focus.window != 0 && m_focus.id != no_control && m_chosen == m_focus;
+        if (const auto later = m_chosen_later.find(m_focus.window); m_focus.window != 0 && later != m_chosen_later.end()) {
+            const struct nk_window* w = native_window(tr.native_of(m_focus.window));
+            const key_holder core = w != nullptr ? core_keys(*w) : key_holder{};
+            const bool core_since = core != key_holder{} && core != later->second.core;
+            chosen = chosen || (m_focus.id != no_control && later->second.id == m_focus.id && !core_since);
+            m_chosen_later.erase(later);
+        }
+        m_chosen = {};
+        if (m_focus.window == 0 || m_focus.id == no_control) {
+            return;
+        }
+        struct nk_window* w = native_window(tr.native_of(m_focus.window));
+        if (w == nullptr || tr.logical_of(w->name) != m_focus.window) {
+            return; // (an MDI parent's own control while a child has the window's keys: no core widget's)
+        }
+        const key_holder core = core_keys(*w);
+        if (core == key_holder{}) {
+            return;
+        }
+        if (chosen) {
+            // Focused by a request: the core widget lets the keys go, as a Windows field does when Tab leaves it (a
+            // property typed into, its text committed)
+            if (core.field) {
+                w->edit.active = nk_false; // (as nk_edit_unfocus)
+                w->edit.name = 0;
+            }
+            if (core.property) {
+                nkx::detail::end_property(ctx, w);
+            }
+        } else {
+            // The window's controls haven't the focus while a core widget has its keys: one restored to it (the
+            // window active again, a modal or a popup over it closed, shown again) would take them back. The window
+            // still remembers it, for when no core widget has them
+            m_focus.id = no_control;
+        }
+    }
+
+    bool keyboard::core_typing(context& ui, nk_hash window) const {
+        const struct nk_window* w = shown_window(ui.native(), internal::windows(ui).native_of(window));
+        return w != nullptr && core_has_keys(*w);
+    }
+
+    keyboard::key_holder keyboard::core_keys(const struct nk_window& w) const noexcept {
+        const auto it = m_owned.find(w.name);
+        const owned_keys owned = it != m_owned.end() ? it->second : owned_keys{};
+        auto [field, property] = keys_of(w);
+        if (field == owned.field) {
+            field.reset();
+        }
+        if (property == owned.property) {
+            property.reset();
+        }
+        return {field, property};
+    }
+
+    void keyboard::choose_later(context& ui, nk_hash window, std::uint64_t id) {
+        const nk_hash native = internal::windows(ui).native_of(window);
+        key_holder core;
+        for (const struct nk_window* w = ui->begin; w != nullptr; w = w->next) {
+            if (w->name == native) {
+                core = core_keys(*w);
+                break;
+            }
+        }
+        m_chosen_later[window] = {id, core};
+    }
+
+    void keyboard::park_focus(context& ui) {
+        if (m_focus.window == 0 || m_focus.id == no_control) {
+            return;
+        }
+        m_remembered[m_focus.window] = m_focus.id;
+        if (m_chosen == m_focus) {
+            choose_later(ui, m_focus.window, m_focus.id); // (the request made before the focus left: not settled)
+        }
+    }
+
+    void keyboard::move_focus(context& ui) {
         // A window Nuklear has freed (a closed dialog) loses its focus: opened again, it starts afresh
         // (a child window is alive and shown as its parent is)
         window_tracker& tr = internal::windows(ui);
@@ -294,7 +428,7 @@ namespace nkx::ui {
                     now_logical = tr.logical_of(now);
                 }
                 if (m_focus.window != 0 && m_focus.window != now_logical) {
-                    m_remembered[m_focus.window] = m_focus.id;
+                    park_focus(ui);
                     m_focus = {};
                 }
             }
@@ -308,14 +442,14 @@ namespace nkx::ui {
             if (k != m_last_scope && tr.native_of(k) == internal::layer(ui).keyboard_popup() && m_focus.window != 0 &&
                 m_focus.window != k) {
                 // An application popup took the keyboard: the focus left behind is parked (a modal takes it below)
-                m_remembered[m_focus.window] = m_focus.id;
+                park_focus(ui);
                 m_focus = {};
             }
             if (k != m_last_scope && m_focus.window != 0 && m_focus.window != k &&
                 tr.native_of(m_focus.window) == tr.native_of(k)) {
                 // Another child of the same window became the active one (Ctrl+F6, a command): the focus left in
                 // the last one is parked (it remembers it), the new one gets its own back
-                m_remembered[m_focus.window] = m_focus.id;
+                park_focus(ui);
                 m_focus = {};
             }
             const bool changed = (m_frame_start_focus.window != 0 && m_focus.window == 0) || now != 0 || k != m_last_scope;
@@ -403,16 +537,20 @@ namespace nkx::ui {
                 next = p.mods.shift ? (i + n - 1) % n : (i + 1) % n;
             }
             m_focus = stops[next]->who;
+            m_chosen = m_focus;
         }
 
         // Mnemonics: Alt+letter; a plain letter too in a modal, unless the focus takes text
         const auto focused_entry = std::ranges::find_if(m_prev_order, [&](const entry& e) { return e.who == m_focus; });
-        const bool focus_takes_text = focused_entry != m_prev_order.end() && focused_entry->options.takes_text;
+        const bool focus_takes_text = (focused_entry != m_prev_order.end() && focused_entry->options.takes_text) ||
+                                      core_typing(ui, window); // (a core field or property typed into)
         for (press& p : m_presses) {
             if (p.used || p.k != key::character || p.mods.ctrl) {
                 continue;
             }
-            if (!p.mods.alt && !(modal && !focus_takes_text)) {
+            // (a plain letter typed as a click goes on is the core widget's it lands on: a core field takes the keys
+            // as it is pressed, a core property as it is let go, later this frame)
+            if (!p.mods.alt && !(modal && !focus_takes_text && ui->input.mouse.buttons[NK_BUTTON_LEFT].clicked == 0)) {
                 continue;
             }
             for (std::size_t i = 0; i < m_prev_order.size(); ++i) {
@@ -424,13 +562,18 @@ namespace nkx::ui {
                 switch (e.options.action) {
                     case mnemonic_action::press:
                         m_focus = e.who;
+                        m_chosen = e.who;
                         m_mnemonic = e.who;
                         break;
-                    case mnemonic_action::focus: m_focus = e.who; break;
+                    case mnemonic_action::focus:
+                        m_focus = e.who;
+                        m_chosen = e.who;
+                        break;
                     case mnemonic_action::focus_next:
                         for (std::size_t j = i + 1; j < m_prev_order.size(); ++j) {
                             if (m_prev_order[j].who.window == window && m_prev_order[j].options.tab_stop) {
                                 m_focus = m_prev_order[j].who;
+                                m_chosen = m_focus;
                                 break;
                             }
                         }
@@ -440,6 +583,10 @@ namespace nkx::ui {
                 break;
             }
         }
+    }
+
+    bool keyboard::core_has_keys(const struct nk_window& w) const noexcept {
+        return core_keys(w) != key_holder{};
     }
 
     void keyboard::focus(context& ui, nk_hash window, std::uint64_t id) {
@@ -455,17 +602,20 @@ namespace nkx::ui {
         if (const nk_hash k = internal::windows(ui).native_of(scope(ui));
             k != 0 && k != native && (k == layer.top_modal_window() || k == layer.keyboard_popup())) {
             m_remembered[window] = id;
+            choose_later(ui, window, id);
             return;
         }
         if (window == native && internal::windows(ui).logical_of(native) != native) {
             // The window's own control while a child of it has the keyboard: only what it returns to
             m_remembered[window] = id;
+            choose_later(ui, window, id);
             return;
         }
         if (m_focus.window != 0 && m_focus.window != window) {
-            m_remembered[m_focus.window] = m_focus.id;
+            park_focus(ui);
         }
         m_focus = {window, id};
+        m_chosen = m_focus;
         if (native != window && internal::windows(ui).logical_of(native) != window) {
             // A widget of an inactive child (or of the active one while the window's own controls have the keyboard):
             // the child becomes the active one, with the keyboard
@@ -538,6 +688,7 @@ namespace nkx::ui {
         m_order.push_back({who, bounds, options});
         if (clicked && options.focus_on_click) {
             m_focus = who;
+            m_chosen = who;
         }
         focus_result r;
         r.focused = m_focus == who && !held(window); // (held: not reported, still where it is)
@@ -658,7 +809,14 @@ namespace nkx::ui {
     }
 
     bool keyboard::text_has_focus(context& ui) const {
-        if (m_focus.window == 0 || m_focus.window != scope(ui) || held(m_focus.window)) {
+        const nk_hash k = scope(ui);
+        if (k == 0 || held(k)) {
+            return false;
+        }
+        if (core_typing(ui, k)) {
+            return true; // a core field or property typed into has the keys (the window's controls, the focus, none)
+        }
+        if (m_focus.window != k) {
             return false;
         }
         return std::ranges::any_of(m_prev_order, [&](const entry& e) { return e.who == m_focus && e.options.takes_text; });

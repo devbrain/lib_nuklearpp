@@ -7,6 +7,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 
 #include <nuklearpp/button.hh>
+#include <nuklearpp/detail/scope_guard.hh>
 #include <nuklearpp/input.hh>
 #include <nuklearpp/label.hh>
 #include <nuklearpp/style.hh>
@@ -413,7 +414,7 @@ namespace nkx::ui {
         /// A text field's own state, from last frame
         struct edit_memory {
             bool was_active{false}; ///< Nuklear's field had the keyboard
-            bool had_focus{false};  ///< the toolkit's focus was on the field
+            bool had_keys{false};   ///< the toolkit's focus was on the field, which has had the keyboard since
             int cursor{0};          ///< its caret and selection while it had the keyboard
             int sel_start{0};
             int sel_end{0};
@@ -434,7 +435,20 @@ namespace nkx::ui {
             nkx::edit_options o = options;
             // Held under its window's open core popup, Nuklear's field keeps its state (caret, selection) for after
             const bool held = internal::keyboard_of(ui).held(window);
-            const bool want = !effectively_disabled(ctx) && internal::keyboard_of(ui).focused(window, id);
+            bool want = !effectively_disabled(ctx) && internal::keyboard_of(ui).focused(window, id);
+            if (want && !was_active && !held && ctx->current != nullptr) {
+                // Focused, Nuklear's field not having the keys: it takes them. Still focused, its field let go (a
+                // click elsewhere, scrolled out of view), not if a core widget of the window took them: the focus
+                // leaves the window's controls. Not while a click goes on: what it lands on takes them (a core
+                // field as it is pressed, a core property as it is let go), the field once it ends
+                const struct nk_mouse_button& left = ctx->input.mouse.buttons[NK_BUTTON_LEFT];
+                if (memory.had_keys && internal::keyboard_of(ui).core_has_keys(*ctx->current)) {
+                    internal::keyboard_of(ui).drop_focus(window);
+                    want = false;
+                } else if (left.down != 0 || left.clicked != 0) {
+                    want = false;
+                }
+            }
             if (want && !was_active) {
                 o.focus = true; // Tabbed to, or focused by a mnemonic: Nuklear's field takes the keyboard
             }
@@ -451,7 +465,7 @@ namespace nkx::ui {
                 // Still focused, its Nuklear field let go by a click elsewhere in the window that took no focus:
                 // its caret and selection come back as they were
                 auto& e = ctx->current->edit;
-                if (memory.had_focus) {
+                if (memory.had_keys) {
                     e.cursor = std::clamp(memory.cursor, 0, glyphs);
                     e.sel_start = std::clamp(memory.sel_start, 0, glyphs);
                     e.sel_end = std::clamp(memory.sel_end, 0, glyphs);
@@ -461,10 +475,17 @@ namespace nkx::ui {
                     e.cursor = glyphs;
                 }
             }
-            const struct nk_style_edit saved = ctx->style.edit;
-            apply_edit_look(ctx->style.edit, painter.edit_field(ui.current_theme()));
-            nkx::edit_result r = nkx::edit(ui, o, text);
-            ctx->style.edit = saved;
+            nkx::edit_result r;
+            {
+                // The painter's look while the field is placed, put back however it ends (a clipboard's throw too)
+                struct nk_style_edit look = ctx->style.edit;
+                apply_edit_look(look, painter.edit_field(ui.current_theme()));
+                const nkx::style_override looks(ctx->style.edit, look);
+                r = nkx::edit(ui, o, text);
+            }
+            if (r.focused && ctx->current != nullptr) {
+                internal::keyboard_of(ui).own_field(*ctx->current, window, id); // (the toolkit's, not a core one)
+            }
             // A field that takes text: the input method and the application's keys go by it (a read-only one, or a
             // disabled one, which Nuklear makes read-only, takes none)
             const bool takes_text = !o.flags.has(nkx::edit_flags::read_only) && !effectively_disabled(ctx);
@@ -480,8 +501,11 @@ namespace nkx::ui {
                 nkx::unfocus_edit(ui); // the focus went elsewhere: Nuklear's field lets the keyboard go
             }
             if (!held) {
-                memory.was_active = r.focused && (f.focused || r.focus_gained);
-                memory.had_focus = f.focused || r.focus_gained;
+                const bool focused = f.focused || r.focus_gained;
+                memory.was_active = r.focused && focused;
+                // (a field waiting for a click to end before it takes the keys hasn't had them: it takes them as
+                // newly focused, its text selected)
+                memory.had_keys = focused && (memory.was_active || memory.had_keys);
                 if (memory.was_active && takes_text) {
                     internal::keyboard_of(ui).set_text_focus({r.caret, o.flags}); // the field keeps the keyboard
                 }
@@ -513,6 +537,43 @@ namespace nkx::ui {
     }
 
     namespace {
+        /// A combo box's box in its cell, cut to whole pixels as nk_widget cuts it: as tall as the painter says, in
+        /// whole pixels too
+        [[nodiscard]] struct nk_rect combo_box_in(struct nk_rect cell, const control_painter& painter,
+                                                  const struct nk_user_font* font) {
+            return nk_rect(cell.x, cell.y, cell.w, std::floor(std::min(cell.h, painter.combo_height(font))));
+        }
+
+        /**
+         * The offset from `origin` that lands on `target`, a whole pixel: `origin + offset` is `target` exactly, so a
+         * widget Nuklear places there (nk_layout_space_push) is cut to `target` (`target - origin` alone may round
+         * to a sum a float's step short of it, a pixel off once cut)
+         */
+        [[nodiscard]] float landing_offset(float origin, float target) noexcept {
+            float offset = target - origin;
+            for (int step = 0; step < 4 && origin + offset != target; ++step) {
+                offset = std::nextafter(offset, origin + offset < target ? HUGE_VALF : -HUGE_VALF);
+            }
+            return offset;
+        }
+
+        /// An editable combo box's text field where the painter puts it, cut to whole pixels inside the unrounded
+        /// `cell` its group is placed in (and clipped to): there Nuklear places it exactly, and it gets every press
+        [[nodiscard]] struct nk_rect field_in(struct nk_rect field, struct nk_rect cell) noexcept {
+            const float x0 = std::ceil(std::max(field.x, cell.x));
+            const float y0 = std::ceil(std::max(field.y, cell.y));
+            const float x1 = std::floor(std::min(field.x + field.w, cell.x + cell.w));
+            const float y1 = std::floor(std::min(field.y + field.h, cell.y + cell.h));
+            return nk_rect(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
+        }
+
+        /// What a raw Nuklear begin opened, ended however the scope ends (a throw too)
+        template<nkx::detail::end_rule Rule, auto Ender>
+        class [[nodiscard]] opened : public nkx::detail::scope_guard<Rule, Ender> {
+            public:
+                opened(nkx::context_ref ctx, bool open) : nkx::detail::scope_guard<Rule, Ender>(ctx, open) {}
+        };
+
         /// A combo box's drop-down list: one behaviour for combo_box and edit_combo
         struct dropdown {
             context& ui;
@@ -604,7 +665,7 @@ namespace nkx::ui {
 
         struct nk_rect cell{};
         const bool visible = nk_widget(&cell, ctx) != NK_WIDGET_INVALID; // scrolled out: no press
-        const struct nk_rect box = nk_rect(cell.x, cell.y, cell.w, std::min(cell.h, painter.combo_height(font)));
+        const struct nk_rect box = combo_box_in(cell, painter, font);
         const focus_result f = register_focusable(ui, id, box,
                                          {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = false,
                                           .tab_stop = options.tab_stop, .push_button = false});
@@ -720,31 +781,48 @@ namespace nkx::ui {
             }
         }
 
-        // The cell: a group holding the text field where the painter puts it (the rest is the button)
-        const struct nk_rect cell = nkx::detail::peek_cell(ctx); // (unrounded, as the group gets it)
-        const struct nk_rect box = nk_rect(cell.x, cell.y, cell.w, std::min(cell.h, painter.combo_height(font)));
-        const struct nk_rect field = painter.edit_combo_field(box);
-        const struct nk_rect button = nk_rect(field.x + field.w, box.y, box.x + box.w - (field.x + field.w), box.h);
+        // The cell: a group holding the text field where the painter puts it; the rest of the box is the button.
+        // In Nuklear's whole pixels: the box as combo_box's (the cell nk_widget gives), the field as Nuklear places
+        // it in the group, which gets the cell unrounded. Where the field is painted but Nuklear's can't reach (cut
+        // to the group's whole pixels), a press is neither's
+        const struct nk_rect cell = nkx::detail::peek_cell(ctx);
+        const struct nk_rect box = combo_box_in(nkx::detail::peek_widget_bounds(ctx), painter, font);
+        const struct nk_rect painted = painter.edit_combo_field(box);
+        const struct nk_rect field = field_in(painted, cell);
+        const auto on_button = [&](struct nk_vec2 p) { return hits(ctx, box, p) && !inside(painted, p); };
         {
             // (the style set and restored directly, never on Nuklear's fixed-depth stacks)
             nkx::style_scope bare;
             bare.set(ctx->style.window.group_padding, nk_vec2(0, 0))
                 .set(ctx->style.window.group_border, 0.0f)
                 .set(ctx->style.window.fixed_background, nk_style_item_hide());
+            // (the field's clipboard may throw: the group and its space end in order then)
             const std::string group = identity::nuklear_name(ui, "##nkx.edit_combo", name);
-            if (nk_group_begin(ctx, group.c_str(), NK_WINDOW_NO_SCROLLBAR) != 0) {
+            // (the field's identity in the window; none outside one, a release build's misuse: nothing is placed)
+            const std::optional<nk_hash> field_name =
+                ctx->current != nullptr ? std::optional<nk_hash>(ctx->current->edit.seq) : std::nullopt;
+            if (const opened<nkx::detail::end_rule::if_open, nk_group_end> g(
+                    ctx, nk_group_begin(ctx, group.c_str(), NK_WINDOW_NO_SCROLLBAR) != 0); g) {
                 nk_layout_space_begin(ctx, NK_STATIC, field.h, 1);
-                nk_layout_space_push(ctx, nk_rect(field.x - cell.x, field.y - cell.y, field.w, field.h));
+                const opened<nkx::detail::end_rule::always, nk_layout_space_end> space(ctx, true);
+                nk_layout_space_push(ctx, nk_rect(landing_offset(cell.x, field.x), landing_offset(cell.y, field.y),
+                                                  field.w, field.h));
                 changed = edit_field(ui, name, text, {}, options.tab_stop).changed || changed;
-                nk_layout_space_end(ctx);
-                nk_group_end(ctx);
+            } else if (field_name) {
+                // The group scrolled or clipped out of view, its field not placed: counted as one out of view is
+                // (the window's next fields keep their identities), letting the keyboard go, as its memory says (as
+                // a field out of view reports it: back in view, still focused, it takes the keyboard again)
+                nkx::detail::count_unplaced_field(ctx, *field_name);
+                if (!internal::keyboard_of(ui).held(window)) {
+                    edit_memory_of(ui, id).was_active = false;
+                }
             }
         }
 
         // The mouse: a press on the button drops the list down, or takes it up, and focuses the field
         const auto in = nkx::input(ui);
         const struct nk_vec2 p = in.mouse_position();
-        if (!off && in.mouse_pressed(nkx::mouse_button::left) && hits(ctx, button, p)) {
+        if (!off && in.mouse_pressed(nkx::mouse_button::left) && on_button(p)) {
             drop.press(match());
             if (!internal::keyboard_of(ui).focused(window, id)) {
                 internal::keyboard_of(ui).focus(ui, window, id);
@@ -752,7 +830,7 @@ namespace nkx::ui {
         }
         const bool open = drop.declare(box, items, painter, font, options.visible_rows);
         painter.edit_combo(nkx::canvas(ui.ref()),
-                           {.bounds = box, .text = text, .hovered = !off && hits(ctx, button, in.mouse_position()), .pressed = open,
+                           {.bounds = box, .text = text, .hovered = !off && on_button(in.mouse_position()), .pressed = open,
                             .focused = !off && internal::keyboard_of(ui).focused(window, id), .disabled = off, .is_default = false,
                             .checked = false, .font = font, .style = &ctx->style},
                            ui.current_theme());
@@ -781,29 +859,33 @@ namespace nkx::ui {
             const std::string& plain = marks.plain;
             const struct nk_user_font* font = ui->style.font;
             const struct nk_vec2 pad = ui->style.text.padding;
+            // Nuklear draws a text in its cell unrounded (nk_text_colored, nk_text_wrap_colored): the underline is
+            // placed there, and the lines broken as there; the result keeps the whole-pixel bounds
+            const struct nk_rect text_cell = nkx::detail::peek_cell(ctx);
             if (options.wrap) {
                 bounds = nkx::label_wrap(ui, plain).bounds;
-                underline_wrapped(nkx::canvas(ui.ref()), font, plain, mark_in(font, marks), bounds, pad,
+                underline_wrapped(nkx::canvas(ui.ref()), font, plain, mark_in(font, marks), text_cell, pad,
                                   ui->style.text.color);
             } else {
                 bounds = nkx::label(ui, {.align = options.align}, plain).bounds;
+                const struct nk_rect& b = text_cell;
                 const float fh = font != nullptr ? font->height : 0;
                 const nk_flags a = nkx::detail::resolve_align(options.align);
                 // Where Nuklear draws the text (nk_widget_text: its width counts the padding twice, a centred or
                 // right text twice more; never left of the padding; left tested first), at the whole pixel it
                 // draws at
                 const float w = text_width(font, plain);
-                float x = bounds.x + pad.x;
+                float x = b.x + pad.x;
                 if ((a & NK_TEXT_ALIGN_LEFT) == 0 && (a & NK_TEXT_ALIGN_CENTERED) != 0) {
-                    x = std::max(bounds.x + pad.x, bounds.x + pad.x + (bounds.w - w - 6 * pad.x) / 2);
+                    x = std::max(b.x + pad.x, b.x + pad.x + (b.w - w - 6 * pad.x) / 2);
                 } else if ((a & NK_TEXT_ALIGN_LEFT) == 0 && (a & NK_TEXT_ALIGN_RIGHT) != 0) {
-                    x = std::max(bounds.x + pad.x, bounds.x + bounds.w - w - 4 * pad.x);
+                    x = std::max(b.x + pad.x, b.x + b.w - w - 4 * pad.x);
                 }
-                float y = bounds.y + bounds.h / 2 - fh / 2;
+                float y = b.y + b.h / 2 - fh / 2;
                 if ((a & NK_TEXT_ALIGN_TOP) != 0) {
-                    y = bounds.y + pad.y;
+                    y = b.y + pad.y;
                 } else if ((a & NK_TEXT_ALIGN_BOTTOM) != 0) {
-                    y = bounds.y + bounds.h - fh;
+                    y = b.y + b.h - fh;
                 }
                 underline(nkx::canvas(ui.ref()), mark_in(font, marks), std::trunc(x), std::trunc(y), fh,
                           ui->style.text.color);

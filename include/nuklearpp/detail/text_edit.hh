@@ -13,17 +13,16 @@
  * undo record to the glyphs that went in, so an undo removes all of them. The clipboard's copy callback gets a glyph
  * count too, which glyph_bytes turns into bytes.
  *
- * Nuklear's undo and redo are mended here too (undo_text_edit, prepare_undo, compact_redo, drop_partial_redo): its
- * redo leaves the room it used counted, its discard_redo breaks the redo steps it keeps, its undo of a step whose
- * redo can't be kept leaves a partial redo of it (that puts nothing back, and after a replacement still deletes),
- * and its undo cuts the cursor to a short.
+ * The wrapper's fields never use Nuklear's own undo history (an nkx::text_editor keeps its own, text_history.hh):
+ * forget_nuklear_history keeps it empty, and replace_bytes makes an undo's or a redo's change.
  */
 
 #include <algorithm>
-#include <climits>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <new>
 #include <string_view>
 
 #include <nuklearpp/nuklear.hh>
@@ -89,6 +88,20 @@ namespace nkx::detail {
         return offset;
     }
 
+    /// The byte offset of glyph @p glyph of @p text (its end for a glyph past it), walked as Nuklear walks its strings
+    [[nodiscard]] inline std::size_t glyph_offset(std::string_view text, int glyph) noexcept {
+        std::size_t offset = 0;
+        nk_rune rune = 0;
+        for (int g = 0; g < glyph && offset < text.size(); ++g) {
+            const int n = nk_utf_decode(text.data() + offset, &rune, static_cast <int>(text.size() - offset));
+            if (n == 0) {
+                break;
+            }
+            offset += static_cast <std::size_t>(n);
+        }
+        return offset;
+    }
+
     /**
      * @brief Moves @p ed's cursor and selection inside its text, as Nuklear's own nk_textedit_clamp does (an internal
      * function) before its edits use them: its copy and its drawing read the selection as it is.
@@ -105,135 +118,127 @@ namespace nkx::detail {
         ed.cursor = std::min(ed.cursor, n);
     }
 
-    /**
-     * @brief Drops the oldest redo step of @p s with the characters it kept: stb_textedit's discard_redo, as fixed
-     * there. Nuklear's own moves the other redo steps the wrong way and copies their characters as bytes, which
-     * breaks the redo steps left; prepare_undo runs this one first, so Nuklear's never runs.
-     */
-    inline void discard_redo(nk_text_undo_state& s) noexcept {
-        constexpr int last = NK_TEXTEDIT_UNDOSTATECOUNT - 1; // (the oldest redo step)
-        if (s.redo_point > last) {
-            return;
+    /// Empties @p ed's Nuklear undo history (as nk_textedit_clear_state leaves it): the wrapper's fields keep none
+    /// there, so Nuklear's undo and redo, which the fields hide from it, would have nothing to act on.
+    inline void forget_nuklear_history(nk_text_edit& ed) noexcept {
+        ed.undo.undo_point = 0;
+        ed.undo.undo_char_point = 0;
+        ed.undo.redo_point = NK_TEXTEDIT_UNDOSTATECOUNT;
+        ed.undo.redo_char_point = NK_TEXTEDIT_UNDOCHARCOUNT;
+    }
+
+    /// The glyphs of @p ed's text that start before byte @p bytes, walked through the whole text as Nuklear walks it
+    /// (a lead byte cut short by what follows it is a glyph of its own, wherever @p bytes falls)
+    [[nodiscard]] inline int glyphs_before(const nk_text_edit& ed, std::size_t bytes) noexcept {
+        const auto* text = static_cast <const char*>(ed.string.buffer.memory.ptr);
+        const auto size = static_cast <std::size_t>(ed.string.buffer.allocated);
+        if (text == nullptr) {
+            return 0;
         }
-        if (s.undo_rec[last].char_storage >= 0) {
-            // Its characters are the topmost: the other redo steps' characters move up over them
-            const int n = s.undo_rec[last].insert_length;
-            s.redo_char_point = static_cast <short>(s.redo_char_point + n);
-            std::memmove(s.undo_char + s.redo_char_point, s.undo_char + s.redo_char_point - n,
-                         static_cast <std::size_t>(NK_TEXTEDIT_UNDOCHARCOUNT - s.redo_char_point) * sizeof(nk_rune));
-            for (int i = s.redo_point; i < last; ++i) {
-                if (s.undo_rec[i].char_storage >= 0) {
-                    s.undo_rec[i].char_storage = static_cast <short>(s.undo_rec[i].char_storage + n);
-                }
+        int glyphs = 0;
+        std::size_t offset = 0;
+        nk_rune rune = 0;
+        while (offset < size && offset < bytes) {
+            const int n = nk_utf_decode(text + offset, &rune, static_cast <int>(size - offset));
+            if (n == 0) {
+                break; // (a character cut short by the text's end: Nuklear counts no glyph there)
             }
+            offset += static_cast <std::size_t>(n);
+            ++glyphs;
         }
-        std::memmove(s.undo_rec + s.redo_point + 1, s.undo_rec + s.redo_point,
-                     static_cast <std::size_t>(last - s.redo_point) * sizeof(s.undo_rec[0]));
-        ++s.redo_point;
+        return glyphs;
     }
 
     /**
-     * @brief Moves @p s's redo characters together at the top of its character room, freeing the rest. Nuklear's
-     * redo leaves the characters of the step it redid counted (stb's frees them), so the room shrinks with each redo
-     * until undos find none: run before each undo and redo, this gives it back.
+     * @brief The blocks of an nkx::text_editor's text: zeroed, with NK_UTF_SIZE bytes more than asked past their end.
+     *
+     * Nuklear's nk_str_delete_runes reads past the text: it finds the end of what it deletes from the start of it,
+     * with the string's length unchanged, so the glyph it decodes there may run up to NK_UTF_SIZE bytes past a full
+     * buffer. Those bytes are the block's, and read as no character.
      */
-    inline void compact_redo(nk_text_undo_state& s) noexcept {
-        int top = NK_TEXTEDIT_UNDOCHARCOUNT;
-        for (int i = NK_TEXTEDIT_UNDOSTATECOUNT - 1; i >= s.redo_point; --i) { // (the oldest step's characters highest)
-            nk_text_undo_record& r = s.undo_rec[i];
-            if (r.char_storage < 0) {
-                continue;
-            }
-            const int n = r.insert_length;
-            if (r.char_storage != top - n) {
-                std::memmove(s.undo_char + top - n, s.undo_char + r.char_storage,
-                             static_cast <std::size_t>(n) * sizeof(nk_rune));
-                r.char_storage = static_cast <short>(top - n);
-            }
-            top -= n;
+    inline void* text_block_alloc(nk_handle, void*, nk_size size) noexcept {
+        if (size > std::numeric_limits <nk_size>::max() - NK_UTF_SIZE) {
+            return nullptr;
         }
-        s.redo_char_point = static_cast <short>(top);
+        return std::calloc(size + NK_UTF_SIZE, 1);
+    }
+
+    /// Frees a block of text_block_alloc
+    inline void text_block_free(nk_handle, void* block) noexcept { std::free(block); }
+
+    /**
+     * @brief Initializes @p ed (as nk_textedit_init_default does) with its text in text_block_alloc's blocks.
+     * @throws std::bad_alloc if the first block can't be allocated (@p ed holds nothing to free then).
+     */
+    inline void init_text_edit(nk_text_edit& ed) {
+        constexpr nk_size first_block = 4 * 1024; // (nk_textedit_init_default's: NK_BUFFER_DEFAULT_INITIAL_SIZE)
+        const nk_allocator blocks{nk_handle{}, &text_block_alloc, &text_block_free};
+        nk_textedit_init(&ed, &blocks, first_block);
+        if (ed.string.buffer.memory.ptr == nullptr) {
+            throw std::bad_alloc();
+        }
     }
 
     /**
-     * @brief Before an undo of @p s's last step, leaves the history as Nuklear's undo needs it: the redo characters
-     * compacted (compact_redo); then, if the characters the step's redo would put back can't be kept, the redo steps
-     * made after it dropped, as they would act on a text without them; or else the oldest redo steps dropped
-     * (discard_redo) until those characters fit, so Nuklear's own, broken, discard_redo never runs.
-     * @return True if the step's redo can't be kept: Nuklear's undo leaves a partial redo of it (it puts back
-     * nothing, and in a replacement still deletes), which drop_partial_redo drops.
+     * @brief Makes room in @p ed's growing buffer for @p extra more bytes of text, with the buffer's own allocator.
+     *
+     * Nuklear's own growth can't fail safely (a failed reallocation leaves its buffer pointing nowhere): an insertion
+     * that has the room never reallocates. This one leaves the buffer as it was if it fails.
+     * @return False if the room couldn't be allocated (or the buffer doesn't grow: a fixed one is never made bigger).
      */
-    inline bool prepare_undo(nk_text_undo_state& s) noexcept {
-        compact_redo(s);
-        if (s.undo_point == 0) {
-            return false;
-        }
-        const int kept = s.undo_rec[s.undo_point - 1].delete_length; // (what its redo puts back)
-        if (kept == 0) {
-            return false;
-        }
-        if (s.undo_char_point + kept >= NK_TEXTEDIT_UNDOCHARCOUNT) {
-            s.redo_point = NK_TEXTEDIT_UNDOSTATECOUNT;
-            s.redo_char_point = NK_TEXTEDIT_UNDOCHARCOUNT;
+    [[nodiscard]] inline bool reserve_text(nk_text_edit& ed, std::size_t extra) noexcept {
+        nk_buffer& b = ed.string.buffer;
+        if (b.allocated + extra <= b.size) {
             return true;
         }
-        while (s.undo_char_point + kept > s.redo_char_point && s.redo_point < NK_TEXTEDIT_UNDOSTATECOUNT) {
-            discard_redo(s);
+        if (b.type != NK_BUFFER_DYNAMIC || b.pool.alloc == nullptr || b.pool.free == nullptr ||
+            b.size != b.memory.size || extra > std::numeric_limits <nk_size>::max() / 2 - b.allocated) {
+            return false; // (a string has no back buffer: its front fills the memory)
         }
-        return false;
+        const nk_size needed = b.allocated + extra;
+        const auto grown = static_cast <nk_size>(static_cast <float>(b.memory.size) * b.grow_factor);
+        const nk_size capacity = std::max(needed, grown);
+        void* block = b.pool.alloc(b.pool.userdata, b.memory.ptr, capacity);
+        if (block == nullptr) {
+            return false;
+        }
+        if (b.memory.ptr != nullptr) {
+            std::memcpy(block, b.memory.ptr, b.allocated);
+            b.pool.free(b.pool.userdata, b.memory.ptr);
+        }
+        b.memory.ptr = block;
+        b.memory.size = capacity;
+        b.size = capacity;
+        return true;
     }
 
     /**
-     * @brief After Nuklear's undo of a step whose redo can't be kept (in a history prepare_undo left with no other
-     * redo step): drops the partial redo it leaves of the step, unless a later step already dropped it (each one
-     * drops the redo steps).
+     * @brief Replaces the @p remove bytes of @p ed's text at byte @p at with @p insert, and counts its glyphs again.
+     * The room the text grows by is made first (reserve_text): if it can't be, nothing changes. A text the buffer
+     * held before always fits: putting it back allocates nothing. The cursor and the selection are the caller's.
+     * @pre `at + remove` is within the text, which is in a growing buffer (as an nkx::text_editor's).
+     * @return False if the text couldn't grow.
      */
-    inline void drop_partial_redo(nk_text_undo_state& s) noexcept {
-        if (s.redo_point == NK_TEXTEDIT_UNDOSTATECOUNT - 1) {
-            s.redo_point = NK_TEXTEDIT_UNDOSTATECOUNT;
-            s.redo_char_point = NK_TEXTEDIT_UNDOCHARCOUNT;
+    [[nodiscard]] inline bool replace_bytes(nk_text_edit& ed, std::size_t at, std::size_t remove,
+                                            std::string_view insert) noexcept {
+        nk_str& s = ed.string;
+        constexpr auto int_max = static_cast <std::size_t>(std::numeric_limits <int>::max());
+        if (insert.size() > int_max || s.buffer.allocated - remove + insert.size() > int_max) {
+            return false; // (Nuklear's strings count in int)
         }
-    }
-
-    /// @p s's next undo is one whose redo can't be kept (see prepare_undo).
-    [[nodiscard]] inline bool undo_loses_redo(const nk_text_undo_state& s) noexcept {
-        if (s.undo_point == 0) {
+        if (!reserve_text(ed, insert.size() > remove ? insert.size() - remove : 0)) {
             return false;
         }
-        const int kept = s.undo_rec[s.undo_point - 1].delete_length;
-        return kept > 0 && s.undo_char_point + kept >= NK_TEXTEDIT_UNDOCHARCOUNT;
-    }
-
-    /// Nuklear's undo of @p s's last step would put the cursor past 32767, which it cuts to a short.
-    [[nodiscard]] inline bool undo_cuts_cursor(const nk_text_undo_state& s) noexcept {
-        if (s.undo_point == 0) {
-            return false;
+        if (remove > 0) {
+            nk_str_delete_chars(&s, static_cast <int>(at), static_cast <int>(remove));
         }
-        const nk_text_undo_record& u = s.undo_rec[s.undo_point - 1];
-        return u.where + u.insert_length > SHRT_MAX;
-    }
-
-    /**
-     * @brief Undoes @p ed's last step as nk_textedit_undo does, with its defects mended: the history is prepared
-     * (prepare_undo), a step whose redo can't be kept leaves no redo, and the cursor goes after the step's text
-     * however far that is (Nuklear cuts it to a short: past 32767 it goes before the text, where the field's drawing
-     * asserts, or in a release build reads through a null pointer; past 65535 to a wrong place).
-     */
-    inline void undo_text_edit(nk_text_edit& ed) noexcept {
-        nk_text_undo_state& s = ed.undo;
-        const bool loses_redo = prepare_undo(s);
-        if (s.undo_point == 0) {
-            return;
+        if (!insert.empty()) {
+            // (in the room made: Nuklear inserts without growing, so it can't fail)
+            (void) nk_str_insert_at_char(&s, static_cast <int>(at), insert.data(), static_cast <int>(insert.size()));
         }
-        const nk_text_undo_record u = s.undo_rec[s.undo_point - 1];
-        const short steps = s.undo_point;
-        nk_textedit_undo(&ed);
-        if (s.undo_point != steps) {
-            ed.cursor = u.where + u.insert_length;
-            if (loses_redo) {
-                drop_partial_redo(s);
-            }
-        }
+        const auto* text = static_cast <const char*>(s.buffer.memory.ptr);
+        s.len = text != nullptr ? nk_utf_len(text, static_cast <int>(s.buffer.allocated)) : 0;
+        return true;
     }
 
     /**
@@ -242,13 +247,15 @@ namespace nkx::detail {
      * - The text goes in as Nuklear decodes it (see glyph_bytes); a character cut short at the end is left out.
      * - In a fixed-size buffer (a field over the application's memory) the text is cut, at a glyph, to the room left
      *   once the selection is gone; when no glyph fits, nothing changes.
-     * - Nuklear records deleting the selection and inserting the text as two undo steps. The history keeps code
-     *   points: undone and redone, a byte that is no character comes back as U+FFFD. A paste of more glyphs than
-     *   an undo record holds (32767) can't be undone: the history is dropped, as Nuklear drops it for a deletion
-     *   longer than its history holds.
+     * - Nuklear's own history, which the wrapper's fields don't use but a field placed with Nuklear's own calls
+     *   does (the clipboard's paste serves both), gets the insertion right: Nuklear records deleting the selection
+     *   and inserting the text as two undo steps, and keeps code points (undone and redone, a byte that is no
+     *   character comes back as U+FFFD). A paste of more glyphs than an undo record holds (32767) can't be undone
+     *   there: that history is dropped, as Nuklear drops it for a deletion longer than it holds.
      * - The editor's mode is the caller's: Nuklear refuses a paste in view mode.
      *
      * @return True if text was inserted.
+     * @throws std::bad_alloc if a growing buffer can't make room for the text (reserve_text; nothing changes then).
      */
     [[nodiscard]] inline bool paste_utf8(nk_text_edit& ed, std::string_view text) {
         if (text.empty() || text.size() > static_cast <std::size_t>(std::numeric_limits <int>::max())) {
@@ -266,7 +273,13 @@ namespace nkx::detail {
             room = static_cast <int>(ed.string.buffer.memory.size) - 1 - (bytes - selected);
         }
         const glyph_run run = leading_glyphs(text, room);
-        if (run.glyphs == 0 || nk_textedit_paste(&ed, text.data(), run.glyphs) == 0) {
+        if (run.glyphs == 0) {
+            return false;
+        }
+        if (ed.string.buffer.type == NK_BUFFER_DYNAMIC && !reserve_text(ed, static_cast <std::size_t>(run.bytes))) {
+            throw std::bad_alloc(); // (Nuklear's own growth can't fail safely)
+        }
+        if (nk_textedit_paste(&ed, text.data(), run.glyphs) == 0) {
             return false;
         }
         nk_text_undo_state& undo = ed.undo;

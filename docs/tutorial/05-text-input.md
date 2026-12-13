@@ -137,7 +137,7 @@ Every form of `nkx::edit` returns an `nkx::edit_result`: what happened to the fi
 | `changed` | The user changed the text this frame. |
 | `focused` | The field has the keyboard. |
 | `focus_gained` | The field got the keyboard this frame from a click (not from `.focus`, which you asked for, nor from the toolkit's Tab or `set_focus`). |
-| `focus_lost` | The field lost the keyboard this frame. |
+| `focus_lost` | The field lost the keyboard: to a click elsewhere, to a request (another field's `.focus`, the toolkit's Tab, `nkx::unfocus_edit`), or scrolled out of view. Told in the frame of the loss, or in the next frame when the field came before the loss in its frame (a request made after the field). |
 | `committed` | Enter was pressed this frame (only with `edit_flags::commit_on_enter`). |
 | `hovered`, `entered`, `exited` | The mouse is over the field, moved onto it, moved off it. |
 | `bounds` | The field's cell on the screen. |
@@ -159,8 +159,8 @@ the whole result to look at two of its fields:
 ```
 
 `changed` is true in every frame the user types a character, which is right for live updates (a search box that
-filters a list as you type). `focus_lost` is the moment to *validate* or *save* a value: the user clicked away,
-done with the field. Most dialogs in Windows check a field this way, when it loses the focus, rather than at every
+filters a list as you type). `focus_lost` is the moment to *validate* or *save* a value: the user clicked away or
+tabbed away, done with the field. Most dialogs in Windows check a field this way, when it loses the focus, rather than at every
 keystroke.
 
 `changed` reports changes by the user only. When your code assigns to `m_name`, the field simply shows the new
@@ -304,19 +304,16 @@ A few things to know about `text_editor`:
   as here, or behind a `std::unique_ptr`.
 - The text it starts with is not in the undo history: Undo can't remove it.
 - `max_length` and `password` don't apply to it (a debug build stops on them).
-- The undo history is simple. Undo takes back one step per click: a typed character (at the end of the text, each of
-  Tab's spaces is one), a Backspace or Delete, a cut or a paste. A paste, or typing, over a selection is two steps,
-  the selection's deletion first; `set_text` is a step to delete the old text and one to insert the new (each when
-  there is something to delete or insert), and `clear()` just the deletion. Typing before the end of the text is a
-  step per frame (at typing speed, a character). Typing before the end that comes in the same frame as another edit
-  or a caret move, and anything done in the frame of the click that gives the field the keyboard, is not recorded;
-  `nkx::edit`'s documentation lists the cases. Ctrl+Z, and Ctrl+Y or Ctrl+R (redo), do the same from the keyboard
+- The editor keeps its own undo history (Nuklear's isn't used). Undo takes back one step per click. A step is a
+  run of typing, which a space, a Tab or a line break ends, as do moving the caret and any other change; a run of
+  Backspaces, or of Deletes; a cut, a paste, or typing over a selection; a `set_text` or `clear()`. Undo puts the
+  text back with the caret and the selection it had before; Redo puts the caret after the text it brings back, and
+  either way the field scrolls to show the caret. Ctrl+Z, and Ctrl+Y or Ctrl+R (redo), do the same from the keyboard
   inside the field.
-- The history has Nuklear's limits: it keeps the last 99 steps, and up to 999 deleted characters in all, dropping
-  its oldest steps to make room. Deleting more than 999 characters at once (a `clear()` or `set_text` over a longer
-  text too), or pasting more than 32767 (or a `set_text` that long), empties it, and an undone insertion of about
-  999 characters or more (fewer while the history holds deleted ones) can't be redone, nor what was undone before
-  it: Redo then does nothing.
+- The history keeps the last 100 steps and 1 MiB of text by default, dropping the oldest steps past either limit
+  (never the newest, however long). Give the constructor an `nkx::history_limits` for other limits; `can_undo()` and
+  `can_redo()` tell whether Undo and Redo would do something, to gray their buttons, and `clear_history()` empties it.
+- A `std::string` field keeps no history: Ctrl+Z and Ctrl+Y do nothing in it.
 - The history belongs to the editor, not to the field's focus: click elsewhere, come back, and Undo still takes
   back what you typed before.
 
@@ -327,6 +324,9 @@ to move by words, Shift with any of them to select, Ctrl+A to select everything,
 the system clipboard (with `edit_flags::clipboard`, which every preset except `edit_simple` has). Typed text comes
 from SDL's text input, so accented letters, other scripts and input methods work, and the backend turns text input
 on only while a field has the keyboard.
+
+If memory runs out while the clipboard copies or pastes, the field's `nkx::edit` call throws `std::bad_alloc` once
+Nuklear has returned, and that frame changes nothing in the field: a cut whose copy failed keeps its text.
 
 ## Things to try
 

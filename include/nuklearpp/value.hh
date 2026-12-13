@@ -35,6 +35,8 @@
 
 #include <failsafe/enforce.hh>
 #include <nuklearpp/context.hh>
+#include <nuklearpp/detail/callback_failure.hh>
+#include <nuklearpp/detail/property_state.hh>
 #include <nuklearpp/detail/string.hh>
 #include <nuklearpp/style.hh>
 #include <nuklearpp/widget.hh>
@@ -247,6 +249,11 @@ namespace nkx {
      * a leading '#' is not shown and makes the field's identity its position among the window's '#' properties
      * instead, so "#Width" shows "Width" and may repeat; "##Width" shows no label at all.
      *
+     * Typed into or dragged, it has the window's keys: its text fields have none (Nuklear's call would wake the field
+     * that last had them, or the window's first, to take the keys typed into the property). A text field that takes
+     * them (a click on it, placed before the property or after, or edit_options::focus) ends it, its typed text
+     * committed.
+     *
      * @tparam T The value's type: any arithmetic type but bool.
      * @tparam Name Any text type (a string literal, std::string, std::string_view, ...).
      * @param ctx The context.
@@ -260,6 +267,9 @@ namespace nkx {
      * @pre As nkx::slider's, a non-negative `options.drag_speed` and a non-empty `name`. A debug build traps
      *      otherwise; a release build does nothing (inside a window the cell is left empty) and returns an empty
      *      result.
+     * @throws What the context's clipboard callback threw while the field was typed in (nkx::sdlpp's: an allocation
+     *      failing), once Nuklear's call has returned: the frame changes nothing (`value`, and the field's text and
+     *      caret, are as the frame found them; a cut whose copy failed keeps its text).
      */
     template<detail::number_value T, detail::text_like Name>
     widget_result property(context_ref ctx, const property_options& options, const Name& name, T& value,
@@ -275,6 +285,14 @@ namespace nkx {
             per_pixel = static_cast <float>(step);
         }
         using N = detail::native_number_t <T, true>;
+        // As the frame found them, for a clipboard callback's failure: the window's properties' state (where the
+        // edited text is), whether its text field takes the keys (a property being typed in sets it), the value;
+        // and the field it names
+        nk_window* win = ctx.native()->current;
+        const nk_property_state found = win->property;
+        const nk_bool found_edit = win->edit.active;
+        const nk_hash found_field = win->edit.name;
+        const T found_value = value;
         const auto [changed, state] = detail::observe_widget(ctx, nk_vec2(0, 0), [&](nk_context* c) {
             return detail::edit_number <N>(value, min, max, step, [&](N lo, N* v, N hi, N st) {
                 if constexpr (std::same_as <N, double>) {
@@ -286,6 +304,27 @@ namespace nkx {
                 }
             });
         });
+        if (detail::callback_failed()) {
+            // A copy or a paste of its text failed inside Nuklear: the frame changes nothing (a cut whose copy failed
+            // keeps its text), but the count naming the window's '#' properties goes on
+            const unsigned int seq = win->property.seq;
+            win->property = found;
+            win->property.seq = seq;
+            win->edit.active = found_edit;
+            value = found_value;
+            detail::rethrow_callback_failure();
+        }
+        if (win->property.active && (found.active == 0 || found.name != win->property.name)) {
+            // Starting to take keys or a drag, the property marks the window's text field state active, naming no
+            // field (nk_property): the field that state named last, or the window's first, would take the keys
+            // typed into the property. It names none
+            win->edit.name = detail::no_edit_field;
+        } else if (found.active != 0 && win->property.active == 0 && found_edit &&
+                   found_field != detail::no_edit_field) {
+            // Ending, it marks that state inactive, whosever it is: a field placed before it took the keys in this
+            // frame (the click on the field ended the property). The field keeps them
+            win->edit.active = found_edit;
+        }
         return detail::make_result(changed, state);
     }
 

@@ -18,7 +18,7 @@ namespace nkx {
     /**
      * @brief An nk_allocator that takes its memory from the global operator new and delete.
      *
-     * Allocates with the aligned, non-throwing operator new and frees with the sized, aligned operator delete. Create
+     * Allocates with the aligned, non-throwing operator new and frees with the aligned operator delete. Create
      * one wherever it outlives its users, or use the shared instance from get_default().
      */
     class NUKLEARPP_EXPORT simple_allocator : public generic_allocator {

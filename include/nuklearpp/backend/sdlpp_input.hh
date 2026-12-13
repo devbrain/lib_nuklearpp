@@ -28,6 +28,7 @@
 #include <string>
 #include <type_traits>
 
+#include <nuklearpp/detail/callback_failure.hh>
 #include <nuklearpp/detail/text_edit.hh>
 #include <nuklearpp/input.hh>
 #include <nuklearpp/nuklear.hh>
@@ -278,24 +279,40 @@ namespace nkx::sdlpp {
 
     namespace detail {
         // Nuklear passes a glyph count where its API says bytes (Nuklear PR #841): the copy converts it, the paste
-        // goes through paste_utf8. Both run inside Nuklear's C code, which an exception may not cross: one ends the
-        // program here.
+        // goes through paste_utf8. Both run inside Nuklear's C code, which an exception may not cross: what they throw
+        // (an allocation failing) is kept, and the field that called Nuklear throws it once Nuklear has returned
+        // (nkx::detail::keep_callback_failure). The copy or the paste is then lost, and the field's frame with it:
+        // the text stays as it was (a cut whose copy failed keeps its text). A
+        // failure SDL reports (no clipboard to set) loses the copy quietly, and SDL gives an empty paste for one.
         inline void copy_to_clipboard(nk_handle, const char* text, int glyphs) noexcept {
             if (text == nullptr || glyphs <= 0) {
                 return;
             }
-            (void)::sdlpp::clipboard::set_text(std::string(text, nkx::detail::glyph_bytes(text, glyphs)));
+            try {
+                (void) ::sdlpp::clipboard::set_text(std::string(text, nkx::detail::glyph_bytes(text, glyphs)));
+            } catch (...) {
+                nkx::detail::keep_callback_failure();
+            }
         }
 
         inline void paste_from_clipboard(nk_handle, struct nk_text_edit* edit) noexcept {
-            if (edit != nullptr) {
+            if (edit == nullptr) {
+                return;
+            }
+            try {
                 (void) nkx::detail::paste_utf8(*edit, ::sdlpp::clipboard::get_text());
+            } catch (...) {
+                nkx::detail::keep_callback_failure();
             }
         }
     }
 
     /**
      * @brief Connects `ctx`'s text fields to SDL's clipboard: Ctrl+C and Ctrl+X copy to it, Ctrl+V pastes from it.
+     *
+     * A copy or a paste that throws (an allocation failing) can't throw through Nuklear: the nkx::edit or
+     * nkx::property call whose field did it throws it, after Nuklear's call returns. A field placed with Nuklear's own
+     * calls loses the copy or the paste, and the next of those nkx calls on the thread throws instead.
      * @param ctx The context.
      */
     inline void use_sdl_clipboard(nk_context* ctx) noexcept {

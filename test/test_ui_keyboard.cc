@@ -4,8 +4,10 @@
  */
 
 #include <doctest/doctest.h>
+#include <nuklearpp/button.hh>
 #include <nuklearpp/layout.hh>
 #include <nuklearpp/popup.hh>
+#include <nuklearpp/value.hh>
 #include <nuklearpp/window.hh>
 
 #include <algorithm>
@@ -20,6 +22,11 @@ using namespace ui_test;
 using K = nkx::ui::key;
 
 namespace {
+    /// Nuklear's input of a typed character
+    [[nodiscard]] auto typed(char ch) {
+        return [=](nk_context* c) { nk_input_char(c, ch); };
+    }
+
     void hit(nkx::ui::context& ui, K k, nkx::ui::modifiers mods = {}, char32_t ch = 0) {
         ui.key_event(k, true, mods, ch);
         ui.key_event(k, false, mods, ch);
@@ -79,6 +86,1090 @@ namespace {
 }
 
 TEST_SUITE("ui::keyboard") {
+    TEST_CASE("a click on a core text field in a toolkit window: it takes the keys, and its letters (the "
+              "application's take_char leaves them); the toolkit's focus leaves the window's controls until Tab "
+              "focuses one") {
+        for (const bool core_after : {true, false}) {
+            CAPTURE(core_after);
+            menu_frames f;
+            std::string a = "a";
+            std::string b = "b";
+            nkx::edit_result ra;
+            nkx::edit_result rb;
+            int shortcuts = 0;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    if (!core_after) {
+                        nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                    }
+                    nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                    if (core_after) {
+                        nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                    }
+                    shortcuts += nkx::ui::take_char(ui, U'q') ? 1 : 0; // (the window's: a key of its own)
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            REQUIRE(ra.focused);
+            f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(typed('1'), body);
+            f.run(typed('2'), body);
+            hit(*f.ui, K::character, {}, U'q'); // as a backend sends it: to the toolkit and to Nuklear
+            f.run(typed('q'), body);
+            CHECK(rb.focused);
+            CHECK_FALSE(ra.focused);
+            CHECK(a == "a");
+            CHECK(b == "b12q");
+            CHECK(shortcuts == 0);
+            hit(*f.ui, K::tab); // the toolkit's only stop: its field takes the keys back
+            f.run(move(0, 0), body);
+            f.run(typed('3'), body);
+            CHECK(ra.focused);
+            CHECK_FALSE(rb.focused);
+            CHECK(a.find('3') != std::string::npos);
+            CHECK(b == "b12q");
+        }
+    }
+
+    TEST_CASE("a core text field the application gives the keys, in the frame a toolkit field would take them back "
+              "after a click elsewhere, keeps them") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        bool request = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, {.focus = request}, b); }
+                nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        REQUIRE(ra.focused);
+        f.run(press(200, 250), body); // on nothing: the toolkit's focus stays, Nuklear's field lets go
+        f.run(release(200, 250), body);
+        REQUIRE_FALSE(ra.focused);
+        request = true; // (the frame the toolkit field would take the keys back in)
+        f.run(move(200, 250), body);
+        request = false;
+        f.run(typed('1'), body);
+        CHECK(rb.focused);
+        CHECK_FALSE(ra.focused);
+        CHECK(b == "b1");
+        CHECK(a == "a");
+    }
+
+    TEST_CASE("a core text field with the keys: Tab, a mnemonic or set_focus focuses a control, which keeps the "
+              "focus, and the core field lets the keys go") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        bool go_focused = false;
+        bool check_focused = false;
+        bool check = false;
+        bool request = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                nkx_row(ui, 28, 1) {
+                    (void) nkx::ui::button(ui, "Go");
+                    go_focused = nkx::ui::has_focus(ui, "Go");
+                }
+                nkx_row(ui, 28, 1) {
+                    nkx::ui::checkbox(ui, "&Check", check);
+                    check_focused = nkx::ui::has_focus(ui, "&Check");
+                }
+                if (request) {
+                    nkx::ui::set_focus(ui, "a"); // (after its field was built: it takes the keys next frame)
+                }
+            }
+        };
+        const auto click_core = [&] {
+            f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            REQUIRE(rb.focused);
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        click_core();
+        hit(*f.ui, K::tab); // nothing focused: the first stop, the toolkit's field
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(ra.focused);
+        CHECK_FALSE(rb.focused);
+        hit(*f.ui, K::tab); // on to the button
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(go_focused);
+        hit(*f.ui, K::tab);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(check_focused);
+
+        click_core();
+        CHECK_FALSE(check_focused);
+        hit(*f.ui, K::character, {.alt = true}, U'c'); // the check box's mnemonic
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        CHECK(check);
+        CHECK(check_focused);
+        CHECK_FALSE(rb.focused);
+
+        click_core();
+        request = true;
+        f.run(move(0, 0), body);
+        request = false;
+        f.run(move(0, 0), body);
+        f.run([](nk_context* c) { nk_input_char(c, 'x'); }, body);
+        CHECK(ra.focused);
+        CHECK_FALSE(rb.focused);
+        CHECK(a.find('x') != std::string::npos);
+        CHECK(b == "b");
+    }
+
+    TEST_CASE("a core text field in a modal keeps the keys: the modal's first stop, a field or a button, doesn't take "
+              "them back or a Space; a letter typed is no mnemonic") {
+        for (const bool field_first : {true, false}) {
+            CAPTURE(field_first);
+            menu_frames f;
+            std::string a = "a";
+            std::string b = "b";
+            nkx::edit_result rb;
+            bool open = true;
+            int pressed = 0;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+                nkx_ui_modal(ui, "M", open, {.size = {300, 200}}) {
+                    nkx_row(ui, 28, 1) {
+                        if (field_first) {
+                            (void) nkx::ui::edit(ui, "a", a);
+                        } else {
+                            pressed += nkx::ui::button(ui, "&Go") ? 1 : 0;
+                        }
+                    }
+                    nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                }
+            };
+            for (int i = 0; i < 4; ++i) {
+                f.run(move(0, 0), body);
+            }
+            f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            for (int i = 0; i < 4; ++i) {
+                f.run(move(0, 0), body);
+            }
+            REQUIRE(rb.focused);
+            hit(*f.ui, K::space); // as a backend sends it: to the toolkit and to Nuklear
+            f.run([](nk_context* c) { nk_input_char(c, ' '); }, body);
+            f.run(move(0, 0), body);
+            hit(*f.ui, K::character, {}, U'g'); // (a plain letter is a modal's mnemonic, unless typed into a field)
+            f.run([](nk_context* c) { nk_input_char(c, 'g'); }, body);
+            f.run(move(0, 0), body);
+            CHECK(rb.focused);
+            CHECK(b == "b g");
+            CHECK(a == "a");
+            CHECK(pressed == 0);
+            CHECK(open);
+        }
+    }
+
+    TEST_CASE("a toolkit field gone from its place, the keys let go: a core field put there that takes them is a "
+              "core one") {
+        menu_frames f;
+        std::string t = "t";
+        std::string c = "c";
+        nkx::edit_result rt;
+        nkx::edit_result rc;
+        int pressed = 0;
+        bool go_focused = false;
+        int page = 1;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    if (page == 1) {
+                        rt = nkx::ui::edit(ui, "t", t);
+                    } else {
+                        rc = nkx::edit(ui, c); // (Nuklear's identity of the toolkit field gone)
+                    }
+                }
+                nkx_row(ui, 28, 1) {
+                    pressed += nkx::ui::button(ui, "Go") ? 1 : 0;
+                    go_focused = nkx::ui::has_focus(ui, "Go");
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(rt.bounds.x + 10, rt.bounds.y + 5), body);
+        f.run(release(rt.bounds.x + 10, rt.bounds.y + 5), body);
+        REQUIRE(rt.focused);
+        hit(*f.ui, K::tab);
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(go_focused);
+        page = 2;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(rc.bounds.x + 10, rc.bounds.y + 5), body);
+        f.run(release(rc.bounds.x + 10, rc.bounds.y + 5), body);
+        f.run(move(0, 0), body);
+        REQUIRE(rc.focused);
+        hit(*f.ui, K::space);
+        f.run([](nk_context* x) { nk_input_char(x, ' '); }, body);
+        f.run(move(0, 0), body);
+        CHECK_FALSE(go_focused);
+        CHECK(pressed == 0);
+        CHECK(c == "c ");
+    }
+
+    TEST_CASE("a core text field clicked in a window none of whose controls had the focus: its letters are its own "
+              "(the application's take_char leaves them)") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result rb;
+        int shortcuts = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "a", a); }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                shortcuts += nkx::ui::take_char(ui, U'q') ? 1 : 0;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(move(0, 0), body);
+        REQUIRE(rb.focused);
+        hit(*f.ui, K::character, {}, U'q'); // as a backend sends it: to the toolkit and to Nuklear
+        f.run(typed('q'), body);
+        f.run(move(0, 0), body);
+        CHECK(b == "bq");
+        CHECK(a == "a");
+        CHECK(shortcuts == 0);
+    }
+
+    TEST_CASE("a core text field with the keys in a modal: a nested modal opened and closed gives the modal back no "
+              "control, the core field keeps the keys (gone meanwhile: the control the modal had comes back)") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        bool nested = false;
+        bool show_core = true;
+        bool a_focused = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+            nkx_ui_modal(ui, "M1", {.size = {300, 200}, .position = nk_vec2(0, 0)}) {
+                nkx_row(ui, 28, 1) {
+                    ra = nkx::ui::edit(ui, "a", a);
+                    a_focused = nkx::ui::has_focus(ui, "a");
+                }
+                if (show_core) {
+                    nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                }
+                if (nested) {
+                    nkx::ui::open_modal(ui, "M2");
+                    nested = false;
+                }
+            }
+            nkx_ui_modal(ui, "M2", {.size = {100, 60}, .position = nk_vec2(280, 220)}) {
+                nkx_row(ui, 20, 1) { (void) nkx::ui::button(ui, "OK"); }
+            }
+        };
+        nkx::ui::open_modal(*f.ui, "M1");
+        for (int i = 0; i < 4; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(ra.focused); // (the modal's first stop)
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(rb.focused);
+        f.run(typed('1'), body);
+        nested = true;
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(nkx::ui::is_modal_open(*f.ui, "M2"));
+        nkx::ui::close_modal(*f.ui, "M2");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE_FALSE(nkx::ui::is_modal_open(*f.ui, "M2"));
+        f.run(typed('2'), body);
+        f.run(move(0, 0), body);
+        CHECK(rb.focused);
+        CHECK_FALSE(ra.focused);
+        CHECK(b == "b12");
+        CHECK(a == "a");
+
+        // The core field gone while the nested modal is open: the control the modal had before comes back
+        nested = true;
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(nkx::ui::is_modal_open(*f.ui, "M2"));
+        show_core = false;
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        nkx::ui::close_modal(*f.ui, "M2");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        f.run(typed('3'), body);
+        f.run(move(0, 0), body);
+        CHECK(a_focused);
+        CHECK(ra.focused);
+        CHECK(a == "3"); // (focused anew: its text selected)
+    }
+
+    TEST_CASE("a core text field with the keys: an application popup opened and closed over its window or modal "
+              "gives it back no control, the core field keeps the keys and its letters") {
+        for (const bool in_modal : {false, true}) {
+            CAPTURE(in_modal);
+            menu_frames f;
+            std::string a = "a";
+            std::string b = "b";
+            nkx::edit_result ra;
+            nkx::edit_result rb;
+            bool pop = false;
+            int shortcuts = 0;
+            const auto content = [&](nkx::ui::context& ui) {
+                nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                if (pop) {
+                    nkx::ui::open_popup(ui, "P", nkx::rect(250, 10, 20, 20));
+                    pop = false;
+                }
+                shortcuts += nkx::ui::take_char(ui, U'q') ? 1 : 0;
+            };
+            const auto body = [&](nkx::ui::context& ui) {
+                if (in_modal) {
+                    nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+                    nkx_ui_modal(ui, "M", {.size = {300, 200}, .position = nk_vec2(0, 0)}) { content(ui); }
+                } else {
+                    nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) { content(ui); }
+                }
+                nkx_ui_popup(ui, "P", {100, 60}) {
+                    nkx_row(ui, 20, 1) { (void) nkx::ui::button(ui, "X"); }
+                }
+            };
+            if (in_modal) {
+                nkx::ui::open_modal(*f.ui, "M");
+            }
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            REQUIRE(ra.focused);
+            f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            REQUIRE(rb.focused);
+            pop = true;
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            REQUIRE(nkx::ui::is_popup_open(*f.ui, "P"));
+            f.ui->key_escape();
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            REQUIRE_FALSE(nkx::ui::is_popup_open(*f.ui, "P"));
+            hit(*f.ui, K::character, {}, U'q');
+            f.run(typed('q'), body);
+            f.run(move(0, 0), body);
+            CHECK(rb.focused);
+            CHECK_FALSE(ra.focused);
+            CHECK(b == "bq");
+            CHECK(a == "a");
+            CHECK(shortcuts == 0);
+        }
+    }
+
+    TEST_CASE("a core text field with the keys: its window hidden and shown again gets back no control, the core "
+              "field keeps the keys") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        int show = 0; // 1: hide it this frame; 2: show it
+        const auto body = [&](nkx::ui::context& ui) {
+            if (show != 0) {
+                nk_window_show(ui.native(), "W", show == 1 ? NK_HIDDEN : NK_SHOWN);
+                show = 0;
+            }
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        f.run(move(0, 0), body);
+        REQUIRE(ra.focused);
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(rb.focused);
+        show = 1;
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        show = 2;
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        f.run(typed('z'), body);
+        f.run(move(0, 0), body);
+        CHECK(rb.focused);
+        CHECK_FALSE(ra.focused);
+        CHECK(b == "bz");
+        CHECK(a == "a");
+    }
+
+    TEST_CASE("a click on a core text field activates its window: the control the window remembers doesn't take the "
+              "keys from it (placed before the field or after)") {
+        for (const bool core_first : {true, false}) {
+            CAPTURE(core_first);
+            menu_frames f;
+            std::string a = "a";
+            std::string b = "b";
+            std::string c = "c";
+            nkx::edit_result ra;
+            nkx::edit_result rb;
+            nkx::edit_result rc;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W1", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                    if (core_first) {
+                        nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                    }
+                    nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                    if (!core_first) {
+                        nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                    }
+                }
+                nkx_window(ui, "W2", nk_rect(320, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 28, 1) { rc = nkx::ui::edit(ui, "c", c); }
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            REQUIRE(ra.focused);
+            f.run(press(rc.bounds.x + 10, rc.bounds.y + 5), body);
+            f.run(release(rc.bounds.x + 10, rc.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            REQUIRE(rc.focused);
+            f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            f.run(typed('1'), body);
+            f.run(move(0, 0), body);
+            CHECK(rb.focused);
+            CHECK_FALSE(ra.focused);
+            CHECK(b == "b1");
+            CHECK(a == "a");
+        }
+    }
+
+    TEST_CASE("a toolkit text field whose Nuklear number another field took over (the fields before it changed) "
+              "keeps the focus and takes the keys back") {
+        for (const bool core_before : {false, true}) {
+            CAPTURE(core_before);
+            menu_frames f;
+            std::string x = "x";
+            std::string a = "a";
+            std::string b = "b";
+            std::string y = "y";
+            nkx::edit_result ra;
+            bool a_focused = false;
+            bool first_page = true;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    if (first_page) {
+                        nkx_row(ui, 28, 1) {
+                            if (core_before) {
+                                (void) nkx::edit(ui, x);
+                            } else {
+                                (void) nkx::ui::edit(ui, "x", x);
+                            }
+                        }
+                    }
+                    nkx_row(ui, 28, 1) {
+                        ra = nkx::ui::edit(ui, "a", a);
+                        a_focused = nkx::ui::has_focus(ui, "a");
+                    }
+                    nkx_row(ui, 28, 1) { (void) nkx::edit(ui, b); } // (a core field: it gets a's number)
+                    if (!first_page) {
+                        nkx_row(ui, 28, 1) { (void) nkx::edit(ui, y); } // (as many fields: Nuklear keeps the state)
+                    }
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            REQUIRE(ra.focused);
+            first_page = false;
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            f.run(typed('2'), body);
+            f.run(move(0, 0), body);
+            CHECK(a_focused);
+            CHECK(ra.focused);
+            CHECK(a.find('2') != std::string::npos);
+            CHECK(b == "b");
+        }
+    }
+
+    TEST_CASE("a letter typed as a click on a core text field or property in a modal ends is no mnemonic") {
+        for (const bool core_property : {false, true}) {
+            CAPTURE(core_property);
+            menu_frames f;
+            std::string b = "b";
+            int v = 5;
+            struct nk_rect rb{};
+            int pressed = 0;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {}
+                nkx_ui_modal(ui, "M", {.size = {300, 200}, .position = nk_vec2(0, 0)}) {
+                    nkx_row(ui, 28, 1) { pressed += nkx::ui::button(ui, "&Go") ? 1 : 0; }
+                    nkx_row(ui, 28, 1) {
+                        if (core_property) {
+                            rb = nkx::property(ui, "#v", v, 0, 1000, 1).bounds;
+                        } else {
+                            rb = nkx::edit(ui, b).bounds;
+                        }
+                    }
+                }
+            };
+            nkx::ui::open_modal(*f.ui, "M");
+            for (int i = 0; i < 4; ++i) {
+                f.run(move(0, 0), body);
+            }
+            // (a property's text: between its arrows)
+            const struct nk_vec2 p = core_property ? nk_vec2(rb.x + rb.w - 26, rb.y + rb.h / 2)
+                                                   : nk_vec2(rb.x + 10, rb.y + 5);
+            f.run(at(p), body);
+            f.run(press_at(p), body);
+            hit(*f.ui, K::character, {}, U'g'); // (a property takes the keys as the click ends: in this frame)
+            f.run([&](nk_context* c) {
+                release_at(p)(c);
+                nk_input_char(c, core_property ? '7' : 'g');
+            }, body);
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            CHECK(pressed == 0);
+            CHECK(nkx::ui::is_modal_open(*f.ui, "M"));
+        }
+    }
+
+    TEST_CASE("set_focus while a modal is open, on a control of a window a core text field has the keys of: the "
+              "window back, the control takes them") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        bool request = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                if (request) {
+                    nkx::ui::set_focus(ui, "a"); // (what the window gives the focus to: a modal has the keyboard)
+                    request = false;
+                }
+            }
+            nkx_ui_modal(ui, "M", {.size = {100, 60}, .position = nk_vec2(280, 220)}) {
+                nkx_row(ui, 20, 1) { (void) nkx::ui::button(ui, "OK"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(move(0, 0), body);
+        REQUIRE(rb.focused);
+        nkx::ui::open_modal(*f.ui, "M");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        request = true;
+        for (int i = 0; i < 2; ++i) {
+            f.run(move(0, 0), body);
+        }
+        CHECK(rb.focused); // (the modal still has the keyboard)
+        nkx::ui::close_modal(*f.ui, "M");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        f.run(typed('1'), body);
+        f.run(move(0, 0), body);
+        CHECK(ra.focused);
+        CHECK_FALSE(rb.focused);
+        CHECK(a.find('1') != std::string::npos);
+        CHECK(b == "b");
+    }
+
+    TEST_CASE("a toolkit field gone from its place with the keys: a core field Nuklear gives them there (its "
+              "number) is a core one, its letters its own") {
+        for (const bool click : {false, true}) {
+            CAPTURE(click);
+            menu_frames f;
+            std::string t = "t";
+            std::string c = "c";
+            nkx::edit_result rt;
+            nkx::edit_result rc;
+            int shortcuts = 0;
+            int page = 1;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 28, 1) {
+                        if (page == 1) {
+                            rt = nkx::ui::edit(ui, "t", t);
+                        } else {
+                            rc = nkx::edit(ui, c);
+                        }
+                    }
+                    nkx_row(ui, 28, 1) { (void) nkx::ui::button(ui, "Go"); }
+                    shortcuts += nkx::ui::take_char(ui, U'q') ? 1 : 0;
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.run(press(rt.bounds.x + 10, rt.bounds.y + 5), body);
+            f.run(release(rt.bounds.x + 10, rt.bounds.y + 5), body);
+            REQUIRE(rt.focused);
+            page = 2; // (as many fields: Nuklear keeps its state, the core field has the keys)
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            if (click) {
+                f.run(press(rc.bounds.x + 10, rc.bounds.y + 5), body);
+                f.run(release(rc.bounds.x + 10, rc.bounds.y + 5), body);
+                f.run(move(0, 0), body);
+            }
+            REQUIRE(rc.focused);
+            hit(*f.ui, K::character, {}, U'q');
+            f.run(typed('q'), body);
+            f.run(move(0, 0), body);
+            CHECK(c.find('q') != std::string::npos);
+            CHECK(shortcuts == 0);
+        }
+    }
+
+    TEST_CASE("a click on a button that focuses a text field: the field takes the keys once the click ends, its text "
+              "selected") {
+        for (const bool core_button : {false, true}) {
+            for (const bool field_first : {false, true}) {
+                CAPTURE(core_button);
+                CAPTURE(field_first);
+                menu_frames f;
+                std::string a = "hello";
+                std::string other = "zz";
+                nkx::edit_result ra;
+                struct nk_rect at_button{};
+                const auto field = [&](nkx::ui::context& ui) {
+                    nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                };
+                const auto body = [&](nkx::ui::context& ui) {
+                    nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                        if (field_first) {
+                            field(ui);
+                        }
+                        nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "o", other); }
+                        nkx_row(ui, 28, 1) {
+                            at_button = nkx::next_widget_bounds(ui);
+                            const bool pressed = core_button ? static_cast<bool>(nkx::button(ui, "Find"))
+                                                             : static_cast<bool>(nkx::ui::button(ui, "Find"));
+                            if (pressed) {
+                                nkx::ui::set_focus(ui, "a");
+                            }
+                        }
+                        if (!field_first) {
+                            field(ui);
+                        }
+                    }
+                };
+                f.run(move(0, 0), body);
+                f.run(move(0, 0), body);
+                const float x = at_button.x + 5;
+                const float y = at_button.y + 5;
+                f.run(move(x, y), body);
+                f.run(press(x, y), body);
+                f.run(release(x, y), body);
+                for (int i = 0; i < 3; ++i) {
+                    f.run(move(x, y), body);
+                }
+                f.run(typed('x'), body);
+                f.run(move(x, y), body);
+                CHECK(ra.focused);
+                CHECK(a == "x");
+            }
+        }
+    }
+
+    TEST_CASE("an edit_combo's drop button pressed while its field isn't focused: the field takes the keys once the "
+              "click ends, its text selected") {
+        menu_frames f;
+        std::string text = "hello";
+        std::string other = "o";
+        nkx::widget_result rc{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "o", other); }
+                nkx_row(ui, 28, 1) { rc = nkx::ui::edit_combo(ui, "c", text, {"alpha", "beta"}); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const float x = rc.bounds.x + rc.bounds.w - 5; // (the drop button)
+        const float y = rc.bounds.y + 5;
+        f.run(move(x, y), body);
+        f.run(press(x, y), body);
+        f.run(release(x, y), body);
+        f.run(move(x, y), body);
+        f.ui->key_escape(); // (its list closed)
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(x, y), body);
+        }
+        f.run(typed('x'), body);
+        f.run(move(x, y), body);
+        CHECK(text == "x");
+    }
+
+    TEST_CASE("a window shown by a click, its initial focus a text field: the field takes the keys once the click "
+              "ends, its text selected") {
+        menu_frames f;
+        std::string text = "hello";
+        bool show = false;
+        struct nk_rect at_button{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 100), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    at_button = nkx::next_widget_bounds(ui);
+                    if (nkx::ui::button(ui, "Open")) {
+                        show = true;
+                    }
+                }
+            }
+            nkx_ui_window(ui, "N", show, {.title = "N", .initial_focus = "name"}) {
+                nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "name", text); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const float x = at_button.x + 5;
+        const float y = at_button.y + 5;
+        f.run(move(x, y), body);
+        f.run(press(x, y), body);
+        f.run(release(x, y), body);
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(x, y), body);
+        }
+        REQUIRE(show);
+        f.run(typed('x'), body);
+        f.run(move(x, y), body);
+        CHECK(text == "x");
+    }
+
+    TEST_CASE("set_focus in the frame a modal opens, a core text field having the keys: the control takes them once "
+              "the modal closes") {
+        for (const bool focus_first : {false, true}) {
+            CAPTURE(focus_first);
+            menu_frames f;
+            std::string a = "a";
+            std::string b = "b";
+            nkx::edit_result ra;
+            nkx::edit_result rb;
+            bool a_focused = false;
+            bool trigger = false;
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 28, 1) {
+                        ra = nkx::ui::edit(ui, "a", a);
+                        a_focused = nkx::ui::has_focus(ui, "a");
+                    }
+                    nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                    if (trigger) {
+                        // (an error box, then the field to correct)
+                        if (focus_first) {
+                            nkx::ui::set_focus(ui, "a");
+                            nkx::ui::open_modal(ui, "M");
+                        } else {
+                            nkx::ui::open_modal(ui, "M");
+                            nkx::ui::set_focus(ui, "a");
+                        }
+                        trigger = false;
+                    }
+                }
+                nkx_ui_modal(ui, "M", {.size = {100, 60}, .position = nk_vec2(280, 220)}) {
+                    nkx_row(ui, 20, 1) { (void) nkx::ui::button(ui, "OK"); }
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+            f.run(move(0, 0), body);
+            REQUIRE(rb.focused);
+            trigger = true;
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            REQUIRE(nkx::ui::is_modal_open(*f.ui, "M"));
+            nkx::ui::close_modal(*f.ui, "M");
+            for (int i = 0; i < 3; ++i) {
+                f.run(move(0, 0), body);
+            }
+            f.run(typed('1'), body);
+            f.run(move(0, 0), body);
+            CHECK(a_focused);
+            CHECK(ra.focused);
+            CHECK(a.find('1') != std::string::npos);
+            CHECK(b == "b");
+        }
+    }
+
+    TEST_CASE("set_focus while a modal is open, then the application gives a core text field the window's keys: "
+              "the later one has them once the modal closes") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        int step = 0; // 1: set_focus on the toolkit field; 2: the core field asks for the keys
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, {.focus = step == 2}, b); }
+                if (step == 1) {
+                    nkx::ui::set_focus(ui, "a");
+                }
+                step = 0;
+            }
+            nkx_ui_modal(ui, "M", {.size = {100, 60}, .position = nk_vec2(280, 220)}) {
+                nkx_row(ui, 20, 1) { (void) nkx::ui::button(ui, "OK"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        nkx::ui::open_modal(*f.ui, "M");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        step = 1;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        step = 2;
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        REQUIRE(rb.focused);
+        nkx::ui::close_modal(*f.ui, "M");
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        f.run(typed('1'), body);
+        f.run(move(0, 0), body);
+        CHECK(rb.focused);
+        CHECK_FALSE(ra.focused);
+        CHECK(b.find('1') != std::string::npos);
+        CHECK(a == "a");
+    }
+
+    TEST_CASE("set_focus in the frame an application popup opens, a core text field having the keys: the control "
+              "takes them once the popup closes") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        bool a_focused = false;
+        bool trigger = false;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    ra = nkx::ui::edit(ui, "a", a);
+                    a_focused = nkx::ui::has_focus(ui, "a");
+                }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+                if (trigger) {
+                    nkx::ui::set_focus(ui, "a"); // (the keyboard still the window's: the popup has it next frame)
+                    nkx::ui::open_popup(ui, "P", nkx::rect(250, 10, 20, 20));
+                    trigger = false;
+                }
+            }
+            nkx_ui_popup(ui, "P", {100, 60}) {
+                nkx_row(ui, 20, 1) { (void) nkx::ui::button(ui, "X"); }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(move(0, 0), body);
+        REQUIRE(rb.focused);
+        trigger = true;
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE(nkx::ui::is_popup_open(*f.ui, "P"));
+        f.ui->key_escape();
+        for (int i = 0; i < 3; ++i) {
+            f.run(move(0, 0), body);
+        }
+        REQUIRE_FALSE(nkx::ui::is_popup_open(*f.ui, "P"));
+        f.run(typed('1'), body);
+        f.run(move(0, 0), body);
+        CHECK(a_focused);
+        CHECK(ra.focused);
+        CHECK(a.find('1') != std::string::npos);
+        CHECK(b == "b");
+    }
+
+    TEST_CASE("a core property typed into in a toolkit window keeps the keys: the toolkit field it was clicked from "
+              "doesn't take them back") {
+        menu_frames f;
+        std::string a = "a";
+        int value = 5;
+        nkx::edit_result ra;
+        struct nk_rect at{};
+        int lost = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    ra = nkx::ui::edit(ui, "a", a);
+                    lost += ra.focus_lost ? 1 : 0;
+                }
+                nkx_row(ui, 28, 1) { at = nkx::property(ui, "#v", value, 0, 1000, 1).bounds; }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        f.run(release(ra.bounds.x + 10, ra.bounds.y + 5), body);
+        REQUIRE(ra.focused);
+        const struct nk_vec2 text = nk_vec2(at.x + at.w - 26, at.y + at.h / 2); // (its value: typed into)
+        f.run(press_at(text), body);
+        f.run(release_at(text), body);
+        f.run(typed('9'), body);
+        f.run(typed('8'), body);
+        CHECK_FALSE(ra.focused);
+        f.run([](nk_context* c) { nk_input_key(c, NK_KEY_ENTER, nk_true); }, body);
+        f.run([](nk_context* c) { nk_input_key(c, NK_KEY_ENTER, nk_false); }, body);
+        f.run(move(0, 0), body);
+        CHECK(a == "a");
+        CHECK(value == 598);
+        CHECK_FALSE(ra.focused);
+        CHECK(lost == 1);
+    }
+
+    TEST_CASE("a core text field typed into in a toolkit window: the focused button it was clicked from takes no "
+              "Space") {
+        menu_frames f;
+        std::string b = "b";
+        nkx::edit_result rb;
+        int pressed = 0;
+        struct nk_rect button{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    button = nkx::next_widget_bounds(ui);
+                    pressed += nkx::ui::button(ui, "Go") ? 1 : 0;
+                }
+                nkx_row(ui, 28, 1) { rb = nkx::edit(ui, b); }
+            }
+        };
+        f.run(move(0, 0), body);
+        hit(*f.ui, K::tab); // the button focused
+        f.run(move(0, 0), body);
+        f.run(press(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        f.run(release(rb.bounds.x + 10, rb.bounds.y + 5), body);
+        REQUIRE(rb.focused);
+        hit(*f.ui, K::space); // as a backend sends it: to the toolkit and to Nuklear
+        f.run([](nk_context* c) { nk_input_char(c, ' '); }, body);
+        f.run(move(0, 0), body);
+        CHECK(pressed == 0);
+        CHECK(b == "b ");
+        CHECK(rb.focused);
+        (void) button;
+    }
+
+    TEST_CASE("a toolkit field Tabbed away from, forward or back, tells focus_lost once") {
+        menu_frames f;
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        int lost_a = 0;
+        int lost_b = 0;
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    ra = nkx::ui::edit(ui, "a", a);
+                    lost_a += ra.focus_lost ? 1 : 0;
+                }
+                nkx_row(ui, 28, 1) {
+                    rb = nkx::ui::edit(ui, "b", b);
+                    lost_b += rb.focus_lost ? 1 : 0;
+                }
+            }
+        };
+        const auto frames = [&](int n) {
+            for (int k = 0; k < n; ++k) {
+                f.run(move(0, 0), body);
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        hit(*f.ui, K::tab);
+        frames(3);
+        REQUIRE(ra.focused);
+        hit(*f.ui, K::tab);
+        frames(3);
+        CHECK(rb.focused);
+        CHECK_FALSE(ra.focused);
+        CHECK(lost_a == 1);
+        hit(*f.ui, K::tab, {.shift = true});
+        frames(3);
+        CHECK(ra.focused);
+        CHECK(lost_b == 1);
+        CHECK(lost_a == 1);
+    }
+
     TEST_CASE("a click on a part of the window that takes no focus leaves the focused field as it was: typing goes "
               "on at its caret, its text not selected") {
         menu_frames f;
@@ -703,9 +1794,226 @@ TEST_SUITE("ui::edit_combo") {
         f.run(test_support::no_input, body);
         measure = false;
         f.run(test_support::no_input, body);
-        CHECK(combo.bounds.x == cell.x);
-        CHECK(combo.bounds.y == cell.y);
-        CHECK(combo.bounds.w == cell.w);
+        // The box is that cell as nk_widget gives a widget it (a combo_box's): cut to whole pixels
+        const auto whole = [](float v) { return static_cast<float>(static_cast<int>(v)); };
+        CHECK(combo.bounds.x == whole(cell.x));
+        CHECK(combo.bounds.y == whole(cell.y));
+        CHECK(combo.bounds.w == whole(cell.w));
+    }
+
+    namespace {
+        /// Where a press lands on an edit_combo: its text field (focused, the list up), its button (the list
+        /// down), or neither
+        enum class combo_part { none, field, button };
+
+        /// An edit_combo in a window at `window_at` (a fractional place by default), the `target`th of three in a
+        /// grid (the third first on its next line, the second in its fill column), pressed at (x, y) in fresh frames;
+        /// `painter` draws it if given. The box, and where the press landed.
+        std::pair<struct nk_rect, combo_part> press_combo(int x, int y, const nkx::ui::control_painter* painter,
+                                                          struct nk_vec2 window_at = {0.3f, 0.6f}, int target = 3) {
+            menu_frames f;
+            if (painter != nullptr) {
+                f.ui->set_control_painter(painter);
+            }
+            std::string text;
+            nkx::widget_result combo{};
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(window_at.x, window_at.y, 301, 300), nkx::window_flags::no_scrollbar) {
+                    nkx_grid(ui, 28, nkx::ratio(0.3f), nkx::fill) {
+                        int n = 0;
+                        for (const char* combo_name : {"first", "second", "third"}) {
+                            const bool pressed = ++n == target;
+                            const nkx::widget_result r = nkx::ui::edit_combo(ui, combo_name, text,
+                                                                             {pressed ? "item" : "x"});
+                            if (pressed) {
+                                combo = r;
+                            }
+                        }
+                    }
+                }
+            };
+            f.run(move(0, 0), body);
+            nkx::ui::activate_window(*f.ui, "W");
+            f.run(move(static_cast<float>(x), static_cast<float>(y)), body);
+            f.run(press(static_cast<float>(x), static_cast<float>(y)), body);
+            f.run(release(static_cast<float>(x), static_cast<float>(y)), body);
+            f.run(move(static_cast<float>(x), static_cast<float>(y)), body);
+            if (painter != nullptr) {
+                f.ui->set_control_painter(nullptr);
+            }
+            const combo_part part = f.where("item").has_value() ? combo_part::button
+                                    : f.ui->text_focus().has_value() ? combo_part::field
+                                                                     : combo_part::none;
+            return {combo.bounds, part};
+        }
+
+        /// The default painter with the text field at the right: the button is the square left of it
+        struct field_at_right : nkx::ui::control_painter {
+            [[nodiscard]] nkx::rect edit_combo_field(nkx::rect box) const override {
+                return nk_rect(box.x + box.h, box.y, std::max(0.0f, box.w - box.h), box.h);
+            }
+        };
+    }
+
+    TEST_CASE("an edit_combo at a fractional place: its field and button share its box, column by column, row by "
+              "row; nothing past it answers") {
+        const struct nk_rect box = press_combo(0, 0, nullptr).first;
+        REQUIRE(box.w > 40);
+        const int mid_y = static_cast<int>(box.y + box.h / 2);
+        std::vector<combo_part> columns;
+        for (int x = static_cast<int>(box.x) - 2; x < static_cast<int>(box.x + box.w) + 2; ++x) {
+            CAPTURE(x);
+            const combo_part part = press_combo(x, mid_y, nullptr).second;
+            const bool in_box = static_cast<float>(x) >= box.x && static_cast<float>(x) < box.x + box.w;
+            if (!in_box) {
+                CHECK(part == combo_part::none);
+            }
+            if (in_box) {
+                columns.push_back(part);
+            }
+        }
+        // The window's clip starts at its fractional left: the box's first column is outside it, and nothing there
+        // answers. Then the field, then the button, to the box's last column.
+        REQUIRE(columns.size() > 2);
+        CHECK(columns.front() == combo_part::none);
+        const auto field_end = std::find_if(columns.begin() + 1, columns.end(),
+                                            [](combo_part p) { return p != combo_part::field; });
+        CHECK(field_end - columns.begin() > 10);
+        CHECK(std::all_of(field_end, columns.end(), [](combo_part p) { return p == combo_part::button; }));
+        CHECK(columns.end() - field_end == static_cast<std::ptrdiff_t>(box.h)); // the default's square button
+        // Row by row, the field's column is the field and the button's the button, where anything answers: the box
+        // inside the window's clip, the field's row cut to the group's whole pixels
+        const int field_x = static_cast<int>(box.x) + 10;
+        const int button_x = static_cast<int>(box.x + box.w) - 2;
+        int field_rows = 0;
+        for (int y = static_cast<int>(box.y) - 2; y < static_cast<int>(box.y + box.h) + 2; ++y) {
+            CAPTURE(y);
+            const combo_part on_field = press_combo(field_x, y, nullptr).second;
+            const combo_part on_button = press_combo(button_x, y, nullptr).second;
+            CHECK(on_field != combo_part::button);
+            CHECK(on_button != combo_part::field);
+            field_rows += on_field == combo_part::field ? 1 : 0;
+            const bool in_box = static_cast<float>(y) >= box.y && static_cast<float>(y) < box.y + box.h;
+            if (!in_box) {
+                CHECK(on_field == combo_part::none);
+                CHECK(on_button == combo_part::none);
+            }
+        }
+        CHECK(field_rows >= static_cast<int>(box.h) - 2);
+    }
+
+    TEST_CASE("an edit_combo scrolled out of view still counts: the fields after it keep their identities and "
+              "keys") {
+        menu_frames f;
+        std::string e = "combo";
+        std::string a = "a";
+        std::string b = "b";
+        nkx::edit_result ra;
+        nkx::edit_result rb;
+        struct nk_scroll scroll{0, 0};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 80, 1) {
+                    if (nk_group_scrolled_begin(ui.native(), &scroll, "g", NK_WINDOW_NO_SCROLLBAR) != 0) {
+                        nkx_row(ui, 28, 1) { (void) nkx::ui::edit_combo(ui, "e", e, {"one", "two"}); }
+                        nkx_row(ui, 28, 1) { ra = nkx::ui::edit(ui, "a", a); }
+                        nkx_row(ui, 28, 1) { rb = nkx::ui::edit(ui, "b", b); }
+                        nk_group_scrolled_end(ui.native());
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const float x = ra.bounds.x + 10;
+        const float y = ra.bounds.y + ra.bounds.h / 2;
+        f.run(press(x, y), body);
+        f.run(release(x, y), body);
+        REQUIRE(ra.focused);
+        f.run(typed('x'), body);
+        REQUIRE(a == "ax");
+        scroll.y = 34; // the combo out of view, a and b in it
+        f.run(typed('y'), body);
+        CHECK(ra.focused);
+        CHECK_FALSE(ra.focus_lost);
+        CHECK_FALSE(rb.focused);
+        f.run(typed('z'), body);
+        CHECK(a == "axyz");
+        CHECK(b == "b");
+        CHECK(e == "combo");
+    }
+
+    TEST_CASE("a field focused, scrolled out of view and back, takes the keys in its first frame back: an "
+              "edit_combo's as an edit's") {
+        for (const bool combo : {false, true}) {
+            CAPTURE(combo);
+            menu_frames f;
+            std::string e = "combo";
+            std::string a = "a";
+            std::string b = "b";
+            struct nk_rect at{};
+            struct nk_scroll scroll{0, 0};
+            const auto body = [&](nkx::ui::context& ui) {
+                nkx_window(ui, "W", nk_rect(0, 0, 300, 200), nkx::window_flags::no_scrollbar) {
+                    nkx_row(ui, 80, 1) {
+                        if (nk_group_scrolled_begin(ui.native(), &scroll, "g", NK_WINDOW_NO_SCROLLBAR) != 0) {
+                            nkx_row(ui, 28, 1) {
+                                at = combo ? nkx::ui::edit_combo(ui, "e", e, {"one", "two"}).bounds
+                                           : nkx::ui::edit(ui, "e", e).bounds;
+                            }
+                            nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "a", a); }
+                            nkx_row(ui, 28, 1) { (void) nkx::ui::edit(ui, "b", b); }
+                            nk_group_scrolled_end(ui.native());
+                        }
+                    }
+                }
+            };
+            f.run(move(0, 0), body);
+            f.run(move(0, 0), body);
+            const float x = at.x + 10; // (after the text's first glyph, in the field)
+            const float y = at.y + at.h / 2;
+            f.run(press(x, y), body);
+            f.run(release(x, y), body);
+            f.run(typed('x'), body);
+            REQUIRE(e == "cxombo");
+            scroll.y = 34; // out of view: the keys go nowhere
+            f.run(typed('y'), body);
+            f.run(typed('z'), body);
+            scroll.y = 0;
+            f.run(typed('1'), body);
+            f.run(typed('2'), body);
+            CHECK(e == "cx12ombo");
+            CHECK(a == "a");
+            CHECK(b == "b");
+        }
+    }
+
+    TEST_CASE("an edit_combo in a grid's fill column, from a fractional place: a press on the field's painted edge "
+              "the field can't take drops no list") {
+        for (const struct nk_vec2 window_at : {nk_vec2(0, 0), nk_vec2(0, 0.6f), nk_vec2(0.3f, 0.6f)}) {
+            CAPTURE(window_at.x);
+            CAPTURE(window_at.y);
+            const struct nk_rect box = press_combo(0, 0, nullptr, window_at, 2).first;
+            REQUIRE(box.w > 40);
+            const int field_x = static_cast<int>(box.x) + 10;
+            const int mid_y = static_cast<int>(box.y + box.h / 2);
+            // The field's first column and first row: the field's, or no one's
+            CHECK(press_combo(static_cast<int>(box.x), mid_y, nullptr, window_at, 2).second != combo_part::button);
+            CHECK(press_combo(field_x, static_cast<int>(box.y), nullptr, window_at, 2).second != combo_part::button);
+            CHECK(press_combo(field_x, mid_y, nullptr, window_at, 2).second == combo_part::field);
+            CHECK(press_combo(static_cast<int>(box.x + box.w) - 2, mid_y, nullptr, window_at, 2).second ==
+                  combo_part::button);
+        }
+    }
+
+    TEST_CASE("an edit_combo whose painter puts the field at the right: the rest of the box, at the left, is the "
+              "button") {
+        const field_at_right painter;
+        const struct nk_rect box = press_combo(0, 0, &painter).first;
+        const int mid_y = static_cast<int>(box.y + box.h / 2);
+        CHECK(press_combo(static_cast<int>(box.x + box.h / 2), mid_y, &painter).second == combo_part::button);
+        CHECK(press_combo(static_cast<int>(box.x + box.w / 2), mid_y, &painter).second == combo_part::field);
+        CHECK(press_combo(static_cast<int>(box.x + box.w) - 2, mid_y, &painter).second == combo_part::field);
     }
 
     namespace {
