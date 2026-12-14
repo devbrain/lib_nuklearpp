@@ -27,12 +27,24 @@
 #include <type_traits>
 
 namespace nkx::ui {
+    class string_list;
+
     namespace detail {
         /// A range string_list can read in place: a random-access, sized range whose elements are lvalue strings
         /// or string_view / const char* values (nothing made on the fly), convertible to string_view.
         template<typename R>
         concept string_source = nkx::detail::in_place_text_range<R> &&
                                 std::is_convertible_v<std::ranges::range_reference_t<const R>, std::string_view>;
+
+        /// A range a string_list is made from: a string_source that is neither a string_list nor one string.
+        template<typename R>
+        concept list_source = string_source<R> && !std::same_as<std::remove_cvref_t<R>, string_list> &&
+                              !std::is_convertible_v<const R&, std::string_view>;
+
+        /// A source whose strings outlive the range object: a borrowed contiguous range (a span, a ref_view), which
+        /// string_list reads through its elements.
+        template<typename R>
+        concept strings_outlive_range = std::ranges::contiguous_range<const R> && std::ranges::borrowed_range<R>;
     }
 
 #if defined(__has_cpp_attribute)
@@ -57,7 +69,9 @@ namespace nkx::ui {
      * A contiguous range is read through its elements, so a list made from a temporary span of a vector stays valid
      * while the vector does. A non-contiguous one (a deque, a view) is read through the range object itself, which
      * must outlive the list. A braced list lives until the end of the full expression: pass it to a call, don't
-     * keep it (`string_list l = {"a", "b"};` dangles, as a string_view of a temporary would).
+     * keep it (`string_list l = {"a", "b"};` dangles, as a string_view of a temporary would). With Clang, a list kept
+     * from a temporary its strings die with (a braced list, a vector, a deque) warns; one kept from a temporary span
+     * doesn't.
      *
      * Its iterators read the strings, not the list object, so they stay valid after a temporary list ends (it is a
      * borrowed range).
@@ -85,37 +99,36 @@ namespace nkx::ui {
             }
 
             /**
-             * @brief Views a range of strings, read in place.
+             * @brief Views a range of strings, read in place (a span: the overload below).
              *
-             * A contiguous range (a vector, an array, a span, a C array) is read through its elements, so the range
-             * object itself may be a temporary. Any other random-access, sized range (a deque, a view) is read
-             * through the range object, which must outlive the list. Elements are read as const.
+             * A contiguous range (a vector, an array, a C array) is read through its elements; they are the range's
+             * own, so a list made from a temporary one is valid only to the end of the full expression (with Clang,
+             * one kept from it warns). Any other random-access, sized range (a deque, a view) is read through the
+             * range object, which must outlive the list. Elements are read as const.
              * @tparam R A random-access, sized range whose elements are lvalues convertible to string_view, or
              * string_view or const char* values; not itself convertible to string_view (a single string is not a
              * list).
              * @param range The strings; they must outlive the list.
              */
             template<typename R>
-                requires(detail::string_source<R> && !std::same_as<std::remove_cvref_t<R>, string_list> &&
-                         !std::is_convertible_v<const R&, std::string_view>)
+                requires(detail::list_source<R> && !detail::strings_outlive_range<R>)
             string_list(const R& range NKX_UI_LIFETIMEBOUND) noexcept // NOLINT(google-explicit-constructor)
-                : m_size(static_cast<std::size_t>(std::ranges::size(range))) {
-                if constexpr (std::ranges::contiguous_range<const R>) {
-                    // Its elements, not the range: a span or view object may be a temporary. Read as const: a span's
-                    // constness is shallow (std::span<std::string>'s elements are mutable)
-                    using element = std::remove_cvref_t<std::ranges::range_reference_t<const R>>;
-                    m_source = std::ranges::data(range);
-                    m_at = [](const void* source, std::size_t i) -> std::string_view {
-                        return std::string_view(static_cast<const element*>(source)[i]);
-                    };
-                } else {
-                    m_source = &range;
-                    m_at = [](const void* source, std::size_t i) -> std::string_view {
-                        const R& r = *static_cast<const R*>(source);
-                        return std::string_view(
-                            std::ranges::begin(r)[static_cast<std::ranges::range_difference_t<const R>>(i)]);
-                    };
-                }
+                : string_list(from_range{}, range) {
+            }
+
+            /**
+             * @brief Views a span of strings, or another borrowed contiguous range (a `ref_view`), read through its
+             * elements.
+             *
+             * The strings outlive the range object, so it may be a temporary: the list isn't bound to it (with
+             * Clang, a list kept from a temporary vector or array warns; one kept from a temporary span doesn't).
+             * @tparam R A borrowed contiguous range whose elements are convertible to string_view.
+             * @param range The strings' range; the strings must outlive the list.
+             */
+            template<typename R>
+                requires(detail::list_source<R> && detail::strings_outlive_range<R>)
+            string_list(const R& range) noexcept // NOLINT(google-explicit-constructor)
+                : string_list(from_range{}, range) {
             }
 
             /// Returns the number of strings.
@@ -205,6 +218,31 @@ namespace nkx::ui {
             [[nodiscard]] iterator end() const noexcept { return {m_source, m_at, m_size}; }
 
         private:
+            /// Selects the constructor both range constructors delegate to.
+            struct from_range {};
+
+            /// Views a range: through its elements if it is contiguous, else through the range object.
+            template<typename R>
+            string_list(from_range, const R& range) noexcept
+                : m_size(static_cast<std::size_t>(std::ranges::size(range))) {
+                if constexpr (std::ranges::contiguous_range<const R>) {
+                    // Its elements, not the range: a span or view object may be a temporary. Read as const: a span's
+                    // constness is shallow (std::span<std::string>'s elements are mutable)
+                    using element = std::remove_cvref_t<std::ranges::range_reference_t<const R>>;
+                    m_source = std::ranges::data(range);
+                    m_at = [](const void* source, std::size_t i) -> std::string_view {
+                        return std::string_view(static_cast<const element*>(source)[i]);
+                    };
+                } else {
+                    m_source = &range;
+                    m_at = [](const void* source, std::size_t i) -> std::string_view {
+                        const R& r = *static_cast<const R*>(source);
+                        return std::string_view(
+                            std::ranges::begin(r)[static_cast<std::ranges::range_difference_t<const R>>(i)]);
+                    };
+                }
+            }
+
             static std::string_view view_at(const void* source, std::size_t i) noexcept {
                 return static_cast<const std::string_view*>(source)[i];
             }

@@ -1080,7 +1080,8 @@ It is constructible from:
   (`begin()`) and size, not the list object, which ends with the constructor.
 - **A contiguous range** (`vector<string>`, `span<const string_view>`, `array<const char*, N>`, a C array). It is
   read through its elements (`data()`), so a list made from a temporary span of a vector stays valid while the
-  vector does.
+  vector does. A span (any borrowed contiguous range) has a constructor of its own without Clang's `lifetimebound`
+  attribute, which stays on the other ranges, whose strings may die with them.
 - **Another random-access, sized range** (a deque, a view), read through the range object, which must outlive the
   list.
 

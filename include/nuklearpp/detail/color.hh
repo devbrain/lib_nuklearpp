@@ -196,10 +196,12 @@ namespace nkx::detail {
     template<typename T>
     [[nodiscard]] constexpr nk_byte color_channel_to_byte(T v) noexcept {
         if constexpr (std::is_floating_point_v<T>) {
-            const float scaled = cast_to<float>(v) * 255.0f + 0.5f;
-            if (!(scaled > 0.0f)) return 0; // also catches NaN
-            if (scaled >= 255.0f) return 255;
-            return static_cast<nk_byte>(scaled);
+            // Clamped before it is scaled: no arithmetic on a NaN, which isn't a constant expression (Clang
+            // rejects it)
+            if (!(v > T{0})) return 0; // also catches NaN
+            if (v >= T{1}) return 255;
+            // In (0, 1): scaled to [0.5, 255.5], which truncates to 0..255
+            return static_cast<nk_byte>(cast_to<float>(v) * 255.0f + 0.5f);
         } else if constexpr (std::is_same_v<T, nk_byte>) {
             return v;
         } else {

@@ -408,6 +408,7 @@ TEST_SUITE("nuklearpp_conversions_color") {
         static_assert(nkx::detail::color_channel_to_byte(0.5f) == 128);
         static_assert(nkx::detail::color_channel_to_byte(-3.0) == 0);
         static_assert(nkx::detail::color_channel_to_byte(std::numeric_limits<float>::quiet_NaN()) == 0);
+        static_assert(nkx::detail::color_channel_to_byte(std::numeric_limits<double>::quiet_NaN()) == 0);
         static_assert(nkx::detail::color_channel_to_byte(nk_byte{200}) == 200);
         static_assert(nkx::detail::color_channel_to_byte(-5) == 0);
         static_assert(nkx::detail::color_channel_to_byte(512) == 255);
