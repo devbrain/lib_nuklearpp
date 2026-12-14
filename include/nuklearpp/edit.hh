@@ -820,13 +820,20 @@ namespace nkx {
             }
         }
 
+        /// A field with Nuklear flags `flags` uses Enter itself (a new line): multi-line, Enter not committing it.
+        /// The toolkit's Enter (a default button, a dialog's answer) leaves it to the field.
+        [[nodiscard]] constexpr bool takes_enter(nk_flags flags) noexcept {
+            return (flags & NK_EDIT_MULTILINE) != 0 && (flags & NK_EDIT_SIG_ENTER) == 0;
+        }
+
         /**
-         * The result of the field `name` (its Nuklear identity). Nuklear checks hover only on the field that has the
-         * keyboard (and only then asks for the text cursor), so hover and entered come from the mouse here, and a
-         * hovered field asks for the text cursor (nkx::wanted_cursor) as Nuklear does for the focused one.
+         * The result of the field `name` (its Nuklear identity), placed with Nuklear flags `flags`. Nuklear checks
+         * hover only on the field that has the keyboard (and only then asks for the text cursor), so hover and
+         * entered come from the mouse here, and a hovered field asks for the text cursor (nkx::wanted_cursor) as
+         * Nuklear does for the focused one.
          */
-        [[nodiscard]] inline edit_result make_edit_result(nk_context* ctx, nk_hash name, bool changed, nk_flags events,
-                                                          bool requested, widget_state s,
+        [[nodiscard]] inline edit_result make_edit_result(nk_context* ctx, nk_hash name, nk_flags flags, bool changed,
+                                                          nk_flags events, bool requested, widget_state s,
                                                           std::optional<nkx::rect> caret) noexcept {
             const struct nk_input* in = &ctx->input;
             const struct nk_rect clip = ctx->current->layout->clip;
@@ -844,6 +851,12 @@ namespace nkx {
             // Lost: as Nuklear saw it in the field's call, or since the field last told it had the keyboard
             const bool focused = (events & NK_EDIT_ACTIVE) != 0;
             const bool lost = note_edit_focus(ctx, name, focused) || (events & NK_EDIT_DEACTIVATED) != 0;
+            if (focused) {
+                // With the keyboard, a multi-line field tells the toolkit it uses Enter, as the toolkit's own
+                // fields do (in a toolkit window it isn't one of the window's controls: its Enter would press the
+                // default button too)
+                note_edit_enter(ctx, name, takes_enter(flags));
+            }
             if (focused && (requested || (events & NK_EDIT_ACTIVATED) != 0)) {
                 // The field took the window's keys (asked for them, or clicked): a property being typed into or
                 // dragged ends, its text committed (Nuklear's property would go on taking them). Not a field a raw
@@ -1294,7 +1307,7 @@ namespace nkx {
                 }
                 const bool changed = may_change && std::string_view(data, length) != old;
                 // (the field's editor is the context's own, for string fields: its state is the field's now)
-                return make_edit_result(native, name, changed, events, options.focus, state,
+                return make_edit_result(native, name, to_nk(options.flags), changed, events, options.focus, state,
                                         caret_of(native, events, to_nk(options.flags), state.bounds,
                                                  std::string_view(data, length), native->text_edit.cursor,
                                                  native->text_edit.scrollbar));
@@ -1338,7 +1351,7 @@ namespace nkx {
                     }
                 }
             }
-            return make_edit_result(native, name, changed, events, options.focus, state, caret);
+            return make_edit_result(native, name, to_nk(options.flags), changed, events, options.focus, state, caret);
         }
     }
 
@@ -1644,8 +1657,8 @@ namespace nkx {
             (!edited && caret_moved && !access::carry_typing(editor, selected, keys))) {
             access::end_run(editor); // (the caret moved, or the field let go: typing after that is another step)
         }
-        return detail::make_edit_result(native, name, may_change && editor.text() != start, events, options.focus,
-                                        state,
+        return detail::make_edit_result(native, name, flags, may_change && editor.text() != start, events,
+                                        options.focus, state,
                                         detail::caret_of(native, events, flags, state.bounds, editor.text(),
                                                          ed.cursor, ed.scrollbar));
     }

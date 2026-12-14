@@ -134,6 +134,34 @@ TEST_SUITE("ui::dialog") {
         CHECK(pressed == 1);
     }
 
+    TEST_CASE("a dialog with a core multi-line field typed into: Enter is the field's new line, not the dialog's "
+              "answer") {
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 600, 400));
+        bool open = true;
+        int pressed = -1;
+        std::string notes = "a";
+        nkx::rect at{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_ui_dialog(ui, "Notes", open, {.size = {300, 200}}) {
+                nkx_row(ui, 80, 1) {
+                    at = nkx::edit(ui, {.flags = nkx::edit_box}, notes).bounds;
+                }
+                if (const std::optional<int> b = nkx::ui::dialog_buttons(ui, {"OK", "Cancel"}, {.default_index = 0, .cancel_index = 1})) {
+                    pressed = *b;
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        f.run(press(at.x + 10, at.y + 5), body);
+        f.run(release(at.x + 10, at.y + 5), body);
+        f.run(key(NK_KEY_ENTER, true), body);
+        f.run(key(NK_KEY_ENTER, false), body);
+        CHECK(pressed == -1);
+        CHECK(notes.find('\n') != std::string::npos);
+    }
+
     TEST_CASE("a message box: empty while open, the answer once; Escape's rule; centered") {
         menu_frames f;
         f.ui->set_viewport(nk_rect(0, 0, 640, 480));

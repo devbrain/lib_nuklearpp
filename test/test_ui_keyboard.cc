@@ -11,6 +11,7 @@
 #include <nuklearpp/window.hh>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -1240,6 +1241,126 @@ TEST_SUITE("ui::keyboard") {
         hit(*f.ui, K::enter);
         f.run(move(0, 0), body);
         CHECK_FALSE(saved);
+    }
+
+    TEST_CASE("a core field typed into, in a window with a default button: a multi-line one (the wrapper's) keeps "
+              "Enter for its new line (a string's or a text_editor's), as the toolkit's own does; a single-line one, "
+              "one committing on Enter, or a raw Nuklear one (which can't tell) lets Enter press the default button") {
+        enum class kind { box, editor_box, field, committing_box, raw_box };
+        for (const kind k : {kind::box, kind::editor_box, kind::field, kind::committing_box, kind::raw_box}) {
+            for (const bool core_after : {true, false}) { // (after the button: what the field told last frame)
+                CAPTURE(static_cast<int>(k));
+                CAPTURE(core_after);
+                menu_frames f;
+                std::string notes = "a";
+                nkx::text_editor editor{"a"};
+                std::array<char, 32> raw{'a'};
+                int raw_len = 1;
+                bool saved = false;
+                bool committed = false;
+                float fx = 0;
+                float fy = 0;
+                const auto core_field = [&](nkx::ui::context& ui) {
+                    nkx_row(ui, 80, 1) {
+                        if (k == kind::raw_box) {
+                            const struct nk_rect at = nk_widget_bounds(ui.native());
+                            fx = at.x;
+                            fy = at.y;
+                            (void)nk_edit_string(ui.native(), NK_EDIT_BOX, raw.data(), &raw_len,
+                                                 static_cast<int>(raw.size()), nk_filter_default);
+                        } else if (k == kind::editor_box) {
+                            const nkx::edit_result r = nkx::edit(ui, {.flags = nkx::edit_box}, editor);
+                            fx = r.bounds.x;
+                            fy = r.bounds.y;
+                        } else {
+                            const nkx::flags<nkx::edit_flags> flags =
+                                k == kind::box     ? nkx::edit_box
+                                : k == kind::field ? nkx::edit_field
+                                                   : nkx::edit_box | nkx::edit_flags::commit_on_enter;
+                            const nkx::edit_result r = nkx::edit(ui, {.flags = flags}, notes);
+                            fx = r.bounds.x;
+                            fy = r.bounds.y;
+                            committed = committed || r.committed;
+                        }
+                    }
+                };
+                const auto body = [&](nkx::ui::context& ui) {
+                    nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                        if (!core_after) {
+                            core_field(ui);
+                        }
+                        nkx_row(ui, 28, 1) {
+                            saved = static_cast<bool>(nkx::ui::button(ui, "Save", {.is_default = true}));
+                        }
+                        if (core_after) {
+                            core_field(ui);
+                        }
+                    }
+                };
+                f.run(move(0, 0), body);
+                nkx::ui::activate_window(*f.ui, "W");
+                f.run(move(0, 0), body);
+                f.run(press(fx + 10, fy + 5), body);
+                f.run(release(fx + 10, fy + 5), body);
+                f.run(typed('x'), body);
+                f.run(move(0, 0), body);
+                hit(*f.ui, K::enter); // as a backend sends it: to the toolkit and to Nuklear
+                f.run(key(NK_KEY_ENTER, true), body);
+                const bool pressed = saved;
+                f.run(key(NK_KEY_ENTER, false), body);
+                const std::string text = k == kind::raw_box      ? std::string(raw.data(), static_cast<std::size_t>(raw_len))
+                                         : k == kind::editor_box ? std::string(editor.text())
+                                                                 : notes;
+                const bool keeps_enter = k == kind::box || k == kind::editor_box;
+                CHECK(text.find('x') != std::string::npos); // (typed into: it had the keys)
+                CHECK(pressed == !keeps_enter);
+                CHECK((text.find('\n') != std::string::npos) == (keeps_enter || k == kind::raw_box));
+                CHECK(committed == (k == kind::committing_box));
+            }
+        }
+    }
+
+    TEST_CASE("a raw Nuklear field that takes a core multi-line field's identity, and its keys, doesn't keep Enter "
+              "for it once a frame has gone by") {
+        menu_frames f;
+        std::string notes = "a";
+        std::array<char, 32> raw{'r'};
+        int raw_len = 1;
+        bool saved = false;
+        bool wrapper = true;
+        nkx::rect at{};
+        const auto body = [&](nkx::ui::context& ui) {
+            nkx_window(ui, "W", nk_rect(0, 0, 400, 300), nkx::window_flags::no_scrollbar) {
+                nkx_row(ui, 28, 1) {
+                    saved = static_cast<bool>(nkx::ui::button(ui, "Save", {.is_default = true}));
+                }
+                nkx_row(ui, 80, 1) {
+                    if (wrapper) {
+                        at = nkx::edit(ui, {.flags = nkx::edit_box}, notes).bounds;
+                    } else {
+                        (void)nk_edit_string(ui.native(), NK_EDIT_FIELD, raw.data(), &raw_len,
+                                             static_cast<int>(raw.size()), nk_filter_default);
+                    }
+                }
+            }
+        };
+        f.run(move(0, 0), body);
+        nkx::ui::activate_window(*f.ui, "W");
+        f.run(move(0, 0), body);
+        f.run(press(at.x + 10, at.y + 5), body);
+        f.run(release(at.x + 10, at.y + 5), body);
+        hit(*f.ui, K::enter);
+        f.run(key(NK_KEY_ENTER, true), body);
+        CHECK_FALSE(saved); // (the wrapper's box keeps it)
+        f.run(key(NK_KEY_ENTER, false), body);
+        // The raw field is the window's first field now: Nuklear's keys go to it
+        wrapper = false;
+        f.run(move(0, 0), body);
+        f.run(typed('q'), body);
+        REQUIRE(std::string(raw.data(), static_cast<std::size_t>(raw_len)).find('q') != std::string::npos);
+        hit(*f.ui, K::enter);
+        f.run(key(NK_KEY_ENTER, true), body);
+        CHECK(saved);
     }
 
     TEST_CASE("any_modal_open answers as the frame goes: from where a modal opened this frame is built, and between "

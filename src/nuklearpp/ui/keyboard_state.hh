@@ -179,7 +179,8 @@ namespace nkx::ui {
             [[nodiscard]] nk_hash scope(context& ui) const;
             /// A control that takes text has the focus in the window with the keyboard
             [[nodiscard]] bool text_has_focus(context& ui) const;
-            /// The focused control in the window with the keyboard uses Enter itself (focus_options::takes_enter)
+            /// What has the keys in the window with the keyboard uses Enter itself: its focused control
+            /// (focus_options::takes_enter), or a core field typed into that told it does (a multi-line nkx::edit)
             [[nodiscard]] bool enter_has_focus(context& ui) const;
             /// The Nuklear window keys go to (scope's, before its active child is asked)
             [[nodiscard]] nk_hash native_scope(context& ui) const;

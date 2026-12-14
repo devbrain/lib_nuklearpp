@@ -879,6 +879,13 @@ core widget's, and the keyboard settles it once a frame, after Tab and mnemonics
   modal's plain-letter mnemonics leave its typed keys alone even before the focus settles. A plain letter typed as
   a click goes on is no mnemonic either: the click may give the keys to a core widget later in that frame (a core
   property takes them as it is let go).
+- A core multi-line field with the keys uses Enter for a new line, as the toolkit's own does: Enter presses no
+  default button and answers no dialog (`take_enter` leaves it). `nkx::edit` and `text_editor` fields tell it: one
+  with the keys notes in its window's Nuklear table whether it takes Enter (multi-line, not `commit_on_enter`, the
+  toolkit's own rule), and the toolkit reads the note of the core field that has the keys. A note counts in its frame
+  and the next (a field built after the default button told it the frame before), so a field that takes over another's
+  number doesn't inherit it. A field placed with Nuklear's own calls tells nothing: Enter in it presses the default
+  button too.
 
 A text field newly focused, or still focused after a click on nothing let it go, takes the keys once the click
 ends. What the click lands on takes them first: a core field as it is pressed, a core property as it is let go.

@@ -21,7 +21,10 @@
  * takes the keys back (a property typed into ends, its text committed). set_focus() while another window has the
  * keyboard does so once this one has it, unless a core widget took the window's keys since. While the core widget
  * has the keys, its typed keys are its own: take_key(), take_char() and next_key() leave them alone, and a modal's
- * plain letters are no mnemonics (nor those typed as a click goes on: it may give the keys to a core widget).
+ * plain letters are no mnemonics (nor those typed as a click goes on: it may give the keys to a core widget). A
+ * multi-line core field with the keys (nkx::edit, a text_editor field) uses Enter, as the toolkit's own does: Enter
+ * presses no default button and answers no dialog. A field placed with Nuklear's own calls can't tell it: Enter
+ * presses the default button too.
  *
  * **Mnemonics.** An `&` in a label marks its mnemonic letter (`&&` is a literal `&`). Alt+letter presses the control
  * whose label marks that letter (a label's letter focuses the next Tab stop after it). In a modal a plain letter

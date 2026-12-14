@@ -7,6 +7,7 @@
 #include <nuklearpp/ui/keyboard.hh>
 #include <nuklearpp/ui/menu.hh>
 
+#include <nuklearpp/detail/edit_focus.hh>
 #include <nuklearpp/detail/property_state.hh>
 #include <nuklearpp/input.hh>
 
@@ -802,7 +803,20 @@ namespace nkx::ui {
     }
 
     bool keyboard::enter_has_focus(context& ui) const {
-        if (m_focus.window == 0 || m_focus.window != scope(ui) || held(m_focus.window)) {
+        const nk_hash k = scope(ui);
+        if (k == 0 || held(k)) {
+            return false;
+        }
+        // A core field typed into has the keys (the window's controls, the focus, none): a multi-line one (the
+        // wrapper's, which tells it) uses Enter, as the toolkit's own does
+        const nk_context* ctx = ui.native();
+        if (const struct nk_window* w = shown_window(ctx, internal::windows(ui).native_of(k)); w != nullptr) {
+            if (const std::optional<nk_hash> field = core_keys(*w).field;
+                field && nkx::detail::edit_takes_enter(ctx, *w, *field)) {
+                return true;
+            }
+        }
+        if (m_focus.window != k) {
             return false;
         }
         return std::ranges::any_of(m_prev_order, [&](const entry& e) { return e.who == m_focus && e.options.takes_enter; });

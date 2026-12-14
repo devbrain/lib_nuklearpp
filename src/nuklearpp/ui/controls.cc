@@ -492,8 +492,7 @@ namespace nkx::ui {
             const focus_result f = register_focusable(ui, id, r.bounds,
                                              {.mnemonic = 0, .action = mnemonic_action::focus, .takes_text = takes_text,
                                               .tab_stop = tab_stop, .push_button = false,
-                                              .takes_enter = o.flags.has(nkx::edit_flags::multiline) &&
-                                                             !o.flags.has(nkx::edit_flags::commit_on_enter)});
+                                              .takes_enter = nkx::detail::takes_enter(nkx::detail::to_nk(o.flags))});
             if (r.focus_gained) {
                 internal::keyboard_of(ui).focus(ui, window, id);
             }
