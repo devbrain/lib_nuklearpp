@@ -14,7 +14,8 @@
  * accepts lvalues only, so a temporary font doesn't compile. A renderer whose fonts are handles of its own (kept
  * alive by the renderer) makes them fonts of the library with a `nkx::font_ref to_nk_font(const T&)` found by
  * argument-dependent lookup, that is, declared in the handle's namespace; such a handle is passed wherever a font
- * is taken, temporaries included.
+ * is taken, temporaries included. A handle that owns its font, which goes with it, refuses temporaries: its
+ * library also declares `nkx::font_ref to_nk_font(const T&&) = delete;`.
  *
  * nkx::set_font() sets the context's font for good; nkx::font_scope (and the nkx_font_scope macro) switches it for
  * a block. nkx::text_width(), nkx::font_height(), nkx::ellipsize() and nkx::wrap_text() measure and fit text.
@@ -56,6 +57,11 @@ namespace nkx {
                               std::same_as<std::remove_cvref_t<decltype(to_nk_font(std::declval<const T&>()))>,
                                            font_ref>;
 
+        /// T is convertible, but its library deletes to_nk_font for a temporary: a T owns its font, and a temporary
+        /// one would take it away before it is used.
+        template<typename T>
+        concept refuses_temporaries = convertible<T> && !requires(const T&& t) { to_nk_font(std::move(t)); };
+
         /// Converts `font` with its library's to_nk_font.
         template<convertible T>
         [[nodiscard]] font_ref convert(const T& font);
@@ -67,7 +73,8 @@ namespace nkx {
      *
      * It converts to Nuklear's pointer, so code reading it reads a `const nk_user_font*`. It must refer to a font
      * that lives on: a temporary font of Nuklear's (or of a backend) doesn't compile; a renderer's handle with a
-     * to_nk_font, whose font its renderer keeps alive, may be a temporary. In a conditional expression, write both sides as font_ref, since
+     * to_nk_font, whose font its renderer keeps alive, may be a temporary, unless the handle owns its font (its
+     * library deletes to_nk_font for a temporary). In a conditional expression, write both sides as font_ref, since
      * each side would otherwise convert to the other's type. It is a non-owning, trivially copyable handle.
      */
     class font_ref {
@@ -102,7 +109,8 @@ namespace nkx {
 
             /**
              * @brief Refers to the font of `font`, a handle whose library converts it with a to_nk_font() found by
-             * argument-dependent lookup; that library keeps the Nuklear font alive, so a temporary handle is fine.
+             * argument-dependent lookup; that library keeps the Nuklear font alive, so a temporary handle is fine,
+             * unless the handle owns its font (below).
              */
             template<typename F>
                 requires (!std::same_as<std::remove_cvref_t<F>, font_ref>) &&
@@ -111,6 +119,13 @@ namespace nkx {
             font_ref(const F& font) // NOLINT(google-explicit-constructor)
                 : font_ref(detail::font_hook::convert(font)) {
             }
+            /// Deleted: a temporary handle that owns its font (its library deletes to_nk_font for a temporary) takes
+            /// the font away before it is used; pass an lvalue.
+            // (An rvalue makes F the type itself, maybe const. GCC 13 rejects std::remove_cvref_t<F> in this
+            // constraint: it reports the deleted to_nk_font() above when it reads the declaration.)
+            template<typename F>
+                requires (!std::is_lvalue_reference_v<F>) && detail::font_hook::refuses_temporaries<F>
+            font_ref(F&& font) = delete;
 
             /// Returns Nuklear's font pointer (null for no font).
             constexpr operator const struct nk_user_font*() const noexcept { return m_font; } // NOLINT
@@ -145,7 +160,7 @@ namespace nkx {
      *
      * Fonts are plain nk_user_font, from any backend (the sdlpp backend's nkx::sdlpp::font, Nuklear's font baker,
      * or your own). Nuklear keeps a pointer: the font must stay alive, and in place, while the context uses it (a
-     * temporary font doesn't compile, a renderer's handle may be one: font_ref). Inside an nkx::font_scope, the scope's end restores the font it
+     * temporary font doesn't compile, a renderer's handle may be one unless it owns its font: font_ref). Inside an nkx::font_scope, the scope's end restores the font it
      * replaced, so set the default font outside scopes.
      *
      * @param ctx The context.
@@ -235,7 +250,7 @@ namespace nkx {
      * - Scopes nest up to Nuklear's NK_FONT_STACK_SIZE (8); past that the font isn't changed (a debug check
      *   reports it).
      * - As for nkx::set_font, the font must outlive its use (a temporary font doesn't compile, a renderer's handle
-     *   may be one: font_ref).
+     *   may be one unless it owns its font: font_ref).
      * - It also works outside a window (it then only changes the font); the minimum row height is handled only for
      *   the window or group being built when the scope begins.
      *

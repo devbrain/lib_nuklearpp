@@ -2371,7 +2371,9 @@ What the examples still wrote by hand. Each subsection is implemented on its own
 Nuklear's font (the SDL backend's font). It converts to Nuklear's pointer. The places a program passes a font take it (the canvas's text options, `wrap_text`,
 `icon_view_state::lay_out`, a control painter's heights, the menu and icon view metrics a look returns), so
 `&font.native()` goes. The painters' views keep Nuklear's pointer (a painter receives the font in effect, it doesn't
-pass one in). A `font_ref` refers to a font that lives on: a temporary doesn't compile.
+pass one in). A `font_ref` refers to a font that lives on: a temporary doesn't compile. A renderer's handle with a
+`to_nk_font` may be a temporary, since its renderer keeps the font; a handle that owns its font refuses temporaries
+when its library also deletes `to_nk_font(const T&&)` (2026-12-17: neutrino's `font`, unregistered when it goes).
 
 ### 26.3 Lists the application draws (done)
 

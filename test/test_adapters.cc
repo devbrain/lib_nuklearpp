@@ -104,6 +104,17 @@ namespace engine {
         return font_table(h.index);
     }
 
+    /// A font of the engine's that owns its Nuklear font, which goes with it: a temporary one is refused.
+    struct owned_font {
+        std::size_t index;
+    };
+
+    inline nkx::font_ref to_nk_font(const owned_font& f) {
+        return font_table(f.index);
+    }
+
+    nkx::font_ref to_nk_font(const owned_font&&) = delete;
+
     /// A handle of the engine's, naming a unit.
     struct unit_handle {
         std::uint32_t index;
@@ -461,6 +472,29 @@ TEST_SUITE("nuklearpp_adapters") {
         frames f;
         f.run(no_input, [&](nkx::context_ref ctx) {
             nkx::set_font(ctx, engine::font_handle{1});
+            CHECK(nkx::font_height(ctx) == doctest::Approx(20));
+            nkx::set_font(ctx, f.font);
+        });
+    }
+
+    TEST_CASE("a font handle that owns its font is a font as an lvalue; a temporary one doesn't compile") {
+        static_assert(nkx::font_like<engine::owned_font>);
+        static_assert(std::is_constructible_v<nkx::font_ref, engine::owned_font&>);
+        static_assert(std::is_constructible_v<nkx::font_ref, const engine::owned_font&>);
+        static_assert(!std::is_constructible_v<nkx::font_ref, engine::owned_font>);
+        static_assert(!std::is_constructible_v<nkx::font_ref, engine::owned_font&&>);
+        static_assert(!std::is_constructible_v<nkx::font_ref, const engine::owned_font&&>);
+        static_assert(!std::is_convertible_v<engine::owned_font, nkx::font_ref>);
+        // A handle whose library keeps its font stays a font as a temporary
+        static_assert(std::is_convertible_v<engine::font_handle, nkx::font_ref>);
+
+        const engine::owned_font big{1};
+        const nkx::font_ref ref = big;
+        CHECK(ref == &engine::font_table(1));
+
+        frames f;
+        f.run(no_input, [&](nkx::context_ref ctx) {
+            nkx::set_font(ctx, big);
             CHECK(nkx::font_height(ctx) == doctest::Approx(20));
             nkx::set_font(ctx, f.font);
         });

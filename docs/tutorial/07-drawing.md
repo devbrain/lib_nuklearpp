@@ -387,7 +387,9 @@ again).
 
 A renderer whose fonts are handles of its own, keeping the `nk_user_font`s alive itself, declares a
 `nkx::font_ref to_nk_font(const handle&)` in the handle's namespace; the handle is then a font wherever one is
-taken, `nkx::set_font(ctx, title_font)` and `.font = title_font` alike.
+taken, `nkx::set_font(ctx, title_font)` and `.font = title_font` alike. A handle that owns its font, which goes
+with it, also declares `nkx::font_ref to_nk_font(const handle&&) = delete;`: a temporary one would take its font
+away before it is used, so it doesn't compile.
 
 ### Switching fonts for a block
 
