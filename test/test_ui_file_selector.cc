@@ -221,8 +221,10 @@ TEST_SUITE("ui::file_selector") {
     }
 
     TEST_CASE("a non-ASCII name is shown as UTF-8 and chosen from its row or typed") {
-        // Cyrillic and Greek together: no single Windows ANSI code page holds both
-        const auto& name = u8"файл_λ.txt";
+        // Cyrillic and Greek together ("файл_λ.txt"): no single Windows ANSI code page holds
+        // both. Escapes mean the same characters however the compiler reads the source (MSVC
+        // reads a file without a BOM in the ANSI code page unless given /utf-8).
+        const auto& name = u8"\u0444\u0430\u0439\u043B_\u03BB.txt";
         const std::string text(std::begin(name), std::end(name) - 1);
         sandbox box;
         const fs::path file = box.root / fs::path(name);
