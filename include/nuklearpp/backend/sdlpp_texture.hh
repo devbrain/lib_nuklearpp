@@ -86,7 +86,7 @@ namespace nkx::sdlpp {
                                                                      const texture_options& options = {}) {
                 auto surface = ::sdlpp::image::load(path);
                 if (!surface) {
-                    return detail::texture_error("can't load '", path.string(), "': ", surface.error());
+                    return detail::texture_error("can't load '", path, "': ", surface.error());
                 }
                 return from_surface(renderer, *surface, options);
             }

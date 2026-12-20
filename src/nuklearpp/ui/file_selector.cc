@@ -21,6 +21,18 @@
 
 namespace nkx::ui {
     namespace {
+        // Nuklear's text is UTF-8. A path's string() and its constructor from a char string use the native narrow
+        // encoding instead, on Windows the ANSI code page: names and typed text cross through these two.
+        [[nodiscard]] std::string utf8_text(const std::filesystem::path& path) {
+            const std::u8string text = path.u8string();
+            return {text.begin(), text.end()};
+        }
+
+        [[nodiscard]] std::filesystem::path path_of(std::string_view utf8) {
+            return std::filesystem::path(
+                std::u8string_view(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
+        }
+
         [[nodiscard]] char lower(char c) {
             return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         }
@@ -89,7 +101,7 @@ namespace nkx::ui {
                      s.directory, std::filesystem::directory_options::skip_permission_denied, ec)) {
                 std::error_code ignored;
                 const bool dir = e.is_directory(ignored);
-                const std::string name = e.path().filename().string();
+                const std::string name = utf8_text(e.path().filename());
                 if (!dir && (o.directories_only || !matches_patterns(patterns, name))) {
                     continue;
                 }
@@ -221,7 +233,7 @@ namespace nkx::ui {
                 // (a toolbar's: Tab passes it, a click leaves the focus where it is)
                 enter(s, s.directory.parent_path());
             }
-            nkx::label(ui, s.directory.string());
+            nkx::label(ui, utf8_text(s.directory));
 
             // The directory: a sortable list, directories first
             const float below = 3 * (28 + ctx->style.window.spacing.y) + ctx->style.window.padding.y;
@@ -253,9 +265,9 @@ namespace nkx::ui {
             if (s.list.activated && *s.list.activated < static_cast<int>(internal_access::entries(s).size())) {
                 const auto& e = internal_access::entries(s)[static_cast<std::size_t>(*s.list.activated)];
                 if (e.directory) {
-                    enter(s, s.directory / e.name);
+                    enter(s, s.directory / path_of(e.name));
                 } else {
-                    chosen = s.directory / e.name;
+                    chosen = s.directory / path_of(e.name);
                 }
             }
 
@@ -287,7 +299,7 @@ namespace nkx::ui {
                         internal_access::stale(s) = true;
                         break;
                     }
-                    const std::filesystem::path target = typed.empty() ? s.directory : s.directory / typed;
+                    const std::filesystem::path target = typed.empty() ? s.directory : s.directory / path_of(typed);
                     std::error_code ec;
                     if (!typed.empty() && std::filesystem::is_directory(target, ec) && !o.directories_only) {
                         if (within(target, o.root)) {

@@ -57,7 +57,7 @@ namespace nkx::sdlpp {
         expected <std::vector <std::uint8_t>, std::string> read_file(const std::filesystem::path& path) {
             std::ifstream in(path, std::ios::binary);
             if (!in) {
-                return font_error("can't open '", path.string(), "'");
+                return font_error("can't open '", path, "'");
             }
             return std::vector <std::uint8_t>(std::istreambuf_iterator <char>(in), std::istreambuf_iterator <char>());
         }
@@ -204,7 +204,7 @@ namespace nkx::sdlpp {
         }
         auto made = load(ctx, std::span <const std::uint8_t>(*bytes), size, options);
         if (!made) {
-            return font_error("'", path.string(), "': ", made.error());
+            return font_error("'", path, "': ", made.error());
         }
         return made;
     }

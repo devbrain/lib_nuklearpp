@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -217,5 +218,42 @@ TEST_SUITE("ui::file_selector") {
         f.run(move(0, 0), picker);
         REQUIRE(folder.has_value());
         CHECK(folder->filename() == "sub");
+    }
+
+    TEST_CASE("a non-ASCII name is shown as UTF-8 and chosen from its row or typed") {
+        // Cyrillic and Greek together: no single Windows ANSI code page holds both
+        const auto& name = u8"файл_λ.txt";
+        const std::string text(std::begin(name), std::end(name) - 1);
+        sandbox box;
+        const fs::path file = box.root / fs::path(name);
+        std::ofstream(file) << "u";
+
+        menu_frames f;
+        f.ui->set_viewport(nk_rect(0, 0, 800, 600));
+        bool open = true;
+        std::optional<fs::path> chosen;
+        auto body = [&](nkx::ui::context& ui) {
+            if (auto p = nkx::ui::file_selector(ui, "utf8", open, {.title = "Open", .filters = {{"Text", "*.txt"}},
+                                                                   .start = box.root, .root = box.root})) {
+                chosen = p;
+            }
+        };
+        f.run(move(0, 0), body);
+        f.run(move(0, 0), body);
+        const auto row = f.where(text);
+        REQUIRE(row.has_value());
+        double_click(f, *row, body);
+        REQUIRE(chosen.has_value());
+        CHECK(*chosen == file);
+
+        open = true;
+        chosen.reset();
+        f.run(move(0, 0), body);
+        nkx::ui::file_selector_state_of(*f.ui, "utf8").name = text;
+        f.ui->key_event(nkx::ui::key::enter, true);
+        f.ui->key_event(nkx::ui::key::enter, false);
+        f.run(move(0, 0), body);
+        REQUIRE(chosen.has_value());
+        CHECK(*chosen == file);
     }
 }
