@@ -500,9 +500,11 @@ TEST_SUITE("nuklearpp_sdlpp_backend") {
         const nk_user_font& f = **loaded;
         nk_user_font_glyph fallback{};
         f.query(f.userdata, f.height, &fallback, U'?', 0);
-        // Ask for more glyphs than fit: the late ones come back as '?'
+        REQUIRE(fallback.width > 0); // '?' is in the atlas
+        // Ask for more glyphs than fit, ones the font has (code page 437 has all of U+2550-U+256C): the late ones
+        // come back as '?'
         nk_user_font_glyph last{};
-        for (nk_rune cp = 0xC0; cp < 0x180; ++cp) {
+        for (nk_rune cp = 0x2550; cp <= 0x256C; ++cp) {
             f.query(f.userdata, f.height, &last, cp, 0);
         }
         CHECK((*loaded)->overflowed_glyphs() > 0);
